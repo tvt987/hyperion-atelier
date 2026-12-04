@@ -176,6 +176,8 @@ export function HeroFlagshipShowcase({
               <img
                 src={`./${current.previewImage}`}
                 alt={`${current.title} real live website preview`}
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-cover object-top"
               />
             </a>

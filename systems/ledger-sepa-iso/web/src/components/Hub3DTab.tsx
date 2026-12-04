@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useRef } from 'react';
 import type { CameraPreset, GraphTransferEdge, ScenarioPreset, ScreenAmlResponse } from '../engine/types';
 import type { Dictionary } from '../i18n/translations';
 
@@ -9,6 +9,10 @@ interface Hub3DTabProps {
   amlResult: ScreenAmlResponse;
   cameraPreset: CameraPreset;
   onSelectCamera: (cam: CameraPreset) => void;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  resetCameraToken: number;
+  onResetCamera: () => void;
   scenario: ScenarioPreset;
   onSelectScenario: (next: ScenarioPreset) => void;
   autoQuarantine: boolean;
@@ -22,6 +26,10 @@ export default function Hub3DTab({
   amlResult,
   cameraPreset,
   onSelectCamera,
+  isPlaying,
+  onTogglePlay,
+  resetCameraToken,
+  onResetCamera,
   scenario,
   onSelectScenario,
   autoQuarantine,
@@ -29,6 +37,8 @@ export default function Hub3DTab({
   quarantinedTxSet,
   t
 }: Hub3DTabProps) {
+  const fpsRef = useRef<HTMLSpanElement | null>(null);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <div className="grid-2-asym">
@@ -37,6 +47,12 @@ export default function Hub3DTab({
             <div>
               <h2 className="panel-title">{t.hub3d.viewportTitle}</h2>
               <p className="panel-subtitle">{t.hub3d.viewportCaption}</p>
+            </div>
+            <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
+              <span className={`telemetry-dot ${isPlaying ? 'live' : 'paused'}`} />
+              <span ref={fpsRef} className="mono">
+                {isPlaying ? '60 FPS · 16.7ms · LIVE' : '0 FPS · PAUSED'}
+              </span>
             </div>
           </div>
 
@@ -63,6 +79,21 @@ export default function Hub3DTab({
                 onClick={() => onSelectCamera('TIPS_HUB')}
               >
                 {t.hub3d.camTipsHub}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={onTogglePlay}
+                aria-pressed={!isPlaying}
+              >
+                {isPlaying ? t.hub3d.btnPause : t.hub3d.btnPlay}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={onResetCamera}
+              >
+                {t.hub3d.btnResetCam}
               </button>
             </div>
 
@@ -114,6 +145,9 @@ export default function Hub3DTab({
               transfers={transfers}
               amlResult={amlResult}
               cameraPreset={cameraPreset}
+              isPlaying={isPlaying}
+              resetCameraToken={resetCameraToken}
+              fpsRef={fpsRef}
               t={t}
             />
           </Suspense>

@@ -14,6 +14,7 @@
   --text-muted: #5c819a;
   --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -31,6 +32,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 body {
@@ -879,5 +881,164 @@ input[type="range"] {
   .footer-inner {
     padding: 10px 12px;
     font-size: 0.65rem;
+  }
+}
+
+/* Wave 9 VIP Pro Ultra Smoothness, Telemetry Pill & Studio Shortcuts */
+.chart-panel,
+.code-preview {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+  overscroll-behavior: contain;
+}
+
+.nav-tab,
+.lang-btn,
+.cam-btn,
+.pill-action,
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+.kpi-card {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fps-telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(4, 13, 20, 0.86);
+  border: 1px solid rgba(6, 182, 212, 0.42);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+
+.fps-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 8px rgba(20, 184, 166, 0.75);
+}
+
+.shortcut-trigger-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border-line);
+  background: var(--bg-well);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shortcut-trigger-btn:hover,
+.shortcut-trigger-btn.active {
+  border-color: var(--cyan);
+  background: rgba(6, 182, 212, 0.14);
+  color: var(--cyan);
+}
+
+.shortcut-legend-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  max-width: min(340px, calc(100vw - 24px));
+  background: rgba(10, 25, 38, 0.94);
+  border: 1px solid rgba(6, 182, 212, 0.44);
+  border-radius: 12px;
+  padding: 12px 14px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 42px rgba(2, 8, 14, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcut-legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.shortcut-close-btn {
+  border: 1px solid var(--border-line);
+  background: var(--bg-well);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.shortcut-close-btn:hover {
+  border-color: var(--cyan);
+  color: var(--text-primary);
+}
+
+.shortcut-legend-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcut-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.shortcut-item kbd {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--bg-well);
+  border: 1px solid var(--border-line);
+  border-radius: 5px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

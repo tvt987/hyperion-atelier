@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   computeAuvSwathAndBudget,
   computeSoundSpeedProfile,
@@ -9,6 +9,7 @@ import {
   type SpreadingMode,
 } from "./engine/sonarAcoustics";
 import { TRANSLATIONS, type Language } from "./i18n/translations";
+import type { CameraPreset } from "./components/BathymetryCanvas3D";
 
 const Swath3DTab = lazy(() => import("./components/Swath3DTab"));
 const SofarRaysTab = lazy(() => import("./components/SofarRaysTab"));
@@ -20,6 +21,10 @@ type TabId = "swath3d" | "sofarRays" | "sonarBudget" | "missionExport";
 export default function App() {
   const [lang, setLang] = useState<Language>("en");
   const [activeTab, setActiveTab] = useState<TabId>("swath3d");
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("TRENCH");
+  const [cameraResetSignal, setCameraResetSignal] = useState(0);
+  const [scanning, setScanning] = useState(true);
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   // Shared oceanographic & AUV sonar state
   const [sitePreset, setSitePreset] = useState<SitePreset>("MARIANA_HYDROTHERMAL");
@@ -52,6 +57,48 @@ export default function App() {
   const [batteryKwh, setBatteryKwh] = useState(48);
 
   const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === "1") {
+        setActiveTab("swath3d");
+      } else if (event.key === "2") {
+        setActiveTab("sofarRays");
+      } else if (event.key === "3") {
+        setActiveTab("sonarBudget");
+      } else if (event.key === "4") {
+        setActiveTab("missionExport");
+      } else if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        setScanning((prev) => !prev);
+      } else if (event.key === "r" || event.key === "R") {
+        setCameraPreset("TRENCH");
+        setCameraResetSignal((n) => n + 1);
+      } else if (event.key === "l" || event.key === "L") {
+        setLang((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === "Escape") {
+        setShowShortcuts(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const ssp = useMemo(
     () =>
@@ -182,6 +229,17 @@ export default function App() {
               </div>
             </div>
 
+            <button
+              type="button"
+              className={`shortcut-trigger-btn ${showShortcuts ? "active" : ""}`}
+              onClick={() => setShowShortcuts((prev) => !prev)}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcuts.title}
+              title={`${t.shortcuts.title} (?)`}
+            >
+              ?
+            </button>
+
             <div className="lang-toggle" role="group" aria-label="Language toggle">
               <button
                 type="button"
@@ -237,6 +295,11 @@ export default function App() {
               setFrequencyKhz={setFrequencyKhz}
               auvSpeedMs={auvSpeedMs}
               setAuvSpeedMs={setAuvSpeedMs}
+              cameraPreset={cameraPreset}
+              setCameraPreset={setCameraPreset}
+              cameraResetSignal={cameraResetSignal}
+              scanning={scanning}
+              onToggleScanning={() => setScanning((prev) => !prev)}
               auvResult={auvResult}
               t={t}
             />
@@ -302,6 +365,34 @@ export default function App() {
           )}
         </Suspense>
       </main>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-pill"
+          role="dialog"
+          aria-label={t.shortcuts.title}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcuts.title}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcuts.close}
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-legend-grid">
+            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></div>
+            <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></div>
+            <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></div>
+            <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcuts.language}</span></div>
+            <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcuts.toggleLegend}</span></div>
+          </div>
+        </aside>
+      )}
 
       <footer className="abyss-footer">
         <div className="footer-inner mono">

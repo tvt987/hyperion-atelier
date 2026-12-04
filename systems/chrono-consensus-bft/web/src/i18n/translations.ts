@@ -88,6 +88,16 @@ export interface Translations {
   checksumLabel: string;
   footerLeft: string;
   footerRight: string;
+  fpsLabel: string;
+  simRunning: string;
+  simPaused: string;
+  shortcutsTitle: string;
+  shortcutTabs: string;
+  shortcutPlayPause: string;
+  shortcutResetCam: string;
+  shortcutLanguage: string;
+  shortcutToggleLegend: string;
+  shortcutClose: string;
 }
 
 const EN: Translations = {
@@ -177,7 +187,17 @@ const EN: Translations = {
   btnDownloadJson: 'Download .json',
   checksumLabel: 'SHA-256 Bundle Checksum',
   footerLeft: 'Chrono BFT v3.0 — Deterministic .NET 10 + TypeScript 1:1 Consensus Twin',
-  footerRight: 'HotStuff 3-Chain / CometBFT ABCI Spec | Strict 3f+1 Quorum Safety'
+  footerRight: 'HotStuff 3-Chain / CometBFT ABCI Spec | Strict 3f+1 Quorum Safety',
+  fpsLabel: 'FRAME TELEMETRY',
+  simRunning: 'LIVE',
+  simPaused: 'PAUSED',
+  shortcutsTitle: 'Studio Shortcuts',
+  shortcutTabs: 'Switch Observatory Views',
+  shortcutPlayPause: 'Play / Pause Quorum Motion',
+  shortcutResetCam: 'Reset 3D Camera',
+  shortcutLanguage: 'Toggle EN / VI',
+  shortcutToggleLegend: 'Toggle Legend',
+  shortcutClose: 'Close'
 };
 
 const VI: Translations = {
@@ -267,7 +287,17 @@ const VI: Translations = {
   btnDownloadJson: 'Tải Xuống .json',
   checksumLabel: 'Mã Kiểm Toàn Vẹn SHA-256',
   footerLeft: 'Chrono BFT v3.0 — Bản Sao Đồng Thuận 1:1 .NET 10 + TypeScript',
-  footerRight: 'Chuẩn HotStuff 3-Chain / CometBFT ABCI | Bất Biến An Toàn 3f+1'
+  footerRight: 'Chuẩn HotStuff 3-Chain / CometBFT ABCI | Bất Biến An Toàn 3f+1',
+  fpsLabel: 'NHỊP KHUNG HÌNH',
+  simRunning: 'ĐANG CHẠY',
+  simPaused: 'TẠM DỪNG',
+  shortcutsTitle: 'Phím Tắt Studio',
+  shortcutTabs: 'Chuyển Thẻ Quan Sát',
+  shortcutPlayPause: 'Chạy / Tạm Dừng Quorum',
+  shortcutResetCam: 'Đặt Lại Góc Nhìn 3D',
+  shortcutLanguage: 'Đổi Ngôn Ngữ EN / VI',
+  shortcutToggleLegend: 'Ẩn / Hiện Bảng Phím',
+  shortcutClose: 'Đóng'
 };
 
 export function getTranslations(lang: Language): Translations {

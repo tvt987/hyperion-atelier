@@ -163,6 +163,7 @@ export function WebGLMonolithCanvas({
   onFpsSample,
 }: WebGLMonolithCanvasProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [activePreset, setActivePreset] = useState<number>(0);
   const [tunerOpen, setTunerOpen] = useState<boolean>(false);
   const [iridescence, setIridescence] = useState<number>(1.0);
@@ -235,7 +236,7 @@ export function WebGLMonolithCanvas({
       renderer = null;
     }
 
-    // Crisp geometric Canvas2D fallback if WebGL is unavailable
+    // Crisp geometric Canvas2D fallback if WebGL is unavailable (clamped dt + visibility/IO/reduced-motion pause)
     if (!renderer) {
       const canvas = document.createElement('canvas');
       canvas.style.width = '100%';
@@ -245,17 +246,26 @@ export function WebGLMonolithCanvas({
       container.appendChild(canvas);
       const ctx = canvas.getContext('2d');
       let t = 0;
+      let lastFallbackTs = performance.now();
+      let fbFpsFrames = 0;
+      let fbFpsClock = performance.now();
+      let isInView = true;
+      const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let isReducedMotion = reducedMotionMq.matches;
 
-      const drawFallback = () => {
+      const drawFallbackFrame = (dtSec: number) => {
         if (disposed || !ctx) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = Math.max(1, container.clientWidth);
         const h = Math.max(1, container.clientHeight);
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
         }
-        t += 0.016 * orbitSpeedRef.current;
+        t += dtSec * orbitSpeedRef.current;
         const paper = themeRef.current === 'paper';
+        ctx.save();
+        ctx.scale(dpr, dpr);
         ctx.clearRect(0, 0, w, h);
 
         const cx = w * 0.5;
@@ -279,14 +289,77 @@ export function WebGLMonolithCanvas({
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
+        ctx.restore();
+      };
+
+      const shouldRunFallback = () => !disposed && !document.hidden && isInView && !isReducedMotion;
+
+      const drawFallback = (now: number) => {
+        if (!shouldRunFallback()) {
+          rafId = 0;
+          return;
+        }
+        const rawDt = (now - lastFallbackTs) / 1000;
+        const dt = Math.min(0.05, Math.max(0.001, rawDt));
+        lastFallbackTs = now;
+        drawFallbackFrame(dt);
+
+        fbFpsFrames += 1;
+        if (now - fbFpsClock >= 500) {
+          const measured = Math.min(144, Math.max(1, Math.round((fbFpsFrames * 1000) / (now - fbFpsClock))));
+          const ms = (1000 / measured).toFixed(1);
+          if (fpsPillRef.current) fpsPillRef.current.textContent = `${measured} FPS · ${ms}ms`;
+          onFpsSampleRef.current?.(measured);
+          fbFpsFrames = 0;
+          fbFpsClock = now;
+        }
 
         rafId = requestAnimationFrame(drawFallback);
       };
 
-      rafId = requestAnimationFrame(drawFallback);
+      const syncFallbackLoop = () => {
+        if (shouldRunFallback()) {
+          if (!rafId) {
+            lastFallbackTs = performance.now();
+            fbFpsFrames = 0;
+            fbFpsClock = lastFallbackTs;
+            rafId = requestAnimationFrame(drawFallback);
+          }
+        } else {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          if (isReducedMotion) {
+            drawFallbackFrame(0);
+            if (fpsPillRef.current) fpsPillRef.current.textContent = 'STATIC · REDUCED';
+          }
+        }
+      };
+
+      const onVisFallback = () => syncFallbackLoop();
+      const onReducedFallback = (ev: MediaQueryListEvent) => {
+        isReducedMotion = ev.matches;
+        syncFallbackLoop();
+      };
+      const ioFallback = new IntersectionObserver(
+        (entries) => {
+          isInView = entries.some((e) => e.isIntersecting);
+          syncFallbackLoop();
+        },
+        { threshold: 0.05 }
+      );
+      ioFallback.observe(container);
+      document.addEventListener('visibilitychange', onVisFallback);
+      reducedMotionMq.addEventListener('change', onReducedFallback);
+      syncFallbackLoop();
+
       return () => {
         disposed = true;
         cancelAnimationFrame(rafId);
+        ioFallback.disconnect();
+        document.removeEventListener('visibilitychange', onVisFallback);
+        reducedMotionMq.removeEventListener('change', onReducedFallback);
       };
     }
 
@@ -834,7 +907,7 @@ export function WebGLMonolithCanvas({
     ro.observe(container);
 
     // =========================================================================
-    // MAIN 60FPS ANIMATION LOOP (CRISP NON-OVERLAPPING PRESET SWITCHING)
+    // MAIN 60FPS ANIMATION LOOP (CLAMPED DT + CAMERA LERP + VISIBILITY/IO PAUSE)
     // =========================================================================
     const groups = [prismGroup, orbitalGroup, latticeGroup];
     const accentColor = new THREE.Color(accentHexRef.current);
@@ -842,6 +915,12 @@ export function WebGLMonolithCanvas({
     const paperTitaniumColor = new THREE.Color('#3b4456');
     const tempColor = new THREE.Color();
     const latticeDummy = new THREE.Object3D();
+    const cameraTargetPos = new THREE.Vector3(0, 0.18, 6.85);
+    const presetCameraTargets: ReadonlyArray<[number, number, number]> = [
+      [0, 0.18, 6.85],   // Prism
+      [0.24, 0.34, 6.55], // Orbital
+      [-0.22, 0.28, 7.1], // Lattice
+    ];
 
     let simTime = 0;
     let lastFrameTime = performance.now();
@@ -851,11 +930,12 @@ export function WebGLMonolithCanvas({
     let appliedTheme: AtelierTheme | null = null;
     let displayedPreset = 0;
     let enterSpring = 1.0;
+    let isInView = true;
+    const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let isReducedMotion = reducedMotionMq.matches;
 
-    const animate = (now: number) => {
+    const renderSingleFrame = (dt: number) => {
       if (disposed || !renderer) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
-      lastFrameTime = now;
 
       const speed = orbitSpeedRef.current;
       const pulse = rippleRef.current;
@@ -864,7 +944,7 @@ export function WebGLMonolithCanvas({
       simTime += dt * (speed + scrollVel * 0.14);
 
       const bass = ambientAudio.getBassEnergy();
-      smoothAudio += (bass - smoothAudio) * 0.16;
+      smoothAudio += (bass - smoothAudio) * (1 - Math.exp(-10 * dt));
 
       // Sync Active Accent Color Across All Materials & Rim Lights
       accentColor.set(accentHexRef.current);
@@ -955,6 +1035,17 @@ export function WebGLMonolithCanvas({
       crystalMat.iridescenceThicknessRange = [120 + irid * 45, 360 + irid * 180];
       microCubeMat.iridescence = iridNorm;
       microCubeMat.envMapIntensity = 1.35 + irid * 0.62;
+
+      // Smooth Exponential Camera Position Lerp across Presets & Parallax (120Hz-safe)
+      const camPreset = presetCameraTargets[targetPresetRef.current] ?? presetCameraTargets[0];
+      cameraTargetPos.set(
+        camPreset[0] + hoverX * 0.24,
+        camPreset[1] - hoverY * 0.16,
+        camPreset[2] - scrollProgressRef.current * 0.22
+      );
+      const camAlpha = 1 - Math.exp(-5.5 * dt);
+      camera.position.lerp(cameraTargetPos, camAlpha);
+      camera.lookAt(0, 0, 0);
 
       // Smooth Drag + Hover + Scroll Pivot Rotation
       const damp = 1 - Math.exp(-9 * dt);
@@ -1079,13 +1170,31 @@ export function WebGLMonolithCanvas({
       }
 
       renderer.render(scene, camera);
+    };
+
+    const shouldRunLoop = () => !disposed && !document.hidden && isInView && !isReducedMotion;
+
+    const animate = (now: number) => {
+      if (!shouldRunLoop() || !renderer) {
+        rafId = 0;
+        return;
+      }
+      const rawDt = (now - lastFrameTime) / 1000;
+      const dt = Math.min(0.05, Math.max(0.001, rawDt));
+      lastFrameTime = now;
+
+      renderSingleFrame(dt);
 
       fpsFrames += 1;
-      if (now - fpsClock >= 650) {
+      if (now - fpsClock >= 500) {
         const measured = Math.min(
           144,
           Math.max(24, Math.round((fpsFrames * 1000) / (now - fpsClock)))
         );
+        const frameMs = (1000 / measured).toFixed(1);
+        if (fpsPillRef.current) {
+          fpsPillRef.current.textContent = `${measured} FPS · ${frameMs}ms`;
+        }
         onFpsSampleRef.current?.(measured);
         fpsFrames = 0;
         fpsClock = now;
@@ -1094,23 +1203,98 @@ export function WebGLMonolithCanvas({
       rafId = requestAnimationFrame(animate);
     };
 
-    rafId = requestAnimationFrame(animate);
+    const syncLoopState = () => {
+      if (shouldRunLoop()) {
+        if (!rafId) {
+          lastFrameTime = performance.now();
+          fpsFrames = 0;
+          fpsClock = lastFrameTime;
+          rafId = requestAnimationFrame(animate);
+        }
+      } else {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (isReducedMotion) {
+          renderSingleFrame(0);
+          if (fpsPillRef.current) {
+            fpsPillRef.current.textContent = 'STATIC · REDUCED';
+          }
+        }
+      }
+    };
+
+    const onVisibilityChange = () => syncLoopState();
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      isReducedMotion = ev.matches;
+      syncLoopState();
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        isInView = entries.some((entry) => entry.isIntersecting);
+        syncLoopState();
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(container);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    reducedMotionMq.addEventListener('change', onReducedMotionChange);
+    syncLoopState();
 
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      io.disconnect();
       ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      reducedMotionMq.removeEventListener('change', onReducedMotionChange);
       container.removeEventListener('pointerdown', onPointerDown);
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerup', onPointerUp);
       container.removeEventListener('pointercancel', onPointerUp);
       container.removeEventListener('pointerleave', onPointerLeave);
 
-      for (const g of geometries) g.dispose();
-      for (const m of materials) m.dispose();
-      for (const tex of textures) tex.dispose();
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const disposedTex = new Set<THREE.Texture>();
+
+      scene.traverse((obj) => {
+        const meshLike = obj as THREE.Mesh;
+        if (meshLike.geometry && !disposedGeos.has(meshLike.geometry)) {
+          disposedGeos.add(meshLike.geometry);
+          meshLike.geometry.dispose();
+        }
+        const matOrArr = meshLike.material;
+        const mats = Array.isArray(matOrArr) ? matOrArr : matOrArr ? [matOrArr] : [];
+        for (const m of mats) {
+          if (!disposedMats.has(m)) {
+            disposedMats.add(m);
+            for (const val of Object.values(m)) {
+              if (val instanceof THREE.Texture && !disposedTex.has(val)) {
+                disposedTex.add(val);
+                val.dispose();
+              }
+            }
+            m.dispose();
+          }
+        }
+      });
+
+      for (const g of geometries) {
+        if (!disposedGeos.has(g)) g.dispose();
+      }
+      for (const m of materials) {
+        if (!disposedMats.has(m)) m.dispose();
+      }
+      for (const tex of textures) {
+        if (!disposedTex.has(tex)) tex.dispose();
+      }
+      tickInstanced.dispose();
+      latticeInstanced.dispose();
       envTarget.dispose();
       pmrem.dispose();
+      renderer?.renderLists?.dispose();
       renderer?.dispose();
     };
   }, [scrollProgressRef, scrollVelocityRef]);
@@ -1158,9 +1342,17 @@ export function WebGLMonolithCanvas({
       </div>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-5 right-6 z-10 font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[var(--fg-muted)]"
+        className="pointer-events-none absolute top-5 right-6 z-10 flex items-center gap-2 font-mono-tech text-[10px] tracking-[0.14em] uppercase text-[var(--fg-muted)]"
       >
-        DRAG TO ORBIT
+        <span
+          ref={fpsPillRef}
+          data-testid="monolith-fps-pill"
+          style={{ color: 'var(--signal-ok)' }}
+          className="px-2 py-0.5 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold tabular-nums"
+        >
+          60 FPS · 16.7ms
+        </span>
+        <span>DRAG TO ORBIT</span>
       </div>
 
       <div

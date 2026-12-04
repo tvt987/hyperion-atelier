@@ -152,6 +152,16 @@ export interface TranslationBundle {
     physicsNote: string;
     securityNote: string;
   };
+  shortcuts: {
+    fpsLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    language: string;
+    toggleLegend: string;
+    close: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, TranslationBundle> = {
@@ -304,6 +314,16 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       physicsNote: "Physics: Mackenzie (1981) SSP | Snell RK4 | Thorp (1967) | Urick MBES",
       securityNote: "Zero-eval strict OWASP CSP | 100% client-side twin parity with FastAPI v3.0",
     },
+    shortcuts: {
+      fpsLabel: "FRAME TELEMETRY",
+      title: "Studio Shortcuts",
+      tabs: "Switch Acoustic Views",
+      playPause: "Play / Pause AUV Scan",
+      resetCam: "Reset 3D Camera",
+      language: "Toggle EN / VI",
+      toggleLegend: "Toggle Legend",
+      close: "Close",
+    },
   },
   vi: {
     brandTitle: "ECHO SONAR",
@@ -454,6 +474,16 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     footer: {
       physicsNote: "Vật lý: Mackenzie (1981) SSP | Snell RK4 | Thorp (1967) | Urick MBES",
       securityNote: "Chính sách OWASP CSP nghiêm ngặt (0 unsafe-eval) | Đồng bộ 1:1 với FastAPI v3.0",
+    },
+    shortcuts: {
+      fpsLabel: "NHỊP KHUNG HÌNH",
+      title: "Phím Tắt Studio",
+      tabs: "Chuyển Thẻ Thủy Âm",
+      playPause: "Chạy / Tạm Dừng Quét AUV",
+      resetCam: "Đặt Lại Góc Nhìn 3D",
+      language: "Đổi Ngôn Ngữ EN / VI",
+      toggleLegend: "Ẩn / Hiện Bảng Phím",
+      close: "Đóng",
     },
   },
 };

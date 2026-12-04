@@ -17,7 +17,7 @@ export function FlagshipCard({
   const imgSrc = `./${item.previewImage}`;
 
   return (
-    <div className="scroll-view-reveal">
+    <div className="scroll-view-reveal flagship-card-slot">
       <article className="flagship-card group flex flex-col">
         {/* Edge-to-Edge Real Live Interface Capture */}
         <div
@@ -38,6 +38,7 @@ export function FlagshipCard({
               src={imgSrc}
               alt={`${item.title} live interface preview`}
               loading="lazy"
+              decoding="async"
               className="card-media w-full h-full object-cover object-top"
             />
           </a>

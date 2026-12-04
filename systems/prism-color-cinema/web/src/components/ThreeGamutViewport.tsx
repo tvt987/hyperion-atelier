@@ -23,6 +23,9 @@ export interface GamutLayerVisibility {
 interface ThreeGamutViewportProps {
   pipeline: GradePipelineResult;
   cameraPreset: CameraPresetId;
+  cameraResetSignal?: number;
+  isPlaying: boolean;
+  fpsPillRef?: React.RefObject<HTMLSpanElement | null>;
   layers: GamutLayerVisibility;
   t: TranslationStrings;
 }
@@ -142,11 +145,16 @@ const FallbackGamutSvg: React.FC<{
 export const ThreeGamutViewport: React.FC<ThreeGamutViewportProps> = ({
   pipeline,
   cameraPreset,
+  cameraResetSignal = 0,
+  isPlaying,
+  fpsPillRef,
   layers,
   t,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const handlesRef = useRef<SceneHandles | null>(null);
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  isPlayingRef.current = isPlaying;
   const [webglError, setWebglError] = useState(false);
 
   // Mount Three.js scene once
@@ -361,6 +369,7 @@ export const ThreeGamutViewport: React.FC<ThreeGamutViewportProps> = ({
       handles.shouldLerpCam = false;
     };
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    controls.addEventListener("start", onPointerDown);
 
     const resizeObserver = new ResizeObserver(() => {
       const w = Math.max(container.clientWidth, 260);
@@ -372,17 +381,86 @@ export const ThreeGamutViewport: React.FC<ThreeGamutViewportProps> = ({
     resizeObserver.observe(container);
 
     let rafId = 0;
-    const animate = () => {
+    let isRunning = false;
+    let isDisposed = false;
+    let isDocumentVisible = !document.hidden;
+    let isViewportVisible = true;
+    let lastTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
+    let avgFrameMs = 16.7;
+
+    const reducedMotionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.("change", handleReducedMotionChange);
+
+    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      isRunning = false;
+      if (fpsPillRef?.current && !isDisposed) {
+        fpsPillRef.current.textContent = isDocumentVisible ? "IDLE | OFFSCREEN" : "PAUSED | HIDDEN";
+      }
+    };
+
+    const startLoop = () => {
+      if (isRunning || !shouldRun()) return;
+      isRunning = true;
+      lastTime = performance.now();
+      fpsLastSample = lastTime;
+      fpsFrames = 0;
       rafId = window.requestAnimationFrame(animate);
+    };
+
+    const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
+      rafId = window.requestAnimationFrame(animate);
+      const rawDeltaMs = Math.max(0, now - lastTime);
+      const dt = Math.min(rawDeltaMs / 1000, 0.05);
+      lastTime = now;
+
+      fpsFrames += 1;
+      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
+        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
+      }
+      const sampleElapsed = now - fpsLastSample;
+      if (sampleElapsed >= 500) {
+        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
+        if (fpsPillRef?.current) {
+          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
+        }
+        fpsFrames = 0;
+        fpsLastSample = now;
+      }
+
+      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
+
       if (handles.shouldLerpCam) {
-        camera.position.lerp(handles.desiredCamPos, 0.09);
-        controls.target.lerp(handles.desiredTarget, 0.09);
-        if (camera.position.distanceTo(handles.desiredCamPos) < 0.02) {
+        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(handles.desiredCamPos, camAlpha);
+        controls.target.lerp(handles.desiredTarget, camAlpha);
+        if (
+          camera.position.distanceTo(handles.desiredCamPos) < 0.02 &&
+          controls.target.distanceTo(handles.desiredTarget) < 0.02
+        ) {
           handles.shouldLerpCam = false;
         }
-      } else {
-        // Gentle studio turntable rotation on gamut assembly
-        const speed = 0.0014;
+      } else if (isPlayingRef.current) {
+        // Gentle frame-rate-independent studio turntable rotation on gamut assembly
+        const speed = 0.085 * dt * motionScale;
         for (const g of Object.values(hullGroups)) {
           g.rotation.y += speed;
         }
@@ -393,13 +471,62 @@ export const ThreeGamutViewport: React.FC<ThreeGamutViewportProps> = ({
       controls.update();
       renderer.render(scene, camera);
     };
-    animate();
+
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isViewportVisible = entry ? entry.isIntersecting : true;
+          if (isViewportVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 },
+      );
+      intersectionObserver.observe(container);
+    }
+
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      isDisposed = true;
+      stopLoop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener?.("change", handleReducedMotionChange);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      controls.removeEventListener("start", onPointerDown);
       controls.dispose();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.LineSegments ||
+          obj instanceof THREE.LineLoop ||
+          obj instanceof THREE.Points
+        ) {
+          obj.geometry?.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material?.dispose();
+          }
+        }
+      });
       disposableGeos.forEach((g) => g.dispose());
       disposableMats.forEach((m) => m.dispose());
       renderer.dispose();
@@ -416,7 +543,7 @@ export const ThreeGamutViewport: React.FC<ThreeGamutViewportProps> = ({
     h.desiredCamPos.set(...cfg.pos);
     h.desiredTarget.set(...cfg.target);
     h.shouldLerpCam = true;
-  }, [cameraPreset]);
+  }, [cameraPreset, cameraResetSignal]);
 
   // Update visibility layers
   useEffect(() => {

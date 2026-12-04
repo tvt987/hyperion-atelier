@@ -65,14 +65,11 @@ export function GalleryFilterBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10.5px] sm:text-[11px] min-w-0">
-          <span className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold text-[var(--fg-primary)]">
-            {PORTFOLIO_AUDIT_SUMMARY.openApiValid}
-          </span>
-          <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
-            ·
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold text-[var(--fg-primary)]">
-            {PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid}
+          <span
+            style={{ color: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
+            className="px-2.5 py-1 rounded-full font-bold"
+          >
+            {PORTFOLIO_AUDIT_SUMMARY.versionBadge}
           </span>
           <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
             ·
@@ -81,7 +78,26 @@ export function GalleryFilterBar({
             style={{ color: 'var(--signal-ok)' }}
             className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold"
           >
-            {PORTFOLIO_AUDIT_SUMMARY.sastFindings}
+            {lang === 'vi'
+              ? PORTFOLIO_AUDIT_SUMMARY.smoothnessProofVi
+              : PORTFOLIO_AUDIT_SUMMARY.smoothnessProofEn}
+          </span>
+          <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
+            ·
+          </span>
+          <span
+            style={{ color: 'var(--signal-ok)' }}
+            className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold"
+          >
+            {lang === 'vi'
+              ? PORTFOLIO_AUDIT_SUMMARY.zeroWebglLeaksVi
+              : PORTFOLIO_AUDIT_SUMMARY.zeroWebglLeaksEn}
+          </span>
+          <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
+            ·
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold text-[var(--fg-primary)]">
+            {PORTFOLIO_AUDIT_SUMMARY.openApiDockerValid}
           </span>
           <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
             ·
@@ -90,7 +106,9 @@ export function GalleryFilterBar({
             style={{ color: 'var(--signal-ok)' }}
             className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold tabular-nums"
           >
-            {PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary}
+            {lang === 'vi'
+              ? PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummaryVi
+              : PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary}
           </span>
           <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
             ·

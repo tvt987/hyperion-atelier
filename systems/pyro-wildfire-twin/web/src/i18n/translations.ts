@@ -127,6 +127,16 @@ export interface TranslationBundle {
   footerLeft: string;
   footerRight: string;
   loadingModule: string;
+  // Wave 9 VIP Pro Studio Shortcuts & Telemetry
+  fpsLabel: string;
+  shortcutsTitle: string;
+  shortcutsHint: string;
+  shortcutTabs: string;
+  shortcutPlayPause: string;
+  shortcutResetCam: string;
+  shortcutLanguage: string;
+  shortcutToggleLegend: string;
+  shortcutClose: string;
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
@@ -247,6 +257,15 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     footerLeft: "PyroTwin v3.0 — Rothermel (1972) + Byram (1959) + Phos-Chek LC95A Digital Twin",
     footerRight: "Python 3.12 FastAPI + TypeScript 1:1 SHA-256 Parity | Zero Telemetry Leaks",
     loadingModule: "Initializing tactical telemetry module...",
+    fpsLabel: "FRAME TELEMETRY",
+    shortcutsTitle: "Studio Shortcuts",
+    shortcutsHint: "Shortcuts",
+    shortcutTabs: "Switch Tactical Views",
+    shortcutPlayPause: "Play / Pause Fireline",
+    shortcutResetCam: "Reset 3D Camera",
+    shortcutLanguage: "Toggle EN / VI",
+    shortcutToggleLegend: "Toggle Legend",
+    shortcutClose: "Close",
   },
   vi: {
     brandTitle: "PYROTWIN",
@@ -365,5 +384,14 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     footerLeft: "PyroTwin v3.0 — Bản Sao Số Cháy Rừng Rothermel (1972) + Byram (1959) + Phos-Chek",
     footerRight: "Đồng Bộ SHA-256 1:1 Python 3.12 FastAPI & TypeScript | Bảo Mật CSP Nghiêm Ngặt",
     loadingModule: "Đang khởi tạo mô-đun đo đạc tác chiến...",
+    fpsLabel: "NHỊP KHUNG HÌNH",
+    shortcutsTitle: "Phím Tắt Studio",
+    shortcutsHint: "Phím tắt",
+    shortcutTabs: "Chuyển Thẻ Tác Chiến",
+    shortcutPlayPause: "Chạy / Tạm Dừng Đám Cháy",
+    shortcutResetCam: "Đặt Lại Góc Nhìn 3D",
+    shortcutLanguage: "Đổi Ngôn Ngữ EN / VI",
+    shortcutToggleLegend: "Ẩn / Hiện Bảng Phím",
+    shortcutClose: "Đóng",
   },
 };

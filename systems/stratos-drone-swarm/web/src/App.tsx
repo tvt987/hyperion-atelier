@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_SIM_REQUEST, runSwarmSimulation } from './engine/swarmPhysics';
 import type { CameraPreset, Language, SwarmSimulationRequest, TabId } from './engine/types';
 import { TRANSLATIONS } from './i18n/translations';
@@ -13,11 +13,55 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('airspace');
   const [config, setConfig] = useState<SwarmSimulationRequest>(DEFAULT_SIM_REQUEST);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('AIRSPACE');
+  const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [liveMotion, setLiveMotion] = useState<boolean>(true);
   const [showUwbLinks, setShowUwbLinks] = useState<boolean>(true);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const t = TRANSLATIONS[lang];
   const simulation = useMemo(() => runSwarmSimulation(config), [config]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === '1') {
+        setActiveTab('airspace');
+      } else if (event.key === '2') {
+        setActiveTab('orca-slam');
+      } else if (event.key === '3') {
+        setActiveTab('consensus');
+      } else if (event.key === '4') {
+        setActiveTab('mavlink');
+      } else if (event.code === 'Space' || event.key === ' ') {
+        event.preventDefault();
+        setLiveMotion((v) => !v);
+      } else if (event.key === 'r' || event.key === 'R') {
+        setCameraPreset('AIRSPACE');
+        setCameraResetSignal((n) => n + 1);
+      } else if (event.key === 'l' || event.key === 'L') {
+        setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
+      } else if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === 'Escape') {
+        setShowShortcuts(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const handleConfigPatch = (patch: Partial<SwarmSimulationRequest>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
@@ -109,6 +153,17 @@ export default function App() {
             </div>
           </div>
 
+          <button
+            type="button"
+            className={`shortcut-trigger-btn ${showShortcuts ? 'active' : ''}`}
+            onClick={() => setShowShortcuts((prev) => !prev)}
+            aria-expanded={showShortcuts}
+            aria-label={t.shortcuts.title}
+            title={`${t.shortcuts.title} (?)`}
+          >
+            ?
+          </button>
+
           <div className="lang-switch" role="group" aria-label="Language Switcher">
             <button
               type="button"
@@ -150,6 +205,7 @@ export default function App() {
               config={config}
               simulation={simulation}
               cameraPreset={cameraPreset}
+              cameraResetSignal={cameraResetSignal}
               liveMotion={liveMotion}
               showUwbLinks={showUwbLinks}
               onCameraPresetChange={setCameraPreset}
@@ -173,6 +229,34 @@ export default function App() {
           {activeTab === 'mavlink' && <MavlinkExportTab config={config} t={t} />}
         </Suspense>
       </main>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-pill"
+          role="dialog"
+          aria-label={t.shortcuts.title}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcuts.title}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcuts.close}
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-legend-grid">
+            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></div>
+            <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></div>
+            <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></div>
+            <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcuts.language}</span></div>
+            <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcuts.toggleLegend}</span></div>
+          </div>
+        </aside>
+      )}
 
       <footer className="stratos-footer">
         <span>{t.footer.architectureNote}</span>

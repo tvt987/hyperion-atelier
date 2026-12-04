@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   REACTOR_PRESETS,
   mitigateDisruption,
@@ -17,6 +17,7 @@ const MhdControlTab = lazy(() => import("./components/MhdControlTab"));
 const ImasExportTab = lazy(() => import("./components/ImasExportTab"));
 
 type ActiveTab = "torus" | "lawson" | "mhd" | "imas";
+const TAB_ORDER: readonly ActiveTab[] = ["torus", "lawson", "mhd", "imas"];
 
 const PRESET_ORDER: ReactorPresetId[] = [
   "ITER_Q10",
@@ -38,12 +39,68 @@ export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>("en");
   const [activeTab, setActiveTab] = useState<ActiveTab>("torus");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("TORUS");
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [resetCameraToken, setResetCameraToken] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const fpsRef = useRef<HTMLSpanElement | null>(null);
   const [params, setParams] = useState<PlasmaSimulationParams>(() => ({
     ...REACTOR_PRESETS.ITER_Q10.params,
   }));
   const [mgiNeonKpaM3, setMgiNeonKpaM3] = useState<number>(4.5);
   const [saddleCoilCurrentKa, setSaddleCoilCurrentKa] = useState<number>(48.0);
   const [responseLatencyMs, setResponseLatencyMs] = useState<number>(8.5);
+
+  const handleResetCamera = useCallback(() => {
+    setCameraPreset("TORUS");
+    setResetCameraToken((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        (target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable))
+      ) {
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setShowShortcuts(false);
+        return;
+      }
+      if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        setActiveTab(TAB_ORDER[Number(e.key) - 1]);
+        return;
+      }
+      if (e.code === "Space" || e.key === " ") {
+        e.preventDefault();
+        setIsPlaying((v) => !v);
+        return;
+      }
+      if (e.key === "r" || e.key === "R") {
+        handleResetCamera();
+        return;
+      }
+      if (e.key === "l" || e.key === "L") {
+        setLocale((prev) => (prev === "en" ? "vi" : "en"));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleResetCamera]);
 
   const t = TRANSLATIONS[locale];
 
@@ -151,6 +208,18 @@ export const App: React.FC = () => {
               </span>
             </div>
 
+            <button
+              type="button"
+              className={`shortcut-trigger ${showShortcuts ? "active" : ""}`}
+              onClick={() => setShowShortcuts((v) => !v)}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcuts.title}
+              title={`${t.shortcuts.title} (?)`}
+            >
+              <kbd>?</kbd>
+              <span>{t.shortcuts.buttonLabel}</span>
+            </button>
+
             <div className="lang-toggle" role="group" aria-label="Language switch">
               <button
                 type="button"
@@ -238,6 +307,13 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="viewport-actions">
+                    <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
+                      <span className={`telemetry-dot ${isPlaying ? "live" : "paused"}`} />
+                      <span ref={fpsRef} className="mono">
+                        {isPlaying ? "60 FPS · 16.7ms · LIVE" : "0 FPS · PAUSED"}
+                      </span>
+                    </div>
+
                     <div className="cam-group" role="group" aria-label="Camera presets">
                       {CAMERA_PRESETS.map((preset) => (
                         <button
@@ -259,6 +335,21 @@ export const App: React.FC = () => {
                       ))}
                     </div>
 
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => setIsPlaying((v) => !v)}
+                      aria-pressed={!isPlaying}
+                    >
+                      {isPlaying ? t.actions.pauseSim : t.actions.playSim}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={handleResetCamera}
+                    >
+                      {t.actions.resetCam}
+                    </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-amber"
@@ -288,6 +379,9 @@ export const App: React.FC = () => {
                       params={params}
                       result={simResult}
                       cameraPreset={cameraPreset}
+                      isPlaying={isPlaying}
+                      resetCameraToken={resetCameraToken}
+                      fpsRef={fpsRef}
                       t={t}
                     />
                   </Suspense>
@@ -574,6 +668,30 @@ export const App: React.FC = () => {
           tau_E={simResult.tauEIpb98S.toFixed(2)}s | beta_N={simResult.normalizedBetaN.toFixed(2)} | q_div={simResult.divertorHeatLoadMwM2.toFixed(2)} MW/m^2
         </span>
       </footer>
+
+      {showShortcuts && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <strong>{t.shortcuts.title}</strong>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close"
+            >
+              ESC
+            </button>
+          </div>
+          <ul className="shortcut-list">
+            <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
+            <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
+            <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
+            <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
+            <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>
+          </ul>
+          <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
+        </aside>
+      )}
     </div>
   );
 };

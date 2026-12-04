@@ -84,6 +84,7 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 body {
@@ -91,6 +92,7 @@ body {
   background-color: var(--bg-primary);
   color: var(--fg-primary);
   overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 ::selection {
@@ -298,8 +300,13 @@ html[lang="vi"] .hero-headline {
 }
 
 /* ============================================================================
-   CLEAN FLAGSHIP CARDS (ZERO MOUSE-TRACKING GIMMICKS)
+   CLEAN FLAGSHIP CARDS (ZERO MOUSE-TRACKING GIMMICKS · 60 FPS VIRTUALIZED)
    ============================================================================ */
+.flagship-card-slot {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 460px;
+}
+
 .flagship-card {
   position: relative;
   background: var(--bg-elevated);
@@ -308,8 +315,8 @@ html[lang="vi"] .hero-headline {
   overflow: hidden;
   transition:
     transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 220ms ease,
-    box-shadow 260ms ease;
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .flagship-card:hover {
@@ -396,4 +403,29 @@ html[lang="vi"] .hero-headline {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
+}
+
+/* ============================================================================
+   ACCESSIBILITY: PREFERS-REDUCED-MOTION RESPECT (WAVE 9 60 FPS ULTRA)
+   ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .scroll-view-reveal,
+  .sound-bar-live,
+  .platform-popover:popover-open {
+    animation: none !important;
+  }
+
+  .flagship-card,
+  .flagship-card .card-media {
+    transition: none !important;
+  }
+
+  .flagship-card:hover,
+  .flagship-card:hover .card-media {
+    transform: none !important;
+  }
 }

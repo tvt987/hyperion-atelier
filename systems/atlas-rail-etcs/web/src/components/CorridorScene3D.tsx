@@ -13,6 +13,10 @@ interface CorridorScene3DProps {
   config: CorridorSimulationConfig;
   braking: BrakingCurveResponse;
   capacity: CorridorCapacityResponse;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  resetCameraToken: number;
+  onResetCamera: () => void;
   t: TranslationDictionary;
 }
 
@@ -265,15 +269,74 @@ function SwissCorridorSvgFallback({
   );
 }
 
-export default function CorridorScene3D({ config, braking, capacity, t }: CorridorScene3DProps) {
+function disposeThreeScene(scene: THREE.Scene): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
+  const disposeMaterial = (material: THREE.Material) => {
+    if (disposedMaterials.has(material)) return;
+    disposedMaterials.add(material);
+    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
+      if (
+        value &&
+        typeof value === 'object' &&
+        'isTexture' in value &&
+        (value as { isTexture?: boolean }).isTexture
+      ) {
+        const tex = value as THREE.Texture;
+        if (!disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+    }
+    material.dispose();
+  };
+
+  scene.traverse((obj) => {
+    if ('geometry' in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === 'function') {
+      const geo = obj.geometry as THREE.BufferGeometry;
+      if (!disposedGeometries.has(geo)) {
+        disposedGeometries.add(geo);
+        geo.dispose();
+      }
+    }
+    if ('material' in obj && obj.material) {
+      const mat = obj.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) {
+        mat.forEach(disposeMaterial);
+      } else {
+        disposeMaterial(mat);
+      }
+    }
+  });
+}
+
+export default function CorridorScene3D({
+  config,
+  braking,
+  capacity,
+  isPlaying,
+  onTogglePlay,
+  resetCameraToken,
+  onResetCamera,
+  t,
+}: CorridorScene3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsRef = useRef<HTMLSpanElement | null>(null);
   const cameraPresetRef = useRef<CameraPreset>('corridor');
   const corridorReturnRef = useRef<boolean>(false);
+  const camTransitionRef = useRef<boolean>(false);
   const configRef = useRef(config);
   const brakingRef = useRef(braking);
+  const isPlayingRef = useRef(isPlaying);
+  const reducedMotionRef = useRef(false);
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('corridor');
   const [webglFailed, setWebglFailed] = useState(false);
+
+  isPlayingRef.current = isPlaying;
 
   useEffect(() => {
     configRef.current = config;
@@ -282,7 +345,30 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
 
   useEffect(() => {
     cameraPresetRef.current = cameraPreset;
+    camTransitionRef.current = true;
   }, [cameraPreset]);
+
+  useEffect(() => {
+    if (resetCameraToken > 0) {
+      setCameraPreset('corridor');
+      cameraPresetRef.current = 'corridor';
+      corridorReturnRef.current = true;
+      camTransitionRef.current = true;
+    }
+  }, [resetCameraToken]);
+
+  useEffect(() => {
+    const mq = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null;
+    if (!mq) return;
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => {
+      mq.removeEventListener?.('change', onChange);
+    };
+  }, []);
 
   useEffect(() => {
     const host = mountRef.current;
@@ -483,13 +569,46 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
       });
     }
 
-    const clock = new THREE.Clock();
-    let animId = 0;
+    controls.addEventListener('start', () => {
+      corridorReturnRef.current = false;
+      camTransitionRef.current = false;
+    });
 
-    const animate = () => {
+    const desiredPos = new THREE.Vector3(20, 15.5, 25);
+    const desiredLook = new THREE.Vector3(0, deckY + 0.8, 0);
+    const homePos = new THREE.Vector3(20, 15.5, 25);
+    const homeLook = new THREE.Vector3(0, deckY + 0.8, 0);
+    const topDownPos = new THREE.Vector3(0, 44, 15);
+    const topDownLook = new THREE.Vector3(0, deckY, 0);
+
+    let animId = 0;
+    let isRunning = false;
+    let isTabHidden = document.hidden;
+    let isInView = true;
+    let lastFrameMs = performance.now();
+    let simTime = 0;
+    let fpsSampleStart = lastFrameMs;
+    let fpsFrameCount = 0;
+
+    const updateTelemetryBadge = (text: string) => {
+      if (fpsRef.current) {
+        fpsRef.current.textContent = text;
+      }
+    };
+
+    const animate = (now: number) => {
+      if (!isRunning || document.hidden || !isInView) {
+        isRunning = false;
+        return;
+      }
       animId = window.requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.elapsedTime;
+      const delta = Math.max(0, (now - lastFrameMs) / 1000);
+      lastFrameMs = now;
+      const dt = Math.min(delta, 0.05);
+      const motionScale = reducedMotionRef.current ? 0.18 : 1.0;
+      const simDt = isPlayingRef.current ? dt * motionScale : 0;
+      simTime += simDt;
+      const elapsed = simTime;
       const curCfg = configRef.current;
       const curBraking = brakingRef.current;
 
@@ -512,7 +631,7 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
       // Animate EMU trains and their Moving-Block ribbons
       trains.forEach((rig, idx) => {
         const speedFactor = rig.isBraking && curCfg.regenPulseActive ? 0.78 : 1.0;
-        rig.x += rig.direction * worldSpeed * speedFactor * dt;
+        rig.x += rig.direction * worldSpeed * speedFactor * simDt;
         if (rig.direction === 1 && rig.x > 74) rig.x = -74;
         if (rig.direction === -1 && rig.x < -74) rig.x = 74;
         rig.group.position.x = rig.x;
@@ -534,7 +653,7 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
         const arcMat = rig.regenArc.material as THREE.MeshBasicMaterial;
         const showRegen = rig.isBraking && curCfg.regenPulseActive;
         arcMat.opacity = showRegen ? 0.45 + 0.4 * Math.abs(Math.sin(elapsed * 6.0 + idx)) : 0.0;
-        const pulseScale = 1.0 + 0.35 * Math.sin(elapsed * 6.0 + idx);
+        const pulseScale = reducedMotionRef.current ? 1.0 : 1.0 + 0.35 * Math.sin(elapsed * 6.0 + idx);
         rig.regenArc.scale.set(pulseScale, pulseScale, 1.0);
       });
 
@@ -542,42 +661,106 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
       pulseParticles.forEach((p, idx) => {
         p.mesh.visible = curCfg.regenPulseActive;
         if (curCfg.regenPulseActive) {
-          p.x += p.velocity * dt;
+          p.x += p.velocity * simDt;
           if (p.x > 78) p.x = -78;
           if (p.x < -78) p.x = 78;
           p.mesh.position.x = p.x;
-          const s = 0.85 + 0.35 * Math.sin(elapsed * 8.0 + idx);
+          const s = reducedMotionRef.current ? 1.0 : 0.85 + 0.35 * Math.sin(elapsed * 8.0 + idx);
           p.mesh.scale.setScalar(s);
         }
       });
 
-      // Camera Preset Transitions
+      // Silky frame-rate-independent exponential Camera Preset Transitions
       const preset = cameraPresetRef.current;
+      const camAlpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
       if (preset === 'cab') {
         const leadTrain = trains[0];
-        const desiredPos = new THREE.Vector3(leadTrain.x - 11.5, deckY + 4.4, leadTrain.trackZ + 0.35);
-        const desiredLook = new THREE.Vector3(leadTrain.x + 24, deckY + 1.4, leadTrain.trackZ);
-        camera.position.lerp(desiredPos, 0.09);
-        controls.target.lerp(desiredLook, 0.12);
-      } else if (preset === 'topdown') {
-        camera.position.lerp(new THREE.Vector3(0, 44, 15), 0.07);
-        controls.target.lerp(new THREE.Vector3(0, deckY, 0), 0.08);
-      } else {
-        if (corridorReturnRef.current) {
-          const homePos = new THREE.Vector3(20, 15.5, 25);
-          camera.position.lerp(homePos, 0.09);
-          if (camera.position.distanceTo(homePos) < 0.2) {
-            corridorReturnRef.current = false;
-          }
+        desiredPos.set(leadTrain.x - 11.5, deckY + 4.4, leadTrain.trackZ + 0.35);
+        desiredLook.set(leadTrain.x + 24, deckY + 1.4, leadTrain.trackZ);
+        camera.position.lerp(desiredPos, camAlpha);
+        controls.target.lerp(desiredLook, camAlpha);
+      } else if (preset === 'topdown' && camTransitionRef.current) {
+        camera.position.lerp(topDownPos, camAlpha);
+        controls.target.lerp(topDownLook, camAlpha);
+        if (
+          camera.position.distanceToSquared(topDownPos) < 0.0004 &&
+          controls.target.distanceToSquared(topDownLook) < 0.0004
+        ) {
+          camTransitionRef.current = false;
         }
-        controls.target.lerp(new THREE.Vector3(0, deckY + 0.8, 0), 0.06);
+      } else if (corridorReturnRef.current) {
+        camera.position.lerp(homePos, camAlpha);
+        controls.target.lerp(homeLook, camAlpha);
+        if (
+          camera.position.distanceToSquared(homePos) < 0.0004 &&
+          controls.target.distanceToSquared(homeLook) < 0.0004
+        ) {
+          corridorReturnRef.current = false;
+          camTransitionRef.current = false;
+        }
       }
 
       controls.update();
       renderer.render(scene, camera);
+
+      fpsFrameCount += 1;
+      const sampleElapsed = now - fpsSampleStart;
+      if (sampleElapsed >= 500) {
+        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
+        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
+        const modeTag = !isPlayingRef.current ? 'PAUSED' : reducedMotionRef.current ? 'REDUCED' : 'LIVE';
+        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
+        fpsSampleStart = now;
+        fpsFrameCount = 0;
+      }
     };
 
-    animate();
+    const startLoop = () => {
+      if (isRunning || isTabHidden || !isInView) return;
+      isRunning = true;
+      lastFrameMs = performance.now();
+      fpsSampleStart = lastFrameMs;
+      fpsFrameCount = 0;
+      animId = window.requestAnimationFrame(animate);
+    };
+
+    const stopLoop = () => {
+      if (!isRunning) return;
+      isRunning = false;
+      window.cancelAnimationFrame(animId);
+      animId = 0;
+      updateTelemetryBadge('0 FPS · IDLE');
+    };
+
+    const handleVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (isTabHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInView = entry.isIntersecting;
+          if (!isInView) {
+            stopLoop();
+          } else {
+            startLoop();
+          }
+        },
+        { threshold: 0.05 },
+      );
+      observer.observe(host);
+    }
+
+    startLoop();
 
     const handleResize = () => {
       if (!host) return;
@@ -591,19 +774,12 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
     window.addEventListener('resize', handleResize);
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      observer?.disconnect();
       window.removeEventListener('resize', handleResize);
-      window.cancelAnimationFrame(animId);
+      stopLoop();
       controls.dispose();
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
-          }
-        }
-      });
+      disposeThreeScene(scene);
       renderer.dispose();
       host.replaceChildren();
     };
@@ -611,6 +787,7 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
 
   const handleCameraSelect = (preset: CameraPreset) => {
     setCameraPreset(preset);
+    camTransitionRef.current = true;
     if (preset === 'corridor') {
       corridorReturnRef.current = true;
     }
@@ -624,6 +801,12 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
           <p className="panel-subtitle">{t.scene3d.subtitle}</p>
         </div>
         <div className="camera-bar" role="group" aria-label="3D Camera presets">
+          <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
+            <span className={`telemetry-dot ${isPlaying ? 'live' : 'paused'}`} />
+            <span ref={fpsRef} className="tabular">
+              {isPlaying ? '60 FPS · 16.7ms · LIVE' : '0 FPS · PAUSED'}
+            </span>
+          </div>
           <button
             type="button"
             className={`cam-btn ${cameraPreset === 'corridor' ? 'active' : ''}`}
@@ -644,6 +827,21 @@ export default function CorridorScene3D({ config, braking, capacity, t }: Corrid
             onClick={() => handleCameraSelect('topdown')}
           >
             {t.scene3d.camTopdown}
+          </button>
+          <button
+            type="button"
+            className="cam-btn"
+            onClick={onTogglePlay}
+            aria-pressed={!isPlaying}
+          >
+            {isPlaying ? t.scene3d.btnPause : t.scene3d.btnPlay}
+          </button>
+          <button
+            type="button"
+            className="cam-btn"
+            onClick={onResetCamera}
+          >
+            {t.scene3d.btnResetCam}
           </button>
         </div>
       </div>

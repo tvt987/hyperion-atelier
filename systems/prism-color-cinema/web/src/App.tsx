@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   computeGamutCoverage,
   GradeParameters,
@@ -7,6 +7,7 @@ import {
 } from "./engine/colorScience";
 import { GradingConsole } from "./components/GradingConsole";
 import { Lang, TRANSLATIONS } from "./i18n/translations";
+import type { CameraPresetId } from "./components/ThreeGamutViewport";
 
 const GamutLatticeTab = lazy(() => import("./components/GamutLatticeTab"));
 const ScopesToneMapTab = lazy(() => import("./components/ScopesToneMapTab"));
@@ -32,8 +33,54 @@ export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>("en");
   const [activeTab, setActiveTab] = useState<TabId>("gamut");
   const [grade, setGrade] = useState<GradeParameters>(INITIAL_STUDIO_GRADE);
+  const [cameraPreset, setCameraPreset] = useState<CameraPresetId>("GAMUT");
+  const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === "1") {
+        setActiveTab("gamut");
+      } else if (event.key === "2") {
+        setActiveTab("scopes");
+      } else if (event.key === "3") {
+        setActiveTab("checker");
+      } else if (event.key === "4") {
+        setActiveTab("export");
+      } else if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        setIsPlaying((prev) => !prev);
+      } else if (event.key === "r" || event.key === "R") {
+        setCameraPreset("GAMUT");
+        setCameraResetSignal((n) => n + 1);
+      } else if (event.key === "l" || event.key === "L") {
+        setLang((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === "Escape") {
+        setShowShortcuts(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const gamutCoverage = useMemo(() => computeGamutCoverage(), []);
   const pipeline = useMemo(
@@ -99,6 +146,17 @@ export const App: React.FC = () => {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            className={`shortcut-trigger-btn ${showShortcuts ? "active" : ""}`}
+            onClick={() => setShowShortcuts((prev) => !prev)}
+            aria-expanded={showShortcuts}
+            aria-label={t.shortcutsTitle}
+            title={`${t.shortcutsTitle} (?)`}
+          >
+            ?
+          </button>
 
           <div className="lang-toggle" role="group" aria-label="Language switch">
             <button
@@ -184,7 +242,16 @@ export const App: React.FC = () => {
         <div className="workspace-stage">
           <Suspense fallback={<div className="panel-loading">{t.loadingPanel}</div>}>
             {activeTab === "gamut" && (
-              <GamutLatticeTab pipeline={pipeline} gamutCoverage={gamutCoverage} t={t} />
+              <GamutLatticeTab
+                pipeline={pipeline}
+                gamutCoverage={gamutCoverage}
+                cameraPreset={cameraPreset}
+                onCameraPresetChange={setCameraPreset}
+                cameraResetSignal={cameraResetSignal}
+                isPlaying={isPlaying}
+                onTogglePlay={() => setIsPlaying((prev) => !prev)}
+                t={t}
+              />
             )}
             {activeTab === "scopes" && (
               <ScopesToneMapTab pipeline={pipeline} gamutCoverage={gamutCoverage} t={t} />
@@ -206,6 +273,34 @@ export const App: React.FC = () => {
           />
         )}
       </main>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-pill"
+          role="dialog"
+          aria-label={t.shortcutsTitle}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcutsTitle}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcutClose}
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-legend-grid">
+            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcutTabs}</span></div>
+            <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcutPlayPause}</span></div>
+            <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcutResetCam}</span></div>
+            <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcutLanguage}</span></div>
+            <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcutToggleLegend}</span></div>
+          </div>
+        </aside>
+      )}
 
       <footer className="studio-footer">
         <span>{t.footerLine}</span>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef } from "react";
 import type {
   AuvSwathResponse,
   SitePreset,
@@ -19,6 +19,11 @@ interface Swath3DTabProps {
   setFrequencyKhz: (val: number) => void;
   auvSpeedMs: number;
   setAuvSpeedMs: (val: number) => void;
+  cameraPreset: CameraPreset;
+  setCameraPreset: (val: CameraPreset) => void;
+  cameraResetSignal: number;
+  scanning: boolean;
+  onToggleScanning: () => void;
   auvResult: AuvSwathResponse;
   t: TranslationBundle;
 }
@@ -34,11 +39,15 @@ export default function Swath3DTab({
   setFrequencyKhz,
   auvSpeedMs,
   setAuvSpeedMs,
+  cameraPreset,
+  setCameraPreset,
+  cameraResetSignal,
+  scanning,
+  onToggleScanning,
   auvResult,
   t,
 }: Swath3DTabProps) {
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("TRENCH");
-  const [scanning, setScanning] = useState(true);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
 
   const { swathGeometry, sonarBudget } = auvResult;
   const beams = swathGeometry.beams;
@@ -73,6 +82,14 @@ export default function Swath3DTab({
             <p className="panel-sub">{t.tab1.viewportSubtitle}</p>
           </div>
           <div className="camera-toolbar" role="group" aria-label="Camera Presets">
+            <span
+              className="fps-telemetry-pill"
+              data-testid="fps-telemetry-pill"
+              aria-label={t.shortcuts.fpsLabel}
+            >
+              <span className="fps-dot" />
+              <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+            </span>
             {(
               [
                 ["TRENCH", t.cameras.trench],
@@ -92,7 +109,7 @@ export default function Swath3DTab({
             <button
               type="button"
               className="cam-btn cam-btn-amber"
-              onClick={() => setScanning((prev) => !prev)}
+              onClick={onToggleScanning}
             >
               {scanning ? t.cameras.pause : t.cameras.resume}
             </button>
@@ -113,7 +130,9 @@ export default function Swath3DTab({
               swathAngleDeg={swathAngleDeg}
               auvSpeedMs={auvSpeedMs}
               cameraPreset={cameraPreset}
+              cameraResetSignal={cameraResetSignal}
               scanning={scanning}
+              fpsPillRef={fpsPillRef}
               t={t}
             />
           </Suspense>

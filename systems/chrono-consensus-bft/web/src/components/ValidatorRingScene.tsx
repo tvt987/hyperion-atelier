@@ -13,6 +13,9 @@ interface ValidatorRingSceneProps {
   round: RoundExecutionResult;
   selectedValidatorId: string;
   onSelectValidator: (id: string) => void;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  cameraResetSignal?: number;
 }
 
 interface BeamTracker {
@@ -268,24 +271,43 @@ export default function ValidatorRingScene({
   t,
   round,
   selectedValidatorId,
-  onSelectValidator
+  onSelectValidator,
+  isPlaying,
+  onTogglePlay,
+  cameraResetSignal = 0
 }: ValidatorRingSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('RING');
   const [autoOrbit, setAutoOrbit] = useState<boolean>(true);
   const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
 
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
   const autoOrbitRef = useRef<boolean>(autoOrbit);
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  const cameraLerpActiveRef = useRef<boolean>(true);
   const onSelectRef = useRef(onSelectValidator);
 
   useEffect(() => {
     cameraPresetRef.current = cameraPreset;
+    cameraLerpActiveRef.current = true;
   }, [cameraPreset]);
 
   useEffect(() => {
     autoOrbitRef.current = autoOrbit;
   }, [autoOrbit]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
+    if (cameraResetSignal > 0) {
+      setCameraPreset('RING');
+      cameraPresetRef.current = 'RING';
+      cameraLerpActiveRef.current = true;
+    }
+  }, [cameraResetSignal]);
 
   useEffect(() => {
     onSelectRef.current = onSelectValidator;
@@ -338,10 +360,11 @@ export default function ValidatorRingScene({
     controls.maxPolarAngle = Math.PI * 0.47;
     controls.target.set(0, 1.35, 0);
 
-    // Pause automatic camera snap if user drags manually
+    // Pause automatic camera transition if user drags manually
     let userDragging = false;
     const onControlStart = () => {
       userDragging = true;
+      cameraLerpActiveRef.current = false;
       setAutoOrbit(false);
     };
     const onControlEnd = () => {
@@ -711,11 +734,76 @@ export default function ValidatorRingScene({
     const desiredTarget = new THREE.Vector3(0, 1.35, 0);
 
     let rafId = 0;
-    const clock = new THREE.Clock();
+    let isRunning = false;
+    let isDisposed = false;
+    let isDocumentVisible = !document.hidden;
+    let isViewportVisible = true;
+    let lastTime = performance.now();
+    let tSec = 0;
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
+    let avgFrameMs = 16.7;
 
-    const animate = () => {
+    const reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
+
+    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      isRunning = false;
+      if (fpsPillRef.current && !isDisposed) {
+        fpsPillRef.current.textContent = isDocumentVisible ? 'IDLE | OFFSCREEN' : 'PAUSED | HIDDEN';
+      }
+    };
+
+    const startLoop = () => {
+      if (isRunning || !shouldRun()) return;
+      isRunning = true;
+      lastTime = performance.now();
+      fpsLastSample = lastTime;
+      fpsFrames = 0;
       rafId = requestAnimationFrame(animate);
-      const tSec = clock.getElapsedTime();
+    };
+
+    const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
+      rafId = requestAnimationFrame(animate);
+      const rawDeltaMs = Math.max(0, now - lastTime);
+      const dt = Math.min(rawDeltaMs / 1000, 0.05);
+      lastTime = now;
+
+      fpsFrames += 1;
+      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
+        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
+      }
+      const sampleElapsed = now - fpsLastSample;
+      if (sampleElapsed >= 500) {
+        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
+        if (fpsPillRef.current) {
+          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
+        }
+        fpsFrames = 0;
+        fpsLastSample = now;
+      }
+
+      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
+      if (isPlayingRef.current) {
+        tSec += dt * motionScale;
+      }
 
       crystalCore.rotation.y = tSec * 0.65;
       crystalCore.position.y = 2.65 + Math.sin(tSec * 2.1) * 0.16;
@@ -747,7 +835,7 @@ export default function ValidatorRingScene({
         updateLightningGeometry(bolt.line.geometry, bolt.start, bolt.end, tSec, bolt.phaseOffset);
       }
 
-      if (!userDragging) {
+      if (!userDragging && (cameraLerpActiveRef.current || (autoOrbitRef.current && cameraPresetRef.current === 'RING'))) {
         const preset = cameraPresetRef.current;
         if (preset === 'TOP_DOWN') {
           desiredCamPos.set(0, 18.8, 0.25);
@@ -761,39 +849,86 @@ export default function ValidatorRingScene({
           );
           desiredTarget.set(Math.cos(leaderAngle) * 2.2, 2.0, Math.sin(leaderAngle) * 2.2);
         } else {
-          const orbitAngle = autoOrbitRef.current ? 0.35 + tSec * 0.14 : 0.35;
+          const orbitAngle = autoOrbitRef.current && !prefersReducedMotion ? 0.35 + tSec * 0.14 : 0.35;
           desiredCamPos.set(Math.sin(orbitAngle) * 17.2, 10.6, Math.cos(orbitAngle) * 17.2);
           desiredTarget.set(0, 1.35, 0);
         }
 
-        camera.position.lerp(desiredCamPos, 0.055);
-        controls.target.lerp(desiredTarget, 0.06);
+        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-6.5 * dt);
+        camera.position.lerp(desiredCamPos, camAlpha);
+        controls.target.lerp(desiredTarget, camAlpha);
+        if (
+          cameraLerpActiveRef.current &&
+          !(autoOrbitRef.current && preset === 'RING') &&
+          camera.position.distanceTo(desiredCamPos) < 0.08 &&
+          controls.target.distanceTo(desiredTarget) < 0.08
+        ) {
+          cameraLerpActiveRef.current = false;
+        }
       }
 
       controls.update();
       renderer?.render(scene, camera);
     };
 
-    animate();
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isViewportVisible = entry ? entry.isIntersecting : true;
+          if (isViewportVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      intersectionObserver.observe(container);
+    }
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      isDisposed = true;
+      stopLoop();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
       controls.removeEventListener('end', onControlEnd);
       renderer?.domElement.removeEventListener('pointerdown', handlePointerDown);
       controls.dispose();
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
-          obj.geometry.dispose();
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.LineSegments ||
+          obj instanceof THREE.LineLoop ||
+          obj instanceof THREE.Points
+        ) {
+          obj.geometry?.dispose();
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
           } else {
-            obj.material.dispose();
+            obj.material?.dispose();
           }
         }
       });
       renderer?.dispose();
+      container.replaceChildren();
     };
   }, [round, selectedValidatorId]);
 
@@ -807,29 +942,56 @@ export default function ValidatorRingScene({
           </h2>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span
+              className="fps-telemetry-pill"
+              data-testid="fps-telemetry-pill"
+              aria-label={t.fpsLabel}
+            >
+              <span className="fps-dot" />
+              <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+            </span>
+
             <div className="camera-group" role="group" aria-label="3D Camera presets">
               <button
                 type="button"
                 className={`cam-btn ${cameraPreset === 'RING' ? 'active' : ''}`}
-                onClick={() => setCameraPreset('RING')}
+                onClick={() => {
+                  setCameraPreset('RING');
+                  cameraLerpActiveRef.current = true;
+                }}
               >
                 {t.camRing}
               </button>
               <button
                 type="button"
                 className={`cam-btn ${cameraPreset === 'LEADER' ? 'active' : ''}`}
-                onClick={() => setCameraPreset('LEADER')}
+                onClick={() => {
+                  setCameraPreset('LEADER');
+                  cameraLerpActiveRef.current = true;
+                }}
               >
                 {t.camLeader}
               </button>
               <button
                 type="button"
                 className={`cam-btn ${cameraPreset === 'TOP_DOWN' ? 'active' : ''}`}
-                onClick={() => setCameraPreset('TOP_DOWN')}
+                onClick={() => {
+                  setCameraPreset('TOP_DOWN');
+                  cameraLerpActiveRef.current = true;
+                }}
               >
                 {t.camTopDown}
               </button>
             </div>
+
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ padding: '5px 10px', fontSize: '11px' }}
+              onClick={onTogglePlay}
+            >
+              {isPlaying ? t.simRunning : t.simPaused}
+            </button>
 
             <button
               type="button"

@@ -6,9 +6,17 @@ interface SwissStationHeaderProps {
   t: TranslationDictionary;
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
+  showShortcuts: boolean;
+  onToggleShortcuts: () => void;
 }
 
-export function SwissStationHeader({ t, locale, onLocaleChange }: SwissStationHeaderProps) {
+export function SwissStationHeader({
+  t,
+  locale,
+  onLocaleChange,
+  showShortcuts,
+  onToggleShortcuts,
+}: SwissStationHeaderProps) {
   const [seconds, setSeconds] = useState(22);
 
   useEffect(() => {
@@ -87,6 +95,17 @@ export function SwissStationHeader({ t, locale, onLocaleChange }: SwissStationHe
 
         <div className="header-actions">
           <div className="corridor-pill">{t.corridorName}</div>
+          <button
+            type="button"
+            className={`shortcut-trigger ${showShortcuts ? 'active' : ''}`}
+            onClick={onToggleShortcuts}
+            aria-expanded={showShortcuts}
+            aria-label={t.shortcuts.title}
+            title={`${t.shortcuts.title} (?)`}
+          >
+            <kbd>?</kbd>
+            <span>{t.shortcuts.buttonLabel}</span>
+          </button>
           <div className="lang-toggle" role="group" aria-label="Language switch">
             <button
               type="button"

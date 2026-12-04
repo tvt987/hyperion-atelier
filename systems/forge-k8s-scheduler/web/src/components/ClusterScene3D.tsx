@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { NodeAllocationSnapshot } from "../engine/types";
@@ -13,6 +13,9 @@ interface ClusterScene3DProps {
   isConsolidatedMode: boolean;
   cameraPreset: CameraPreset;
   autoOrbit: boolean;
+  isPlaying: boolean;
+  resetCameraToken: number;
+  fpsRef?: RefObject<HTMLSpanElement | null>;
   t: Translations;
 }
 
@@ -43,6 +46,50 @@ const NODE_Y_OFFSETS: Record<string, number> = {
   "gpu-h100-d2": 1.15,
 };
 
+function disposeObjectTree(root: THREE.Object3D): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
+  const disposeMaterial = (material: THREE.Material) => {
+    if (disposedMaterials.has(material)) return;
+    disposedMaterials.add(material);
+    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
+      if (
+        value &&
+        typeof value === "object" &&
+        "isTexture" in value &&
+        (value as { isTexture?: boolean }).isTexture
+      ) {
+        const tex = value as THREE.Texture;
+        if (!disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+    }
+    material.dispose();
+  };
+
+  root.traverse((obj) => {
+    if ("geometry" in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === "function") {
+      const geo = obj.geometry as THREE.BufferGeometry;
+      if (!disposedGeometries.has(geo)) {
+        disposedGeometries.add(geo);
+        geo.dispose();
+      }
+    }
+    if ("material" in obj && obj.material) {
+      const mat = obj.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) {
+        mat.forEach(disposeMaterial);
+      } else {
+        disposeMaterial(mat);
+      }
+    }
+  });
+}
+
 export default function ClusterScene3D({
   nodes,
   selectedNodeId,
@@ -50,6 +97,9 @@ export default function ClusterScene3D({
   isConsolidatedMode,
   cameraPreset,
   autoOrbit,
+  isPlaying,
+  resetCameraToken,
+  fpsRef,
   t,
 }: ClusterScene3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -60,14 +110,32 @@ export default function ClusterScene3D({
   const consolidatedRef = useRef(isConsolidatedMode);
   const presetRef = useRef(cameraPreset);
   const autoOrbitRef = useRef(autoOrbit);
+  const isPlayingRef = useRef(isPlaying);
+  const resetTokenRef = useRef(resetCameraToken);
   const onSelectRef = useRef(onSelectNode);
+  const reducedMotionRef = useRef(false);
 
   nodesRef.current = nodes;
   selectedRef.current = selectedNodeId;
   consolidatedRef.current = isConsolidatedMode;
   presetRef.current = cameraPreset;
   autoOrbitRef.current = autoOrbit;
+  isPlayingRef.current = isPlaying;
+  resetTokenRef.current = resetCameraToken;
   onSelectRef.current = onSelectNode;
+
+  useEffect(() => {
+    const mq = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
+    if (!mq) return;
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    mq.addEventListener?.("change", onChange);
+    return () => {
+      mq.removeEventListener?.("change", onChange);
+    };
+  }, []);
 
   const rebuildSceneMeshesRef = useRef<(() => void) | null>(null);
 
@@ -225,16 +293,7 @@ export default function ClusterScene3D({
       while (dynamicGroup.children.length > 0) {
         const child = dynamicGroup.children[0];
         dynamicGroup.remove(child);
-        child.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.geometry.dispose();
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach((m) => m.dispose());
-            } else {
-              obj.material.dispose();
-            }
-          }
-        });
+        disposeObjectTree(child);
       }
       animatedBlocks.length = 0;
       clickableMeshes.length = 0;
@@ -501,9 +560,14 @@ export default function ClusterScene3D({
 
     // Camera transition state
     let lastPreset = presetRef.current;
-    let cameraLerpAlpha = 1.0;
+    let lastResetToken = resetTokenRef.current;
+    let camTransitioning = false;
     const desiredCamPos = new THREE.Vector3(...CAMERA_VIEWS[lastPreset].pos);
     const desiredTarget = new THREE.Vector3(...CAMERA_VIEWS[lastPreset].target);
+
+    controls.addEventListener("start", () => {
+      camTransitioning = false;
+    });
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -517,55 +581,160 @@ export default function ClusterScene3D({
     resizeObserver.observe(container);
 
     let animId = 0;
-    const clock = new THREE.Clock();
+    let isRunning = false;
+    let isTabHidden = document.hidden;
+    let isInView = true;
+    let lastFrameMs = performance.now();
+    let simTime = 0;
+    let fpsSampleStart = lastFrameMs;
+    let fpsFrameCount = 0;
 
-    const animate = () => {
+    const updateTelemetryBadge = (text: string) => {
+      if (fpsRef?.current) {
+        fpsRef.current.textContent = text;
+      }
+    };
+
+    const animate = (now: number) => {
+      if (!isRunning || document.hidden || !isInView) {
+        isRunning = false;
+        return;
+      }
       animId = requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+      const delta = Math.max(0, (now - lastFrameMs) / 1000);
+      lastFrameMs = now;
+      const dt = Math.min(delta, 0.05);
+      const motionScale = reducedMotionRef.current ? 0.18 : 1.0;
+      if (isPlayingRef.current) {
+        simTime += dt * motionScale;
+      }
+      const elapsed = simTime;
 
-      if (presetRef.current !== lastPreset) {
+      if (presetRef.current !== lastPreset || resetTokenRef.current !== lastResetToken) {
         lastPreset = presetRef.current;
+        lastResetToken = resetTokenRef.current;
         desiredCamPos.set(...CAMERA_VIEWS[lastPreset].pos);
         desiredTarget.set(...CAMERA_VIEWS[lastPreset].target);
-        cameraLerpAlpha = 0.0;
+        camTransitioning = true;
       }
 
-      if (cameraLerpAlpha < 1.0) {
-        cameraLerpAlpha = Math.min(1.0, cameraLerpAlpha + 0.05);
-        camera.position.lerp(desiredCamPos, 0.1);
-        controls.target.lerp(desiredTarget, 0.1);
+      if (camTransitioning) {
+        const alpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
+        camera.position.lerp(desiredCamPos, alpha);
+        controls.target.lerp(desiredTarget, alpha);
+        if (
+          camera.position.distanceToSquared(desiredCamPos) < 0.0004 &&
+          controls.target.distanceToSquared(desiredTarget) < 0.0004
+        ) {
+          camera.position.copy(desiredCamPos);
+          controls.target.copy(desiredTarget);
+          camTransitioning = false;
+        }
       }
 
-      controls.autoRotate = autoOrbitRef.current;
+      controls.autoRotate = autoOrbitRef.current && isPlayingRef.current && !reducedMotionRef.current;
       controls.autoRotateSpeed = 0.75;
       controls.update();
 
-      // Smooth snap-in animation + subtle telemetry pulse on GPU pods
+      // Smooth frame-rate-independent snap-in animation + subtle telemetry pulse on GPU pods
+      const snapAlpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-9.0 * dt);
       for (const item of animatedBlocks) {
-        item.mesh.position.y += (item.targetY - item.mesh.position.y) * 0.14;
-        item.mesh.scale.y += (item.targetScaleY - item.mesh.scale.y) * 0.14;
+        item.mesh.position.y += (item.targetY - item.mesh.position.y) * snapAlpha;
+        item.mesh.scale.y += (item.targetScaleY - item.mesh.scale.y) * snapAlpha;
         const mat = item.mesh.material as THREE.MeshStandardMaterial;
-        const amp = item.isWarning ? 0.35 : 0.12;
+        const amp = reducedMotionRef.current ? 0 : item.isWarning ? 0.35 : 0.12;
         const speed = item.isWarning ? 4.5 : 2.1;
         mat.emissiveIntensity =
           item.baseEmissive + Math.sin(elapsed * speed + item.pulsePhase) * amp;
       }
 
       renderer.render(scene, camera);
+
+      fpsFrameCount += 1;
+      const sampleElapsed = now - fpsSampleStart;
+      if (sampleElapsed >= 500) {
+        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
+        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
+        const modeTag = !isPlayingRef.current ? "PAUSED" : reducedMotionRef.current ? "REDUCED" : "LIVE";
+        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
+        fpsSampleStart = now;
+        fpsFrameCount = 0;
+      }
     };
 
-    animate();
+    const startLoop = () => {
+      if (isRunning || isTabHidden || !isInView) return;
+      isRunning = true;
+      lastFrameMs = performance.now();
+      fpsSampleStart = lastFrameMs;
+      fpsFrameCount = 0;
+      animId = requestAnimationFrame(animate);
+    };
+
+    const stopLoop = () => {
+      if (!isRunning) return;
+      isRunning = false;
+      cancelAnimationFrame(animId);
+      animId = 0;
+      updateTelemetryBadge("0 FPS · IDLE");
+    };
+
+    const handleVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (isTabHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInView = entry.isIntersecting;
+          if (!isInView) {
+            stopLoop();
+          } else {
+            startLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(container);
+    }
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      observer?.disconnect();
+      stopLoop();
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       controls.dispose();
       disposeDynamic();
+      scene.traverse((obj) => {
+        if ("geometry" in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === "function") {
+          (obj.geometry as THREE.BufferGeometry).dispose();
+        }
+        if ("material" in obj && obj.material) {
+          const m = obj.material as THREE.Material | THREE.Material[];
+          if (Array.isArray(m)) {
+            m.forEach((mat) => mat.dispose());
+          } else {
+            m.dispose();
+          }
+        }
+      });
       renderer.dispose();
+      container.replaceChildren();
     };
-  }, []);
+  }, [fpsRef]);
 
   useEffect(() => {
     rebuildSceneMeshesRef.current?.();

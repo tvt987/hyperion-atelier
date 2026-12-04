@@ -85,6 +85,16 @@ export interface TranslationStrings {
   inGamut: string;
   outOfGamut: string;
   footerLine: string;
+  playTurntable: string;
+  pauseTurntable: string;
+  fpsLabel: string;
+  shortcutsTitle: string;
+  shortcutTabs: string;
+  shortcutPlayPause: string;
+  shortcutResetCam: string;
+  shortcutLanguage: string;
+  shortcutToggleLegend: string;
+  shortcutClose: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
@@ -111,7 +121,7 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     camChromaticity: "CHROMATICITY",
     viewportTitle: "3D OKLab Gamut Volume & Deformable 9x9x9 RGB LUT Lattice",
     viewportSubtitle: "Volumetric hull comparison (sRGB / P3 / Rec.2020 / ACEScg) with real-time 729-node LUT warp",
-    viewportHint: "Drag to orbit | Scroll to zoom | Presets snap camera",
+    viewportHint: "Drag to orbit | Scroll to zoom | Presets glide camera smoothly",
     layerSrgb: "sRGB / Rec.709",
     layerP3: "Display P3",
     layerRec2020: "Rec.2020",
@@ -173,6 +183,16 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     inGamut: "IN GAMUT",
     outOfGamut: "OUT OF GAMUT",
     footerLine: "Prism Color Cinema v3.0 | ACES 2.0 AP1 + Bradford D60/D65 + OKLab + CIEDE2000 + Iridas 33x33x33 .cube",
+    playTurntable: "PLAY",
+    pauseTurntable: "PAUSE",
+    fpsLabel: "FRAME TELEMETRY",
+    shortcutsTitle: "Studio Shortcuts",
+    shortcutTabs: "Switch Mastering Modules",
+    shortcutPlayPause: "Play / Pause Turntable",
+    shortcutResetCam: "Reset 3D Camera",
+    shortcutLanguage: "Toggle EN / VI",
+    shortcutToggleLegend: "Toggle Legend",
+    shortcutClose: "Close",
   },
   vi: {
     brandTitle: "PRISM COLOR CINEMA",
@@ -259,5 +279,15 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     inGamut: "TRONG GAMUT",
     outOfGamut: "VUOT GAMUT",
     footerLine: "Prism Color Cinema v3.0 | ACES 2.0 AP1 + Bradford D60/D65 + OKLab + CIEDE2000 + Iridas 33x33x33 .cube",
+    playTurntable: "CHAY",
+    pauseTurntable: "TAM DUNG",
+    fpsLabel: "NHIP KHUNG HINH",
+    shortcutsTitle: "Phim tat Studio",
+    shortcutTabs: "Chuyen Mo-dun Chinh mau",
+    shortcutPlayPause: "Chay / Tam dung Xoay Gamut",
+    shortcutResetCam: "Dat lai Goc nhin 3D",
+    shortcutLanguage: "Doi Ngon ngu EN / VI",
+    shortcutToggleLegend: "An / Hien Bang Phim",
+    shortcutClose: "Dong",
   },
 };

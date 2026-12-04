@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { GamutCoverageResult, GradePipelineResult, SPACE_SPECS } from "../engine/colorScience";
 import { TranslationStrings } from "../i18n/translations";
 import {
@@ -10,11 +10,25 @@ import {
 interface GamutLatticeTabProps {
   pipeline: GradePipelineResult;
   gamutCoverage: GamutCoverageResult;
+  cameraPreset: CameraPresetId;
+  onCameraPresetChange: (preset: CameraPresetId) => void;
+  cameraResetSignal: number;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
   t: TranslationStrings;
 }
 
-const GamutLatticeTab: React.FC<GamutLatticeTabProps> = ({ pipeline, gamutCoverage, t }) => {
-  const [cameraPreset, setCameraPreset] = useState<CameraPresetId>("GAMUT");
+const GamutLatticeTab: React.FC<GamutLatticeTabProps> = ({
+  pipeline,
+  gamutCoverage,
+  cameraPreset,
+  onCameraPresetChange,
+  cameraResetSignal,
+  isPlaying,
+  onTogglePlay,
+  t,
+}) => {
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [layers, setLayers] = useState<GamutLayerVisibility>({
     sRGB: true,
     DisplayP3: true,
@@ -38,23 +52,40 @@ const GamutLatticeTab: React.FC<GamutLatticeTabProps> = ({ pipeline, gamutCovera
             <h2 className="card-title">{t.viewportTitle}</h2>
             <p className="card-sub">{t.viewportSubtitle}</p>
           </div>
-          <div className="cam-preset-group" role="group" aria-label="Camera presets">
-            {(
-              [
-                { id: "GAMUT" as const, label: t.camGamut },
-                { id: "LUT_LATTICE" as const, label: t.camLattice },
-                { id: "CHROMATICITY" as const, label: t.camChromaticity },
-              ] as const
-            ).map((cam) => (
+          <div className="stage-header-controls">
+            <span
+              className="fps-telemetry-pill"
+              data-testid="fps-telemetry-pill"
+              aria-label={t.fpsLabel}
+            >
+              <span className="fps-dot" />
+              <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+            </span>
+            <div className="cam-preset-group" role="group" aria-label="Camera presets">
+              {(
+                [
+                  { id: "GAMUT" as const, label: t.camGamut },
+                  { id: "LUT_LATTICE" as const, label: t.camLattice },
+                  { id: "CHROMATICITY" as const, label: t.camChromaticity },
+                ] as const
+              ).map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  className={`cam-btn ${cameraPreset === cam.id ? "active" : ""}`}
+                  onClick={() => onCameraPresetChange(cam.id)}
+                >
+                  {cam.label}
+                </button>
+              ))}
               <button
-                key={cam.id}
                 type="button"
-                className={`cam-btn ${cameraPreset === cam.id ? "active" : ""}`}
-                onClick={() => setCameraPreset(cam.id)}
+                className={`cam-btn ${!isPlaying ? "active" : ""}`}
+                onClick={onTogglePlay}
               >
-                {cam.label}
+                {isPlaying ? t.pauseTurntable : t.playTurntable}
               </button>
-            ))}
+            </div>
           </div>
         </div>
 
@@ -88,6 +119,9 @@ const GamutLatticeTab: React.FC<GamutLatticeTabProps> = ({ pipeline, gamutCovera
         <ThreeGamutViewport
           pipeline={pipeline}
           cameraPreset={cameraPreset}
+          cameraResetSignal={cameraResetSignal}
+          isPlaying={isPlaying}
+          fpsPillRef={fpsPillRef}
           layers={layers}
           t={t}
         />

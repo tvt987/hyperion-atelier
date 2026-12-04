@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EURO_PARTICIPANTS,
   clearPayment,
@@ -14,10 +14,15 @@ const SctPipelineTab = lazy(() => import('./components/SctPipelineTab'));
 const LiquidityNettingTab = lazy(() => import('./components/LiquidityNettingTab'));
 const IsoXmlExportTab = lazy(() => import('./components/IsoXmlExportTab'));
 
+const TAB_ORDER: readonly TabKey[] = ['hub3d', 'pipeline', 'netting', 'isoXml'];
+
 export default function App() {
   const [lang, setLang] = useState<Lang>('en');
   const [activeTab, setActiveTab] = useState<TabKey>('hub3d');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('NETWORK');
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [resetCameraToken, setResetCameraToken] = useState(0);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [scenario, setScenario] = useState<ScenarioPreset>('layering_ring');
   const [autoQuarantine, setAutoQuarantine] = useState(true);
   const [batchKey, setBatchKey] = useState<NettingBatchKey>('frankfurt_peak');
@@ -65,6 +70,59 @@ export default function App() {
 
   const quarantinedTxSet = useMemo(() => new Set(amlResult.quarantinedTxIds), [amlResult]);
 
+  const handleResetCamera = useCallback(() => {
+    setCameraPreset('NETWORK');
+    setResetCameraToken((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        (target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable))
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setShowShortcuts(false);
+        return;
+      }
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        const idx = Number(e.key) - 1;
+        setActiveTab(TAB_ORDER[idx]);
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        setIsPlaying((v) => !v);
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        handleResetCamera();
+        return;
+      }
+      if (e.key === 'l' || e.key === 'L') {
+        setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleResetCamera]);
+
   const handleScenarioClick = (next: ScenarioPreset) => {
     setScenario(next);
     if (next === 'layering_ring' || next === 'smurfing_burst') {
@@ -100,6 +158,17 @@ export default function App() {
               <span className="status-dot" />
               {t.badgeLive}
             </span>
+            <button
+              type="button"
+              className={`shortcut-trigger ${showShortcuts ? 'active' : ''}`}
+              onClick={() => setShowShortcuts((v) => !v)}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcuts.title}
+              title={`${t.shortcuts.title} (?)`}
+            >
+              <kbd>?</kbd>
+              <span>{t.shortcuts.buttonLabel}</span>
+            </button>
             <div className="lang-toggle" role="group" aria-label="Language switcher">
               <button
                 type="button"
@@ -203,6 +272,10 @@ export default function App() {
               amlResult={amlResult}
               cameraPreset={cameraPreset}
               onSelectCamera={setCameraPreset}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((v) => !v)}
+              resetCameraToken={resetCameraToken}
+              onResetCamera={handleResetCamera}
               scenario={scenario}
               onSelectScenario={handleScenarioClick}
               autoQuarantine={autoQuarantine}
@@ -244,6 +317,30 @@ export default function App() {
       </main>
 
       <footer className="sepa-footer">{t.footer}</footer>
+
+      {showShortcuts && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <strong>{t.shortcuts.title}</strong>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close"
+            >
+              ESC
+            </button>
+          </div>
+          <ul className="shortcut-list">
+            <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
+            <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
+            <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
+            <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
+            <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>
+          </ul>
+          <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
+        </aside>
+      )}
     </div>
   );
 }

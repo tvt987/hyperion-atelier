@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   analyzeEeg,
   decodeMotorImagery,
@@ -32,6 +32,9 @@ const BAND_COLORS: Record<keyof BandPowers, string> = {
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>("en");
   const [activeTab, setActiveTab] = useState<TabId>("cortical");
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   // Acquisition & DSP controls
   const [mentalState, setMentalState] = useState<MentalState>("left_hand");
@@ -51,6 +54,47 @@ export const App: React.FC = () => {
   const [stimulusSoaMs, setStimulusSoaMs] = useState<number>(175);
 
   const t = TRANSLATIONS[lang];
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === "1") {
+        setActiveTab("cortical");
+      } else if (event.key === "2") {
+        setActiveTab("spectral");
+      } else if (event.key === "3") {
+        setActiveTab("decoders");
+      } else if (event.key === "4") {
+        setActiveTab("calibration");
+      } else if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        setIsPlaying((prev) => !prev);
+      } else if (event.key === "r" || event.key === "R") {
+        setCameraResetSignal((n) => n + 1);
+      } else if (event.key === "l" || event.key === "L") {
+        setLang((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === "Escape") {
+        setShowShortcuts(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const handleStateSelect = (next: MentalState) => {
     setMentalState(next);
@@ -160,6 +204,16 @@ export const App: React.FC = () => {
               <span className="pulse-dot" />
               {t.dspOnline}
             </span>
+            <button
+              type="button"
+              className={`shortcut-trigger-btn ${showShortcuts ? "active" : ""}`}
+              onClick={() => setShowShortcuts((prev) => !prev)}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcuts.title}
+              title={`${t.shortcuts.title} (?)`}
+            >
+              ?
+            </button>
             <div className="lang-switch" role="group" aria-label="Language Switch">
               <button
                 type="button"
@@ -250,6 +304,9 @@ export const App: React.FC = () => {
                   mentalState={mentalState}
                   selectedChannel={selectedChannel}
                   onSelectChannel={setSelectedChannel}
+                  isPlaying={isPlaying}
+                  onTogglePlay={() => setIsPlaying((prev) => !prev)}
+                  cameraResetSignal={cameraResetSignal}
                   t={t}
                 />
               </Suspense>
@@ -513,6 +570,34 @@ export const App: React.FC = () => {
           </Suspense>
         )}
       </main>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-pill"
+          role="dialog"
+          aria-label={t.shortcuts.title}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcuts.title}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcuts.close}
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-legend-grid">
+            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></div>
+            <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></div>
+            <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></div>
+            <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcuts.language}</span></div>
+            <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcuts.toggleLegend}</span></div>
+          </div>
+        </aside>
+      )}
 
       <footer className="clinical-footer">
         <div className="footer-inner">

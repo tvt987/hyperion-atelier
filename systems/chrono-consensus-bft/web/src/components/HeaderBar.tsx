@@ -8,6 +8,8 @@ interface HeaderBarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   invariant: ProtocolInvariant;
+  showShortcuts: boolean;
+  onToggleShortcuts: () => void;
 }
 
 export function HeaderBar({
@@ -16,7 +18,9 @@ export function HeaderBar({
   onLangChange,
   activeTab,
   onTabChange,
-  invariant
+  invariant,
+  showShortcuts,
+  onToggleShortcuts
 }: HeaderBarProps) {
   const tabs: Array<{ id: ActiveTab; num: string; label: string }> = [
     { id: 'ring', num: '01', label: t.tabRing },
@@ -63,6 +67,17 @@ export function HeaderBar({
             <span className={`invariant-chip ${invariant.safetyProven ? 'safe' : 'breach'}`}>
               {invariant.safetyProven ? t.safetyProven : t.safetyBreach}
             </span>
+
+            <button
+              type="button"
+              className={`shortcut-trigger-btn ${showShortcuts ? 'active' : ''}`}
+              onClick={onToggleShortcuts}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcutsTitle}
+              title={`${t.shortcutsTitle} (?)`}
+            >
+              ?
+            </button>
 
             <div className="lang-toggle" role="group" aria-label="Language toggle">
               <button

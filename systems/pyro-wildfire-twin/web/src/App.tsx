@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_SIMULATION_PARAMS,
   FUEL_MODEL_LIST,
@@ -30,8 +30,52 @@ export default function App() {
   const [params, setParams] = useState<SpreadSimulationRequest>(DEFAULT_SIMULATION_PARAMS);
   const [baseDistanceKm, setBaseDistanceKm] = useState<number>(48);
   const [strategy, setStrategy] = useState<DispatchStrategy>("BALANCED");
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === "1") {
+        setActiveTab("terrain");
+      } else if (event.key === "2") {
+        setActiveTab("physics");
+      } else if (event.key === "3") {
+        setActiveTab("tankers");
+      } else if (event.key === "4") {
+        setActiveTab("export");
+      } else if (event.code === "Space" || event.key === " ") {
+        event.preventDefault();
+        setIsPlaying((prev) => !prev);
+      } else if (event.key === "r" || event.key === "R") {
+        setCameraResetSignal((n) => n + 1);
+      } else if (event.key === "l" || event.key === "L") {
+        setLocale((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === "Escape") {
+        setShowShortcuts(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const sim = useMemo(() => simulateSpread(params), [params]);
 
@@ -119,6 +163,17 @@ export default function App() {
             <span className="live-dot" />
             <span>{sim.extinguished ? t.extinguishedStatus : t.liveTwinStatus}</span>
           </span>
+
+          <button
+            type="button"
+            className={`shortcut-trigger-btn ${showShortcuts ? "shortcut-trigger-active" : ""}`}
+            onClick={() => setShowShortcuts((prev) => !prev)}
+            aria-expanded={showShortcuts}
+            aria-label={t.shortcutsTitle}
+            title={`${t.shortcutsTitle} (?)`}
+          >
+            ?
+          </button>
 
           <div className="lang-toggle" role="group" aria-label="Language">
             <button
@@ -223,6 +278,9 @@ export default function App() {
                 params={params}
                 sim={sim}
                 t={t}
+                isPlaying={isPlaying}
+                onTogglePlay={() => setIsPlaying((prev) => !prev)}
+                cameraResetSignal={cameraResetSignal}
                 onToggleRetardant={() => updateParams({ retardant_deployed: !params.retardant_deployed })}
               />
             </Suspense>
@@ -404,6 +462,34 @@ export default function App() {
           </Suspense>
         )}
       </main>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-pill"
+          role="dialog"
+          aria-label={t.shortcutsTitle}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcutsTitle}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcutClose}
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-legend-grid">
+            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcutTabs}</span></div>
+            <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcutPlayPause}</span></div>
+            <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcutResetCam}</span></div>
+            <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcutLanguage}</span></div>
+            <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcutToggleLegend}</span></div>
+          </div>
+        </aside>
+      )}
 
       <footer className="app-footer">
         <span>{t.footerLeft}</span>

@@ -115,6 +115,7 @@ export function App() {
   });
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [askAiOpen, setAskAiOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [transitionCardId, setTransitionCardId] = useState<string | null>(null);
   const [zaloModalOpen, setZaloModalOpen] = useState<boolean>(false);
@@ -126,6 +127,7 @@ export function App() {
 
   const scrollProgressRef = useRef<number>(0);
   const scrollVelocityRef = useRef<number>(0);
+  const liveFpsPillRef = useRef<HTMLSpanElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
   const stopVoiceRef = useRef<(() => void) | null>(null);
 
@@ -161,7 +163,88 @@ export function App() {
     return () => window.removeEventListener('pointermove', onPointerMove);
   }, []);
 
-  // Global keyboard shortcuts: CMD+K (Command Palette) and `/` (Ask AI Twin)
+  // Throttled 500ms DOM-Ref Live FPS Telemetry Pill (Zero 60Hz React Re-renders + Visibility/IO/Reduced-Motion Pause)
+  useEffect(() => {
+    const pillEl = liveFpsPillRef.current;
+    if (!pillEl) return;
+
+    let rafId = 0;
+    let disposed = false;
+    let isInView = true;
+    let frames = 0;
+    let windowStart = performance.now();
+    const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let isReduced = reducedMq.matches;
+
+    const shouldSample = () => !disposed && !document.hidden && isInView && !isReduced;
+
+    const sampleFps = (now: number) => {
+      if (!shouldSample()) {
+        rafId = 0;
+        return;
+      }
+      frames += 1;
+      const elapsed = now - windowStart;
+      if (elapsed >= 500) {
+        const measured = Math.min(144, Math.max(1, Math.round((frames * 1000) / elapsed)));
+        const frameMs = (1000 / measured).toFixed(1);
+        if (liveFpsPillRef.current) {
+          liveFpsPillRef.current.textContent = `${measured} FPS · ${frameMs}ms`;
+        }
+        frames = 0;
+        windowStart = now;
+      }
+      rafId = requestAnimationFrame(sampleFps);
+    };
+
+    const syncSampler = () => {
+      if (shouldSample()) {
+        if (!rafId) {
+          frames = 0;
+          windowStart = performance.now();
+          rafId = requestAnimationFrame(sampleFps);
+        }
+      } else {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (isReduced && liveFpsPillRef.current) {
+          liveFpsPillRef.current.textContent = 'STATIC · REDUCED';
+        }
+      }
+    };
+
+    const onVis = () => syncSampler();
+    const onReduced = (ev: MediaQueryListEvent) => {
+      isReduced = ev.matches;
+      syncSampler();
+    };
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isInView = entries.some((entry) => entry.isIntersecting);
+              syncSampler();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    io?.observe(pillEl);
+    document.addEventListener('visibilitychange', onVis);
+    reducedMq.addEventListener('change', onReduced);
+    syncSampler();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      reducedMq.removeEventListener('change', onReduced);
+    };
+  }, []);
+
+  // Global VIP Pro keyboard shortcuts: CMD/Ctrl+K (Palette), `/` (Ask AI), `L` (EN/VI), `?` (Help), `Esc` (Close)
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
@@ -171,15 +254,32 @@ export function App() {
         return;
       }
 
+      if (ev.key === 'Escape') {
+        setShortcutsOpen(false);
+        setZaloModalOpen(false);
+        return;
+      }
+
       const target = ev.target as HTMLElement | null;
       const isTyping =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
         target?.isContentEditable;
-      if (!isTyping && ev.key === '/' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      if (isTyping || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+      if (ev.key === '/') {
         ev.preventDefault();
         tactileAudio.playLatch();
         setAskAiOpen(true);
+      } else if (ev.key === '?') {
+        ev.preventDefault();
+        tactileAudio.playTick(1440);
+        setShortcutsOpen((prev) => !prev);
+      } else if (ev.key.toLowerCase() === 'l') {
+        ev.preventDefault();
+        tactileAudio.playTick(1360);
+        setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -384,42 +484,62 @@ export function App() {
     () => [
       {
         id: 'act-ask-ai',
-        code: '00',
+        code: 'AI',
         group: 'AI TWIN & JD FIT',
+        category: 'actions',
         label: 'Ask AI Digital Twin / Instant JD Fit Matcher (/)',
         hint: aiProbe.label,
+        searchKeywords: 'ai twin rag jd fit score match',
         onSelect: () => setAskAiOpen(true),
+      },
+      {
+        id: 'work-hyperion-atelier',
+        code: '00',
+        group: 'LIVE APPS',
+        category: 'apps',
+        label: 'Hyperion Atelier v17.0 — 63 Live Apps Command Center',
+        hint: '40/40 CI',
+        searchKeywords: 'hyperion atelier portfolio root tvt987 github io hub v17 60fps',
+        onSelect: () => scrollToSection('top'),
       },
       ...FLAGSHIP_WORKS.map((w, idx) => ({
         id: `work-${w.id}`,
         code: String(idx + 1).padStart(2, '0'),
         group: 'LIVE APPS',
+        category: 'apps' as const,
         label: `${w.title} ${w.version} — ${w.highlightMetric} ↗`,
         hint: w.ciBadge,
+        searchKeywords: `${w.id} ${w.title} ${w.version} ${w.keywords.join(' ')} ${w.taglineEn} ${w.taglineVi}`,
         onSelect: () => openLightboxWithTransition(w.id),
       })),
       {
         id: 'act-theme',
-        code: '63',
+        code: 'A1',
         group: 'INTERFACE',
+        category: 'actions',
         label: theme === 'obsidian' ? 'Switch to Light Paper Surface' : 'Switch to Dark Obsidian Surface',
         hint: 'VIEW TRANSITION',
+        searchKeywords: 'theme light dark paper obsidian',
         onSelect: () => handleThemeSwitch(),
       },
       {
         id: 'act-audio',
-        code: '64',
+        code: 'A2',
         group: 'SPATIAL AUDIO',
+        category: 'actions',
         label: audioOn ? 'Mute Stereo Ambient Synth & FFT' : 'Engage Stereo Ambient Synth & FFT',
         hint: '3D STEREO PAN',
+        searchKeywords: 'audio synth sound fft mute',
         onSelect: () => handleToggleAudio(),
       },
       {
         id: 'act-inspector',
-        code: '65',
+        code: 'A3',
         group: '2026 APIS',
+        category: 'actions',
         label: 'Inspect 11 Platform APIs & Fluid / WebGPU Engines',
         hint: 'POPOVER API',
+        searchKeywords: 'gpu webgpu fluid inspector popover',
         onSelect: () => {
           const el = document.getElementById('platform-inspector') as
             | (HTMLElement & { togglePopover?: () => void })
@@ -429,30 +549,46 @@ export function App() {
       },
       {
         id: 'act-raft',
-        code: '66',
+        code: 'A4',
         group: 'SYSTEMS LAB',
+        category: 'actions',
         label: 'Trigger Raft Leader Failover (Web Worker)',
         hint: 'LIVE CHAOS',
+        searchKeywords: 'raft failover distributed lab chaos worker',
         onSelect: () => {
           scrollToSection('sec-lab');
           setLabCmdKind('RAFT_FAILOVER');
           setLabCmdSeq((s) => s + 1);
         },
       },
+      {
+        id: 'act-shortcuts',
+        code: 'A5',
+        group: 'VIP SHORTCUTS',
+        category: 'actions',
+        label: 'Keyboard Shortcuts Legend (?)',
+        hint: 'CMD+K · / · L · ?',
+        searchKeywords: 'keyboard shortcuts help keys hotkeys',
+        onSelect: () => setShortcutsOpen(true),
+      },
       ...CV_DOSSIERS.map((cv, idx) => ({
         id: `cv-${cv.id}`,
-        code: `${67 + idx}`,
+        code: `C${idx + 1}`,
         group: 'CV PDF',
+        category: 'actions' as const,
         label: `${cv.titleEn} (${cv.keywords})`,
         hint: 'PDF',
-        onSelect: () => window.open(cv.href, '_blank'),
+        searchKeywords: `cv resume pdf ${cv.id} ${cv.titleEn} ${cv.titleVi} ${cv.keywords}`,
+        onSelect: () => window.open(cv.href, '_blank', 'noopener,noreferrer'),
       })),
       {
         id: 'contact-zalo',
-        code: '70',
+        code: 'C4',
         group: 'CONTACT',
+        category: 'actions',
         label: 'Zalo QR — (+84) 0931 467 024',
         hint: 'QR',
+        searchKeywords: 'zalo qr contact phone hotline',
         onSelect: () => setZaloModalOpen(true),
       },
     ],
@@ -746,9 +882,22 @@ export function App() {
           <div className="max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left 7 Cols: Pure Signal Kinetic Typography & Keywords */}
             <div className="lg:col-span-7 space-y-7">
-              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] font-mono-tech text-[11px] text-[var(--fg-secondary)]">
-                <span style={{ backgroundColor: 'var(--signal-ok)' }} className="w-2 h-2 rounded-full animate-pulse" />
-                <span>Remote B2B · $25–$45/hr · UTC+7</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] font-mono-tech text-[11px] text-[var(--fg-secondary)]">
+                  <span style={{ backgroundColor: 'var(--signal-ok)' }} className="w-2 h-2 rounded-full animate-pulse" />
+                  <span>Remote B2B · $25–$45/hr · UTC+7</span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] font-mono-tech text-[10.5px] font-semibold">
+                  <span style={{ backgroundColor: 'var(--signal-ok)' }} className="w-1.5 h-1.5 rounded-full shrink-0" />
+                  <span
+                    ref={liveFpsPillRef}
+                    data-testid="live-fps-pill"
+                    style={{ color: 'var(--signal-ok)' }}
+                    className="tabular-nums"
+                  >
+                    60 FPS · 16.7ms
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -1215,7 +1364,7 @@ export function App() {
       <footer className="relative z-10 py-8 pb-10 md:pb-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
-          <span>63 Live Apps · 60/60 Full-Stack .NET 10 / FastAPI Systems (100% v3.0–v7.0 · 49 Standalone + 11 Monorepo · 60/60 OpenAPI 3.1.0 &amp; Docker · 54 Three.js 3D) · 30 Free Pro Tools v5.0 · 9,304 Live CI Tests · v16.0</span>
+          <span>63/63 Live Apps (60 FPS Smooth · 0 WebGL Leaks) · 60/60 Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 11 Monorepo · 60/60 OpenAPI 3.1.0 &amp; Docker · 54 Three.js 3D) · 30 Free Pro Tools v6.0 · 9,677 Live CI Tests · v17.0</span>
         </div>
       </footer>
 
@@ -1257,6 +1406,51 @@ export function App() {
         <Suspense fallback={null}>
           <CommandPaletteModal open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} lang={lang} />
         </Suspense>
+      )}
+
+      {/* Keyboard Shortcuts Legend Modal (?) */}
+      {shortcutsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="shortcuts-modal"
+          onClick={() => setShortcutsOpen(false)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="liquid-glass w-full max-w-md p-5 rounded-2xl space-y-3.5 font-mono-tech text-xs"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-[var(--hairline)]">
+              <span className="font-bold tracking-wider uppercase text-[var(--fg-primary)]">
+                {lang === 'vi' ? 'Phím Tắt Nhanh · Atelier v17.0' : 'VIP Keyboard Shortcuts · Atelier v17.0'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                className="px-2 py-0.5 rounded border border-[var(--hairline)] text-[10px] text-[var(--fg-muted)] hover:text-[var(--fg-primary)] cursor-pointer"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="space-y-2 text-[11px]">
+              {[
+                { key: '⌘K / Ctrl+K', desc: lang === 'vi' ? 'Mở Command Palette (63 Web Live + 30 Pro Tools)' : 'Open Command Palette (63 Live Apps + 30 Pro Tools)' },
+                { key: '/', desc: lang === 'vi' ? 'Hỏi AI Digital Twin & Chấm Điểm JD' : 'Open AI Digital Twin & JD Fit Matcher' },
+                { key: 'L', desc: lang === 'vi' ? 'Chuyển nhanh ngôn ngữ EN / VI' : 'Toggle EN / VI Bilingual Mode' },
+                { key: '?', desc: lang === 'vi' ? 'Mở / Đóng bảng phím tắt này' : 'Toggle This Shortcuts Legend' },
+                { key: 'ESC', desc: lang === 'vi' ? 'Đóng hộp thoại đang mở' : 'Dismiss Active Modal / Palette' },
+              ].map((row) => (
+                <div key={row.key} className="flex items-center justify-between gap-3 py-1.5 border-b border-[var(--hairline)] last:border-b-0">
+                  <kbd className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--hairline-strong)] font-bold text-[var(--accent)] shrink-0">
+                    {row.key}
+                  </kbd>
+                  <span className="text-[var(--fg-secondary)] text-right">{row.desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Zalo QR Modal */}

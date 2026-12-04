@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EURO_PARTICIPANTS, normalizeCode } from '../engine/sepaEngine';
@@ -9,6 +9,9 @@ interface ClearingHub3DProps {
   transfers: readonly GraphTransferEdge[];
   amlResult: ScreenAmlResponse;
   cameraPreset: CameraPreset;
+  isPlaying: boolean;
+  resetCameraToken: number;
+  fpsRef?: RefObject<HTMLSpanElement | null>;
   t: Dictionary;
 }
 
@@ -65,9 +68,67 @@ function getParticipantPosition(bic: string): THREE.Vector3 {
   return new THREE.Vector3(Math.cos(rad) * p.ringRadius, 0, Math.sin(rad) * p.ringRadius);
 }
 
-export default function ClearingHub3D({ transfers, amlResult, cameraPreset, t }: ClearingHub3DProps) {
+function disposeThreeScene(scene: THREE.Scene): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
+  const disposeMaterial = (material: THREE.Material) => {
+    if (disposedMaterials.has(material)) return;
+    disposedMaterials.add(material);
+    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
+      if (
+        value &&
+        typeof value === 'object' &&
+        'isTexture' in value &&
+        (value as { isTexture?: boolean }).isTexture
+      ) {
+        const tex = value as THREE.Texture;
+        if (!disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+    }
+    material.dispose();
+  };
+
+  scene.traverse((obj) => {
+    if ('geometry' in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === 'function') {
+      const geo = obj.geometry as THREE.BufferGeometry;
+      if (!disposedGeometries.has(geo)) {
+        disposedGeometries.add(geo);
+        geo.dispose();
+      }
+    }
+    if ('material' in obj && obj.material) {
+      const mat = obj.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) {
+        mat.forEach(disposeMaterial);
+      } else {
+        disposeMaterial(mat);
+      }
+    }
+  });
+}
+
+export default function ClearingHub3D({
+  transfers,
+  amlResult,
+  cameraPreset,
+  isPlaying,
+  resetCameraToken,
+  fpsRef,
+  t
+}: ClearingHub3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+
+  const initialPresetRef = useRef<CameraPreset>(cameraPreset);
+  const reducedMotionRef = useRef(false);
 
   const cameraGoalRef = useRef<{ pos: THREE.Vector3; look: THREE.Vector3; active: boolean }>({
     pos: new THREE.Vector3(...CAMERA_TARGETS.NETWORK.pos),
@@ -76,13 +137,27 @@ export default function ClearingHub3D({ transfers, amlResult, cameraPreset, t }:
   });
 
   useEffect(() => {
+    initialPresetRef.current = cameraPreset;
     const target = CAMERA_TARGETS[cameraPreset];
     cameraGoalRef.current = {
       pos: new THREE.Vector3(...target.pos),
       look: new THREE.Vector3(...target.look),
       active: true
     };
-  }, [cameraPreset]);
+  }, [cameraPreset, resetCameraToken]);
+
+  useEffect(() => {
+    const mq = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null;
+    if (!mq) return;
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => {
+      mq.removeEventListener?.('change', onChange);
+    };
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -111,7 +186,7 @@ export default function ClearingHub3D({ transfers, amlResult, cameraPreset, t }:
     scene.fog = new THREE.Fog(0xf6f4ee, 20, 44);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 120);
-    const initCam = CAMERA_TARGETS[cameraPreset];
+    const initCam = CAMERA_TARGETS[initialPresetRef.current];
     camera.position.set(...initCam.pos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -400,11 +475,37 @@ export default function ClearingHub3D({ transfers, amlResult, cameraPreset, t }:
     }
 
     let animId = 0;
-    const clock = new THREE.Clock();
+    let isRunning = false;
+    let isTabHidden = document.hidden;
+    let isInView = true;
+    let lastFrameMs = performance.now();
+    let simTime = 0;
+    let fpsSampleStart = lastFrameMs;
+    let fpsFrameCount = 0;
+    const tempPoint = new THREE.Vector3();
 
-    const animate = () => {
+    const updateTelemetryBadge = (text: string) => {
+      if (fpsRef?.current) {
+        fpsRef.current.textContent = text;
+      }
+    };
+
+    const animate = (now: number) => {
+      if (!isRunning || document.hidden || !isInView) {
+        isRunning = false;
+        return;
+      }
       animId = window.requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+
+      const delta = Math.max(0, (now - lastFrameMs) / 1000);
+      lastFrameMs = now;
+      const dt = Math.min(delta, 0.05);
+
+      const motionScale = reducedMotionRef.current ? 0.18 : 1.0;
+      if (isPlayingRef.current) {
+        simTime += dt * motionScale;
+      }
+      const elapsed = simTime;
 
       coreCrystal.rotation.y = elapsed * 0.95;
       orbitalRingA.rotation.z = elapsed * 0.35;
@@ -412,34 +513,98 @@ export default function ClearingHub3D({ transfers, amlResult, cameraPreset, t }:
 
       for (const p of packets) {
         const u = (elapsed * p.speed + p.offset) % 1;
-        const pt = p.curve.getPoint(u);
-        p.mesh.position.copy(pt);
+        p.curve.getPoint(u, tempPoint);
+        p.mesh.position.copy(tempPoint);
         if (p.isQuarantined) {
           p.mesh.rotation.y = elapsed * 3.2;
         }
       }
 
-      const pulse = 1 + Math.sin(elapsed * 4.5) * 0.16;
+      const pulse = reducedMotionRef.current ? 1.0 : 1 + Math.sin(elapsed * 4.5) * 0.16;
       for (const shield of quarantineShields) {
         shield.scale.set(pulse, pulse, 1);
       }
       for (const halo of cycleHalos) {
-        halo.scale.set(1 + Math.sin(elapsed * 3.2) * 0.07, 1 + Math.sin(elapsed * 3.2) * 0.07, 1);
+        const haloScale = reducedMotionRef.current ? 1.0 : 1 + Math.sin(elapsed * 3.2) * 0.07;
+        halo.scale.set(haloScale, haloScale, 1);
         halo.rotation.z = elapsed * 0.6;
       }
 
       if (cameraGoalRef.current.active) {
-        camera.position.lerp(cameraGoalRef.current.pos, 0.08);
-        controls.target.lerp(cameraGoalRef.current.look, 0.08);
-        if (camera.position.distanceTo(cameraGoalRef.current.pos) < 0.06) {
+        const alpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
+        camera.position.lerp(cameraGoalRef.current.pos, alpha);
+        controls.target.lerp(cameraGoalRef.current.look, alpha);
+        if (
+          camera.position.distanceToSquared(cameraGoalRef.current.pos) < 0.0004 &&
+          controls.target.distanceToSquared(cameraGoalRef.current.look) < 0.0004
+        ) {
+          camera.position.copy(cameraGoalRef.current.pos);
+          controls.target.copy(cameraGoalRef.current.look);
           cameraGoalRef.current.active = false;
         }
       }
 
       controls.update();
       renderer?.render(scene, camera);
+
+      fpsFrameCount += 1;
+      const sampleElapsed = now - fpsSampleStart;
+      if (sampleElapsed >= 500) {
+        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
+        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
+        const modeTag = !isPlayingRef.current ? 'PAUSED' : reducedMotionRef.current ? 'REDUCED' : 'LIVE';
+        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
+        fpsSampleStart = now;
+        fpsFrameCount = 0;
+      }
     };
-    animate();
+
+    const startLoop = () => {
+      if (isRunning || isTabHidden || !isInView) return;
+      isRunning = true;
+      lastFrameMs = performance.now();
+      fpsSampleStart = lastFrameMs;
+      fpsFrameCount = 0;
+      animId = window.requestAnimationFrame(animate);
+    };
+
+    const stopLoop = () => {
+      if (!isRunning) return;
+      isRunning = false;
+      window.cancelAnimationFrame(animId);
+      animId = 0;
+      updateTelemetryBadge('0 FPS · IDLE');
+    };
+
+    const handleVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (isTabHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInView = entry.isIntersecting;
+          if (!isInView) {
+            stopLoop();
+          } else {
+            startLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(container);
+    }
+
+    startLoop();
 
     const handleResize = () => {
       if (!container || !renderer) return;
@@ -452,12 +617,18 @@ export default function ClearingHub3D({ transfers, amlResult, cameraPreset, t }:
     window.addEventListener('resize', handleResize);
 
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      observer?.disconnect();
       window.removeEventListener('resize', handleResize);
-      window.cancelAnimationFrame(animId);
+      stopLoop();
       controls.dispose();
+      disposeThreeScene(scene);
+      packetGeoNormal.dispose();
+      packetGeoAml.dispose();
       renderer?.dispose();
+      container.replaceChildren();
     };
-  }, [transfers, amlResult, cameraPreset]);
+  }, [transfers, amlResult, fpsRef]);
 
   if (webglFailed) {
     const quarantinedIbans = new Set(amlResult.quarantinedIbans.map(normalizeCode));

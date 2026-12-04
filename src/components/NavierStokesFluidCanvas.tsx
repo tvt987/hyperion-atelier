@@ -582,11 +582,15 @@ export function NavierStokesFluidCanvas({
     let rafId = 0;
     let disposed = false;
     let prevStamp = performance.now();
+    let isInView = true;
+
+    const shouldRun = () => !disposed && !document.hidden && isInView;
 
     const step = (now: number) => {
-      if (disposed) return;
-      rafId = requestAnimationFrame(step);
-      if (document.hidden) return;
+      if (!shouldRun()) {
+        rafId = 0;
+        return;
+      }
 
       const dt = Math.min(0.0167, Math.max(0.004, (now - prevStamp) * 0.001));
       prevStamp = now;
@@ -691,13 +695,38 @@ export function NavierStokesFluidCanvas({
       gl.uniform1i(displayProg!.uniforms.uTexture, 0);
       gl.uniform1f(displayProg!.uniforms.isPaper, isPaperRef.current);
       blit(null);
+      rafId = requestAnimationFrame(step);
     };
 
-    rafId = requestAnimationFrame(step);
+    const syncFluidLoop = () => {
+      if (shouldRun()) {
+        if (!rafId) {
+          prevStamp = performance.now();
+          rafId = requestAnimationFrame(step);
+        }
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => syncFluidLoop();
+    const io = new IntersectionObserver(
+      (entries) => {
+        isInView = entries.some((entry) => entry.isIntersecting);
+        syncFluidLoop();
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(canvas);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    syncFluidLoop();
 
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
 

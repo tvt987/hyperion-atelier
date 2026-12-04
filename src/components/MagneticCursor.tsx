@@ -16,6 +16,7 @@ export function MagneticCursor() {
 
   useEffect(() => {
     if (!finePointer) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     let targetX = -100;
     let targetY = -100;
@@ -25,6 +26,7 @@ export function MagneticCursor() {
     let velY = 0;
     let rafId = 0;
     let idleTimer = 0;
+    let disposed = false;
 
     const onMove = (e: PointerEvent) => {
       targetX = e.clientX;
@@ -50,6 +52,10 @@ export function MagneticCursor() {
     window.addEventListener('pointerdown', onScrollOrClick, { passive: true });
 
     const tick = () => {
+      if (disposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
       const stiffness = 0.25;
       const damping = 0.72;
       velX = (velX + (targetX - curX) * stiffness) * damping;
@@ -63,11 +69,23 @@ export function MagneticCursor() {
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    const onVisibility = () => {
+      if (!document.hidden && !disposed) {
+        if (!rafId) rafId = requestAnimationFrame(tick);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) rafId = requestAnimationFrame(tick);
 
     return () => {
+      disposed = true;
       window.clearTimeout(idleTimer);
       cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('scroll', onScrollOrClick);
       window.removeEventListener('pointerdown', onScrollOrClick);

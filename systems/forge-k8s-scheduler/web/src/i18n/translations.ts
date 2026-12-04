@@ -28,6 +28,19 @@ export interface Translations {
     camNvLink: string;
     camTopDown: string;
     autoOrbit: string;
+    btnPause: string;
+    btnPlay: string;
+    btnResetCam: string;
+  };
+  shortcuts: {
+    buttonLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    toggleLang: string;
+    toggleHelp: string;
+    closeHint: string;
   };
   kpis: {
     activeNodes: string;
@@ -177,6 +190,19 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       camNvLink: "NVLINK RACK",
       camTopDown: "TOP-DOWN",
       autoOrbit: "Auto Orbit",
+      btnPause: "Pause",
+      btnPlay: "Play",
+      btnResetCam: "Reset Cam",
+    },
+    shortcuts: {
+      buttonLabel: "Shortcuts",
+      title: "Studio Keyboard Shortcuts",
+      tabs: "Switch scheduler tabs",
+      playPause: "Play / Pause cluster animation",
+      resetCam: "Reset 3D rack camera",
+      toggleLang: "Toggle EN / VI language",
+      toggleHelp: "Toggle shortcut legend",
+      closeHint: "Press Esc to close",
     },
     kpis: {
       activeNodes: "Active GPU Nodes",
@@ -324,6 +350,19 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       camNvLink: "NVLINK RACK",
       camTopDown: "TOP-DOWN",
       autoOrbit: "Tự Xoay",
+      btnPause: "Tạm Dừng",
+      btnPlay: "Chạy 3D",
+      btnResetCam: "Đặt Lại Góc",
+    },
+    shortcuts: {
+      buttonLabel: "Phím Tắt",
+      title: "Phím Tắt Studio",
+      tabs: "Chuyển đổi 4 thẻ lập lịch",
+      playPause: "Chạy / Tạm dừng mô phỏng cụm 3D",
+      resetCam: "Đặt lại góc máy tủ rack 3D",
+      toggleLang: "Chuyển đổi ngôn ngữ EN / VI",
+      toggleHelp: "Bật / Tắt bảng phím tắt",
+      closeHint: "Nhấn Esc để đóng",
     },
     kpis: {
       activeNodes: "Node GPU Hoạt Động",

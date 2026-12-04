@@ -15,6 +15,7 @@ interface AirspaceSwarmTabProps {
   cameraPreset: CameraPreset;
   liveMotion: boolean;
   showUwbLinks: boolean;
+  cameraResetSignal?: number;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onLiveMotionToggle: () => void;
   onUwbLinksToggle: () => void;
@@ -38,6 +39,7 @@ export default function AirspaceSwarmTab({
   cameraPreset,
   liveMotion,
   showUwbLinks,
+  cameraResetSignal = 0,
   onCameraPresetChange,
   onLiveMotionToggle,
   onUwbLinksToggle,
@@ -73,6 +75,7 @@ export default function AirspaceSwarmTab({
             liveMotion={liveMotion}
             showUwbLinks={showUwbLinks}
             cameraPreset={cameraPreset}
+            cameraResetSignal={cameraResetSignal}
             onCameraPresetChange={onCameraPresetChange}
             t={t}
           />

@@ -23,6 +23,7 @@ export function DistributedSystemsLab({
   externalCommandKind,
 }: DistributedSystemsLabProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const fallbackEngineRef = useRef<DistributedLabEngine | null>(null);
   const latestSnapshotRef = useRef<WorkerSnapshotPayload | null>(null);
@@ -188,7 +189,7 @@ export function DistributedSystemsLab({
     handleSelectMode,
   ]);
 
-  // High-DPI 60FPS Hardware-Accelerated Technical Canvas Renderer
+  // High-DPI 60FPS Hardware-Accelerated Technical Canvas Renderer (visibilitychange + IO + reduced-motion pause)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -196,9 +197,14 @@ export function DistributedSystemsLab({
     if (!ctx) return;
 
     let rafId = 0;
+    let disposed = false;
+    let isInView = true;
+    let fpsFrames = 0;
+    let fpsClock = performance.now();
+    const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let isReducedMotion = reducedMotionMq.matches;
 
-    const renderCanvas = () => {
-      rafId = requestAnimationFrame(renderCanvas);
+    const drawCanvas = () => {
       const snap = latestSnapshotRef.current;
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -535,8 +541,74 @@ export function DistributedSystemsLab({
       ctx.restore();
     };
 
-    rafId = requestAnimationFrame(renderCanvas);
-    return () => cancelAnimationFrame(rafId);
+    const shouldRun = () => !disposed && !document.hidden && isInView && !isReducedMotion;
+
+    const renderCanvas = (now: number) => {
+      if (!shouldRun()) {
+        rafId = 0;
+        return;
+      }
+      drawCanvas();
+
+      fpsFrames += 1;
+      if (now - fpsClock >= 500) {
+        const measured = Math.min(144, Math.max(1, Math.round((fpsFrames * 1000) / (now - fpsClock))));
+        const frameMs = (1000 / measured).toFixed(1);
+        if (fpsPillRef.current) {
+          fpsPillRef.current.textContent = `${measured} FPS · ${frameMs}ms · ZERO GC`;
+        }
+        fpsFrames = 0;
+        fpsClock = now;
+      }
+
+      rafId = requestAnimationFrame(renderCanvas);
+    };
+
+    const syncLoop = () => {
+      if (shouldRun()) {
+        if (!rafId) {
+          fpsFrames = 0;
+          fpsClock = performance.now();
+          rafId = requestAnimationFrame(renderCanvas);
+        }
+      } else {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (isReducedMotion) {
+          drawCanvas();
+          if (fpsPillRef.current) {
+            fpsPillRef.current.textContent = 'STATIC · REDUCED';
+          }
+        }
+      }
+    };
+
+    const onVisibility = () => syncLoop();
+    const onReduced = (ev: MediaQueryListEvent) => {
+      isReducedMotion = ev.matches;
+      syncLoop();
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        isInView = entries.some((entry) => entry.isIntersecting);
+        syncLoop();
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(canvas);
+    document.addEventListener('visibilitychange', onVisibility);
+    reducedMotionMq.addEventListener('change', onReduced);
+    syncLoop();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+      reducedMotionMq.removeEventListener('change', onReduced);
+    };
   }, [mode, theme]);
 
   const handleCanvasClick = (ev: React.MouseEvent<HTMLCanvasElement>) => {
@@ -690,7 +762,14 @@ export function DistributedSystemsLab({
                 ? 'TƯƠNG TÁC: Click bất kỳ tọa độ nào trên mặt phẳng ngữ nghĩa để truy vết đường đi HNSW 3 tầng.'
                 : 'INTERACTION: Click anywhere on the semantic plane to trace Layer-2 -> Layer-1 -> Layer-0 HNSW beam hops.'}
             </span>
-            <span style={{ color: 'var(--signal-ok)' }}>60 FPS · ZERO GC</span>
+            <span
+              ref={fpsPillRef}
+              data-testid="lab-fps-pill"
+              style={{ color: 'var(--signal-ok)' }}
+              className="tabular-nums"
+            >
+              60 FPS · 16.7ms · ZERO GC
+            </span>
           </div>
         </div>
 

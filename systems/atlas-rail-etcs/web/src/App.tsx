@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { SwissStationHeader } from './components/SwissStationHeader';
 import {
   computeBrakingCurve,
@@ -17,10 +17,66 @@ const BrakingCurvePanel = lazy(() => import('./components/BrakingCurvePanel'));
 const RegenGridPanel = lazy(() => import('./components/RegenGridPanel'));
 const TimetableExportPanel = lazy(() => import('./components/TimetableExportPanel'));
 
+const TAB_ORDER: readonly TabId[] = ['corridor', 'braking', 'regen', 'timetable'];
+
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<TabId>('corridor');
   const [config, setConfig] = useState<CorridorSimulationConfig>(DEFAULT_CONFIG);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [resetCameraToken, setResetCameraToken] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+
+  const handleResetCamera = useCallback(() => {
+    setResetCameraToken((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        (target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable))
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setShowShortcuts(false);
+        return;
+      }
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        setActiveTab(TAB_ORDER[Number(e.key) - 1]);
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        setIsPlaying((v) => !v);
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        handleResetCamera();
+        return;
+      }
+      if (e.key === 'l' || e.key === 'L') {
+        setLocale((prev) => (prev === 'en' ? 'vi' : 'en'));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleResetCamera]);
 
   const t = TRANSLATIONS[locale];
 
@@ -101,7 +157,13 @@ export function App() {
 
   return (
     <>
-      <SwissStationHeader t={t} locale={locale} onLocaleChange={setLocale} />
+      <SwissStationHeader
+        t={t}
+        locale={locale}
+        onLocaleChange={setLocale}
+        showShortcuts={showShortcuts}
+        onToggleShortcuts={() => setShowShortcuts((v) => !v)}
+      />
 
       <section className="kpi-strip" aria-label="Corridor KPI summary">
         <div className="kpi-strip-inner tabular">
@@ -400,7 +462,16 @@ export function App() {
         <div style={{ minWidth: 0 }}>
           <Suspense fallback={<div className="panel-card loading-box">Loading Swiss ETCS Corridor Telemetry...</div>}>
             {activeTab === 'corridor' && (
-              <CorridorScene3D config={config} braking={braking} capacity={capacity} t={t} />
+              <CorridorScene3D
+                config={config}
+                braking={braking}
+                capacity={capacity}
+                isPlaying={isPlaying}
+                onTogglePlay={() => setIsPlaying((v) => !v)}
+                resetCameraToken={resetCameraToken}
+                onResetCamera={handleResetCamera}
+                t={t}
+              />
             )}
             {activeTab === 'braking' && <BrakingCurvePanel braking={braking} t={t} />}
             {activeTab === 'regen' && <RegenGridPanel capacity={capacity} t={t} />}
@@ -415,6 +486,30 @@ export function App() {
           <span>{t.footer.parityNote}</span>
         </div>
       </footer>
+
+      {showShortcuts && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <strong>{t.shortcuts.title}</strong>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close"
+            >
+              ESC
+            </button>
+          </div>
+          <ul className="shortcut-list">
+            <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
+            <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
+            <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
+            <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
+            <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>
+          </ul>
+          <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
+        </aside>
+      )}
     </>
   );
 }

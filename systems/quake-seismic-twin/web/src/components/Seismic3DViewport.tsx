@@ -16,7 +16,78 @@ interface Seismic3DViewportProps {
   rupture: RuptureResult;
   eew: EarlyWarningResult;
   isolation: BuildingIsolationResult;
+  paused: boolean;
+  onTogglePaused: () => void;
+  onSetPaused: (next: boolean) => void;
+  resetCameraToken: number;
+  onResetCamera: () => void;
   t: Translations;
+}
+
+function getCameraPose(
+  preset: CameraPreset,
+  stationX: number
+): { pos: [number, number, number]; target: [number, number, number] } {
+  if (preset === 'fault') {
+    return {
+      pos: [-10.2, 5.2, 11.4],
+      target: [EPICENTER_X + 0.8, -1.3, 0.0],
+    };
+  }
+  if (preset === 'skyline') {
+    return {
+      pos: [stationX + 4.4, 4.2, 7.2],
+      target: [stationX, 2.0, 0.0],
+    };
+  }
+  return {
+    pos: [10.8, 10.6, 16.4],
+    target: [0.6, 0.8, 0.0],
+  };
+}
+
+function disposeThreeScene(scene: THREE.Scene): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
+  const disposeMaterial = (material: THREE.Material) => {
+    if (disposedMaterials.has(material)) return;
+    disposedMaterials.add(material);
+    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
+      if (
+        value &&
+        typeof value === 'object' &&
+        'isTexture' in value &&
+        (value as { isTexture?: boolean }).isTexture
+      ) {
+        const tex = value as THREE.Texture;
+        if (!disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+    }
+    material.dispose();
+  };
+
+  scene.traverse((obj) => {
+    if ('geometry' in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === 'function') {
+      const geo = obj.geometry as THREE.BufferGeometry;
+      if (!disposedGeometries.has(geo)) {
+        disposedGeometries.add(geo);
+        geo.dispose();
+      }
+    }
+    if ('material' in obj && obj.material) {
+      const mat = obj.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) {
+        mat.forEach(disposeMaterial);
+      } else {
+        disposeMaterial(mat);
+      }
+    }
+  });
 }
 
 function mapStationX(epicentralDistanceKm: number): number {
@@ -151,11 +222,16 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
   rupture,
   eew,
   isolation,
+  paused,
+  onTogglePaused,
+  onSetPaused,
+  resetCameraToken,
+  onResetCamera,
   t,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsRef = useRef<HTMLSpanElement | null>(null);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('basin');
-  const [paused, setPaused] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
   const [clockS, setClockS] = useState<number>(() => Number((eew.sArrivalS + 0.9).toFixed(1)));
 
@@ -165,24 +241,46 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
   const presetRef = useRef<CameraPreset>(cameraPreset);
   presetRef.current = cameraPreset;
 
+  const reducedMotionRef = useRef(false);
   const simClockRef = useRef<number>(eew.sArrivalS + 0.9);
-  const cameraRequestRef = useRef<CameraPreset | null>('basin');
+  const cameraRequestRef = useRef<CameraPreset | null>(null);
 
   const stationX = useMemo(
     () => mapStationX(input.epicentralDistanceKm),
     [input.epicentralDistanceKm]
   );
 
-  // Sync camera transitions when preset changes
+  // Sync smooth exponential camera transitions when preset changes
   const handleSelectCamera = (preset: CameraPreset) => {
     setCameraPreset(preset);
     cameraRequestRef.current = preset;
   };
 
+  useEffect(() => {
+    if (resetCameraToken > 0) {
+      setCameraPreset('basin');
+      presetRef.current = 'basin';
+      cameraRequestRef.current = 'basin';
+    }
+  }, [resetCameraToken]);
+
+  useEffect(() => {
+    const mq = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null;
+    if (!mq) return;
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => {
+      mq.removeEventListener?.('change', onChange);
+    };
+  }, []);
+
   const handleReplay = () => {
     simClockRef.current = 0.0;
     setClockS(0.0);
-    setPaused(false);
+    onSetPaused(false);
   };
 
   useEffect(() => {
@@ -229,20 +327,18 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
     controls.minDistance = 6.5;
     controls.maxDistance = 38;
 
-    const applyCameraPreset = (preset: CameraPreset) => {
-      if (preset === 'basin') {
-        camera.position.set(10.8, 10.6, 16.4);
-        controls.target.set(0.6, 0.8, 0.0);
-      } else if (preset === 'fault') {
-        camera.position.set(-10.2, 5.2, 11.4);
-        controls.target.set(EPICENTER_X + 0.8, -1.3, 0.0);
-      } else {
-        camera.position.set(stationX + 4.4, 4.2, 7.2);
-        controls.target.set(stationX, 2.0, 0.0);
-      }
-      controls.update();
-    };
-    applyCameraPreset(presetRef.current);
+    const initialPose = getCameraPose(presetRef.current, stationX);
+    camera.position.set(...initialPose.pos);
+    controls.target.set(...initialPose.target);
+    controls.update();
+
+    const desiredCamPos = new THREE.Vector3(...initialPose.pos);
+    const desiredTarget = new THREE.Vector3(...initialPose.target);
+    let camTransitioning = false;
+
+    controls.addEventListener('start', () => {
+      camTransitioning = false;
+    });
 
     // Bright Observatory Daylight Lighting
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbdad5, 1.15);
@@ -411,21 +507,55 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
     const workingColor = new THREE.Color();
 
     let animId = 0;
+    let isRunning = false;
+    let isTabHidden = document.hidden;
+    let isInView = true;
     let lastTs = performance.now();
     let uiSyncAccum = 0;
+    let fpsSampleStart = lastTs;
+    let fpsFrameCount = 0;
+
+    const updateTelemetryBadge = (text: string) => {
+      if (fpsRef.current) {
+        fpsRef.current.textContent = text;
+      }
+    };
 
     const animate = (now: number) => {
+      if (!isRunning || document.hidden || !isInView) {
+        isRunning = false;
+        return;
+      }
       animId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      const delta = Math.max(0, (now - lastTs) / 1000);
       lastTs = now;
+      const dt = Math.min(delta, 0.05);
 
       if (cameraRequestRef.current) {
-        applyCameraPreset(cameraRequestRef.current);
+        const nextPose = getCameraPose(cameraRequestRef.current, stationX);
+        desiredCamPos.set(...nextPose.pos);
+        desiredTarget.set(...nextPose.target);
+        camTransitioning = true;
         cameraRequestRef.current = null;
       }
 
+      if (camTransitioning) {
+        const alpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
+        camera.position.lerp(desiredCamPos, alpha);
+        controls.target.lerp(desiredTarget, alpha);
+        if (
+          camera.position.distanceToSquared(desiredCamPos) < 0.0004 &&
+          controls.target.distanceToSquared(desiredTarget) < 0.0004
+        ) {
+          camera.position.copy(desiredCamPos);
+          controls.target.copy(desiredTarget);
+          camTransitioning = false;
+        }
+      }
+
+      const motionScale = reducedMotionRef.current ? 0.2 : 1.0;
       if (!pausedRef.current) {
-        simClockRef.current = (simClockRef.current + dt * 2.15) % loopDurationS;
+        simClockRef.current = (simClockRef.current + dt * 2.15 * motionScale) % loopDurationS;
         uiSyncAccum += dt;
         if (uiSyncAccum >= 0.12) {
           uiSyncAccum = 0;
@@ -436,7 +566,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       const tSim = simClockRef.current;
 
       // Pulse hypocenter orb
-      const hypoPulse = 1 + 0.14 * Math.sin(now * 0.006);
+      const hypoPulse = reducedMotionRef.current ? 1.0 : 1 + 0.14 * Math.sin(now * 0.006);
       hypocenterOrb.scale.setScalar(hypoPulse);
 
       // Update P-wave and S-wave wavefront radii from physical velocities
@@ -519,9 +649,65 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
 
       controls.update();
       renderer.render(scene, camera);
+
+      fpsFrameCount += 1;
+      const sampleElapsed = now - fpsSampleStart;
+      if (sampleElapsed >= 500) {
+        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
+        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
+        const modeTag = pausedRef.current ? 'PAUSED' : reducedMotionRef.current ? 'REDUCED' : 'LIVE';
+        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
+        fpsSampleStart = now;
+        fpsFrameCount = 0;
+      }
     };
 
-    animId = requestAnimationFrame(animate);
+    const startLoop = () => {
+      if (isRunning || isTabHidden || !isInView) return;
+      isRunning = true;
+      lastTs = performance.now();
+      fpsSampleStart = lastTs;
+      fpsFrameCount = 0;
+      animId = requestAnimationFrame(animate);
+    };
+
+    const stopLoop = () => {
+      if (!isRunning) return;
+      isRunning = false;
+      cancelAnimationFrame(animId);
+      animId = 0;
+      updateTelemetryBadge('0 FPS · IDLE');
+    };
+
+    const handleVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (isTabHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInView = entry.isIntersecting;
+          if (!isInView) {
+            stopLoop();
+          } else {
+            startLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(container);
+    }
+
+    startLoop();
 
     const handleResize = () => {
       if (!container) return;
@@ -534,19 +720,12 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
     window.addEventListener('resize', handleResize);
 
     return () => {
-      cancelAnimationFrame(animId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      observer?.disconnect();
       window.removeEventListener('resize', handleResize);
+      stopLoop();
       controls.dispose();
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
-          }
-        }
-      });
+      disposeThreeScene(scene);
       renderer.dispose();
       container.replaceChildren();
     };
@@ -583,6 +762,12 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
           <p className="obs-card-sub">{t.viewport.subtitle}</p>
         </div>
         <div className="obs-btn-group">
+          <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
+            <span className={`telemetry-dot ${paused ? 'paused' : 'live'}`} />
+            <span ref={fpsRef}>
+              {paused ? '0 FPS · PAUSED' : '60 FPS · 16.7ms · LIVE'}
+            </span>
+          </div>
           <button
             type="button"
             className={`obs-tool-btn ${cameraPreset === 'basin' ? 'active' : ''}`}
@@ -604,8 +789,11 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
           >
             {t.viewport.camSkyline}
           </button>
-          <button type="button" className="obs-tool-btn" onClick={() => setPaused((p) => !p)}>
+          <button type="button" className="obs-tool-btn" onClick={onTogglePaused} aria-pressed={paused}>
             {paused ? t.viewport.resume : t.viewport.pause}
+          </button>
+          <button type="button" className="obs-tool-btn" onClick={onResetCamera}>
+            {t.viewport.resetCam}
           </button>
           <button type="button" className="obs-tool-btn primary" onClick={handleReplay}>
             {t.viewport.replay}

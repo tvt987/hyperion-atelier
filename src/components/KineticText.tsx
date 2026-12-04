@@ -23,11 +23,20 @@ export function KineticText({
     if (!scrollVelocityRef) return;
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReduced) return;
+    const el = wrapRef.current;
 
     let rafId = 0;
     let currentStretch = 1;
+    let isInView = true;
+    let disposed = false;
+
+    const shouldRun = () => !disposed && !document.hidden && isInView;
 
     const tick = () => {
+      if (!shouldRun()) {
+        rafId = 0;
+        return;
+      }
       const vel = Math.abs(scrollVelocityRef.current);
       const targetStretch = 1 + Math.min(0.045, vel * 0.0024);
       currentStretch += (targetStretch - currentStretch) * 0.14;
@@ -41,8 +50,36 @@ export function KineticText({
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const syncLoop = () => {
+      if (shouldRun()) {
+        if (!rafId) rafId = requestAnimationFrame(tick);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibility = () => syncLoop();
+    const io =
+      el && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isInView = entries.some((entry) => entry.isIntersecting);
+              syncLoop();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    if (el && io) io.observe(el);
+    document.addEventListener('visibilitychange', onVisibility);
+    syncLoop();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [scrollVelocityRef]);
 
   const chars = Array.from(text);

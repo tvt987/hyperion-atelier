@@ -57,6 +57,19 @@ export interface Dictionary {
     statusQuarantined: string;
     statusFlagged: string;
     svgFallbackNote: string;
+    btnPause: string;
+    btnPlay: string;
+    btnResetCam: string;
+  };
+  shortcuts: {
+    buttonLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    toggleLang: string;
+    toggleHelp: string;
+    closeHint: string;
   };
   pipeline: {
     title: string;
@@ -207,7 +220,20 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       statusSettled: 'ACSC SETTLED',
       statusQuarantined: 'RJCT RR04 QUARANTINED',
       statusFlagged: 'AML ALERT',
-      svgFallbackNote: 'Architectural 2D Vector Topology (WebGL fallback active)'
+      svgFallbackNote: 'Architectural 2D Vector Topology (WebGL fallback active)',
+      btnPause: 'Pause 3D',
+      btnPlay: 'Play 3D',
+      btnResetCam: 'Reset Cam'
+    },
+    shortcuts: {
+      buttonLabel: 'Shortcuts',
+      title: 'Studio Keyboard Shortcuts',
+      tabs: 'Switch workbench tabs',
+      playPause: 'Play / Pause 3D simulation',
+      resetCam: 'Reset 3D camera smoothly',
+      toggleLang: 'Toggle EN / VI language',
+      toggleHelp: 'Toggle shortcut legend',
+      closeHint: 'Press Esc to close'
     },
     pipeline: {
       title: 'SCT Inst (<10s) Clearing Pipeline & ISO 13616 IBAN Mod-97 Verifier',
@@ -356,7 +382,20 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       statusSettled: 'ACSC ĐÃ QUYẾT TOÁN',
       statusQuarantined: 'RJCT RR04 CÁCH LY',
       statusFlagged: 'CẢNH BÁO AML',
-      svgFallbackNote: 'Sơ đồ Vector Kiến trúc 2D (chế độ dự phòng WebGL)'
+      svgFallbackNote: 'Sơ đồ Vector Kiến trúc 2D (chế độ dự phòng WebGL)',
+      btnPause: 'Tạm dừng 3D',
+      btnPlay: 'Chạy 3D',
+      btnResetCam: 'Đặt lại góc'
+    },
+    shortcuts: {
+      buttonLabel: 'Phím tắt',
+      title: 'Phím tắt Studio',
+      tabs: 'Chuyển đổi 4 thẻ phân hệ',
+      playPause: 'Chạy / Tạm dừng mô phỏng 3D',
+      resetCam: 'Đặt lại góc máy 3D mượt',
+      toggleLang: 'Chuyển đổi ngôn ngữ EN / VI',
+      toggleHelp: 'Bật / Tắt bảng phím tắt',
+      closeHint: 'Nhấn Esc để đóng'
     },
     pipeline: {
       title: 'Luồng Thanh toán SCT Inst (<10s) & Kiểm định IBAN Mod-97 ISO 13616',

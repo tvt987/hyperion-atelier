@@ -11,6 +11,9 @@ interface TerrainScene3DProps {
   params: SpreadSimulationRequest;
   sim: SpreadSimulationResponse;
   t: TranslationBundle;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  cameraResetSignal?: number;
   onToggleRetardant: () => void;
 }
 
@@ -135,11 +138,14 @@ export default function TerrainScene3D({
   params,
   sim,
   t,
+  isPlaying,
+  onTogglePlay,
+  cameraResetSignal = 0,
   onToggleRetardant,
 }: TerrainScene3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [preset, setPreset] = useState<CameraPreset>("OVERVIEW");
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [webglFailed, setWebglFailed] = useState<boolean>(false);
 
   const stateRef = useRef({
@@ -166,6 +172,12 @@ export default function TerrainScene3D({
     stateRef.current.targetCamLook.set(...CAMERA_PRESETS[next].target);
     stateRef.current.lerpCamera = true;
   };
+
+  useEffect(() => {
+    if (cameraResetSignal > 0) {
+      selectPreset("OVERVIEW");
+    }
+  }, [cameraResetSignal]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -392,9 +404,27 @@ export default function TerrainScene3D({
     const IGNITION_Z = 6.5;
 
     let simCycle = 0.62;
+    let simTimeMs = 0;
     let lastSlope = -1;
     let frameId = 0;
+    let isRunning = false;
+    let isDisposed = false;
+    let isDocumentVisible = !document.hidden;
+    let isViewportVisible = true;
     let lastTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
+    let avgFrameMs = 16.7;
+
+    const reducedMotionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.("change", handleReducedMotionChange);
 
     const updateTerrainGeometry = (slopeDeg: number) => {
       for (let i = 0; i < vertexCount; i += 1) {
@@ -408,27 +438,72 @@ export default function TerrainScene3D({
       lastSlope = slopeDeg;
     };
 
-    const animate = (now: number) => {
+    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+
+    const stopLoop = () => {
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      isRunning = false;
+      if (fpsPillRef.current && !isDisposed) {
+        fpsPillRef.current.textContent = isDocumentVisible ? "IDLE | OFFSCREEN" : "PAUSED | HIDDEN";
+      }
+    };
+
+    const startLoop = () => {
+      if (isRunning || !shouldRun()) return;
+      isRunning = true;
+      lastTime = performance.now();
+      fpsLastSample = lastTime;
+      fpsFrames = 0;
       frameId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+    };
+
+    const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
+      frameId = window.requestAnimationFrame(animate);
+      const rawDeltaMs = Math.max(0, now - lastTime);
+      const dt = Math.min(rawDeltaMs / 1000, 0.05);
       lastTime = now;
+
+      // Throttled 500ms Live FPS / Frame-Time telemetry via DOM ref (zero React re-renders)
+      fpsFrames += 1;
+      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
+        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
+      }
+      const sampleElapsed = now - fpsLastSample;
+      if (sampleElapsed >= 500) {
+        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
+        if (fpsPillRef.current) {
+          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
+        }
+        fpsFrames = 0;
+        fpsLastSample = now;
+      }
 
       const cur = stateRef.current;
       const p = cur.params;
       const s = cur.sim;
+      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
 
       if (Math.abs(p.slope_deg - lastSlope) > 0.01) {
         updateTerrainGeometry(p.slope_deg);
       }
 
       if (cur.isPlaying && !s.extinguished) {
-        const speedFactor = 0.055 + Math.min(0.14, s.rate_of_spread_m_min * 0.0022);
+        const speedFactor = (0.055 + Math.min(0.14, s.rate_of_spread_m_min * 0.0022)) * motionScale;
         simCycle = (simCycle + dt * speedFactor) % 1.0;
         if (simCycle < 0.22) simCycle = 0.22;
+        simTimeMs += dt * 1000 * motionScale;
       } else if (s.extinguished) {
         simCycle = 0.12;
       }
 
+      const animTime = simTimeMs;
       const azRad = (p.wind_azimuth_deg * Math.PI) / 180.0;
       const ux = Math.sin(azRad);
       const uz = -Math.cos(azRad);
@@ -451,7 +526,7 @@ export default function TerrainScene3D({
       const semiA = Math.max(0.8, 0.5 * (activeHead + activeBack));
       const semiB = Math.max(0.7, semiA / Math.pow(lb, 0.72));
       const centerShift = 0.5 * (activeHead - activeBack);
-      const pulse = 0.85 + 0.15 * Math.sin(now * 0.0065);
+      const pulse = prefersReducedMotion ? 0.94 : 0.85 + 0.15 * Math.sin(animTime * 0.0065);
 
       // Update ignition beacon position
       originBeacon.position.set(
@@ -493,7 +568,7 @@ export default function TerrainScene3D({
           if (radial < 0.72) {
             // Charred ash interior with glowing ember pockets
             const hotCore = Math.max(0, 1.0 - radial / 0.72);
-            const coalFlicker = 0.08 * Math.sin(vx * 1.9 + vz * 1.7 + now * 0.004);
+            const coalFlicker = 0.08 * Math.sin(vx * 1.9 + vz * 1.7 + animTime * 0.004);
             r = 0.14 + hotCore * 0.22 + Math.max(0, coalFlicker);
             g = 0.06 + hotCore * 0.07;
             b = 0.05 + hotCore * 0.02;
@@ -546,7 +621,7 @@ export default function TerrainScene3D({
           const ac = semiB * Math.sin(theta);
           const fx = IGNITION_X + al * ux + ac * px;
           const fz = IGNITION_Z + al * uz + ac * pz;
-          const fy = sampleElevation(fx, fz, p.slope_deg) + 0.32 + 0.12 * Math.sin(theta * 6 + now * 0.008);
+          const fy = sampleElevation(fx, fz, p.slope_deg) + 0.32 + 0.12 * Math.sin(theta * 6 + animTime * 0.008);
           ffPos.setXYZ(k, fx, fy, fz);
         }
         ffPos.needsUpdate = true;
@@ -573,7 +648,7 @@ export default function TerrainScene3D({
           // Top and bottom vertices of PlaneGeometry(1, 1, RETARDANT_SEGS, 1)
           const topIdx = k;
           const botIdx = RETARDANT_SEGS + 1 + k;
-          cPos.setXYZ(topIdx, cx, cy + 2.35 + 0.3 * Math.sin(now * 0.004 + k * 0.4), cz);
+          cPos.setXYZ(topIdx, cx, cy + 2.35 + 0.3 * Math.sin(animTime * 0.004 + k * 0.4), cz);
           cPos.setXYZ(botIdx, cx, cy + 0.08, cz);
         }
         linePos.needsUpdate = true;
@@ -588,8 +663,8 @@ export default function TerrainScene3D({
         );
 
         // Animate VLAT DC-10 Air Tanker flying along retardant corridor
-        const passFrac = Math.sin(now * 0.00075);
-        const dirSign = Math.cos(now * 0.00075) >= 0 ? 1 : -1;
+        const passFrac = Math.sin(animTime * 0.00075);
+        const dirSign = Math.cos(animTime * 0.00075) >= 0 ? 1 : -1;
         const ac = passFrac * halfCorridor * 1.15;
         const arcAlong = dropUnits - 0.55 * halfCorridor * 0.2 * passFrac * passFrac;
         const tx = IGNITION_X + arcAlong * ux + ac * px;
@@ -609,7 +684,7 @@ export default function TerrainScene3D({
           ePos.setXYZ(i, IGNITION_X, -20, IGNITION_Z);
           continue;
         }
-        const life = (emberPhase[i] + now * 0.00028 * windSpeedFactor) % 1.0;
+        const life = (emberPhase[i] + animTime * 0.00028 * windSpeedFactor) % 1.0;
         const angleOnFront = emberSpread[i] * 1.25;
         const spawnAlong = centerShift + semiA * Math.cos(angleOnFront);
         const spawnAcross = semiB * Math.sin(angleOnFront);
@@ -623,7 +698,7 @@ export default function TerrainScene3D({
       ePos.needsUpdate = true;
 
       // Update Wind Streamline Ribbons
-      const windFlowT = now * 0.0012 * (0.4 + p.wind_speed_kmh / 35.0);
+      const windFlowT = animTime * 0.0012 * (0.4 + p.wind_speed_kmh / 35.0);
       streamLines.forEach((line, idx) => {
         const attr = line.geometry.attributes.position as THREE.BufferAttribute;
         const lateral = ((idx / (STREAM_COUNT - 1)) - 0.5) * 28.0;
@@ -639,9 +714,13 @@ export default function TerrainScene3D({
       });
 
       if (cur.lerpCamera) {
-        camera.position.lerp(cur.targetCamPos, 0.08);
-        controls.target.lerp(cur.targetCamLook, 0.08);
-        if (camera.position.distanceTo(cur.targetCamPos) < 0.08) {
+        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(cur.targetCamPos, camAlpha);
+        controls.target.lerp(cur.targetCamLook, camAlpha);
+        if (
+          camera.position.distanceTo(cur.targetCamPos) < 0.08 &&
+          controls.target.distanceTo(cur.targetCamLook) < 0.08
+        ) {
           cur.lerpCamera = false;
         }
       }
@@ -650,8 +729,35 @@ export default function TerrainScene3D({
       renderer.render(scene, camera);
     };
 
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isViewportVisible = entry ? entry.isIntersecting : true;
+          if (isViewportVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 },
+      );
+      intersectionObserver.observe(container);
+    }
+
     updateTerrainGeometry(stateRef.current.params.slope_deg);
-    frameId = window.requestAnimationFrame(animate);
+    startLoop();
 
     const handleResize = () => {
       if (!container) return;
@@ -664,24 +770,29 @@ export default function TerrainScene3D({
     window.addEventListener("resize", handleResize);
 
     return () => {
-      window.cancelAnimationFrame(frameId);
+      isDisposed = true;
+      stopLoop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener?.("change", handleReducedMotionChange);
       window.removeEventListener("resize", handleResize);
       controls.removeEventListener("start", stopLerp);
       controls.dispose();
-      terrainGeo.dispose();
-      terrainMat.dispose();
-      wireMat.dispose();
-      corridorLineGeo.dispose();
-      corridorMat.dispose();
-      curtainGeo.dispose();
-      curtainMat.dispose();
-      fireFrontGeo.dispose();
-      fireFrontMat.dispose();
-      emberGeo.dispose();
-      emberMat.dispose();
-      streamLines.forEach((l) => {
-        l.geometry.dispose();
-        (l.material as THREE.Material).dispose();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.LineSegments ||
+          obj instanceof THREE.LineLoop ||
+          obj instanceof THREE.Points
+        ) {
+          obj.geometry?.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material?.dispose();
+          }
+        }
       });
       renderer.dispose();
       container.replaceChildren();
@@ -705,10 +816,19 @@ export default function TerrainScene3D({
         </div>
 
         <div className="viewport-actions">
+          <span
+            className="fps-telemetry-pill"
+            data-testid="fps-telemetry-pill"
+            aria-label={t.fpsLabel}
+          >
+            <span className="fps-dot" />
+            <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+          </span>
+
           <button
             type="button"
             className="hud-btn"
-            onClick={() => setIsPlaying((prev) => !prev)}
+            onClick={onTogglePlay}
           >
             {isPlaying ? <PauseIcon /> : <PlayIcon />}
             <span>{isPlaying ? t.pauseSim : t.playSim}</span>

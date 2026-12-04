@@ -14,6 +14,9 @@ interface TokamakScene3DProps {
   params: PlasmaSimulationParams;
   result: PlasmaSimulationResult;
   cameraPreset: CameraPreset;
+  isPlaying: boolean;
+  resetCameraToken: number;
+  fpsRef?: React.RefObject<HTMLSpanElement | null>;
   t: TranslationCatalog;
 }
 
@@ -200,14 +203,79 @@ function getCameraTarget(preset: CameraPreset): {
   };
 }
 
+function disposeThreeScene(scene: THREE.Scene): void {
+  const disposedGeometries = new Set<THREE.BufferGeometry>();
+  const disposedMaterials = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
+  const disposeMaterial = (material: THREE.Material) => {
+    if (disposedMaterials.has(material)) return;
+    disposedMaterials.add(material);
+    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
+      if (
+        value &&
+        typeof value === "object" &&
+        "isTexture" in value &&
+        (value as { isTexture?: boolean }).isTexture
+      ) {
+        const tex = value as THREE.Texture;
+        if (!disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+    }
+    material.dispose();
+  };
+
+  scene.traverse((obj) => {
+    if ("geometry" in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === "function") {
+      const geo = obj.geometry as THREE.BufferGeometry;
+      if (!disposedGeometries.has(geo)) {
+        disposedGeometries.add(geo);
+        geo.dispose();
+      }
+    }
+    if ("material" in obj && obj.material) {
+      const mat = obj.material as THREE.Material | THREE.Material[];
+      if (Array.isArray(mat)) {
+        mat.forEach(disposeMaterial);
+      } else {
+        disposeMaterial(mat);
+      }
+    }
+  });
+}
+
 export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
   params,
   result,
   cameraPreset,
+  isPlaying,
+  resetCameraToken,
+  fpsRef,
   t,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+
+  const reducedMotionRef = useRef(false);
+
+  useEffect(() => {
+    const mq = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
+    if (!mq) return;
+    reducedMotionRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedMotionRef.current = e.matches;
+    };
+    mq.addEventListener?.("change", onChange);
+    return () => {
+      mq.removeEventListener?.("change", onChange);
+    };
+  }, []);
 
   // Live mutable physics state read smoothly inside requestAnimationFrame
   const liveRef = useRef<{
@@ -219,6 +287,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     divertorHeat: number;
     mitigationMode: MitigationMode;
     cameraPreset: CameraPreset;
+    resetCameraToken: number;
     elongation: number;
     triangularity: number;
     aspect: number;
@@ -232,6 +301,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     divertorHeat: result.divertorHeatLoadMwM2,
     mitigationMode: params.mitigationMode,
     cameraPreset,
+    resetCameraToken,
     elongation: params.elongation,
     triangularity: params.triangularity,
     aspect: Math.min(0.45, Math.max(0.24, params.minorRadiusM / params.majorRadiusM)),
@@ -256,13 +326,14 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     liveRef.current.divertorHeat = result.divertorHeatLoadMwM2;
     liveRef.current.mitigationMode = params.mitigationMode;
     liveRef.current.cameraPreset = cameraPreset;
+    liveRef.current.resetCameraToken = resetCameraToken;
     liveRef.current.elongation = params.elongation;
     liveRef.current.triangularity = params.triangularity;
     liveRef.current.aspect = newAspect;
     if (shapeChanged) {
       liveRef.current.rebuildGeometry = true;
     }
-  }, [params, result, cameraPreset]);
+  }, [params, result, cameraPreset, resetCameraToken]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -447,6 +518,11 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     const buildCoils = (minorA: number, kappa: number, delta: number) => {
       while (tfContainer.children.length > 0) {
         const ch = tfContainer.children[0];
+        ch.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+          }
+        });
         tfContainer.remove(ch);
       }
       tfCoilGroups.length = 0;
@@ -681,28 +757,53 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     };
 
     let activePreset: CameraPreset = liveRef.current.cameraPreset;
-    let camLerpAlpha = 1.0;
-    const camStartPos = new THREE.Vector3();
-    const camStartLook = new THREE.Vector3();
+    let lastResetToken = liveRef.current.resetCameraToken;
+    let camTransitioning = false;
     let camTarget = getCameraTarget(activePreset);
+    controls.addEventListener("start", () => {
+      camTransitioning = false;
+    });
 
-    const clock = new THREE.Clock();
     let animId = 0;
+    let isRunning = false;
+    let isTabHidden = document.hidden;
+    let isInView = true;
+    let lastFrameMs = performance.now();
+    let simTime = 0;
+    let fpsSampleStart = lastFrameMs;
+    let fpsFrameCount = 0;
+
     const colViolet = new THREE.Color(0xa855f7);
     const colMagenta = new THREE.Color(0xec4899);
     const colAmber = new THREE.Color(0xf59e0b);
     const colQuenchRed = new THREE.Color(0xf43f5e);
     const colCyan = new THREE.Color(0x06b6d4);
+    const colSlate = new THREE.Color(0x334155);
 
-    const animate = () => {
+    const updateTelemetryBadge = (text: string) => {
+      if (fpsRef?.current) {
+        fpsRef.current.textContent = text;
+      }
+    };
+
+    const animate = (now: number) => {
+      if (!isRunning || document.hidden || !isInView) {
+        isRunning = false;
+        return;
+      }
       animId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, clock.getDelta());
-      const elapsed = clock.elapsedTime;
+      const delta = Math.max(0, (now - lastFrameMs) / 1000);
+      lastFrameMs = now;
+      const dt = Math.min(delta, 0.05);
+      const motionScale = reducedMotionRef.current ? 0.18 : 1.0;
+      const simDt = isPlayingRef.current ? dt * motionScale : 0;
+      simTime += simDt;
+      const elapsed = simTime;
       const state = liveRef.current;
 
       // Smoothly damp kink wobble when AI+MGI mitigation engages
       state.wobbleCurrent +=
-        (state.wobbleTarget - state.wobbleCurrent) * Math.min(1, dt * 4.5);
+        (state.wobbleTarget - state.wobbleCurrent) * (1 - Math.exp(-4.5 * dt));
 
       // Rebuild geometry cleanly if machine shaping or q95 changed
       if (state.rebuildGeometry) {
@@ -743,19 +844,25 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         rebuildFieldLines(minorA, state.elongation, state.triangularity, state.q95);
       }
 
-      // Smooth camera transition on preset change
-      if (state.cameraPreset !== activePreset) {
+      // Silky frame-rate-independent exponential camera transition on preset change or reset
+      if (state.cameraPreset !== activePreset || state.resetCameraToken !== lastResetToken) {
         activePreset = state.cameraPreset;
+        lastResetToken = state.resetCameraToken;
         camTarget = getCameraTarget(activePreset);
-        camStartPos.copy(camera.position);
-        camStartLook.copy(controls.target);
-        camLerpAlpha = 0.0;
+        camTransitioning = true;
       }
-      if (camLerpAlpha < 1.0) {
-        camLerpAlpha = Math.min(1.0, camLerpAlpha + dt * 2.2);
-        const eased = 1 - Math.pow(1 - camLerpAlpha, 3);
-        camera.position.lerpVectors(camStartPos, camTarget.pos, eased);
-        controls.target.lerpVectors(camStartLook, camTarget.look, eased);
+      if (camTransitioning) {
+        const alpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
+        camera.position.lerp(camTarget.pos, alpha);
+        controls.target.lerp(camTarget.look, alpha);
+        if (
+          camera.position.distanceToSquared(camTarget.pos) < 0.0004 &&
+          controls.target.distanceToSquared(camTarget.look) < 0.0004
+        ) {
+          camera.position.copy(camTarget.pos);
+          controls.target.copy(camTarget.look);
+          camTransitioning = false;
+        }
       }
 
       // Toggle front sector TF coils in CUTAWAY / POLOIDAL modes to expose glowing D-shaped core
@@ -784,7 +891,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       saddleMat.emissiveIntensity = magActive
         ? 1.15 + 0.35 * Math.sin(elapsed * 6.0)
         : 0.12;
-      saddleMat.color.copy(magActive ? colCyan : new THREE.Color(0x334155));
+      saddleMat.color.copy(magActive ? colCyan : colSlate);
 
       // MGI/SPI Neon Radiative Shield Shroud pulse
       const mgiActive =
@@ -811,7 +918,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       const pAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       const pArr = pAttr.array as Float32Array;
       for (let i = 0; i < PARTICLE_COUNT; i++) {
-        const dPhi = dt * particleSpeeds[i] * 1.45;
+        const dPhi = simDt * particleSpeeds[i] * 1.45;
         particlePhis[i] = (particlePhis[i] + dPhi) % (Math.PI * 2);
         particleThetas[i] = (particleThetas[i] + dPhi / safeQ) % (Math.PI * 2);
 
@@ -833,9 +940,65 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
       controls.update();
       renderer!.render(scene, camera);
+
+      fpsFrameCount += 1;
+      const sampleElapsed = now - fpsSampleStart;
+      if (sampleElapsed >= 500) {
+        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
+        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
+        const modeTag = !isPlayingRef.current ? "PAUSED" : reducedMotionRef.current ? "REDUCED" : "LIVE";
+        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
+        fpsSampleStart = now;
+        fpsFrameCount = 0;
+      }
     };
 
-    animate();
+    const startLoop = () => {
+      if (isRunning || isTabHidden || !isInView) return;
+      isRunning = true;
+      lastFrameMs = performance.now();
+      fpsSampleStart = lastFrameMs;
+      fpsFrameCount = 0;
+      animId = requestAnimationFrame(animate);
+    };
+
+    const stopLoop = () => {
+      if (!isRunning) return;
+      isRunning = false;
+      cancelAnimationFrame(animId);
+      animId = 0;
+      updateTelemetryBadge("0 FPS · IDLE");
+    };
+
+    const handleVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (isTabHidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInView = entry.isIntersecting;
+          if (!isInView) {
+            stopLoop();
+          } else {
+            startLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(container);
+    }
+
+    startLoop();
 
     const handleResize = () => {
       if (!container || !renderer) return;
@@ -848,31 +1011,16 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     window.addEventListener("resize", handleResize);
 
     return () => {
-      cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      observer?.disconnect();
       window.removeEventListener("resize", handleResize);
+      stopLoop();
       controls.dispose();
-      coreMeta.geometry.dispose();
-      shellMeta.geometry.dispose();
-      mgiMeta.geometry.dispose();
-      coreMat.dispose();
-      shellMat.dispose();
-      mgiMat.dispose();
-      csCoreGeo.dispose();
-      csCoreMat.dispose();
-      csRingMat.dispose();
-      pfMat.dispose();
-      saddleMat.dispose();
-      divertorMat.dispose();
-      tfCasingMat.dispose();
-      tfSuperMat.dispose();
-      fieldLineMatPrimary.dispose();
-      fieldLineMatSecondary.dispose();
-      particleGeo.dispose();
-      particleMat.dispose();
+      disposeThreeScene(scene);
       renderer?.dispose();
       container.replaceChildren();
     };
-  }, []);
+  }, [fpsRef]);
 
   if (webglFailed) {
     return (

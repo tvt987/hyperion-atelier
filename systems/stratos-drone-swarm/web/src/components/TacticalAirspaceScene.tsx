@@ -26,6 +26,7 @@ interface TacticalAirspaceSceneProps {
   liveMotion: boolean;
   showUwbLinks: boolean;
   cameraPreset: CameraPreset;
+  cameraResetSignal?: number;
   onCameraPresetChange: (preset: CameraPreset) => void;
   t: Translations;
 }
@@ -247,10 +248,12 @@ export default function TacticalAirspaceScene({
   liveMotion,
   showUwbLinks,
   cameraPreset,
+  cameraResetSignal = 0,
   onCameraPresetChange,
   t,
 }: TacticalAirspaceSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
   // Mutable live refs so animation loop updates seamlessly without rebuilding WebGL context
@@ -276,7 +279,7 @@ export default function TacticalAirspaceScene({
   const presetChangedRef = useRef(true);
   useEffect(() => {
     presetChangedRef.current = true;
-  }, [cameraPreset]);
+  }, [cameraPreset, cameraResetSignal]);
 
   useEffect(() => {
     const container = hostRef.current;
@@ -325,6 +328,11 @@ export default function TacticalAirspaceScene({
     controls.maxDistance = 260;
     controls.target.set(0, 32, 6);
     controls.update();
+
+    const handleControlsStart = () => {
+      presetChangedRef.current = false;
+    };
+    controls.addEventListener('start', handleControlsStart);
 
     // Tactical lighting
     const ambient = new THREE.AmbientLight(0xb8d4f0, 0.72);
@@ -464,36 +472,100 @@ export default function TacticalAirspaceScene({
     scene.add(gossipLines);
 
     let simTime = 7.2;
+    let simAnimMs = 0;
     let frameId = 0;
+    let isRunning = false;
+    let isDisposed = false;
+    let isDocumentVisible = !document.hidden;
+    let isViewportVisible = true;
     let lastTs = performance.now();
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
+    let avgFrameMs = 16.7;
+
+    const reducedMotionQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
+
+    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+
+    const stopLoop = () => {
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+      isRunning = false;
+      if (fpsPillRef.current && !isDisposed) {
+        fpsPillRef.current.textContent = isDocumentVisible ? 'IDLE | OFFSCREEN' : 'PAUSED | HIDDEN';
+      }
+    };
+
+    const startLoop = () => {
+      if (isRunning || !shouldRun()) return;
+      isRunning = true;
+      lastTs = performance.now();
+      fpsLastSample = lastTs;
+      fpsFrames = 0;
+      frameId = requestAnimationFrame(animate);
+    };
 
     const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
       frameId = requestAnimationFrame(animate);
-      const rawDt = Math.min(0.05, Math.max(0.008, (now - lastTs) / 1000));
+      const rawDeltaMs = Math.max(0, now - lastTs);
+      const dt = Math.min(rawDeltaMs / 1000, 0.05);
+      const rawDt = Math.max(0.001, dt);
       lastTs = now;
 
+      fpsFrames += 1;
+      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
+        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
+      }
+      const sampleElapsed = now - fpsLastSample;
+      if (sampleElapsed >= 500) {
+        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
+        if (fpsPillRef.current) {
+          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
+        }
+        fpsFrames = 0;
+        fpsLastSample = now;
+      }
+
       const cfg = liveConfigRef.current;
+      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
+      if (cfg.liveMotion) {
+        simAnimMs += dt * 1000 * motionScale;
+      }
       const jamC: Tuple3 = [cfg.jamming.center.x, cfg.jamming.center.y, cfg.jamming.center.z];
 
       // Update Jamming Sphere transform + pulse animation
       jamGroup.visible = cfg.jamming.enabled;
       jamFloorRing.visible = cfg.jamming.enabled;
       if (cfg.jamming.enabled) {
-        const pulse = 1.0 + 0.035 * Math.sin(now * 0.0042);
+        const pulse = prefersReducedMotion ? 1.0 : 1.0 + 0.035 * Math.sin(simAnimMs * 0.0042);
         jamGroup.position.set(jamC[0], jamC[1], jamC[2]);
         jamGroup.scale.setScalar(cfg.jamming.radius_m * pulse);
-        jamOuter.rotation.y = now * 0.00045;
-        jamOuter.rotation.x = now * 0.00022;
-        jamPulseRing.scale.setScalar(0.85 + 0.35 * ((now * 0.0007) % 1));
-        jamPulseRingMat.opacity = 0.85 * (1.0 - ((now * 0.0007) % 1));
+        jamOuter.rotation.y = simAnimMs * 0.00045;
+        jamOuter.rotation.x = simAnimMs * 0.00022;
+        jamPulseRing.scale.setScalar(0.85 + 0.35 * ((simAnimMs * 0.0007) % 1));
+        jamPulseRingMat.opacity = 0.85 * (1.0 - ((simAnimMs * 0.0007) % 1));
 
         jamFloorRing.position.set(jamC[0], 0.22, jamC[2]);
         jamFloorRing.scale.set(cfg.jamming.radius_m, 1, cfg.jamming.radius_m);
       }
 
       if (cfg.liveMotion) {
-        simTime += rawDt;
-        const stepDt = Math.min(0.12, rawDt * 1.45);
+        simTime += rawDt * motionScale;
+        const stepDt = Math.min(0.12, rawDt * 1.45 * motionScale);
         const rawSlots = generateFormationSlots(cfg.formation, droneCount, simTime);
         const targets = rawSlots.map((slot) =>
           adjustSlotAroundJamming(slot, cfg.jamming.enabled, jamC, cfg.jamming.radius_m)
@@ -547,7 +619,7 @@ export default function TacticalAirspaceScene({
             stepDt
           );
 
-          const blend = 0.24;
+          const blend = 1 - Math.exp(-15 * rawDt);
           nextVel.push([
             vi[0] + (orca.velocity[0] - vi[0]) * blend,
             vi[1] + (orca.velocity[1] - vi[1]) * blend,
@@ -582,14 +654,15 @@ export default function TacticalAirspaceScene({
         dm.group.rotation.z = THREE.MathUtils.clamp(-v[0] * 0.025, -0.32, 0.32);
         dm.group.rotation.x = THREE.MathUtils.clamp(v[2] * 0.025, -0.32, 0.32);
 
+        const rotorStep = cfg.liveMotion ? 24 * dt * motionScale : 0;
         for (let r = 0; r < dm.rotors.length; r++) {
-          dm.rotors[r].rotation.z += (r % 2 === 0 ? 1 : -1) * 0.42;
+          dm.rotors[r].rotation.z += (r % 2 === 0 ? 1 : -1) * rotorStep;
         }
 
         // Dynamic live UWB fallback color transition near jamming dome
         if (quarantinedFlags[i]) {
           dm.coreMat.color.setHex(COLOR_RED);
-          dm.haloMesh.rotation.z = now * 0.002;
+          dm.haloMesh.rotation.z = simAnimMs * 0.002;
         } else if (cfg.jamming.enabled) {
           const dj = Math.hypot(p[0] - jamC[0], p[1] - jamC[1], p[2] - jamC[2]);
           if (dj < cfg.jamming.radius_m * 1.48) {
@@ -659,7 +732,7 @@ export default function TacticalAirspaceScene({
         gossipGeo.attributes.position.needsUpdate = true;
       }
 
-      // Smooth Camera Preset Positioning
+      // Smooth Frame-Rate-Independent Camera Preset Positioning
       const invN = 1 / Math.max(1, droneCount);
       const centroid = new THREE.Vector3(cx * invN, cy * invN, cz * invN);
       if (presetChangedRef.current) {
@@ -677,8 +750,9 @@ export default function TacticalAirspaceScene({
           desiredTarget = new THREE.Vector3(0, 32, 6);
         }
 
-        camera.position.lerp(desiredPos, 0.14);
-        controls.target.lerp(desiredTarget, 0.14);
+        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-8.0 * dt);
+        camera.position.lerp(desiredPos, camAlpha);
+        controls.target.lerp(desiredTarget, camAlpha);
         if (
           camera.position.distanceTo(desiredPos) < 0.8 &&
           controls.target.distanceTo(desiredTarget) < 0.8
@@ -686,14 +760,41 @@ export default function TacticalAirspaceScene({
           presetChangedRef.current = false;
         }
       } else if (cfg.cameraPreset === 'CHASE') {
-        controls.target.lerp(centroid, 0.05);
+        controls.target.lerp(centroid, 1 - Math.exp(-3.5 * dt));
       }
 
       controls.update();
       renderer.render(scene, camera);
     };
 
-    frameId = requestAnimationFrame(animate);
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isViewportVisible = entry ? entry.isIntersecting : true;
+          if (isViewportVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      intersectionObserver.observe(container);
+    }
+
+    startLoop();
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
@@ -706,16 +807,27 @@ export default function TacticalAirspaceScene({
     resizeObserver.observe(container);
 
     return () => {
-      cancelAnimationFrame(frameId);
+      isDisposed = true;
+      stopLoop();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
       resizeObserver.disconnect();
+      controls.removeEventListener('start', handleControlsStart);
       controls.dispose();
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments || obj instanceof THREE.LineLoop) {
-          obj.geometry.dispose();
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.LineSegments ||
+          obj instanceof THREE.LineLoop ||
+          obj instanceof THREE.Points
+        ) {
+          obj.geometry?.dispose();
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
           } else {
-            obj.material.dispose();
+            obj.material?.dispose();
           }
         }
       });
@@ -741,7 +853,17 @@ export default function TacticalAirspaceScene({
       )}
 
       <div className="viewport-hud-top">
-        <div className="hud-tag">{t.scene.viewportTag}</div>
+        <div className="hud-top-left">
+          <div className="hud-tag">{t.scene.viewportTag}</div>
+          <span
+            className="fps-telemetry-pill"
+            data-testid="fps-telemetry-pill"
+            aria-label={t.shortcuts.fpsLabel}
+          >
+            <span className="fps-dot" />
+            <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+          </span>
+        </div>
         <div className="camera-bar" role="group" aria-label="Camera Presets">
           <span className="cam-prefix">{t.scene.cameraLabel}</span>
           {presets.map((p) => (

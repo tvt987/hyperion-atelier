@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AVAILABLE_SCENARIOS, DEFAULT_SCENARIO_ID } from "./engine/clusterPresets";
 import { compareGangDeadlock, consolidateCluster } from "./engine/gangConsolidatorTwin";
 import { scheduleWorkload } from "./engine/schedulerTwin";
@@ -13,6 +13,7 @@ const GangKarpenterTab = lazy(() => import("./components/GangKarpenterTab"));
 const YamlExportTab = lazy(() => import("./components/YamlExportTab"));
 
 type ActiveTab = "rack3d" | "binPacking" | "gangKarpenter" | "yamlExport";
+const TAB_ORDER: readonly ActiveTab[] = ["rack3d", "binPacking", "gangKarpenter", "yamlExport"];
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
@@ -24,7 +25,63 @@ export default function App() {
   const [enableSpotRightSizing, setEnableSpotRightSizing] = useState<boolean>(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("CLUSTER");
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [resetCameraToken, setResetCameraToken] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const fpsRef = useRef<HTMLSpanElement | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string>("gpu-h100-b1");
+
+  const handleResetCamera = useCallback(() => {
+    setCameraPreset("CLUSTER");
+    setResetCameraToken((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        (target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable))
+      ) {
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setShowShortcuts(false);
+        return;
+      }
+      if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        setActiveTab(TAB_ORDER[Number(e.key) - 1]);
+        return;
+      }
+      if (e.code === "Space" || e.key === " ") {
+        e.preventDefault();
+        setIsPlaying((v) => !v);
+        return;
+      }
+      if (e.key === "r" || e.key === "R") {
+        handleResetCamera();
+        return;
+      }
+      if (e.key === "l" || e.key === "L") {
+        setLocale((prev) => (prev === "en" ? "vi" : "en"));
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleResetCamera]);
 
   // Tab 02 interactive scheduler plugin controls
   const [scoringStrategy, setScoringStrategy] = useState<ScoringStrategy>("MostAllocated");
@@ -137,6 +194,17 @@ export default function App() {
         </div>
 
         <div className="topbar-right">
+          <button
+            type="button"
+            className={`shortcut-trigger ${showShortcuts ? "active" : ""}`}
+            onClick={() => setShowShortcuts((v) => !v)}
+            aria-expanded={showShortcuts}
+            aria-label={t.shortcuts.title}
+            title={`${t.shortcuts.title} (?)`}
+          >
+            <kbd>?</kbd>
+            <span>{t.shortcuts.buttonLabel}</span>
+          </button>
           <div className="lang-toggle" role="group" aria-label="Language switch">
             <button
               type="button"
@@ -336,6 +404,12 @@ export default function App() {
                     <p className="panel-sub">{t.scene.subtitle}</p>
                   </div>
                   <div className="camera-bar">
+                    <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
+                      <span className={`telemetry-dot ${isPlaying ? "live" : "paused"}`} />
+                      <span ref={fpsRef} className="mono">
+                        {isPlaying ? "60 FPS · 16.7ms · LIVE" : "0 FPS · PAUSED"}
+                      </span>
+                    </div>
                     <div className="segmented-group compact">
                       <button
                         type="button"
@@ -366,6 +440,21 @@ export default function App() {
                     >
                       {t.controls.autoOrbit}
                     </button>
+                    <button
+                      type="button"
+                      className="orbit-btn"
+                      onClick={() => setIsPlaying((v) => !v)}
+                      aria-pressed={!isPlaying}
+                    >
+                      {isPlaying ? t.controls.btnPause : t.controls.btnPlay}
+                    </button>
+                    <button
+                      type="button"
+                      className="orbit-btn"
+                      onClick={handleResetCamera}
+                    >
+                      {t.controls.btnResetCam}
+                    </button>
                   </div>
                 </div>
 
@@ -382,6 +471,9 @@ export default function App() {
                       isConsolidatedMode={isConsolidatedMode}
                       cameraPreset={cameraPreset}
                       autoOrbit={autoOrbit}
+                      isPlaying={isPlaying}
+                      resetCameraToken={resetCameraToken}
+                      fpsRef={fpsRef}
                       t={t}
                     />
                   </Suspense>
@@ -587,6 +679,30 @@ export default function App() {
         <span className="mono">{t.footer.engineNote}</span>
         <span>{t.footer.stackNote}</span>
       </footer>
+
+      {showShortcuts && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <strong>{t.shortcuts.title}</strong>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close"
+            >
+              ESC
+            </button>
+          </div>
+          <ul className="shortcut-list">
+            <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
+            <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
+            <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
+            <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
+            <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>
+          </ul>
+          <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
+        </aside>
+      )}
     </div>
   );
 }

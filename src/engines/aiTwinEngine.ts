@@ -1,5 +1,5 @@
 /**
- * HYPERION ATELIER v16.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
+ * HYPERION ATELIER v17.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
  * + Deterministic Hybrid BM25 / Semantic Vector Digital Twin & Instant JD Fit Matcher.
  */
 
@@ -96,7 +96,7 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
       '139k', 'rps', 'dotnet', '.net', 'c#', 'concurrency', 'redis', 'dapper', 'sql',
       'voucher', 'double', 'spend', 'cas', 'con cung', '700', 'stores', 'backend', 'aegispulse', 'latency',
     ],
-    metrics: ['139,099 RPS (.NET 10 CAS)', '700+ Retail Stores · 0.00% Leak', '35 Full-Stack .NET 10 Systems', 'AegisPulse v7.0 219/219 CI · Atlas Rail v3.0 136/136 CI'],
+    metrics: ['139,099 RPS (.NET 10 CAS)', '700+ Retail Stores · 0.00% Leak', '35 Full-Stack .NET 10 Systems', 'AegisPulse v7.0 225/225 CI · Atlas Rail v3.0 140/140 CI'],
     keywords: ['.NET 8/10', 'Dapper', 'Redis Lua', 'Channel<T> WAL', 'SQL Server', 'Polly v8', 'OpenTelemetry'],
     actions: [
       { label: 'Launch AegisPulse v7.0 ↗', href: 'https://tvt987.github.io/aegispulse-distributed-sre/', accent: true },
@@ -110,7 +110,7 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
       'ai', 'mcp', 'a2a', 'ag-ui', 'rag', 'bm25', 'rrf', 'vector', 'hnsw', 'langgraph',
       'agent', 'multi-agent', 'python', 'fastapi', 'qdrant', 'llm', 'verdict', 'gemini', 'nano', 'vectradoc',
     ],
-    metrics: ['0.99 Grounded Score', 'VectraDoc v5.0 3D HNSW (243/243 CI)', 'Sentinel Firewall v3.0 (122/122 CI)', 'Tensor Roofline v3.0 DistServe (131/131 CI)'],
+    metrics: ['0.99 Grounded Score', 'VectraDoc v5.0 3D HNSW (249/249 CI)', 'Sentinel Firewall v3.0 (126/126 CI)', 'Tensor Roofline v3.0 DistServe (135/135 CI)'],
     keywords: ['Python 3.12', 'FastAPI', '3D HNSW Nebula', 'MCP Server 2.0', 'OWASP LLM01/ASI', 'DistServe NVFP4', 'Hybrid RAG (BM25 + RRF)'],
     actions: [
       { label: 'Launch Verdict Graph v6.0 ↗', href: 'https://tvt987.github.io/verdict-graph/', accent: true },
@@ -133,7 +133,7 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
   },
   {
     id: 'live-flagships',
-    title: '63 Live Production Web Apps · 60/60 Systems (100% v3.0–v7.0 · 54 Three.js 3D) · 30 Free Pro Tools v5.0 (9,304 Live CI)',
+    title: '63 Live Production Web Apps (60 FPS Smooth) · 60/60 Systems (100% v3.0–v7.0 · 54 Three.js 3D · 0 WebGL Leaks) · 30 Free Pro Tools v6.0 (9,677 Live CI)',
     terms: [
       'flagship', 'project', 'portfolio', 'live', 'demo', 'maison', 'vera', 'atelier',
       'canvas', 'aether', 'nexus', 'lake', 'three', 'webgl', 'webgpu', 'duckdb', 'wasm', 'crdt', 'yjs', 'figma', '3d',
@@ -144,14 +144,14 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
       'chronicle', 'pglite', 'postgres', 'durable', 'saga', 'outbox', 'fencing', 'timer', 'sentinel', 'firewall', 'owasp', 'rugpull', 'canary', 'policy', 'tensor', 'roofline', 'vllm', 'pagedattention', 'distserve', 'nvfp4', 'h100', 'b200',
       'pqc', 'quantum', 'ml-kem', 'fips', 'gridpulse', 'vpp', 'bess', 'orbital', 'leo', 'kessler', 'zk', 'merkle', 'mica', 'ebpf', 'xdp', 'tetragon', 'maglev', 'protein', 'alphafold', 'docking', 'foundry', 'move-tree', 'voice', 'webrtc', 'duplex', 'cbam', 'esg', 'carbon', 'chiplet', 'cowos', 'euv', 'silicon',
       'kestrel', 'hft', 'fpga', 'vortex', 'cfd', 'venturi', 'vaultmesh', 'fhe', 'ckks', 'hydra', 'sharding', 'mvcc', 'raytrace', 'bvh', 'quanta', 'qec', 'cryostat', 'nomad', 'bgp', 'rpki', 'aegiswasm', 'wasi', 'pyro', 'wildfire', 'rothermel', 'subsea', 'edfa', 'cortex', 'bci', 'eeg', 'stratos', 'drone', 'swarm', 'titan', 'bridge', 'fea', 'chrono', 'bft', 'hotstuff', 'echo', 'sonar', 'sofar', 'prism', 'aces', 'lut', 'ledger', 'sepa', 'target2', 'aurora', 'tokamak', 'fusion', 'atlas', 'etcs', 'rail', 'quake', 'seismic', 'eew', 'forge', 'k8s', 'karpenter',
-      '30', '60', '62', '63', '9272', '9304', '9474',
+      '30', '60', '62', '63', '9637', '9677', '9847',
     ],
-    metrics: ['63 Live Web Apps (60/60 OpenAPI 3.1.0 & Docker · 54 Three.js 3D)', '35 .NET 10 + 25 FastAPI (49 Standalone + 11 Monorepo)', '30 Free Pro Tools v5.0 (320/320 CI)', '9,304 Live CI Tests (9,474 Total GitHub)'],
-    keywords: ['Kestrel HFT v3.0', 'Aurora Tokamak v3.0', 'Atlas Rail v3.0', 'TVT Pro Tools v5.0', 'Forge K8s v3.0', 'Ledger SEPA v3.0'],
+    metrics: ['63/63 Live Web Apps · 60 FPS Smooth · 0 WebGL Leaks', '35 .NET 10 + 25 FastAPI (49 Standalone + 11 Monorepo · 60/60 OpenAPI & Docker)', '30 Free Pro Tools v6.0 (336/336 CI)', '9,677 Live CI Tests (9,847 Total GitHub)'],
+    keywords: ['Kestrel HFT v3.0', 'Aurora Tokamak v3.0', 'Atlas Rail v3.0', 'TVT Pro Tools v6.0', 'TVT Studio v15.0', 'Hyperion v17.0'],
     actions: [
       { label: 'Kestrel HFT v3.0 ↗', href: 'https://tvt987.github.io/kestrel-hft-matching/', accent: true },
       { label: 'Aurora Tokamak v3.0 ↗', href: 'https://tvt987.github.io/aurora-fusion-tokamak/' },
-      { label: '30 Pro Tools v5.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
+      { label: '30 Pro Tools v6.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
     ],
   },
 ];
@@ -324,7 +324,7 @@ export function analyzeJdFit(jdText: string): JdFitReport {
 
   const topSkillsText =
     matchedSkills.slice(0, 5).join(', ') || '.NET 10, Python/FastAPI, React 19, MCP/RAG';
-  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 63 live web apps (60/60 full-stack .NET 10 & FastAPI systems · 100% v3.0–v7.0 Master Interactive · 54 Three.js 3D apps · 49 standalone + 11 monorepo), 30 Free Pro Tools v5.0, 9,304 live CI tests (60/60 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
+  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 63 live web apps (63/63 60 FPS smooth · 0 WebGL leaks · 60/60 full-stack .NET 10 & FastAPI systems · 54 Three.js 3D apps · 49 standalone + 11 monorepo), 30 Free Pro Tools v6.0, 9,677 live CI tests (60/60 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
 
   return {
     fitScorePct,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
@@ -16,7 +16,9 @@ interface BathymetryCanvas3DProps {
   swathAngleDeg: number;
   auvSpeedMs: number;
   cameraPreset: CameraPreset;
+  cameraResetSignal?: number;
   scanning: boolean;
+  fpsPillRef?: RefObject<HTMLSpanElement | null>;
   t: TranslationBundle;
 }
 
@@ -55,7 +57,9 @@ export default function BathymetryCanvas3D({
   swathAngleDeg,
   auvSpeedMs,
   cameraPreset,
+  cameraResetSignal = 0,
   scanning,
+  fpsPillRef,
   t,
 }: BathymetryCanvas3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -67,6 +71,7 @@ export default function BathymetryCanvas3D({
     swathAngleDeg,
     auvSpeedMs,
     cameraPreset,
+    cameraResetSignal,
     scanning,
   });
   paramsRef.current = {
@@ -75,6 +80,7 @@ export default function BathymetryCanvas3D({
     swathAngleDeg,
     auvSpeedMs,
     cameraPreset,
+    cameraResetSignal,
     scanning,
   };
 
@@ -410,33 +416,106 @@ export default function BathymetryCanvas3D({
     trackLine.computeLineDistances();
     scene.add(trackLine);
 
-    let lastCamPreset: CameraPreset | null = null;
+    let lastCamPreset: CameraPreset = paramsRef.current.cameraPreset;
+    let lastResetSignal = paramsRef.current.cameraResetSignal;
+    let lerpCamera = false;
+    const targetCamPos = new THREE.Vector3(17.2, 10.6, 18.2);
+    const targetCamLook = new THREE.Vector3(0, 0.2, 0);
+    const chasePos = new THREE.Vector3();
+    const chaseLook = new THREE.Vector3();
+
+    const handleControlsStart = () => {
+      lerpCamera = false;
+    };
+    controls.addEventListener("start", handleControlsStart);
+
+    const queueCameraPresetLerp = (preset: CameraPreset, auvPos: THREE.Vector3) => {
+      if (preset === "TRENCH") {
+        targetCamPos.set(17.2, 10.6, 18.2);
+        targetCamLook.set(0, 0.2, 0);
+      } else if (preset === "AUV_CHASE") {
+        targetCamPos.set(auvPos.x - 5.2, auvPos.y + 3.4, auvPos.z - 8.2);
+        targetCamLook.set(auvPos.x + 1.2, auvPos.y - 1.2, auvPos.z + 4.5);
+      } else {
+        targetCamPos.set(0.01, 28.5, 0.01);
+        targetCamLook.set(0, 0, 0);
+      }
+      lerpCamera = true;
+    };
+
     let animPhase = 0.28;
+    let simAnimMs = 0;
     let lastTime = performance.now();
     let rafId = 0;
+    let isRunning = false;
+    let isDisposed = false;
+    let isDocumentVisible = !document.hidden;
+    let isViewportVisible = true;
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
+    let avgFrameMs = 16.7;
 
-    const applyCameraPreset = (preset: CameraPreset, auvPos: THREE.Vector3) => {
-      if (preset === "TRENCH") {
-        camera.position.set(17.2, 10.6, 18.2);
-        controls.target.set(0, 0.2, 0);
-      } else if (preset === "AUV_CHASE") {
-        camera.position.set(auvPos.x - 5.2, auvPos.y + 3.4, auvPos.z - 8.2);
-        controls.target.set(auvPos.x + 1.2, auvPos.y - 1.2, auvPos.z + 4.5);
-      } else {
-        camera.position.set(0.01, 28.5, 0.01);
-        controls.target.set(0, 0, 0);
+    const reducedMotionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.("change", handleReducedMotionChange);
+
+    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
       }
-      controls.update();
+      isRunning = false;
+      if (fpsPillRef?.current && !isDisposed) {
+        fpsPillRef.current.textContent = isDocumentVisible ? "IDLE | OFFSCREEN" : "PAUSED | HIDDEN";
+      }
+    };
+
+    const startLoop = () => {
+      if (isRunning || !shouldRun()) return;
+      isRunning = true;
+      lastTime = performance.now();
+      fpsLastSample = lastTime;
+      fpsFrames = 0;
+      rafId = requestAnimationFrame(animate);
     };
 
     const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDeltaMs = Math.max(0, now - lastTime);
+      const dt = Math.min(rawDeltaMs / 1000, 0.05);
       lastTime = now;
 
+      fpsFrames += 1;
+      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
+        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
+      }
+      const sampleElapsed = now - fpsLastSample;
+      if (sampleElapsed >= 500) {
+        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
+        if (fpsPillRef?.current) {
+          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
+        }
+        fpsFrames = 0;
+        fpsLastSample = now;
+      }
+
       const cur = paramsRef.current;
+      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
       if (cur.scanning) {
-        animPhase = (animPhase + dt * (0.042 * cur.auvSpeedMs)) % 1;
+        animPhase = (animPhase + dt * (0.042 * cur.auvSpeedMs) * motionScale) % 1;
+        simAnimMs += dt * 1000 * motionScale;
       }
 
       // Ping-pong AUV smoothly along Y corridor [-440, +440] m
@@ -451,7 +530,7 @@ export default function BathymetryCanvas3D({
       const az = auvYM * METERS_TO_SCENE;
       auvGroup.position.set(ax, ay, az);
       auvGroup.rotation.y = forwardDir > 0 ? 0 : Math.PI;
-      auvGroup.rotation.z = Math.sin(now * 0.002) * 0.03;
+      auvGroup.rotation.z = prefersReducedMotion ? 0 : Math.sin(simAnimMs * 0.002) * 0.03;
 
       // Update live volumetric multibeam sonar fan hitting actual 3D seabed elevation
       const halfAngleRad = ((cur.swathAngleDeg * 0.5) * Math.PI) / 180;
@@ -486,7 +565,7 @@ export default function BathymetryCanvas3D({
         fArr[base + 5] = hitPoints[i][2];
         fArr[base + 6] = hitPoints[i + 1][0];
         fArr[base + 7] = hitPoints[i + 1][1];
-        fArr[base + 8] = hitPoints[i + 2 - 1][2];
+        fArr[base + 8] = hitPoints[i + 1][2];
       }
 
       for (let k = 0; k < filamentCount; k++) {
@@ -507,8 +586,9 @@ export default function BathymetryCanvas3D({
 
       // Animate hydrothermal vent particles upward
       const pArr = (plumeGeo.attributes.position as THREE.BufferAttribute).array as Float32Array;
+      const plumeStep = cur.scanning ? dt * 0.55 * motionScale : 0;
       for (let i = 0; i < plumeCount; i++) {
-        let py = pArr[i * 3 + 1] + dt * 0.55;
+        let py = pArr[i * 3 + 1] + plumeStep;
         if (py > plumeBaseY + 4.4) py = plumeBaseY + 0.1;
         pArr[i * 3 + 1] = py;
       }
@@ -516,26 +596,68 @@ export default function BathymetryCanvas3D({
 
       // Animate acoustic pulses sliding along SOFAR waveguide rays
       for (const item of rayPulseMeshes) {
-        const tPulse = (now * 0.00014 + item.phase) % 1;
+        const tPulse = (simAnimMs * 0.00014 + item.phase) % 1;
         const pt = item.curve.getPointAt(tPulse);
         item.mesh.position.copy(pt);
       }
 
-      // Apply camera preset once per selection change (or follow in AUV_CHASE)
-      if (cur.cameraPreset !== lastCamPreset) {
-        applyCameraPreset(cur.cameraPreset, auvGroup.position);
+      // Silky exponential camera preset lerp (zero hard .set() snaps)
+      if (cur.cameraPreset !== lastCamPreset || cur.cameraResetSignal !== lastResetSignal) {
+        queueCameraPresetLerp(cur.cameraPreset, auvGroup.position);
         lastCamPreset = cur.cameraPreset;
+        lastResetSignal = cur.cameraResetSignal;
+      }
+
+      if (lerpCamera) {
+        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(targetCamPos, camAlpha);
+        controls.target.lerp(targetCamLook, camAlpha);
+        if (
+          camera.position.distanceTo(targetCamPos) < 0.06 &&
+          controls.target.distanceTo(targetCamLook) < 0.06
+        ) {
+          lerpCamera = false;
+        }
       } else if (cur.cameraPreset === "AUV_CHASE" && cur.scanning) {
-        const desiredPos = new THREE.Vector3(ax - 5.2, ay + 3.2, az - 7.8 * forwardDir);
-        camera.position.lerp(desiredPos, 0.04);
-        controls.target.lerp(new THREE.Vector3(ax, ay - 1.1, az + 3.0 * forwardDir), 0.06);
+        chasePos.set(ax - 5.2, ay + 3.2, az - 7.8 * forwardDir);
+        chaseLook.set(ax, ay - 1.1, az + 3.0 * forwardDir);
+        const chaseAlpha = prefersReducedMotion ? 0.45 : 1 - Math.exp(-3.8 * dt);
+        camera.position.lerp(chasePos, chaseAlpha);
+        controls.target.lerp(chaseLook, chaseAlpha);
       }
 
       controls.update();
       renderer.render(scene, camera);
     };
 
-    rafId = requestAnimationFrame(animate);
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isViewportVisible = entry ? entry.isIntersecting : true;
+          if (isViewportVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 }
+      );
+      intersectionObserver.observe(container);
+    }
+
+    startLoop();
 
     const resizeObserver = new ResizeObserver(() => {
       if (!mountRef.current) return;
@@ -548,36 +670,32 @@ export default function BathymetryCanvas3D({
     resizeObserver.observe(container);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      isDisposed = true;
+      stopLoop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener?.("change", handleReducedMotionChange);
       resizeObserver.disconnect();
+      controls.removeEventListener("start", handleControlsStart);
       controls.dispose();
-      terrainGeo.dispose();
-      terrainMat.dispose();
-      wireGeo.dispose();
-      wireMat.dispose();
-      surfaceGeo.dispose();
-      surfaceMat.dispose();
-      plumeGeo.dispose();
-      plumeMat.dispose();
-      pulseGeo.dispose();
-      bodyGeo.dispose();
-      noseGeo.dispose();
-      transducerGeo.dispose();
-      finGeo.dispose();
-      vFinGeo.dispose();
-      strobeGeo.dispose();
-      hullMat.dispose();
-      darkMat.dispose();
-      cyanGlowMat.dispose();
-      fanGeo.dispose();
-      fanMat.dispose();
-      scanLineGeo.dispose();
-      scanLineMat.dispose();
-      filamentGeo.dispose();
-      filamentMat.dispose();
-      trackGeo.dispose();
-      trackMat.dispose();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.LineSegments ||
+          obj instanceof THREE.LineLoop ||
+          obj instanceof THREE.Points
+        ) {
+          obj.geometry?.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material?.dispose();
+          }
+        }
+      });
       renderer.dispose();
+      container.replaceChildren();
     };
   }, [sitePreset, auvAltitudeM]);
 

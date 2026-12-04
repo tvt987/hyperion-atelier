@@ -45,6 +45,9 @@ export interface Translations {
     dragHint: string;
     fallbackTitle: string;
     fallbackSubtitle: string;
+    playSim: string;
+    pauseSim: string;
+    fpsLabel: string;
   };
   controls: {
     paradigmConsole: string;
@@ -159,6 +162,15 @@ export interface Translations {
     engineNote: string;
     standardsNote: string;
   };
+  shortcuts: {
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    language: string;
+    toggleLegend: string;
+    close: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Lang, Translations> = {
@@ -207,6 +219,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       dragHint: "Orbit / Scroll to inspect 64-ch cap",
       fallbackTitle: "2D Cortical Topography Projection (SVG Fallback)",
       fallbackSubtitle: "WebGL unavailable — live 64-channel 10-10 dipole projection active",
+      playSim: "PLAY",
+      pauseSim: "PAUSE",
+      fpsLabel: "FRAME TELEMETRY",
     },
     controls: {
       paradigmConsole: "Acquisition & Paradigm Console",
@@ -321,6 +336,15 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       engineNote: "Cortex Neuro BCI v3.0 — Deterministic Python FastAPI + TypeScript 1:1 DSP Twin",
       standardsNote: "International 10-10 Montage | BIDS v1.9.0 | Strict OWASP CSP",
     },
+    shortcuts: {
+      title: "Studio Shortcuts",
+      tabs: "Switch Clinical Views",
+      playPause: "Play / Pause Pulses",
+      resetCam: "Reset 3D Camera",
+      language: "Toggle EN / VI",
+      toggleLegend: "Toggle Legend",
+      close: "Close",
+    },
   },
   vi: {
     appTitle: "CORTEX NEURO BCI",
@@ -367,6 +391,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       dragHint: "Kéo xoay / Cuộn phóng to mũ 64 kênh",
       fallbackTitle: "Chiếu Địa Hình Vỏ Não 2D (Dự Phòng SVG)",
       fallbackSubtitle: "WebGL không khả dụng — kích hoạt bản đồ lưỡng cực 64 kênh 10-10",
+      playSim: "CHẠY",
+      pauseSim: "TẠM DỪNG",
+      fpsLabel: "NHỊP KHUNG HÌNH",
     },
     controls: {
       paradigmConsole: "Bảng Điều Khiển Thu Nhận & Tác Vụ",
@@ -480,6 +507,15 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     footer: {
       engineNote: "Cortex Neuro BCI v3.0 — Bộ Song Sinh DSP Python FastAPI + TypeScript 1:1",
       standardsNote: "Chuẩn 10-10 Quốc Tế | BIDS v1.9.0 | Bảo Mật OWASP CSP Nghiêm Ngặt",
+    },
+    shortcuts: {
+      title: "Phím Tắt Studio",
+      tabs: "Chuyển Thẻ Lâm Sàng",
+      playPause: "Chạy / Tạm Dừng Xung",
+      resetCam: "Đặt Lại Góc Nhìn 3D",
+      language: "Đổi Ngôn Ngữ EN / VI",
+      toggleLegend: "Ẩn / Hiện Bảng Phím",
+      close: "Đóng",
     },
   },
 };

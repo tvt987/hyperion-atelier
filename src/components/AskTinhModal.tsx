@@ -318,9 +318,18 @@ export function AskTinhModal({ open, lang, onClose, onEngineProbe }: AskTinhModa
                             ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
                             : undefined
                         }
-                        className="px-3.5 py-1.5 rounded-full font-semibold hover:opacity-90 transition cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full font-semibold hover:opacity-90 transition cursor-pointer inline-flex items-center gap-1.5"
                       >
-                        {copiedText === act.copyText ? 'Copied ✓' : act.label}
+                        {copiedText === act.copyText ? (
+                          <>
+                            <span>Copied</span>
+                            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                              <path d="M3 8.5l3.2 3.2L13 4.8" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </>
+                        ) : (
+                          act.label
+                        )}
                       </button>
                     )
                   )}
@@ -407,9 +416,18 @@ export function AskTinhModal({ open, lang, onClose, onEngineProbe }: AskTinhModa
                       type="button"
                       data-testid="jd-copy-pitch"
                       onClick={() => handleCopy(jdReport.tailoredPitch)}
-                      className="px-3.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] hover:border-[var(--accent)] text-[var(--fg-primary)] font-semibold transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] hover:border-[var(--accent)] text-[var(--fg-primary)] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
                     >
-                      {copiedText === jdReport.tailoredPitch ? 'Pitch Copied ✓' : 'Copy Tailored Pitch'}
+                      {copiedText === jdReport.tailoredPitch ? (
+                        <>
+                          <span>Pitch Copied</span>
+                          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                            <path d="M3 8.5l3.2 3.2L13 4.8" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </>
+                      ) : (
+                        'Copy Tailored Pitch'
+                      )}
                     </button>
                   </div>
                 </div>

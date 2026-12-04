@@ -12,6 +12,9 @@ interface CorticalViewport3DProps {
   mentalState: MentalState;
   selectedChannel: string;
   onSelectChannel: (name: string) => void;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  cameraResetSignal?: number;
   t: Translations;
 }
 
@@ -154,9 +157,13 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
   mentalState,
   selectedChannel,
   onSelectChannel,
+  isPlaying,
+  onTogglePlay,
+  cameraResetSignal = 0,
   t,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [preset, setPreset] = useState<CameraPreset>("cortex");
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -165,12 +172,14 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
   const arcsRef = useRef<NeuralArc[]>(arcs);
   const selectedRef = useRef<string>(selectedChannel);
   const onSelectRef = useRef(onSelectChannel);
+  const isPlayingRef = useRef<boolean>(isPlaying);
 
   presetRef.current = preset;
   channelsRef.current = channels;
   arcsRef.current = arcs;
   selectedRef.current = selectedChannel;
   onSelectRef.current = onSelectChannel;
+  isPlayingRef.current = isPlaying;
 
   // Dynamic scene refs updated smoothly without recreating WebGL context
   const sensorMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
@@ -188,6 +197,12 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
     targetLookAtRef.current.set(...cfg.target);
     cameraLerpActiveRef.current = true;
   };
+
+  useEffect(() => {
+    if (cameraResetSignal > 0) {
+      applyPreset("cortex");
+    }
+  }, [cameraResetSignal]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -228,9 +243,10 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
     controls.maxDistance = 5.5;
     controls.maxPolarAngle = Math.PI * 0.62;
     controls.target.set(...CAMERA_PRESETS.cortex.target);
-    controls.addEventListener("start", () => {
+    const handleControlsStart = () => {
       cameraLerpActiveRef.current = false;
-    });
+    };
+    controls.addEventListener("start", handleControlsStart);
 
     // Clinical daylight 3-point studio illumination
     const ambient = new THREE.AmbientLight(0xffffff, 1.35);
@@ -416,16 +432,85 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
     window.addEventListener("resize", handleResize);
 
     let rafId = 0;
-    const clock = new THREE.Clock();
+    let isRunning = false;
+    let isDisposed = false;
+    let isDocumentVisible = !document.hidden;
+    let isViewportVisible = true;
+    let lastTime = performance.now();
+    let simElapsed = 0;
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
+    let avgFrameMs = 16.7;
 
-    const animate = () => {
+    const reducedMotionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    const handleReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+    };
+    reducedMotionQuery?.addEventListener?.("change", handleReducedMotionChange);
+
+    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      isRunning = false;
+      if (fpsPillRef.current && !isDisposed) {
+        fpsPillRef.current.textContent = isDocumentVisible ? "IDLE | OFFSCREEN" : "PAUSED | HIDDEN";
+      }
+    };
+
+    const startLoop = () => {
+      if (isRunning || !shouldRun()) return;
+      isRunning = true;
+      lastTime = performance.now();
+      fpsLastSample = lastTime;
+      fpsFrames = 0;
       rafId = window.requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+    };
+
+    const animate = (now: number) => {
+      if (!shouldRun()) {
+        stopLoop();
+        return;
+      }
+      rafId = window.requestAnimationFrame(animate);
+      const rawDeltaMs = Math.max(0, now - lastTime);
+      const dt = Math.min(rawDeltaMs / 1000, 0.05);
+      lastTime = now;
+
+      fpsFrames += 1;
+      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
+        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
+      }
+      const sampleElapsed = now - fpsLastSample;
+      if (sampleElapsed >= 500) {
+        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
+        if (fpsPillRef.current) {
+          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
+        }
+        fpsFrames = 0;
+        fpsLastSample = now;
+      }
+
+      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
+      if (isPlayingRef.current) {
+        simElapsed += dt * motionScale;
+      }
 
       if (cameraLerpActiveRef.current) {
-        camera.position.lerp(targetCamPosRef.current, 0.08);
-        controls.target.lerp(targetLookAtRef.current, 0.08);
-        if (camera.position.distanceTo(targetCamPosRef.current) < 0.02) {
+        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(targetCamPosRef.current, camAlpha);
+        controls.target.lerp(targetLookAtRef.current, camAlpha);
+        if (
+          camera.position.distanceTo(targetCamPosRef.current) < 0.02 &&
+          controls.target.distanceTo(targetLookAtRef.current) < 0.02
+        ) {
           cameraLerpActiveRef.current = false;
         }
       }
@@ -437,7 +522,7 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
           const isSel = ch.name === selectedRef.current;
           const mat = halo.material as THREE.MeshBasicMaterial;
           if (isSel || ch.normalized_activity > 0.5) {
-            const pulse = 1.0 + 0.24 * Math.sin(elapsed * 4.2 + ch.index * 0.3);
+            const pulse = prefersReducedMotion ? 1.04 : 1.0 + 0.24 * Math.sin(simElapsed * 4.2 + ch.index * 0.3);
             halo.scale.set(pulse, pulse, 1.0);
             mat.opacity = isSel ? 0.85 : Math.min(0.75, ch.normalized_activity * 0.72);
           } else {
@@ -447,7 +532,7 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
       }
 
       for (const p of arcPulsesRef.current) {
-        const u = (elapsed * p.speed + p.phase) % 1.0;
+        const u = (simElapsed * p.speed + p.phase) % 1.0;
         const pt = p.curve.getPointAt(u);
         p.mesh.position.copy(pt);
       }
@@ -455,24 +540,64 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
       controls.update();
       renderer.render(scene, camera);
     };
-    animate();
+
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isViewportVisible = entry ? entry.isIntersecting : true;
+          if (isViewportVisible) {
+            startLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.05 },
+      );
+      intersectionObserver.observe(host);
+    }
+
+    startLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      isDisposed = true;
+      stopLoop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener?.("change", handleReducedMotionChange);
       window.removeEventListener("resize", handleResize);
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
+      controls.removeEventListener("start", handleControlsStart);
       controls.dispose();
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
-          obj.geometry.dispose();
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Line ||
+          obj instanceof THREE.LineSegments ||
+          obj instanceof THREE.LineLoop ||
+          obj instanceof THREE.Points
+        ) {
+          obj.geometry?.dispose();
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
           } else {
-            obj.material.dispose();
+            obj.material?.dispose();
           }
         }
       });
       renderer.dispose();
+      host.replaceChildren();
     };
   }, []);
 
@@ -569,7 +694,17 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
           <h2 className="card-title">{t.viewport.title}</h2>
           <p className="card-subtitle">{t.viewport.subtitle}</p>
         </div>
-        <span className="badge badge--violet">{t.states[mentalState]}</span>
+        <div className="stage-header-badges">
+          <span
+            className="fps-telemetry-pill"
+            data-testid="fps-telemetry-pill"
+            aria-label={t.viewport.fpsLabel}
+          >
+            <span className="fps-dot" />
+            <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+          </span>
+          <span className="badge badge--violet">{t.states[mentalState]}</span>
+        </div>
       </div>
 
       <div className="viewport-frame">
@@ -607,6 +742,13 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
               onClick={() => applyPreset("top")}
             >
               {t.viewport.presetTopDown}
+            </button>
+            <button
+              type="button"
+              className={`preset-btn ${!isPlaying ? "active" : ""}`}
+              onClick={onTogglePlay}
+            >
+              {isPlaying ? t.viewport.pauseSim : t.viewport.playSim}
             </button>
           </div>
 

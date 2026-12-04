@@ -64,6 +64,19 @@ export interface TranslationDictionary {
     spacingLabel: string;
     davisDragLabel: string;
     tractionPowerLabel: string;
+    btnPause: string;
+    btnPlay: string;
+    btnResetCam: string;
+  };
+  shortcuts: {
+    buttonLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    toggleLang: string;
+    toggleHelp: string;
+    closeHint: string;
   };
   braking: {
     heading: string;
@@ -208,6 +221,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       spacingLabel: 'Safe Inter-Train Spacing',
       davisDragLabel: 'Total Davis Resistance',
       tractionPowerLabel: 'Steady Cruise Power',
+      btnPause: 'Pause',
+      btnPlay: 'Play',
+      btnResetCam: 'Reset Cam',
+    },
+    shortcuts: {
+      buttonLabel: 'Shortcuts',
+      title: 'Studio Keyboard Shortcuts',
+      tabs: 'Switch dispatch tabs',
+      playPause: 'Play / Pause corridor trains',
+      resetCam: 'Reset 3D corridor camera',
+      toggleLang: 'Toggle EN / VI language',
+      toggleHelp: 'Toggle shortcut legend',
+      closeHint: 'Press Esc to close',
     },
     braking: {
       heading: 'ETCS Safe Braking Supervision & Davis Traction Physics',
@@ -350,6 +376,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       spacingLabel: 'Khoảng Cách Giãn Cách An Toàn',
       davisDragLabel: 'Tổng Lực Cản Davis',
       tractionPowerLabel: 'Công Suất Kéo Hành Trình',
+      btnPause: 'Tạm dừng',
+      btnPlay: 'Chạy 3D',
+      btnResetCam: 'Đặt lại góc',
+    },
+    shortcuts: {
+      buttonLabel: 'Phím tắt',
+      title: 'Phím tắt Studio',
+      tabs: 'Chuyển đổi 4 thẻ điều độ',
+      playPause: 'Chạy / Tạm dừng đoàn tàu 3D',
+      resetCam: 'Đặt lại góc máy hành lang 3D',
+      toggleLang: 'Chuyển đổi ngôn ngữ EN / VI',
+      toggleHelp: 'Bật / Tắt bảng phím tắt',
+      closeHint: 'Nhấn Esc để đóng',
     },
     braking: {
       heading: 'Giám Sát Đường Cong Phanh ETCS & Lực Cản Davis',

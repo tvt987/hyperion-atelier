@@ -186,13 +186,15 @@ export function WebGpuAmbientField({
 
       const startMs = performance.now();
       let smoothAudio = 0;
+      let isInView = true;
+
+      const shouldRunFallback = () => !disposed && !document.hidden && isInView;
 
       const renderFrame = (now: number) => {
-        if (disposed) return;
-        if (!prefersReducedMotion) {
-          rafId = requestAnimationFrame(renderFrame);
+        if (!shouldRunFallback()) {
+          rafId = 0;
+          return;
         }
-        if (document.hidden) return;
 
         const w = canvas.width;
         const h = canvas.height;
@@ -257,10 +259,38 @@ export function WebGpuAmbientField({
           ctx.arc(nx * w, ny * h, r, 0, Math.PI * 2);
           ctx.fill();
         }
+
+        if (!prefersReducedMotion && shouldRunFallback()) {
+          rafId = requestAnimationFrame(renderFrame);
+        } else {
+          rafId = 0;
+        }
       };
 
-      rafId = requestAnimationFrame(renderFrame);
+      const syncFallbackLoop = () => {
+        if (shouldRunFallback()) {
+          if (!rafId) rafId = requestAnimationFrame(renderFrame);
+        } else if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      };
+
+      const onVisibilityFallback = () => syncFallbackLoop();
+      const ioFallback = new IntersectionObserver(
+        (entries) => {
+          isInView = entries.some((entry) => entry.isIntersecting);
+          syncFallbackLoop();
+        },
+        { threshold: 0.05 }
+      );
+      ioFallback.observe(canvas);
+      document.addEventListener('visibilitychange', onVisibilityFallback);
+      syncFallbackLoop();
+
       cleanupResources = () => {
+        ioFallback.disconnect();
+        document.removeEventListener('visibilitychange', onVisibilityFallback);
         window.removeEventListener('resize', resize);
       };
     };
@@ -379,13 +409,15 @@ export function WebGpuAmbientField({
         const startMs = performance.now();
         let smoothAudio = 0;
         const workgroups = Math.ceil(WEBGPU_PARTICLE_COUNT / WEBGPU_WORKGROUP_SIZE);
+        let isGpuInView = true;
+
+        const shouldRunGpu = () => !disposed && !document.hidden && isGpuInView;
 
         const frame = (now: number) => {
-          if (disposed) return;
-          if (!prefersReducedMotion) {
-            rafId = requestAnimationFrame(frame);
+          if (!shouldRunGpu()) {
+            rafId = 0;
+            return;
           }
-          if (document.hidden) return;
 
           pointer.x += (pointer.tx - pointer.x) * 0.08;
           pointer.y += (pointer.ty - pointer.y) * 0.08;
@@ -426,10 +458,38 @@ export function WebGpuAmbientField({
           rPass.end();
 
           device.queue.submit([encoder.finish()]);
+
+          if (!prefersReducedMotion && shouldRunGpu()) {
+            rafId = requestAnimationFrame(frame);
+          } else {
+            rafId = 0;
+          }
         };
 
-        rafId = requestAnimationFrame(frame);
+        const syncGpuLoop = () => {
+          if (shouldRunGpu()) {
+            if (!rafId) rafId = requestAnimationFrame(frame);
+          } else if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        };
+
+        const onVisibilityGpu = () => syncGpuLoop();
+        const ioGpu = new IntersectionObserver(
+          (entries) => {
+            isGpuInView = entries.some((entry) => entry.isIntersecting);
+            syncGpuLoop();
+          },
+          { threshold: 0.05 }
+        );
+        ioGpu.observe(canvas);
+        document.addEventListener('visibilitychange', onVisibilityGpu);
+        syncGpuLoop();
+
         cleanupResources = () => {
+          ioGpu.disconnect();
+          document.removeEventListener('visibilitychange', onVisibilityGpu);
           window.removeEventListener('resize', resize);
           particleBuffer.destroy();
           uniformBuffer.destroy();

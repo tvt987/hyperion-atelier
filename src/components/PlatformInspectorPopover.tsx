@@ -64,13 +64,39 @@ export function PlatformInspectorPopover({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let rafId = 0;
-    const tick = () => {
-      setBars(ambientAudio.getSpectrumBars(12));
+    let disposed = false;
+    let lastUpdate = 0;
+
+    const tick = (now: number) => {
+      if (disposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
+      if (now - lastUpdate >= 66) {
+        setBars(ambientAudio.getSpectrumBars(12));
+        lastUpdate = now;
+      }
       rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+
+    const onVisibility = () => {
+      if (!document.hidden && !disposed) {
+        if (!rafId) rafId = requestAnimationFrame(tick);
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) rafId = requestAnimationFrame(tick);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [isOpen]);
 
   const handleSampleAccent = async () => {
@@ -179,7 +205,7 @@ export function PlatformInspectorPopover({
             2026 PLATFORM TELEMETRY
           </span>
         </div>
-        <span className="text-[10px] text-[var(--fg-muted)]">v16.0 · 11 APIS</span>
+        <span className="text-[10px] text-[var(--fg-muted)]">v17.0 · 11 APIS</span>
       </div>
 
       {/* Live Engine Toggle Strip */}

@@ -179,6 +179,16 @@ export interface Translations {
     architectureNote: string;
     deterministicParity: string;
   };
+  shortcuts: {
+    fpsLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    language: string;
+    toggleLegend: string;
+    close: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -387,6 +397,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       architectureNote: 'STRATOS v3.0 // FastAPI Python 3.12 + React 19 + Three.js WebGL',
       deterministicParity: '1:1 Deterministic LCG-32 Physics Parity // Zero External Telemetry',
     },
+    shortcuts: {
+      fpsLabel: 'FRAME TELEMETRY',
+      title: 'Studio Shortcuts',
+      tabs: 'Switch Tactical Tabs',
+      playPause: 'Play / Pause Swarm',
+      resetCam: 'Reset 3D Camera',
+      language: 'Toggle EN / VI',
+      toggleLegend: 'Toggle Legend',
+      close: 'Close',
+    },
   },
   vi: {
     appCode: 'STRATOS // CHI HUY BAY BAY',
@@ -592,6 +612,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     footer: {
       architectureNote: 'STRATOS v3.0 // FastAPI Python 3.12 + React 19 + Three.js WebGL',
       deterministicParity: 'Dong bo Vat ly LCG-32 1:1 // Khong thu thap du lieu ngoai',
+    },
+    shortcuts: {
+      fpsLabel: 'NHIP KHUNG HINH',
+      title: 'Phim tat Studio',
+      tabs: 'Chuyen The Tac chien',
+      playPause: 'Chay / Tam dung Bay bay',
+      resetCam: 'Dat lai Goc nhin 3D',
+      language: 'Doi Ngon ngu EN / VI',
+      toggleLegend: 'An / Hien Bang Phim',
+      close: 'Dong',
     },
   },
 };

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   SCENARIO_PRESETS,
   computeBuildingIsolation,
@@ -17,12 +17,67 @@ const BaseIsolationTab = lazy(() => import('./components/BaseIsolationTab'));
 const QuakeMLExportTab = lazy(() => import('./components/QuakeMLExportTab'));
 
 type TabKey = 'fault3d' | 'seismogram' | 'isolation' | 'quakeml';
+const TAB_ORDER: readonly TabKey[] = ['fault3d', 'seismogram', 'isolation', 'quakeml'];
 
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [activeTab, setActiveTab] = useState<TabKey>('fault3d');
   const [activePresetId, setActivePresetId] = useState<ScenarioPreset['id']>('san_andreas');
   const [input, setInput] = useState<SeismicScenarioInput>(SCENARIO_PRESETS[0].input);
+  const [paused, setPaused] = useState(false);
+  const [resetCameraToken, setResetCameraToken] = useState(0);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  const handleResetCamera = useCallback(() => {
+    setResetCameraToken((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        (target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable))
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setShowShortcuts(false);
+        return;
+      }
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        setActiveTab(TAB_ORDER[Number(e.key) - 1]);
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        setPaused((v) => !v);
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        handleResetCamera();
+        return;
+      }
+      if (e.key === 'l' || e.key === 'L') {
+        setLocale((prev) => (prev === 'en' ? 'vi' : 'en'));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleResetCamera]);
 
   const t = TRANSLATIONS[locale];
 
@@ -84,6 +139,18 @@ export function App() {
                 {rupture.mmiRoman} | EEW {eew.netWarningLeadS.toFixed(1)}s
               </span>
             </div>
+
+            <button
+              type="button"
+              className={`shortcut-trigger ${showShortcuts ? 'active' : ''}`}
+              onClick={() => setShowShortcuts((v) => !v)}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcuts.title}
+              title={`${t.shortcuts.title} (?)`}
+            >
+              <kbd>?</kbd>
+              <span>{t.shortcuts.buttonLabel}</span>
+            </button>
 
             <div className="obs-lang-toggle" role="group" aria-label="Language toggle">
               <button
@@ -196,6 +263,11 @@ export function App() {
                 rupture={rupture}
                 eew={eew}
                 isolation={isolation}
+                paused={paused}
+                onTogglePaused={() => setPaused((p) => !p)}
+                onSetPaused={setPaused}
+                resetCameraToken={resetCameraToken}
+                onResetCamera={handleResetCamera}
                 t={t}
               />
             </Suspense>
@@ -415,6 +487,30 @@ export function App() {
           Vp {input.vpKmS.toFixed(1)} km/s | Vs {input.vsKmS.toFixed(2)} km/s | Vs30 {input.vs30Ms} m/s
         </span>
       </footer>
+
+      {showShortcuts && (
+        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-popover-head">
+            <strong>{t.shortcuts.title}</strong>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label="Close"
+            >
+              ESC
+            </button>
+          </div>
+          <ul className="shortcut-list">
+            <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
+            <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
+            <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
+            <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
+            <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>
+          </ul>
+          <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
+        </aside>
+      )}
     </div>
   );
 }

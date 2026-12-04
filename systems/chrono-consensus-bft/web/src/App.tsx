@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ControlRail } from './components/ControlRail';
 import { HeaderBar } from './components/HeaderBar';
 import { computeMaxFaults, injectByzantine, runRound } from './engine/bftEngine';
@@ -19,6 +19,9 @@ const LivenessExportTab = lazy(() => import('./components/LivenessExportTab'));
 export function App() {
   const [lang, setLang] = useState<Language>('en');
   const [activeTab, setActiveTab] = useState<ActiveTab>('ring');
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const [validatorCount, setValidatorCount] = useState<number>(13);
   const [networkDelayMs, setNetworkDelayMs] = useState<number>(120);
@@ -49,6 +52,47 @@ export function App() {
   const [selectedValidatorId, setSelectedValidatorId] = useState<string>('VLD-04');
 
   const t = useMemo(() => getTranslations(lang), [lang]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === '1') {
+        setActiveTab('ring');
+      } else if (event.key === '2') {
+        setActiveTab('pipeline');
+      } else if (event.key === '3') {
+        setActiveTab('slashing');
+      } else if (event.key === '4') {
+        setActiveTab('liveness');
+      } else if (event.code === 'Space' || event.key === ' ') {
+        event.preventDefault();
+        setIsPlaying((prev) => !prev);
+      } else if (event.key === 'r' || event.key === 'R') {
+        setCameraResetSignal((n) => n + 1);
+      } else if (event.key === 'l' || event.key === 'L') {
+        setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
+      } else if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === 'Escape') {
+        setShowShortcuts(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const currentRound: RoundExecutionResult = useMemo(() => {
     if (activeMode === 'attack' && lastInjection) {
@@ -214,6 +258,8 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         invariant={currentRound.protocolInvariant}
+        showShortcuts={showShortcuts}
+        onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
       />
 
       <main className="workspace">
@@ -264,6 +310,9 @@ export function App() {
               round={currentRound}
               selectedValidatorId={selectedValidatorId}
               onSelectValidator={setSelectedValidatorId}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((prev) => !prev)}
+              cameraResetSignal={cameraResetSignal}
             />
           )}
           {activeTab === 'pipeline' && <ThreeChainPipelineTab t={t} round={currentRound} />}
@@ -289,6 +338,34 @@ export function App() {
           )}
         </Suspense>
       </main>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-pill"
+          role="dialog"
+          aria-label={t.shortcutsTitle}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcutsTitle}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcutClose}
+            >
+              ESC
+            </button>
+          </div>
+          <div className="shortcut-legend-grid">
+            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcutTabs}</span></div>
+            <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcutPlayPause}</span></div>
+            <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcutResetCam}</span></div>
+            <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcutLanguage}</span></div>
+            <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcutToggleLegend}</span></div>
+          </div>
+        </aside>
+      )}
 
       <footer className="footer-bar">
         <span>{t.footerLeft}</span>

@@ -17,6 +17,7 @@
   --sbb-amber-soft: #fffbeb;
   --font-sans: 'Helvetica Neue', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  --ease-pro: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -34,6 +35,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   max-width: 100vw;
 }
 
@@ -810,5 +812,173 @@ body {
 
   .corridor-pill {
     display: none;
+  }
+}
+
+/* Wave 9 VIP Pro Ultra Smoothness, Telemetry Pill & Studio Shortcuts */
+.tab-button,
+.cam-btn,
+.seg-btn,
+.lang-btn,
+.reset-btn,
+.primary-btn,
+.secondary-btn,
+.shortcut-trigger {
+  transition: transform 220ms var(--ease-pro), background-color 220ms var(--ease-pro), border-color 220ms var(--ease-pro), color 220ms var(--ease-pro), box-shadow 220ms var(--ease-pro);
+}
+
+.table-scroll,
+.code-preview {
+  overscroll-behavior: contain;
+}
+
+.swiss-footer,
+.table-scroll {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
+.stage-telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--sbb-grid-strong);
+  color: var(--sbb-ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+
+.telemetry-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sbb-emerald);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.16);
+  flex-shrink: 0;
+}
+
+.telemetry-dot.paused {
+  background: var(--sbb-amber);
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+}
+
+.shortcut-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 2px;
+  border: 1px solid var(--sbb-grid-strong);
+  background: var(--sbb-panel);
+  color: var(--sbb-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shortcut-trigger:hover,
+.shortcut-trigger.active {
+  border-color: var(--sbb-red);
+  color: var(--sbb-red);
+  background: var(--sbb-red-soft);
+}
+
+.shortcut-trigger kbd,
+.shortcut-list kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  border: 1px solid var(--sbb-grid-strong);
+  background: var(--sbb-bg);
+  color: var(--sbb-ink);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.shortcut-popover {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  width: min(312px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--sbb-grid-strong);
+  border-top: 3px solid var(--sbb-red);
+  box-shadow: 0 12px 30px rgba(17, 24, 39, 0.14);
+  backdrop-filter: blur(12px);
+  color: var(--sbb-ink);
+}
+
+.shortcut-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.shortcut-close-btn {
+  border: 1px solid var(--sbb-grid-strong);
+  background: var(--sbb-bg);
+  color: var(--sbb-ink-muted);
+  border-radius: 2px;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shortcut-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.75rem;
+  color: var(--sbb-ink-muted);
+}
+
+.shortcut-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shortcut-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sbb-grid);
+  font-size: 0.68rem;
+  color: var(--sbb-ink-faint);
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

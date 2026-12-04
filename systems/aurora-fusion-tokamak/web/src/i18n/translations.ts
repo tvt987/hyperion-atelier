@@ -23,6 +23,19 @@ export interface TranslationCatalog {
     copyJson: string;
     copied: string;
     downloadImas: string;
+    pauseSim: string;
+    playSim: string;
+    resetCam: string;
+  };
+  shortcuts: {
+    buttonLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    toggleLang: string;
+    toggleHelp: string;
+    closeHint: string;
   };
   kpi: {
     fusionPower: string;
@@ -153,6 +166,19 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       copyJson: "Copy IMAS JSON",
       copied: "Copied to Clipboard",
       downloadImas: "Download IDS .json",
+      pauseSim: "Pause",
+      playSim: "Play",
+      resetCam: "Reset Cam",
+    },
+    shortcuts: {
+      buttonLabel: "Shortcuts",
+      title: "Studio Keyboard Shortcuts",
+      tabs: "Switch diagnostics tabs",
+      playPause: "Play / Pause plasma simulation",
+      resetCam: "Reset 3D torus camera",
+      toggleLang: "Toggle EN / VI language",
+      toggleHelp: "Toggle shortcut legend",
+      closeHint: "Press Esc to close",
     },
     kpi: {
       fusionPower: "Fusion Power (P_fus)",
@@ -281,6 +307,19 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       copyJson: "Sao Chep IMAS JSON",
       copied: "Da Sao Chep",
       downloadImas: "Tai Tep IDS .json",
+      pauseSim: "Tam Dung",
+      playSim: "Chay 3D",
+      resetCam: "Dat Lai Goc",
+    },
+    shortcuts: {
+      buttonLabel: "Phim Tat",
+      title: "Phim Tat Studio",
+      tabs: "Chuyen 4 the chan doan",
+      playPause: "Chay / Tam dung mo phong plasma",
+      resetCam: "Dat lai goc nhin xuyen 3D",
+      toggleLang: "Chuyen doi ngon ngu EN / VI",
+      toggleHelp: "Bat / Tat bang phim tat",
+      closeHint: "Nhan Esc de dong",
     },
     kpi: {
       fusionPower: "Cong Suat Nhiet Hach",

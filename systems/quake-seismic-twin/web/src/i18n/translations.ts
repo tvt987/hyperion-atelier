@@ -38,6 +38,7 @@ export interface Translations {
     pause: string;
     resume: string;
     replay: string;
+    resetCam: string;
     waveClock: string;
     pWaveLabel: string;
     sWaveLabel: string;
@@ -159,6 +160,16 @@ export interface Translations {
     apiSubtitle: string;
   };
   shakingLabels: Record<string, string>;
+  shortcuts: {
+    buttonLabel: string;
+    title: string;
+    tabs: string;
+    playPause: string;
+    resetCam: string;
+    toggleLang: string;
+    toggleHelp: string;
+    closeHint: string;
+  };
   footerNote: string;
 }
 
@@ -199,6 +210,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       pause: 'Pause',
       resume: 'Resume',
       replay: 'Replay Rupture',
+      resetCam: 'Reset Cam',
       waveClock: 'ELAPSED',
       pWaveLabel: 'P-Wave (Primary)',
       sWaveLabel: 'S-Wave (Shear)',
@@ -351,6 +363,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       Violent: 'Violent',
       Extreme: 'Extreme',
     },
+    shortcuts: {
+      buttonLabel: 'Shortcuts',
+      title: 'Studio Keyboard Shortcuts',
+      tabs: 'Switch observatory tabs',
+      playPause: 'Play / Pause seismic wavefront',
+      resetCam: 'Reset 3D basin camera smoothly',
+      toggleLang: 'Toggle EN / VI language',
+      toggleHelp: 'Toggle shortcut legend',
+      closeHint: 'Press Esc to close',
+    },
     footerNote:
       'QuakeSeismic v3.0 Digital Twin — Hanks-Kanamori Mw, Vs30 GMPE, EEW Kinematics & LRB MDOF Engine (1:1 FastAPI / TypeScript Parity)',
   },
@@ -390,6 +412,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       pause: 'Tạm Dừng',
       resume: 'Tiếp Tục',
       replay: 'Phát Lại Đứt Gãy',
+      resetCam: 'Đặt Lại Góc',
       waveClock: 'THỜI GIAN',
       pWaveLabel: 'Sóng P (Sơ Cấp)',
       sWaveLabel: 'Sóng S (Cắt Ngang)',
@@ -541,6 +564,16 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       Severe: 'Nghiêm Trọng',
       Violent: 'Dữ Dội',
       Extreme: 'Cực Đoan',
+    },
+    shortcuts: {
+      buttonLabel: 'Phím Tắt',
+      title: 'Phím Tắt Đài Quan Trắc',
+      tabs: 'Chuyển đổi 4 phân hệ quan trắc',
+      playPause: 'Chạy / Tạm dừng sóng địa chấn 3D',
+      resetCam: 'Đặt lại góc nhìn bồn địa 3D mượt',
+      toggleLang: 'Chuyển đổi ngôn ngữ EN / VI',
+      toggleHelp: 'Bật / Tắt bảng phím tắt',
+      closeHint: 'Nhấn Esc để đóng',
     },
     footerNote:
       'QuakeSeismic v3.0 Digital Twin — Công Thức Hanks-Kanamori Mw, GMPE Vs30, Cảnh Báo Sớm EEW & Mô Hình Cách Chấn LRB (Đồng Bộ 1:1 FastAPI / TypeScript)',
