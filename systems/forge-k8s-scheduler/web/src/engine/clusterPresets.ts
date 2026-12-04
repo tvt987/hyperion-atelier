@@ -1,0 +1,281 @@
+import type {
+  ClusterNodeSpec,
+  GangJobSpec,
+  TolerationSpec,
+  WorkloadPodSpec,
+} from "./types";
+
+export const DEFAULT_SCENARIO_ID = "llm-training-mig-mix";
+
+export const AVAILABLE_SCENARIOS = [
+  "llm-training-mig-mix",
+  "multi-tenant-deadlock",
+  "b200-nvlink5-burst",
+  "spot-finops-consolidate",
+] as const;
+
+export type ScenarioId = (typeof AVAILABLE_SCENARIOS)[number];
+
+const h100Tolerations = (): TolerationSpec[] => [
+  { key: "nvidia.com/gpu", value: "h100", operator: "Equal", effect: "NoSchedule" },
+];
+
+const b200Tolerations = (): TolerationSpec[] => [
+  { key: "nvidia.com/gpu", value: "b200", operator: "Equal", effect: "NoSchedule" },
+];
+
+export function createDefaultClusterNodes(): ClusterNodeSpec[] {
+  return [
+    {
+      nodeId: "gpu-h100-a1",
+      rackId: "rack-01",
+      zone: "us-east-1a",
+      nvLinkDomain: "nvlink-domain-a",
+      gpuArch: "H100_80GB",
+      totalGpus: 8,
+      gpuVramGiB: 80,
+      nvLinkBandwidthGBps: 900,
+      totalCpuCores: 192,
+      totalRamGiB: 2048,
+      instanceType: "p5.48xlarge",
+      onDemandHourlyUsd: 98.32,
+      spotHourlyUsd: 44.2,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "h100", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-h100-a2",
+      rackId: "rack-01",
+      zone: "us-east-1a",
+      nvLinkDomain: "nvlink-domain-a",
+      gpuArch: "H100_80GB",
+      totalGpus: 8,
+      gpuVramGiB: 80,
+      nvLinkBandwidthGBps: 900,
+      totalCpuCores: 192,
+      totalRamGiB: 2048,
+      instanceType: "p5.48xlarge",
+      onDemandHourlyUsd: 98.32,
+      spotHourlyUsd: 44.2,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "h100", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-h100-b1",
+      rackId: "rack-02",
+      zone: "us-east-1b",
+      nvLinkDomain: "nvlink-domain-b",
+      gpuArch: "H100_80GB",
+      totalGpus: 8,
+      gpuVramGiB: 80,
+      nvLinkBandwidthGBps: 900,
+      totalCpuCores: 192,
+      totalRamGiB: 2048,
+      instanceType: "p5.48xlarge",
+      onDemandHourlyUsd: 98.32,
+      spotHourlyUsd: 44.2,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "h100", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-h100-b2",
+      rackId: "rack-02",
+      zone: "us-east-1b",
+      nvLinkDomain: "nvlink-domain-b",
+      gpuArch: "H100_80GB",
+      totalGpus: 8,
+      gpuVramGiB: 80,
+      nvLinkBandwidthGBps: 900,
+      totalCpuCores: 192,
+      totalRamGiB: 2048,
+      instanceType: "p5.48xlarge",
+      onDemandHourlyUsd: 98.32,
+      spotHourlyUsd: 44.2,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "h100", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-b200-c1",
+      rackId: "rack-03",
+      zone: "us-east-1b",
+      nvLinkDomain: "nvlink-domain-c",
+      gpuArch: "B200_192GB",
+      totalGpus: 8,
+      gpuVramGiB: 192,
+      nvLinkBandwidthGBps: 1800,
+      totalCpuCores: 256,
+      totalRamGiB: 3072,
+      instanceType: "p6-b200.48xlarge",
+      onDemandHourlyUsd: 136.0,
+      spotHourlyUsd: 64.8,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "b200", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-b200-c2",
+      rackId: "rack-03",
+      zone: "us-east-1c",
+      nvLinkDomain: "nvlink-domain-c",
+      gpuArch: "B200_192GB",
+      totalGpus: 8,
+      gpuVramGiB: 192,
+      nvLinkBandwidthGBps: 1800,
+      totalCpuCores: 256,
+      totalRamGiB: 3072,
+      instanceType: "p6-b200.48xlarge",
+      onDemandHourlyUsd: 136.0,
+      spotHourlyUsd: 64.8,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "b200", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-h100-d1",
+      rackId: "rack-04",
+      zone: "us-east-1c",
+      nvLinkDomain: "nvlink-domain-d",
+      gpuArch: "H100_80GB",
+      totalGpus: 8,
+      gpuVramGiB: 80,
+      nvLinkBandwidthGBps: 900,
+      totalCpuCores: 192,
+      totalRamGiB: 2048,
+      instanceType: "p5.48xlarge",
+      onDemandHourlyUsd: 98.32,
+      spotHourlyUsd: 44.2,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "h100", effect: "NoSchedule" }],
+    },
+    {
+      nodeId: "gpu-h100-d2",
+      rackId: "rack-04",
+      zone: "us-east-1c",
+      nvLinkDomain: "nvlink-domain-d",
+      gpuArch: "H100_80GB",
+      totalGpus: 8,
+      gpuVramGiB: 80,
+      nvLinkBandwidthGBps: 900,
+      totalCpuCores: 192,
+      totalRamGiB: 2048,
+      instanceType: "p5.48xlarge",
+      onDemandHourlyUsd: 98.32,
+      spotHourlyUsd: 44.2,
+      capacityType: "OnDemand",
+      taints: [{ key: "nvidia.com/gpu", value: "h100", effect: "NoSchedule" }],
+    },
+  ];
+}
+
+export function createScenarioWorkloads(scenarioId?: string): WorkloadPodSpec[] {
+  const key = (scenarioId ?? DEFAULT_SCENARIO_ID).trim().toLowerCase();
+  switch (key) {
+    case "multi-tenant-deadlock":
+      return [
+        { podId: "tenant-a-0", workloadName: "mixtral-8x22b-train", namespace: "tenant-alpha", podGroupName: "pg-tenant-a", priority: 950, cpuCores: 128, ramGiB: 1400, gpuCount: 8, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: false, tolerations: h100Tolerations() },
+        { podId: "tenant-a-1", workloadName: "mixtral-8x22b-train", namespace: "tenant-alpha", podGroupName: "pg-tenant-a", priority: 950, cpuCores: 128, ramGiB: 1400, gpuCount: 8, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: false, tolerations: h100Tolerations() },
+        { podId: "tenant-b-0", workloadName: "code-llm-34b-sft", namespace: "tenant-beta", podGroupName: "pg-tenant-b", priority: 850, cpuCores: 96, ramGiB: 960, gpuCount: 4, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "tenant-b-1", workloadName: "code-llm-34b-sft", namespace: "tenant-beta", podGroupName: "pg-tenant-b", priority: 850, cpuCores: 96, ramGiB: 960, gpuCount: 4, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "tenant-c-0", workloadName: "batch-eval-h100", namespace: "tenant-gamma", podGroupName: null, priority: 400, cpuCores: 32, ramGiB: 256, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "tenant-c-1", workloadName: "batch-eval-h100", namespace: "tenant-gamma", podGroupName: null, priority: 400, cpuCores: 32, ramGiB: 256, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "tenant-d-0", workloadName: "rerank-mig-s1", namespace: "tenant-delta", podGroupName: null, priority: 450, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "tenant-d-1", workloadName: "rerank-mig-s2", namespace: "tenant-delta", podGroupName: null, priority: 450, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "tenant-d-2", workloadName: "rerank-mig-s3", namespace: "tenant-delta", podGroupName: null, priority: 450, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "b200-moe-0", workloadName: "moe-405b-distill", namespace: "tenant-alpha", podGroupName: "pg-b200-moe", priority: 980, cpuCores: 180, ramGiB: 2048, gpuCount: 8, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: false, tolerations: b200Tolerations() },
+      ];
+    case "b200-nvlink5-burst":
+      return [
+        { podId: "blackwell-tp8-0", workloadName: "frontier-405b-fp4", namespace: "ml-frontier", podGroupName: "pg-blackwell-405b", priority: 1000, cpuCores: 200, ramGiB: 2400, gpuCount: 8, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: false, tolerations: b200Tolerations() },
+        { podId: "blackwell-tp4-0", workloadName: "speculative-decode", namespace: "ml-frontier", podGroupName: "pg-blackwell-spec", priority: 880, cpuCores: 96, ramGiB: 1100, gpuCount: 4, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: true, tolerations: b200Tolerations() },
+        { podId: "blackwell-tp4-1", workloadName: "speculative-decode", namespace: "ml-frontier", podGroupName: "pg-blackwell-spec", priority: 880, cpuCores: 96, ramGiB: 1100, gpuCount: 4, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: true, tolerations: b200Tolerations() },
+        { podId: "h100-lora-0", workloadName: "lora-adapter-pool", namespace: "ml-serving", podGroupName: null, priority: 600, cpuCores: 48, ramGiB: 512, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "h100-lora-1", workloadName: "lora-adapter-pool", namespace: "ml-serving", podGroupName: null, priority: 600, cpuCores: 48, ramGiB: 512, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "h100-lora-2", workloadName: "lora-adapter-pool", namespace: "ml-serving", podGroupName: null, priority: 600, cpuCores: 48, ramGiB: 512, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "h100-mig3g-0", workloadName: "audio-whisper-v3", namespace: "ml-serving", podGroupName: null, priority: 550, cpuCores: 16, ramGiB: 128, gpuCount: 1, migProfile: "Mig3g40gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "h100-mig3g-1", workloadName: "audio-whisper-v3", namespace: "ml-serving", podGroupName: null, priority: 550, cpuCores: 16, ramGiB: 128, gpuCount: 1, migProfile: "Mig3g40gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "h100-mig1g-0", workloadName: "guardrail-cls-0", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "h100-mig1g-1", workloadName: "guardrail-cls-1", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+      ];
+    case "spot-finops-consolidate":
+      return [
+        { podId: "batch-syn-0", workloadName: "synthetic-data-gen", namespace: "ml-batch", podGroupName: "pg-synth", priority: 700, cpuCores: 72, ramGiB: 768, gpuCount: 4, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "batch-syn-1", workloadName: "synthetic-data-gen", namespace: "ml-batch", podGroupName: "pg-synth", priority: 700, cpuCores: 72, ramGiB: 768, gpuCount: 4, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "eval-suite-0", workloadName: "mmlu-pro-eval", namespace: "ml-batch", podGroupName: null, priority: 600, cpuCores: 40, ramGiB: 384, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "eval-suite-1", workloadName: "mmlu-pro-eval", namespace: "ml-batch", podGroupName: null, priority: 600, cpuCores: 40, ramGiB: 384, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "eval-suite-2", workloadName: "mmlu-pro-eval", namespace: "ml-batch", podGroupName: null, priority: 600, cpuCores: 40, ramGiB: 384, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "prod-api-0", workloadName: "chat-api-ha", namespace: "ml-prod", podGroupName: null, priority: 950, cpuCores: 48, ramGiB: 512, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: false, tolerations: h100Tolerations() },
+        { podId: "mig-ocr-0", workloadName: "doc-ocr-mig", namespace: "ml-batch", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "mig-ocr-1", workloadName: "doc-ocr-mig", namespace: "ml-batch", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "mig-ocr-2", workloadName: "doc-ocr-mig", namespace: "ml-batch", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "mig-ocr-3", workloadName: "doc-ocr-mig", namespace: "ml-batch", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 64, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "mig-vlm-0", workloadName: "caption-3g-0", namespace: "ml-batch", podGroupName: null, priority: 520, cpuCores: 16, ramGiB: 128, gpuCount: 1, migProfile: "Mig3g40gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "mig-vlm-1", workloadName: "caption-3g-1", namespace: "ml-batch", podGroupName: null, priority: 520, cpuCores: 16, ramGiB: 128, gpuCount: 1, migProfile: "Mig3g40gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "b200-distill-0", workloadName: "b200-batch-fp4", namespace: "ml-batch", podGroupName: null, priority: 750, cpuCores: 96, ramGiB: 1024, gpuCount: 4, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: true, tolerations: b200Tolerations() },
+      ];
+    default:
+      return [
+        { podId: "llama3-fsdp-0", workloadName: "llama3-70b-fsdp", namespace: "ml-training", podGroupName: "pg-llama3-fsdp", priority: 1000, cpuCores: 144, ramGiB: 1536, gpuCount: 8, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: false, tolerations: h100Tolerations() },
+        { podId: "llama3-fsdp-1", workloadName: "llama3-70b-fsdp", namespace: "ml-training", podGroupName: "pg-llama3-fsdp", priority: 1000, cpuCores: 144, ramGiB: 1536, gpuCount: 8, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: false, tolerations: h100Tolerations() },
+        { podId: "rlhf-reward-0", workloadName: "rlhf-reward-v2", namespace: "ml-training", podGroupName: "pg-rlhf", priority: 800, cpuCores: 80, ramGiB: 768, gpuCount: 4, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "vllm-tp2-0", workloadName: "vllm-qwen-72b", namespace: "ml-serving", podGroupName: null, priority: 700, cpuCores: 32, ramGiB: 320, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations(), topologySpread: { topologyKey: "topology.kubernetes.io/zone", maxSkew: 1 } },
+        { podId: "vllm-tp2-1", workloadName: "vllm-qwen-72b", namespace: "ml-serving", podGroupName: null, priority: 700, cpuCores: 32, ramGiB: 320, gpuCount: 2, migProfile: "None", requiredGpuArch: "H100_80GB", requireNvLinkDomain: true, spotEligible: true, tolerations: h100Tolerations(), topologySpread: { topologyKey: "topology.kubernetes.io/zone", maxSkew: 1 } },
+        { podId: "embed-mig-0", workloadName: "bge-m3-embed", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "embed-mig-1", workloadName: "bge-m3-embed", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "embed-mig-2", workloadName: "bge-m3-embed", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "embed-mig-3", workloadName: "bge-m3-embed", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "embed-mig-4", workloadName: "bge-m3-embed", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "embed-mig-5", workloadName: "bge-m3-embed", namespace: "ml-serving", podGroupName: null, priority: 500, cpuCores: 8, ramGiB: 48, gpuCount: 1, migProfile: "Mig1g10gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "vlm-mig-0", workloadName: "qwen2-vl-7b", namespace: "ml-serving", podGroupName: null, priority: 600, cpuCores: 16, ramGiB: 128, gpuCount: 1, migProfile: "Mig3g40gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "vlm-mig-1", workloadName: "qwen2-vl-7b", namespace: "ml-serving", podGroupName: null, priority: 600, cpuCores: 16, ramGiB: 128, gpuCount: 1, migProfile: "Mig3g40gb", requiredGpuArch: "H100_80GB", requireNvLinkDomain: false, spotEligible: true, tolerations: h100Tolerations() },
+        { podId: "b200-fp4-0", workloadName: "deepseek-r1-fp4", namespace: "ml-serving", podGroupName: "pg-b200-fp4", priority: 950, cpuCores: 96, ramGiB: 1024, gpuCount: 4, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: false, tolerations: b200Tolerations() },
+        { podId: "b200-fp4-1", workloadName: "deepseek-r1-fp4", namespace: "ml-serving", podGroupName: "pg-b200-fp4", priority: 950, cpuCores: 96, ramGiB: 1024, gpuCount: 4, migProfile: "None", requiredGpuArch: "B200_192GB", requireNvLinkDomain: true, spotEligible: false, tolerations: b200Tolerations() },
+      ];
+  }
+}
+
+export function createDefaultDeadlockGangs(): GangJobSpec[] {
+  return [
+    {
+      podGroupName: "pg-llama3-70b-fsdp",
+      modelName: "Llama-3 70B FSDP Pre-Training",
+      minMember: 2,
+      gpusPerPod: 8,
+      cpuPerPod: 144,
+      ramGiBPerPod: 1536,
+      priority: 1000,
+      gpuArch: "H100_80GB",
+      requireNvLink: true,
+    },
+    {
+      podGroupName: "pg-deepseek-v3-tp8",
+      modelName: "DeepSeek-MoE TP8 Training",
+      minMember: 2,
+      gpusPerPod: 8,
+      cpuPerPod: 144,
+      ramGiBPerPod: 1536,
+      priority: 900,
+      gpuArch: "H100_80GB",
+      requireNvLink: true,
+    },
+    {
+      podGroupName: "pg-qwen-32b-dpo",
+      modelName: "Qwen2.5-32B DPO Alignment",
+      minMember: 2,
+      gpusPerPod: 4,
+      cpuPerPod: 72,
+      ramGiBPerPod: 768,
+      priority: 700,
+      gpuArch: "H100_80GB",
+      requireNvLink: true,
+    },
+    {
+      podGroupName: "pg-eval-batch-low",
+      modelName: "Low-Priority Checkpoint Eval",
+      minMember: 1,
+      gpusPerPod: 4,
+      cpuPerPod: 64,
+      ramGiBPerPod: 512,
+      priority: 300,
+      gpuArch: "H100_80GB",
+      requireNvLink: false,
+    },
+  ];
+}

@@ -1,0 +1,266 @@
+openapi: 3.1.0
+info:
+  title: Ledger SEPA ISO v3.0 Clearing & AML API
+  version: 3.0.0
+  description: >
+    SEPA Instant (<10s SCT Inst) ISO 20022 Clearing Engine, Real-Time OFAC/EU
+    Sanctions & Multi-Hop AML Layering Graph Screening, TARGET2/TIPS Multilateral
+    Liquidity Netting Solver, and ISO 20022 pacs.008.001.08 / camt.053.001.08 XML Exporter.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/ledger-sepa-iso
+servers:
+  - url: http://localhost:5056
+    description: Local .NET 10 SEPA Clearing Engine
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Eurosystem SEPA Instant engine health and SLA metadata
+      responses:
+        "200":
+          description: Service operational
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/clear-payment:
+    post:
+      operationId: clearPayment
+      summary: Execute SCT Inst (<10s) clearing pipeline with IBAN Mod-97, BIC, inline AML, and TIPS settlement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClearPaymentRequest"
+      responses:
+        "200":
+          description: ISO 20022 pacs.002 clearing disposition and latency waterfall
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClearPaymentResponse"
+        "400":
+          description: Malformed request payload
+  /api/v1/screen-aml:
+    post:
+      operationId: screenAmlGraph
+      summary: Screen transfer batch for OFAC/EU fuzzy sanctions hits, multi-hop shell layering cycles, and smurfing bursts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScreenAmlRequest"
+      responses:
+        "200":
+          description: AML risk score, detected layering rings, smurfing bursts, and quarantine list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScreenAmlResponse"
+        "400":
+          description: Missing transfer list
+  /api/v1/net-liquidity:
+    post:
+      operationId: solveMultilateralNetting
+      summary: Run TARGET2/TIPS multilateral liquidity netting solver vs gross and bilateral benchmarks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetLiquidityRequest"
+      responses:
+        "200":
+          description: Multilateral net positions, zero-sum conservation proof, and liquidity savings percentage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetLiquidityResponse"
+        "400":
+          description: Missing obligations list
+  /api/v1/export-pacs008:
+    post:
+      operationId: exportIso20022Xml
+      summary: Export standards-compliant ISO 20022 pacs.008.001.08 and camt.053.001.08 XML documents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportIsoXmlRequest"
+      responses:
+        "200":
+          description: Valid ISO 20022 XML bundle with control sum and SHA-256 digest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportIsoXmlResponse"
+        "400":
+          description: Empty payments collection
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [service, version, status, scheme, targetSlaMs, hardEpcLimitMs, registeredEuroBanks, timestampUtc]
+      properties:
+        service: { type: string }
+        version: { type: string }
+        status: { type: string }
+        scheme: { type: string }
+        targetSlaMs: { type: number }
+        hardEpcLimitMs: { type: number }
+        registeredEuroBanks: { type: integer }
+        timestampUtc: { type: string, format: date-time }
+    ClearPaymentRequest:
+      type: object
+      required: [debtorName, debtorIban, debtorBic, creditorName, creditorIban, creditorBic, amountEur]
+      properties:
+        messageId: { type: ["string", "null"] }
+        endToEndId: { type: ["string", "null"] }
+        debtorName: { type: string }
+        debtorIban: { type: string }
+        debtorBic: { type: string }
+        creditorName: { type: string }
+        creditorIban: { type: string }
+        creditorBic: { type: string }
+        amountEur: { type: number }
+        currency: { type: string, default: EUR }
+        remittanceInfo: { type: string }
+        networkLoadFactor: { type: number, default: 1.0 }
+        enforceSctInstLimit: { type: boolean, default: true }
+        availableLiquidityEur: { type: ["number", "null"] }
+    LatencyStage:
+      type: object
+      required: [stageKey, label, durationMs, cumulativeMs, status]
+      properties:
+        stageKey: { type: string }
+        label: { type: string }
+        durationMs: { type: number }
+        cumulativeMs: { type: number }
+        status: { type: string }
+    ClearPaymentResponse:
+      type: object
+      required: [messageId, endToEndId, transactionId, pacs002Status, amountEur, currency, totalLatencyMs, targetSlaMs, hardEpcLimitMs, meetsTargetSla, meetsHardEpcLimit, inlineAmlScore, amlTier, latencyWaterfall, settledTimestampUtc]
+      properties:
+        messageId: { type: string }
+        endToEndId: { type: string }
+        transactionId: { type: string }
+        pacs002Status: { type: string, enum: [ACSC, ACCP, RJCT] }
+        isoReasonCode: { type: ["string", "null"] }
+        isoReasonDescription: { type: ["string", "null"] }
+        amountEur: { type: number }
+        currency: { type: string }
+        totalLatencyMs: { type: number }
+        targetSlaMs: { type: number }
+        hardEpcLimitMs: { type: number }
+        meetsTargetSla: { type: boolean }
+        meetsHardEpcLimit: { type: boolean }
+        inlineAmlScore: { type: number }
+        amlTier: { type: string }
+        latencyWaterfall:
+          type: array
+          items:
+            $ref: "#/components/schemas/LatencyStage"
+        settledTimestampUtc: { type: string, format: date-time }
+    GraphTransferEdge:
+      type: object
+      required: [txId, debtorIban, debtorBic, debtorName, creditorIban, creditorBic, creditorName, amountEur, timestampOffsetSeconds]
+      properties:
+        txId: { type: string }
+        debtorIban: { type: string }
+        debtorBic: { type: string }
+        debtorName: { type: string }
+        creditorIban: { type: string }
+        creditorBic: { type: string }
+        creditorName: { type: string }
+        amountEur: { type: number }
+        timestampOffsetSeconds: { type: integer }
+    ScreenAmlRequest:
+      type: object
+      required: [transfers]
+      properties:
+        transfers:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphTransferEdge"
+        fuzzyMatchThreshold: { type: number, default: 0.8 }
+        smurfingThresholdEur: { type: number, default: 10000 }
+        autoQuarantine: { type: boolean, default: true }
+    ScreenAmlResponse:
+      type: object
+      required: [evaluatedTransfers, compositeRiskScore, riskTier, quarantineActivated, sanctionsHits, layeringCycles, smurfingBursts, quarantinedIbans, quarantinedTxIds, processingMs]
+      properties:
+        evaluatedTransfers: { type: integer }
+        compositeRiskScore: { type: number }
+        riskTier: { type: string, enum: [CLEAR, REVIEW, HIGH_RISK, QUARANTINED] }
+        quarantineActivated: { type: boolean }
+        sanctionsHits: { type: array, items: { type: object } }
+        layeringCycles: { type: array, items: { type: object } }
+        smurfingBursts: { type: array, items: { type: object } }
+        quarantinedIbans: { type: array, items: { type: string } }
+        quarantinedTxIds: { type: array, items: { type: string } }
+        processingMs: { type: number }
+    NettingObligation:
+      type: object
+      required: [paymentId, debtorBic, creditorBic, amountEur]
+      properties:
+        paymentId: { type: string }
+        debtorBic: { type: string }
+        creditorBic: { type: string }
+        amountEur: { type: number }
+    NetLiquidityRequest:
+      type: object
+      required: [obligations]
+      properties:
+        obligations:
+          type: array
+          items:
+            $ref: "#/components/schemas/NettingObligation"
+    NetLiquidityResponse:
+      type: object
+      required: [obligationCount, activeBankCount, grossLiquidityRequiredEur, bilateralNetLiquidityRequiredEur, multilateralNetLiquidityRequiredEur, liquiditySavedVsGrossEur, multilateralSavingsPct, bilateralSavingsPct, zeroSumInvariantResidualEur, zeroSumVerified, bankPositions, eliminatedLoops]
+      properties:
+        obligationCount: { type: integer }
+        activeBankCount: { type: integer }
+        grossLiquidityRequiredEur: { type: number }
+        bilateralNetLiquidityRequiredEur: { type: number }
+        multilateralNetLiquidityRequiredEur: { type: number }
+        liquiditySavedVsGrossEur: { type: number }
+        multilateralSavingsPct: { type: number }
+        bilateralSavingsPct: { type: number }
+        zeroSumInvariantResidualEur: { type: number }
+        zeroSumVerified: { type: boolean }
+        bankPositions: { type: array, items: { type: object } }
+        eliminatedLoops: { type: array, items: { type: object } }
+    ExportIsoXmlRequest:
+      type: object
+      required: [accountOwnerBic, accountOwnerIban, openingBalanceEur, payments]
+      properties:
+        messageId: { type: ["string", "null"] }
+        statementId: { type: ["string", "null"] }
+        accountOwnerBic: { type: string }
+        accountOwnerIban: { type: string }
+        openingBalanceEur: { type: number }
+        payments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClearPaymentRequest"
+    ExportIsoXmlResponse:
+      type: object
+      required: [pacs008MessageId, camt053StatementId, pacs008Schema, camt053Schema, transactionCount, controlSumEur, openingBalanceEur, closingBalanceEur, pacs008Xml, camt053Xml, pacs008Sha256, generatedAtUtc]
+      properties:
+        pacs008MessageId: { type: string }
+        camt053StatementId: { type: string }
+        pacs008Schema: { type: string }
+        camt053Schema: { type: string }
+        transactionCount: { type: integer }
+        controlSumEur: { type: number }
+        openingBalanceEur: { type: number }
+        closingBalanceEur: { type: number }
+        pacs008Xml: { type: string }
+        camt053Xml: { type: string }
+        pacs008Sha256: { type: string }
+        generatedAtUtc: { type: string, format: date-time }

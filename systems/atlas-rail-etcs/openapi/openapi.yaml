@@ -1,0 +1,614 @@
+openapi: 3.1.0
+info:
+  title: Atlas Rail ETCS v3.0 Signaling & Traction Physics API
+  version: 3.0.0
+  description: >
+    Deterministic ERTMS/ETCS Level-3 Moving-Block railway signaling, Davis aerodynamic and
+    gradient traction resistance, 25 kV regenerative braking energy recovery, cascading
+    delay timetable recovery, and RailML 3.2 / ETCS Packet 15 Movement Authority API.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:5188
+    description: Local .NET 10 Minimal API container
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Service health and ERTMS/ETCS baseline metadata
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/braking-curve:
+    post:
+      operationId: computeBrakingCurve
+      summary: Compute Davis resistance and ETCS EBI/SBI/Warning/Permitted braking curves
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrakingCurveRequest"
+      responses:
+        "200":
+          description: Computed ETCS braking curves and Davis traction breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrakingCurveResponse"
+        "400":
+          description: Invalid rolling stock or physics input range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/corridor-capacity:
+    post:
+      operationId: computeCorridorCapacity
+      summary: Compare ETCS Level-2 Fixed-Block vs Level-3 Moving-Block headway capacity and 25 kV regen MWh recovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorridorCapacityRequest"
+      responses:
+        "200":
+          description: Headway throughput comparison and regenerative energy telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorridorCapacityResponse"
+        "400":
+          description: Invalid corridor capacity parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/recover-timetable:
+    post:
+      operationId: recoverTimetable
+      summary: Simulate cascading delay propagation and ETCS Level-3 Moving-Block timetable recovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimetableRecoveryRequest"
+      responses:
+        "200":
+          description: 8-train x 5-station Marey stringline trajectories and Swiss punctuality SLA metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimetableRecoveryResponse"
+        "400":
+          description: Invalid disruption or timetable parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/export-railml:
+    post:
+      operationId: exportRailMl
+      summary: Export RailML 3.2 and ETCS Packet 15 Movement Authority JSON snapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RailMlExportRequest"
+      responses:
+        "200":
+          description: Deterministic RailML 3.2 + ETCS Packet 15 export payload with SHA-256 checksum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RailMlExportResponse"
+        "400":
+          description: Invalid export parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    HealthResponse:
+      type: object
+      required: [status, service, version, runtime, etcsBaseline, fleetCount, corridorStations, timestampUtc]
+      properties:
+        status:
+          type: string
+        service:
+          type: string
+        version:
+          type: string
+        runtime:
+          type: string
+        etcsBaseline:
+          type: string
+        fleetCount:
+          type: integer
+        corridorStations:
+          type: integer
+        timestampUtc:
+          type: string
+          format: date-time
+    BrakingCurveRequest:
+      type: object
+      properties:
+        trainId:
+          type: string
+          default: FRECCIAROSSA-1000
+        cruiseSpeedKmh:
+          type: number
+          minimum: 60
+          maximum: 380
+          default: 300
+        targetSpeedKmh:
+          type: number
+          minimum: 0
+          maximum: 380
+          default: 0
+        gradePermille:
+          type: number
+          minimum: -40
+          maximum: 40
+          default: 0
+        adhesionMode:
+          type: string
+          enum: [dry, wet, frost]
+          default: dry
+        serviceDecelMs2:
+          type: number
+          minimum: 0.45
+          maximum: 1.4
+          default: 0.9
+        emergencyDecelMs2:
+          type: number
+          minimum: 0.45
+          maximum: 2.0
+          default: 1.2
+        blockLengthM:
+          type: number
+          minimum: 500
+          maximum: 6000
+          default: 2200
+        etcsLevel:
+          type: string
+          enum: [L2, L3]
+          default: L3
+    DavisResistanceBreakdown:
+      type: object
+      required: [rollingKn, mechanicalKn, aerodynamicKn, gradientKn, totalResistanceKn, tractionPowerMw, powerUtilizationPercent, gradientDecelAdjustMs2]
+      properties:
+        rollingKn:
+          type: number
+        mechanicalKn:
+          type: number
+        aerodynamicKn:
+          type: number
+        gradientKn:
+          type: number
+        totalResistanceKn:
+          type: number
+        tractionPowerMw:
+          type: number
+        powerUtilizationPercent:
+          type: number
+        gradientDecelAdjustMs2:
+          type: number
+    BrakingCurvePoint:
+      type: object
+      required: [distanceToEoaM, permittedKmh, warningKmh, sbiKmh, ebiKmh, fixedBlockTargetKmh]
+      properties:
+        distanceToEoaM:
+          type: number
+        permittedKmh:
+          type: number
+        warningKmh:
+          type: number
+        sbiKmh:
+          type: number
+        ebiKmh:
+          type: number
+        fixedBlockTargetKmh:
+          type: number
+    BrakingCurveResponse:
+      type: object
+      required: [trainId, trainName, etcsLevel, adhesionMode, adhesionFactor, cruiseSpeedKmh, targetSpeedKmh, gradePermille, effectiveServiceDecelMs2, effectiveEmergencyDecelMs2, serviceBrakingDistanceM, emergencyBrakingDistanceM, l2FixedBlockSpacingM, l3MovingBlockSpacingM, spacingSavingsPercent, davisResistance, curvePoints]
+      properties:
+        trainId:
+          type: string
+        trainName:
+          type: string
+        etcsLevel:
+          type: string
+        adhesionMode:
+          type: string
+        adhesionFactor:
+          type: number
+        cruiseSpeedKmh:
+          type: number
+        targetSpeedKmh:
+          type: number
+        gradePermille:
+          type: number
+        effectiveServiceDecelMs2:
+          type: number
+        effectiveEmergencyDecelMs2:
+          type: number
+        serviceBrakingDistanceM:
+          type: number
+        emergencyBrakingDistanceM:
+          type: number
+        l2FixedBlockSpacingM:
+          type: number
+        l3MovingBlockSpacingM:
+          type: number
+        spacingSavingsPercent:
+          type: number
+        davisResistance:
+          $ref: "#/components/schemas/DavisResistanceBreakdown"
+        curvePoints:
+          type: array
+          items:
+            $ref: "#/components/schemas/BrakingCurvePoint"
+    CorridorCapacityRequest:
+      type: object
+      properties:
+        trainId:
+          type: string
+          default: FRECCIAROSSA-1000
+        cruiseSpeedKmh:
+          type: number
+          default: 300
+        gradePermille:
+          type: number
+          default: 0
+        adhesionMode:
+          type: string
+          enum: [dry, wet, frost]
+          default: dry
+        serviceDecelMs2:
+          type: number
+          default: 0.9
+        blockLengthM:
+          type: number
+          default: 2200
+        dailyTrains:
+          type: integer
+          default: 140
+        stopsPerTrip:
+          type: integer
+          default: 4
+        corridorLengthKm:
+          type: number
+          default: 180
+        gridReceptivity:
+          type: number
+          default: 0.86
+    RegenEnergySummary:
+      type: object
+      required: [kineticEnergyPerStopKwh, dragLossPerStopKwh, potentialEnergyPerStopKwh, recoveredPerStopKwh, recoveryRatioPercent, peakRegenPowerMw, catenaryVoltageKv, tractionEnergyPerTripKwh, netEnergySavingsPercent, dailyCorridorRecoveryMwh, annualCorridorRecoveryGwh, co2AvoidedTonnesPerYear]
+      properties:
+        kineticEnergyPerStopKwh:
+          type: number
+        dragLossPerStopKwh:
+          type: number
+        potentialEnergyPerStopKwh:
+          type: number
+        recoveredPerStopKwh:
+          type: number
+        recoveryRatioPercent:
+          type: number
+        peakRegenPowerMw:
+          type: number
+        catenaryVoltageKv:
+          type: number
+        tractionEnergyPerTripKwh:
+          type: number
+        netEnergySavingsPercent:
+          type: number
+        dailyCorridorRecoveryMwh:
+          type: number
+        annualCorridorRecoveryGwh:
+          type: number
+        co2AvoidedTonnesPerYear:
+          type: number
+    SpeedHeadwayPoint:
+      type: object
+      required: [speedKmh, l2HeadwaySec, l3HeadwaySec, l2TrainsPerHour, l3TrainsPerHour, boostPercent]
+      properties:
+        speedKmh:
+          type: number
+        l2HeadwaySec:
+          type: number
+        l3HeadwaySec:
+          type: number
+        l2TrainsPerHour:
+          type: number
+        l3TrainsPerHour:
+          type: number
+        boostPercent:
+          type: number
+    CorridorCapacityResponse:
+      type: object
+      required: [trainId, trainName, cruiseSpeedKmh, blockLengthM, l2HeadwaySec, l3HeadwaySec, l2TrainsPerHour, l3TrainsPerHour, throughputBoostPercent, extraTrainsPerHour, regenerativeBraking, speedSweep]
+      properties:
+        trainId:
+          type: string
+        trainName:
+          type: string
+        cruiseSpeedKmh:
+          type: number
+        blockLengthM:
+          type: number
+        l2HeadwaySec:
+          type: number
+        l3HeadwaySec:
+          type: number
+        l2TrainsPerHour:
+          type: number
+        l3TrainsPerHour:
+          type: number
+        throughputBoostPercent:
+          type: number
+        extraTrainsPerHour:
+          type: number
+        regenerativeBraking:
+          $ref: "#/components/schemas/RegenEnergySummary"
+        speedSweep:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpeedHeadwayPoint"
+    TimetableRecoveryRequest:
+      type: object
+      properties:
+        trainId:
+          type: string
+          default: FRECCIAROSSA-1000
+        cruiseSpeedKmh:
+          type: number
+          default: 300
+        gradePermille:
+          type: number
+          default: 0
+        serviceDecelMs2:
+          type: number
+          default: 0.9
+        blockLengthM:
+          type: number
+          default: 2200
+        scheduledHeadwayMin:
+          type: number
+          default: 5.0
+        disruptedTrainIndex:
+          type: integer
+          default: 1
+        disruptionStationIndex:
+          type: integer
+          default: 1
+        primaryDelayMin:
+          type: number
+          default: 7.5
+    StationNode:
+      type: object
+      required: [code, name, kilometer, elevationM, dwellMinutes]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        kilometer:
+          type: number
+        elevationM:
+          type: number
+        dwellMinutes:
+          type: number
+    StationPassTiming:
+      type: object
+      required: [stationCode, stationName, kilometer, scheduledMin, level2Min, level3Min, delayL2Min, delayL3Min]
+      properties:
+        stationCode:
+          type: string
+        stationName:
+          type: string
+        kilometer:
+          type: number
+        scheduledMin:
+          type: number
+        level2Min:
+          type: number
+        level3Min:
+          type: number
+        delayL2Min:
+          type: number
+        delayL3Min:
+          type: number
+    TrainTimetableTrajectory:
+      type: object
+      required: [trainNumber, trainIndex, isPrimaryDisrupted, finalDelayL2Min, finalDelayL3Min, onTimeSlaL2, onTimeSlaL3, stations]
+      properties:
+        trainNumber:
+          type: string
+        trainIndex:
+          type: integer
+        isPrimaryDisrupted:
+          type: boolean
+        finalDelayL2Min:
+          type: number
+        finalDelayL3Min:
+          type: number
+        onTimeSlaL2:
+          type: boolean
+        onTimeSlaL3:
+          type: boolean
+        stations:
+          type: array
+          items:
+            $ref: "#/components/schemas/StationPassTiming"
+    TimetableRecoveryResponse:
+      type: object
+      required: [trainId, corridorName, corridorLengthKm, primaryDelayMin, disruptedTrainNumber, disruptionStationCode, minHeadwayL2Min, minHeadwayL3Min, totalKnockOnDelayL2Min, totalKnockOnDelayL3Min, delayReductionPercent, punctualitySlaL2Percent, punctualitySlaL3Percent, recoveryStationCode, corridorStations, trains]
+      properties:
+        trainId:
+          type: string
+        corridorName:
+          type: string
+        corridorLengthKm:
+          type: number
+        primaryDelayMin:
+          type: number
+        disruptedTrainNumber:
+          type: string
+        disruptionStationCode:
+          type: string
+        minHeadwayL2Min:
+          type: number
+        minHeadwayL3Min:
+          type: number
+        totalKnockOnDelayL2Min:
+          type: number
+        totalKnockOnDelayL3Min:
+          type: number
+        delayReductionPercent:
+          type: number
+        punctualitySlaL2Percent:
+          type: number
+        punctualitySlaL3Percent:
+          type: number
+        recoveryStationCode:
+          type: string
+        corridorStations:
+          type: array
+          items:
+            $ref: "#/components/schemas/StationNode"
+        trains:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrainTimetableTrajectory"
+    RailMlExportRequest:
+      type: object
+      properties:
+        trainId:
+          type: string
+          default: FRECCIAROSSA-1000
+        cruiseSpeedKmh:
+          type: number
+          default: 300
+        gradePermille:
+          type: number
+          default: 0
+        adhesionMode:
+          type: string
+          enum: [dry, wet, frost]
+          default: dry
+        serviceDecelMs2:
+          type: number
+          default: 0.9
+        emergencyDecelMs2:
+          type: number
+          default: 1.2
+        blockLengthM:
+          type: number
+          default: 2200
+        etcsLevel:
+          type: string
+          enum: [L2, L3]
+          default: L3
+        primaryDelayMin:
+          type: number
+          default: 7.5
+        disruptedTrainIndex:
+          type: integer
+          default: 1
+        disruptionStationIndex:
+          type: integer
+          default: 1
+        dailyTrains:
+          type: integer
+          default: 140
+        gridReceptivity:
+          type: number
+          default: 0.86
+    MovementAuthorityPacket:
+      type: object
+      required: [trainNumber, nidEngine, etcsLevel, rbcId, qScale, positionKm, currentSpeedKmh, permittedSpeedKmh, ebiSpeedKmh, distanceToEoaM, dangerPointOverlapM, safeSeparationM, supervisionStatus, regenCatenaryKw]
+      properties:
+        trainNumber:
+          type: string
+        nidEngine:
+          type: integer
+        etcsLevel:
+          type: string
+        rbcId:
+          type: string
+        qScale:
+          type: integer
+        positionKm:
+          type: number
+        currentSpeedKmh:
+          type: number
+        permittedSpeedKmh:
+          type: number
+        ebiSpeedKmh:
+          type: number
+        distanceToEoaM:
+          type: number
+        dangerPointOverlapM:
+          type: number
+        safeSeparationM:
+          type: number
+        supervisionStatus:
+          type: string
+        regenCatenaryKw:
+          type: number
+    RailMlExportResponse:
+      type: object
+      required: [schema, specification, corridorId, corridorName, rbcCenterId, etcsLevel, trainId, trainName, checksumSha256, activeTrainCount, corridorThroughputTrainsPerHour, dailyRegenRecoveryMwh, delayReductionPercent, movementAuthorities, recoveredTimetable]
+      properties:
+        schema:
+          type: string
+        specification:
+          type: string
+        corridorId:
+          type: string
+        corridorName:
+          type: string
+        rbcCenterId:
+          type: string
+        etcsLevel:
+          type: string
+        trainId:
+          type: string
+        trainName:
+          type: string
+        checksumSha256:
+          type: string
+        activeTrainCount:
+          type: integer
+        corridorThroughputTrainsPerHour:
+          type: number
+        dailyRegenRecoveryMwh:
+          type: number
+        delayReductionPercent:
+          type: number
+        movementAuthorities:
+          type: array
+          items:
+            $ref: "#/components/schemas/MovementAuthorityPacket"
+        recoveredTimetable:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrainTimetableTrajectory"

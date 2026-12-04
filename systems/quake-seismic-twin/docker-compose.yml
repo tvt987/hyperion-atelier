@@ -1,0 +1,29 @@
+services:
+  seismic-physics-api:
+    build:
+      context: ./services/seismic-physics-python
+      dockerfile: Dockerfile
+    container_name: quake-seismic-physics-api
+    ports:
+      - "8059:8059"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8059/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  seismic-observatory-web:
+    image: node:22-alpine
+    container_name: quake-seismic-observatory-web
+    working_dir: /workspace/web
+    volumes:
+      - ./web:/workspace/web
+    ports:
+      - "4159:4159"
+    command: sh -c "npm ci && npm run build && npx vite preview --host 0.0.0.0 --port 4159"
+    depends_on:
+      seismic-physics-api:
+        condition: service_healthy

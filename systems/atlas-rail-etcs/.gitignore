@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+TestResults/
+
+# Node / Vite
+web/node_modules/
+web/dist/
+web/.vitest/
+*.tsbuildinfo
+*.log
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

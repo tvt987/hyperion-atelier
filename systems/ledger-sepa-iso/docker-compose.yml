@@ -1,0 +1,31 @@
+services:
+  sepa-clearing-api:
+    build:
+      context: ./services/sepa-clearing-dotnet
+      dockerfile: Dockerfile
+    container_name: ledger-sepa-clearing-api
+    ports:
+      - "5056:5056"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5056
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:5056/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  sepa-web-lab:
+    image: node:22-alpine
+    container_name: ledger-sepa-web-lab
+    working_dir: /app
+    volumes:
+      - ./web:/app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "5173:5173"
+    depends_on:
+      sepa-clearing-api:
+        condition: service_healthy

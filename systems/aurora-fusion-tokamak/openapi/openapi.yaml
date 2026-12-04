@@ -1,0 +1,558 @@
+openapi: 3.1.0
+info:
+  title: Aurora Fusion Tokamak Physics API
+  version: 3.0.0
+  description: >
+    Deterministic ITER/SPARC D-T magnetic confinement tokamak plasma physics engine,
+    Bosch-Hale fusion reactivity, Lawson triple-product ignition sweep, IPB98(y,2)
+    confinement scaling, AI saddle-coil + MGI/SPI MHD disruption mitigation, and
+    ITER IMAS IDS discharge exporter.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/aurora-fusion-tokamak
+servers:
+  - url: http://localhost:8057
+    description: Local Docker Compose API
+  - url: http://localhost:8000
+    description: Local Uvicorn Development Server
+tags:
+  - name: Health
+    description: Service liveness and registered fusion physics models
+  - name: Plasma Physics
+    description: 1D profile-integrated D-T tokamak plasma equilibrium simulation
+  - name: Lawson Ignition
+    description: Bosch-Hale reactivity and Lawson triple product Q-contour sweeps
+  - name: MHD Control
+    description: Greenwald, Troyon, q95 disruption forecasting and AI coil/MGI mitigation
+  - name: IMAS Export
+    description: ITER Integrated Modelling & Analysis Suite IDS discharge JSON export
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Service health and physics model inventory
+      operationId: getHealth
+      responses:
+        "200":
+          description: Healthy tokamak physics API status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/simulate-plasma:
+    post:
+      tags: [Plasma Physics]
+      summary: Simulate D-T magnetic confinement tokamak discharge
+      operationId: simulatePlasma
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlasmaSimulationRequest"
+      responses:
+        "200":
+          description: Full plasma performance, MHD stability margins, radial profiles, and Miller flux contours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlasmaSimulationResponse"
+        "422":
+          description: Validation error on tokamak engineering parameter bounds
+  /api/v1/lawson-sweep:
+    post:
+      tags: [Lawson Ignition]
+      summary: Generate Lawson triple product curves (Q=1, Q=10, Ignition) and tokamak benchmarks
+      operationId: computeLawsonSweep
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LawsonSweepRequest"
+      responses:
+        "200":
+          description: Logarithmic temperature sweep with Bosch-Hale reactivity and Lawson triple product boundaries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LawsonSweepResponse"
+        "422":
+          description: Validation error on sweep bounds
+  /api/v1/mitigate-disruption:
+    post:
+      tags: [MHD Control]
+      summary: Evaluate AI saddle-coil feed-forward and Massive Gas Injection (MGI/SPI) disruption mitigation
+      operationId: mitigateDisruption
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisruptionMitigationRequest"
+      responses:
+        "200":
+          description: Unmitigated vs mitigated risk, kink wobble suppression, runaway current, and 0-50 ms quench timeline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisruptionMitigationResponse"
+        "422":
+          description: Validation error on mitigation actuation inputs
+  /api/v1/export-imas:
+    post:
+      tags: [IMAS Export]
+      summary: Export deterministic ITER IMAS IDS 3.41.0 discharge JSON with SHA-256 signature
+      operationId: exportImasDischarge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImasExportRequest"
+      responses:
+        "200":
+          description: Structured IMAS IDS discharge payload and deterministic SHA-256 checksum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImasExportResponse"
+        "422":
+          description: Validation error on shot or plasma specification
+components:
+  schemas:
+    ReactorPresetId:
+      type: string
+      enum: [ITER_Q10, SPARC_HF, JET_DTE2, DEMO_IGNITION, ITER_MHD_FAULT]
+    MitigationMode:
+      type: string
+      enum: [NONE, MAGNETIC_FEEDBACK, MGI_SHATTERED_PELLET, HYBRID_AI_MGI]
+    HealthResponse:
+      type: object
+      required: [status, service, version, physics_models, presets_available]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+        version:
+          type: string
+        physics_models:
+          type: array
+          items:
+            type: string
+        presets_available:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReactorPresetId"
+    PlasmaSimulationRequest:
+      type: object
+      properties:
+        preset:
+          oneOf:
+            - $ref: "#/components/schemas/ReactorPresetId"
+            - type: "null"
+        major_radius_m:
+          type: number
+          minimum: 1.2
+          maximum: 12.0
+          default: 6.2
+        minor_radius_m:
+          type: number
+          minimum: 0.35
+          maximum: 4.0
+          default: 2.0
+        elongation:
+          type: number
+          minimum: 1.0
+          maximum: 2.4
+          default: 1.7
+        triangularity:
+          type: number
+          minimum: 0.0
+          maximum: 0.75
+          default: 0.33
+        toroidal_field_t:
+          type: number
+          minimum: 1.5
+          maximum: 18.0
+          default: 5.3
+        plasma_current_ma:
+          type: number
+          minimum: 0.5
+          maximum: 30.0
+          default: 15.0
+        electron_density_1e20:
+          type: number
+          minimum: 0.1
+          maximum: 8.0
+          default: 1.01
+        core_temp_kev:
+          type: number
+          minimum: 2.0
+          maximum: 60.0
+          default: 18.2
+        aux_heating_mw:
+          type: number
+          minimum: 1.0
+          maximum: 200.0
+          default: 50.0
+        h98_factor:
+          type: number
+          minimum: 0.5
+          maximum: 1.6
+          default: 1.0
+        z_eff:
+          type: number
+          minimum: 1.0
+          maximum: 3.5
+          default: 1.65
+        mitigation_mode:
+          $ref: "#/components/schemas/MitigationMode"
+        kink_perturbation:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.18
+    RadialProfilePoint:
+      type: object
+      required: [rho, density_1e20, temp_kev, fusion_power_density_mw_m3, pressure_kpa]
+      properties:
+        rho:
+          type: number
+        density_1e20:
+          type: number
+        temp_kev:
+          type: number
+        fusion_power_density_mw_m3:
+          type: number
+        pressure_kpa:
+          type: number
+    FluxSurfaceContour:
+      type: object
+      required: [rho, points]
+      properties:
+        rho:
+          type: number
+        points:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+            minItems: 2
+            maxItems: 2
+    PlasmaSimulationResponse:
+      type: object
+      required:
+        - reactor_label
+        - plasma_volume_m3
+        - inverse_aspect_ratio
+        - bosch_hale_reactivity_m3_s
+        - fusion_power_mw
+        - alpha_power_mw
+        - bremsstrahlung_mw
+        - net_loss_power_mw
+        - energy_gain_q
+        - ignition_regime
+        - tau_e_ipb98_s
+        - stored_thermal_energy_mj
+        - lawson_triple_product_kev_s_m3
+        - lawson_ignition_threshold_kev_s_m3
+        - lawson_margin_ratio
+        - safety_factor_q95
+        - greenwald_limit_1e20
+        - greenwald_fraction
+        - toroidal_beta_pct
+        - normalized_beta_n
+        - troyon_limit_beta_n
+        - divertor_heat_load_mw_m2
+        - divertor_limit_mw_m2
+        - disruption_risk_score
+        - mhd_stability_status
+        - kink_wobble_amplitude
+        - radial_profile
+        - flux_contours
+      properties:
+        reactor_label:
+          type: string
+        plasma_volume_m3:
+          type: number
+        inverse_aspect_ratio:
+          type: number
+        bosch_hale_reactivity_m3_s:
+          type: number
+        fusion_power_mw:
+          type: number
+        alpha_power_mw:
+          type: number
+        bremsstrahlung_mw:
+          type: number
+        net_loss_power_mw:
+          type: number
+        energy_gain_q:
+          type: number
+        ignition_regime:
+          type: string
+          enum: [SUB_BREAKEVEN, BREAKEVEN, HIGH_GAIN, BURNING_PLASMA, IGNITION]
+        tau_e_ipb98_s:
+          type: number
+        stored_thermal_energy_mj:
+          type: number
+        lawson_triple_product_kev_s_m3:
+          type: number
+        lawson_ignition_threshold_kev_s_m3:
+          type: number
+        lawson_margin_ratio:
+          type: number
+        safety_factor_q95:
+          type: number
+        greenwald_limit_1e20:
+          type: number
+        greenwald_fraction:
+          type: number
+        toroidal_beta_pct:
+          type: number
+        normalized_beta_n:
+          type: number
+        troyon_limit_beta_n:
+          type: number
+        divertor_heat_load_mw_m2:
+          type: number
+        divertor_limit_mw_m2:
+          type: number
+        disruption_risk_score:
+          type: number
+        mhd_stability_status:
+          type: string
+          enum: [STABLE, MARGINAL, WARNING, DISRUPTION_IMMINENT]
+        kink_wobble_amplitude:
+          type: number
+        radial_profile:
+          type: array
+          items:
+            $ref: "#/components/schemas/RadialProfilePoint"
+        flux_contours:
+          type: array
+          items:
+            $ref: "#/components/schemas/FluxSurfaceContour"
+    LawsonSweepRequest:
+      type: object
+      properties:
+        t_min_kev:
+          type: number
+          minimum: 1.0
+          maximum: 20.0
+          default: 3.0
+        t_max_kev:
+          type: number
+          minimum: 15.0
+          maximum: 100.0
+          default: 60.0
+        points:
+          type: integer
+          minimum: 8
+          maximum: 100
+          default: 36
+        z_eff:
+          type: number
+          minimum: 1.0
+          maximum: 3.5
+          default: 1.65
+    LawsonSweepPoint:
+      type: object
+      required:
+        - temp_kev
+        - reactivity_m3_s
+        - q1_breakeven_triple_product
+        - q10_burning_triple_product
+        - ignition_triple_product
+      properties:
+        temp_kev:
+          type: number
+        reactivity_m3_s:
+          type: number
+        q1_breakeven_triple_product:
+          type: number
+        q10_burning_triple_product:
+          type: number
+        ignition_triple_product:
+          type: number
+    ReactorBenchmarkMarker:
+      type: object
+      required: [id, name, temp_kev, triple_product_kev_s_m3, energy_gain_q, fusion_power_mw]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        temp_kev:
+          type: number
+        triple_product_kev_s_m3:
+          type: number
+        energy_gain_q:
+          type: number
+        fusion_power_mw:
+          type: number
+    LawsonSweepResponse:
+      type: object
+      required: [z_eff, optimal_ignition_temp_kev, min_ignition_triple_product, curve, benchmarks]
+      properties:
+        z_eff:
+          type: number
+        optimal_ignition_temp_kev:
+          type: number
+        min_ignition_triple_product:
+          type: number
+        curve:
+          type: array
+          items:
+            $ref: "#/components/schemas/LawsonSweepPoint"
+        benchmarks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReactorBenchmarkMarker"
+    DisruptionMitigationRequest:
+      type: object
+      properties:
+        plasma:
+          $ref: "#/components/schemas/PlasmaSimulationRequest"
+        mgi_neon_kpa_m3:
+          type: number
+          minimum: 0.0
+          maximum: 15.0
+          default: 4.5
+        saddle_coil_current_ka:
+          type: number
+          minimum: 0.0
+          maximum: 120.0
+          default: 45.0
+        response_latency_ms:
+          type: number
+          minimum: 1.0
+          maximum: 60.0
+          default: 8.5
+    QuenchTimelinePoint:
+      type: object
+      required:
+        - time_ms
+        - unmitigated_heat_mw_m2
+        - mitigated_heat_mw_m2
+        - unmitigated_kink_mm
+        - mitigated_kink_mm
+        - radiated_fraction
+      properties:
+        time_ms:
+          type: number
+        unmitigated_heat_mw_m2:
+          type: number
+        mitigated_heat_mw_m2:
+          type: number
+        unmitigated_kink_mm:
+          type: number
+        mitigated_kink_mm:
+          type: number
+        radiated_fraction:
+          type: number
+    DisruptionMitigationResponse:
+      type: object
+      required:
+        - mitigation_mode
+        - baseline_risk_score
+        - mitigated_risk_score
+        - risk_reduction_pct
+        - baseline_kink_wobble
+        - mitigated_kink_wobble
+        - kink_suppression_pct
+        - baseline_divertor_heat_mw_m2
+        - mitigated_divertor_heat_mw_m2
+        - radiated_energy_fraction
+        - unmitigated_runaway_current_ma
+        - mitigated_runaway_current_ma
+        - runaway_suppression_pct
+        - unmitigated_halo_force_mn
+        - mitigated_halo_force_mn
+        - effective_troyon_limit
+        - vessel_integrity_verdict
+        - timeline
+      properties:
+        mitigation_mode:
+          $ref: "#/components/schemas/MitigationMode"
+        baseline_risk_score:
+          type: number
+        mitigated_risk_score:
+          type: number
+        risk_reduction_pct:
+          type: number
+        baseline_kink_wobble:
+          type: number
+        mitigated_kink_wobble:
+          type: number
+        kink_suppression_pct:
+          type: number
+        baseline_divertor_heat_mw_m2:
+          type: number
+        mitigated_divertor_heat_mw_m2:
+          type: number
+        radiated_energy_fraction:
+          type: number
+        unmitigated_runaway_current_ma:
+          type: number
+        mitigated_runaway_current_ma:
+          type: number
+        runaway_suppression_pct:
+          type: number
+        unmitigated_halo_force_mn:
+          type: number
+        mitigated_halo_force_mn:
+          type: number
+        effective_troyon_limit:
+          type: number
+        vessel_integrity_verdict:
+          type: string
+          enum: [PROTECTED, ELEVATED_STRESS, THERMAL_QUENCH_HAZARD]
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuenchTimelinePoint"
+    ImasExportRequest:
+      type: object
+      properties:
+        shot_number:
+          type: integer
+          minimum: 1
+          maximum: 9999999
+          default: 134173
+        run_id:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          default: 1
+        plasma:
+          $ref: "#/components/schemas/PlasmaSimulationRequest"
+        mgi_neon_kpa_m3:
+          type: number
+          minimum: 0.0
+          maximum: 15.0
+          default: 4.5
+        saddle_coil_current_ka:
+          type: number
+          minimum: 0.0
+          maximum: 120.0
+          default: 45.0
+    ImasExportResponse:
+      type: object
+      required: [imas_version, shot_number, run_id, discharge_sha256, ids_payload]
+      properties:
+        imas_version:
+          type: string
+        shot_number:
+          type: integer
+        run_id:
+          type: integer
+        discharge_sha256:
+          type: string
+        ids_payload:
+          type: object
+          additionalProperties: true

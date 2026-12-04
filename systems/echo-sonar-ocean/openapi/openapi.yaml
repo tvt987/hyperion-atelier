@@ -1,0 +1,268 @@
+openapi: "3.1.0"
+info:
+  title: "Echo Sonar v3.0 — Deep-Sea Acoustics & Multibeam AUV API"
+  version: "3.0.0"
+  description: >
+    Deterministic underwater acoustics, SOFAR acoustic ray-tracing, Thorp (1967)
+    active sonar budget, and multibeam AUV bathymetric swath survey API.
+  license:
+    name: "MIT"
+servers:
+  - url: "http://localhost:8000"
+    description: "Local FastAPI development server"
+paths:
+  /api/v1/health:
+    get:
+      summary: "Service health & physics engine inventory"
+      operationId: "getHealth"
+      tags: ["System"]
+      responses:
+        "200":
+          description: "Service healthy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/sound-speed:
+    post:
+      summary: "Compute Mackenzie (1981) sound speed profile c(T, S, z)"
+      operationId: "computeSoundSpeed"
+      tags: ["Acoustics"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SoundSpeedRequest"
+      responses:
+        "200":
+          description: "Computed vertical sound speed profile & SOFAR axis metadata"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoundSpeedResponse"
+  /api/v1/trace-rays:
+    post:
+      summary: "Snell's law RK4 acoustic ray tracer with SOFAR & shadow-zone analytics"
+      operationId: "traceRays"
+      tags: ["Acoustics"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RayTraceRequest"
+      responses:
+        "200":
+          description: "Traced ray trajectories, Snell invariant error, and shadow-zone diagnostics"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RayTraceResponse"
+  /api/v1/auv-swath:
+    post:
+      summary: "Active sonar budget (Thorp 12-400 kHz) and multibeam AUV swath geometry"
+      operationId: "computeAuvSwath"
+      tags: ["Sonar & AUV"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuvSwathRequest"
+      responses:
+        "200":
+          description: "Active sonar SNR/range budget and cross-track multibeam swath geometry"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuvSwathResponse"
+  /api/v1/export-bathymetry:
+    post:
+      summary: "Export GeoTIFF raster metadata, elevation matrix, AUV track & XYZ soundings"
+      operationId: "exportBathymetry"
+      tags: ["Export"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportBathymetryRequest"
+      responses:
+        "200":
+          description: "GeoTIFF metadata JSON, elevation grid, lawnmower track & XYZ preview"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportBathymetryResponse"
+components:
+  schemas:
+    OceanProvince:
+      type: string
+      enum:
+        - PACIFIC_TEMPERATE
+        - NORTH_ATLANTIC_DEEP
+        - EQUATORIAL_TRENCH
+        - POLAR_ARCTIC_DUCT
+    SitePreset:
+      type: string
+      enum:
+        - MARIANA_HYDROTHERMAL
+        - MID_ATLANTIC_RIDGE
+        - SUBMARINE_CANYON
+    HealthResponse:
+      type: object
+      required: [service, version, status, physics_models, endpoints]
+      properties:
+        service: { type: string }
+        version: { type: string }
+        status: { type: string, const: "ok" }
+        physics_models:
+          type: array
+          items: { type: string }
+        endpoints:
+          type: array
+          items: { type: string }
+    SoundSpeedRequest:
+      type: object
+      properties:
+        province: { $ref: "#/components/schemas/OceanProvince" }
+        max_depth_m: { type: number, minimum: 500, maximum: 8000, default: 4000 }
+        depth_step_m: { type: number, minimum: 25, maximum: 500, default: 100 }
+        surface_temp_c: { type: ["number", "null"], minimum: -2, maximum: 30 }
+        surface_salinity_psu: { type: ["number", "null"], minimum: 25, maximum: 40 }
+        mixed_layer_depth_m: { type: ["number", "null"], minimum: 10, maximum: 400 }
+        thermocline_scale_m: { type: ["number", "null"], minimum: 100, maximum: 1200 }
+    SoundSpeedSample:
+      type: object
+      required: [depth_m, temperature_c, salinity_psu, sound_speed_ms, gradient_s_inv]
+      properties:
+        depth_m: { type: number }
+        temperature_c: { type: number }
+        salinity_psu: { type: number }
+        sound_speed_ms: { type: number }
+        gradient_s_inv: { type: number }
+    SoundSpeedResponse:
+      type: object
+      required:
+        - province
+        - surface_speed_ms
+        - bottom_speed_ms
+        - sofar_axis_depth_m
+        - sofar_min_speed_ms
+        - sonic_layer_depth_m
+        - thermocline_max_gradient_s_inv
+        - critical_depth_m
+        - samples
+      properties:
+        province: { $ref: "#/components/schemas/OceanProvince" }
+        surface_speed_ms: { type: number }
+        bottom_speed_ms: { type: number }
+        sofar_axis_depth_m: { type: number }
+        sofar_min_speed_ms: { type: number }
+        sonic_layer_depth_m: { type: number }
+        thermocline_max_gradient_s_inv: { type: number }
+        critical_depth_m: { type: ["number", "null"] }
+        samples:
+          type: array
+          items: { $ref: "#/components/schemas/SoundSpeedSample" }
+    RayTraceRequest:
+      type: object
+      properties:
+        province: { $ref: "#/components/schemas/OceanProvince" }
+        source_depth_m: { type: number, minimum: 10, maximum: 3800, default: 950 }
+        max_depth_m: { type: number, minimum: 1000, maximum: 8000, default: 4000 }
+        max_range_km: { type: number, minimum: 5, maximum: 80, default: 40 }
+        fan_half_angle_deg: { type: number, minimum: 2, maximum: 28, default: 14 }
+        num_rays: { type: integer, minimum: 3, maximum: 31, default: 15 }
+        step_m: { type: number, minimum: 25, maximum: 250, default: 100 }
+    RayTraceResponse:
+      type: object
+      required:
+        - province
+        - source_depth_m
+        - source_sound_speed_ms
+        - sofar_axis_depth_m
+        - sofar_min_speed_ms
+        - sofar_trapped_count
+        - sofar_trapped_ratio
+        - bottom_bounce_count
+        - max_snell_invariant_drift
+        - shadow_zone
+        - rays
+      properties:
+        province: { $ref: "#/components/schemas/OceanProvince" }
+        source_depth_m: { type: number }
+        source_sound_speed_ms: { type: number }
+        sofar_axis_depth_m: { type: number }
+        sofar_min_speed_ms: { type: number }
+        sofar_trapped_count: { type: integer }
+        sofar_trapped_ratio: { type: number }
+        bottom_bounce_count: { type: integer }
+        max_snell_invariant_drift: { type: number }
+        shadow_zone: { type: object }
+        rays:
+          type: array
+          items: { type: object }
+    AuvSwathRequest:
+      type: object
+      properties:
+        site_preset: { $ref: "#/components/schemas/SitePreset" }
+        frequency_khz: { type: number, minimum: 12, maximum: 400, default: 120 }
+        source_level_db: { type: number, minimum: 180, maximum: 245, default: 224 }
+        target_strength_db: { type: number, minimum: -40, maximum: 25, default: -12 }
+        sea_state: { type: integer, minimum: 0, maximum: 6, default: 3 }
+        bandwidth_hz: { type: number, minimum: 100, maximum: 50000, default: 4000 }
+        directivity_index_db: { type: number, minimum: 0, maximum: 40, default: 22 }
+        detection_threshold_db: { type: number, minimum: 3, maximum: 30, default: 12 }
+        target_range_m: { type: number, minimum: 20, maximum: 12000, default: 600 }
+        spreading_mode: { type: string, enum: [SPHERICAL, DUCTED], default: SPHERICAL }
+        auv_altitude_m: { type: number, minimum: 25, maximum: 400, default: 120 }
+        swath_angle_deg: { type: number, minimum: 40, maximum: 155, default: 120 }
+        num_beams: { type: integer, minimum: 32, maximum: 512, default: 256 }
+        auv_speed_ms: { type: number, minimum: 0.5, maximum: 4.5, default: 2.0 }
+        overlap_pct: { type: number, minimum: 0, maximum: 50, default: 20 }
+        battery_kwh: { type: number, minimum: 5, maximum: 200, default: 48 }
+    AuvSwathResponse:
+      type: object
+      required: [sonar_budget, swath_geometry]
+      properties:
+        sonar_budget: { type: object }
+        swath_geometry: { type: object }
+    ExportBathymetryRequest:
+      type: object
+      properties:
+        site_preset: { $ref: "#/components/schemas/SitePreset" }
+        grid_size: { type: integer, minimum: 8, maximum: 64, default: 24 }
+        extent_m: { type: number, minimum: 400, maximum: 4000, default: 1200 }
+        origin_lat_deg: { type: number, minimum: -85, maximum: 85, default: 11.3733 }
+        origin_lon_deg: { type: number, minimum: -180, maximum: 180, default: 142.5917 }
+        auv_altitude_m: { type: number, minimum: 25, maximum: 400, default: 120 }
+        swath_angle_deg: { type: number, minimum: 40, maximum: 155, default: 120 }
+        overlap_pct: { type: number, minimum: 0, maximum: 50, default: 20 }
+    ExportBathymetryResponse:
+      type: object
+      required:
+        - site_preset
+        - geotiff_metadata
+        - stats
+        - elevation_grid_m
+        - survey_track
+        - xyz_preview_lines
+        - xyz_total_points
+      properties:
+        site_preset: { $ref: "#/components/schemas/SitePreset" }
+        geotiff_metadata: { type: object }
+        stats: { type: object }
+        elevation_grid_m:
+          type: array
+          items:
+            type: array
+            items: { type: number }
+        survey_track:
+          type: array
+          items: { type: object }
+        xyz_preview_lines:
+          type: array
+          items: { type: string }
+        xyz_total_points: { type: integer }

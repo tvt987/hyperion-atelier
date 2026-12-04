@@ -25,6 +25,12 @@ jobs:
         include:
           - slug: chrono-consensus-bft
             service: bft-consensus-dotnet
+          - slug: ledger-sepa-iso
+            service: sepa-clearing-dotnet
+          - slug: atlas-rail-etcs
+            service: rail-etcs-dotnet
+          - slug: forge-k8s-scheduler
+            service: k8s-scheduler-dotnet
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
@@ -53,6 +59,14 @@ jobs:
             service: neuro-dsp-python
           - slug: stratos-drone-swarm
             service: swarm-autonomy-python
+          - slug: echo-sonar-ocean
+            service: sonar-acoustics-python
+          - slug: prism-color-cinema
+            service: color-science-python
+          - slug: aurora-fusion-tokamak
+            service: tokamak-physics-python
+          - slug: quake-seismic-twin
+            service: seismic-physics-python
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
@@ -84,6 +98,13 @@ jobs:
           - cortex-neuro-bci
           - stratos-drone-swarm
           - chrono-consensus-bft
+          - echo-sonar-ocean
+          - prism-color-cinema
+          - ledger-sepa-iso
+          - aurora-fusion-tokamak
+          - atlas-rail-etcs
+          - quake-seismic-twin
+          - forge-k8s-scheduler
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/web

@@ -1,0 +1,515 @@
+openapi: 3.1.0
+info:
+  title: QuakeSeismic v3.0 — Tectonic Rupture, EEW & Base-Isolation Twin API
+  version: 3.0.0
+  description: >
+    Deterministic seismology and structural dynamics microservice implementing
+    Hanks-Kanamori Moment Magnitude (Mw), P-wave vs S-wave Earthquake Early
+    Warning (EEW) kinematics, Vs30 soft-soil basin GMPE ShakeMap attenuation,
+    MDOF Fixed-Base vs Lead-Rubber Base Isolation building response, and
+    QuakeML 1.2 XML / RFC 7946 GeoJSON export.
+  contact:
+    name: Truong Van Tinh
+    email: tinhkun102@gmail.com
+servers:
+  - url: http://127.0.0.1:8059
+    description: Local Docker / Uvicorn development server
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health and physics standards metadata
+      operationId: getHealth
+      tags: [Observatory]
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/simulate-rupture:
+    post:
+      summary: Simulate tectonic fault rupture, Mw, radiated energy & GMPE attenuation
+      operationId: simulateRupture
+      tags: [Seismology]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RuptureRequest"
+      responses:
+        "200":
+          description: Rupture telemetry and 5-200 km GMPE attenuation profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuptureResponse"
+        "422":
+          description: Validation error
+  /api/v1/early-warning:
+    post:
+      summary: Compute P/S wave arrival kinematics, EEW lead window & 3-component seismogram
+      operationId: computeEarlyWarning
+      tags: [Early Warning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EarlyWarningRequest"
+      responses:
+        "200":
+          description: EEW warning telemetry, blind-zone check, mitigation matrix & Z/N/E seismogram
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EarlyWarningResponse"
+        "422":
+          description: Validation error
+  /api/v1/building-isolation:
+    post:
+      summary: Compare MDOF Fixed-Base vs Lead-Rubber Base-Isolated building response
+      operationId: computeBuildingIsolation
+      tags: [Structural Dynamics]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BuildingIsolationRequest"
+      responses:
+        "200":
+          description: Per-story drift, displacement, acceleration & response spectrum comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildingIsolationResponse"
+        "422":
+          description: Validation error
+  /api/v1/export-quakeml:
+    post:
+      summary: Export QuakeML 1.2 XML and GeoJSON ShakeMap FeatureCollection with SHA-256 digest
+      operationId: exportQuakeML
+      tags: [Export]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportQuakeMLRequest"
+      responses:
+        "200":
+          description: QuakeML 1.2 XML payload, GeoJSON ShakeMap & SHA-256 digest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportQuakeMLResponse"
+        "422":
+          description: Validation error
+components:
+  schemas:
+    FaultType:
+      type: string
+      enum: [strike_slip, reverse, normal]
+    HealthResponse:
+      type: object
+      required: [status, service, version, standards, timestamp_utc]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+        version:
+          type: string
+        standards:
+          type: array
+          items:
+            type: string
+        timestamp_utc:
+          type: string
+          format: date-time
+    RuptureRequest:
+      type: object
+      properties:
+        event_name:
+          type: string
+          default: San Andreas Strike-Slip
+        fault_length_km:
+          type: number
+          minimum: 5
+          maximum: 500
+          default: 65.0
+        fault_width_km:
+          type: number
+          minimum: 4
+          maximum: 150
+          default: 18.0
+        average_slip_m:
+          type: number
+          minimum: 0.05
+          maximum: 30
+          default: 2.8
+        shear_modulus_gpa:
+          type: number
+          minimum: 15
+          maximum: 50
+          default: 32.0
+        focal_depth_km:
+          type: number
+          minimum: 2
+          maximum: 100
+          default: 12.0
+        epicentral_distance_km:
+          type: number
+          minimum: 2
+          maximum: 250
+          default: 38.0
+        vs30_m_s:
+          type: number
+          minimum: 120
+          maximum: 1500
+          default: 260.0
+        fault_type:
+          $ref: "#/components/schemas/FaultType"
+        vp_km_s:
+          type: number
+          minimum: 4.5
+          maximum: 8.0
+          default: 6.0
+        vs_km_s:
+          type: number
+          minimum: 2.4
+          maximum: 4.8
+          default: 3.5
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          default: 37.7749
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          default: -122.4194
+    AttenuationPoint:
+      type: object
+      required: [distance_km, hypocentral_distance_km, pga_g, pga_rock_g, pgv_cm_s, mmi, mmi_roman, eew_lead_time_s]
+      properties:
+        distance_km:
+          type: number
+        hypocentral_distance_km:
+          type: number
+        pga_g:
+          type: number
+        pga_rock_g:
+          type: number
+        pgv_cm_s:
+          type: number
+        mmi:
+          type: number
+        mmi_roman:
+          type: string
+        eew_lead_time_s:
+          type: number
+    RuptureResponse:
+      type: object
+      required:
+        - event_name
+        - fault_type
+        - rupture_area_km2
+        - seismic_moment_nm
+        - seismic_moment_dyn_cm
+        - moment_magnitude
+        - radiated_energy_j
+        - tnt_equivalent_kt
+        - rupture_duration_s
+        - stress_drop_mpa
+        - hypocentral_distance_km
+        - site_amplification_factor
+        - pga_rock_g
+        - pga_g
+        - pgv_cm_s
+        - mmi
+        - mmi_roman
+        - shaking_label
+        - soil_class_nehrp
+        - attenuation_profile
+      properties:
+        event_name:
+          type: string
+        fault_type:
+          $ref: "#/components/schemas/FaultType"
+        rupture_area_km2:
+          type: number
+        seismic_moment_nm:
+          type: number
+        seismic_moment_dyn_cm:
+          type: number
+        moment_magnitude:
+          type: number
+        radiated_energy_j:
+          type: number
+        tnt_equivalent_kt:
+          type: number
+        rupture_duration_s:
+          type: number
+        stress_drop_mpa:
+          type: number
+        hypocentral_distance_km:
+          type: number
+        site_amplification_factor:
+          type: number
+        pga_rock_g:
+          type: number
+        pga_g:
+          type: number
+        pgv_cm_s:
+          type: number
+        mmi:
+          type: number
+        mmi_roman:
+          type: string
+        shaking_label:
+          type: string
+        soil_class_nehrp:
+          type: string
+        attenuation_profile:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttenuationPoint"
+    EarlyWarningRequest:
+      type: object
+      properties:
+        epicentral_distance_km:
+          type: number
+          default: 38.0
+        focal_depth_km:
+          type: number
+          default: 12.0
+        vp_km_s:
+          type: number
+          default: 6.0
+        vs_km_s:
+          type: number
+          default: 3.5
+        moment_magnitude:
+          type: number
+          default: 7.0
+        vs30_m_s:
+          type: number
+          default: 260.0
+        fault_type:
+          $ref: "#/components/schemas/FaultType"
+        detection_latency_s:
+          type: number
+          default: 2.5
+    EarlyWarningResponse:
+      type: object
+      required:
+        - hypocentral_distance_km
+        - p_arrival_s
+        - s_arrival_s
+        - surface_arrival_s
+        - sp_interval_s
+        - detection_latency_s
+        - net_warning_lead_s
+        - blind_zone_radius_km
+        - in_blind_zone
+        - pga_g
+        - pgv_cm_s
+        - mmi
+        - mmi_roman
+        - alert_tier
+        - mitigation_actions
+        - seismogram
+      properties:
+        hypocentral_distance_km:
+          type: number
+        p_arrival_s:
+          type: number
+        s_arrival_s:
+          type: number
+        surface_arrival_s:
+          type: number
+        sp_interval_s:
+          type: number
+        detection_latency_s:
+          type: number
+        net_warning_lead_s:
+          type: number
+        blind_zone_radius_km:
+          type: number
+        in_blind_zone:
+          type: boolean
+        pga_g:
+          type: number
+        pgv_cm_s:
+          type: number
+        mmi:
+          type: number
+        mmi_roman:
+          type: string
+        alert_tier:
+          type: string
+          enum: [CRITICAL_SHUTDOWN, STRONG_WARNING, ADVISORY, MONITORING]
+        mitigation_actions:
+          type: array
+          items:
+            type: object
+        seismogram:
+          type: array
+          items:
+            type: object
+    BuildingIsolationRequest:
+      type: object
+      properties:
+        pga_g:
+          type: number
+          default: 0.25
+        moment_magnitude:
+          type: number
+          default: 7.0
+        vs30_m_s:
+          type: number
+          default: 260.0
+        stories:
+          type: integer
+          minimum: 3
+          maximum: 24
+          default: 10
+        story_height_m:
+          type: number
+          default: 3.6
+        story_mass_tons:
+          type: number
+          default: 420.0
+        isolator_period_s:
+          type: number
+          default: 2.6
+        isolator_damping_ratio:
+          type: number
+          default: 0.20
+    BuildingIsolationResponse:
+      type: object
+      required:
+        - stories
+        - total_height_m
+        - fixed_period_s
+        - isolated_period_s
+        - period_shift_ratio
+        - corner_period_tc_s
+        - sa_fixed_g
+        - sa_isolated_g
+        - fixed_base_shear_kn
+        - isolated_base_shear_kn
+        - base_shear_reduction_pct
+        - fixed_peak_drift_pct
+        - isolated_peak_drift_pct
+        - drift_reduction_pct
+        - fixed_peak_roof_accel_g
+        - isolated_peak_roof_accel_g
+        - accel_reduction_pct
+        - isolator_displacement_cm
+        - moat_clearance_required_cm
+        - fixed_damage_state
+        - isolated_damage_state
+        - story_profiles
+        - response_spectrum
+      properties:
+        stories:
+          type: integer
+        total_height_m:
+          type: number
+        fixed_period_s:
+          type: number
+        isolated_period_s:
+          type: number
+        period_shift_ratio:
+          type: number
+        corner_period_tc_s:
+          type: number
+        sa_fixed_g:
+          type: number
+        sa_isolated_g:
+          type: number
+        fixed_base_shear_kn:
+          type: number
+        isolated_base_shear_kn:
+          type: number
+        base_shear_reduction_pct:
+          type: number
+        fixed_peak_drift_pct:
+          type: number
+        isolated_peak_drift_pct:
+          type: number
+        drift_reduction_pct:
+          type: number
+        fixed_peak_roof_accel_g:
+          type: number
+        isolated_peak_roof_accel_g:
+          type: number
+        accel_reduction_pct:
+          type: number
+        isolator_displacement_cm:
+          type: number
+        moat_clearance_required_cm:
+          type: number
+        fixed_damage_state:
+          type: string
+        isolated_damage_state:
+          type: string
+        story_profiles:
+          type: array
+          items:
+            type: object
+        response_spectrum:
+          type: array
+          items:
+            type: object
+    ExportQuakeMLRequest:
+      type: object
+      properties:
+        rupture:
+          $ref: "#/components/schemas/RuptureRequest"
+        detection_latency_s:
+          type: number
+          default: 2.5
+        stories:
+          type: integer
+          default: 10
+        isolator_period_s:
+          type: number
+          default: 2.6
+        isolator_damping_ratio:
+          type: number
+          default: 0.20
+        origin_time_utc:
+          type: string
+          default: "2026-12-04T08:30:00Z"
+    ExportQuakeMLResponse:
+      type: object
+      required:
+        - event_id
+        - moment_magnitude
+        - mmi_roman
+        - pga_g
+        - sha256_digest
+        - quakeml_xml
+        - geojson_shakemap
+      properties:
+        event_id:
+          type: string
+        moment_magnitude:
+          type: number
+        mmi_roman:
+          type: string
+        pga_g:
+          type: number
+        sha256_digest:
+          type: string
+        quakeml_xml:
+          type: string
+        geojson_shakemap:
+          type: object

@@ -1,0 +1,492 @@
+openapi: 3.1.0
+info:
+  title: Prism Color Cinema v3.0 API
+  version: 3.0.0
+  description: >-
+    ACES 2.0 Cinema Color Pipeline, Bradford D60/D65 Chromatic Adaptation,
+    3D CIE-xyY / OKLab Gamut Volume, CIEDE2000 MacBeth ColorChecker Audit,
+    and 33x33x33 Iridas .cube + ASC-CDL XML Mastering Engine.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8000
+    description: Local FastAPI Mastering Engine
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health and pipeline capabilities
+      operationId: getHealth
+      tags:
+        - System
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/transform-color:
+    post:
+      summary: Transform color across ACEScg, Rec.2020, Display P3, sRGB, CIE xyY, OKLab/OKLCh and CIELAB
+      operationId: postTransformColor
+      tags:
+        - Color Science
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransformColorRequest"
+      responses:
+        "200":
+          description: Color coordinates and multi-space projections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransformColorResponse"
+        "422":
+          description: Validation error
+  /api/v1/gamut-coverage:
+    post:
+      summary: Compute CIE 1931 xy gamut areas, spectral locus %, 3D OKLab volumes and pairwise overlaps
+      operationId: postGamutCoverage
+      tags:
+        - Gamut Analysis
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GamutCoverageRequest"
+      responses:
+        "200":
+          description: Gamut coverage telemetry and spectral locus coordinates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GamutCoverageResponse"
+        "422":
+          description: Validation error
+  /api/v1/grade-pipeline:
+    post:
+      summary: Execute Lift/Gamma/Gain + ASC-CDL + ACES 2.0 tone map across 24 ColorChecker patches, scopes and 9x9x9 LUT lattice
+      operationId: postGradePipeline
+      tags:
+        - Mastering Pipeline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GradePipelineRequest"
+      responses:
+        "200":
+          description: Full grading pipeline telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GradePipelineResponse"
+        "422":
+          description: Validation error
+  /api/v1/export-lut:
+    post:
+      summary: Export Iridas 33x33x33 (or 17x17x17) .cube 3D LUT and ASC-CDL v1.2 XML
+      operationId: postExportLut
+      tags:
+        - LUT & CDL Export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportLutRequest"
+      responses:
+        "200":
+          description: Generated .cube LUT, SHA-256 digest and ASC-CDL XML
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportLutResponse"
+        "422":
+          description: Validation error
+components:
+  schemas:
+    ColorSpaceId:
+      type: string
+      enum: [sRGB, DisplayP3, Rec2020, ACEScg]
+    TargetDisplayId:
+      type: string
+      enum: [SDR_100, HDR_PQ_1000, HDR_PQ_4000]
+    RGBTriplet:
+      type: object
+      required: [r, g, b]
+      properties:
+        r:
+          type: number
+          minimum: -2.0
+          maximum: 64.0
+        g:
+          type: number
+          minimum: -2.0
+          maximum: 64.0
+        b:
+          type: number
+          minimum: -2.0
+          maximum: 64.0
+    GradeParameters:
+      type: object
+      properties:
+        exposure_ev:
+          type: number
+          default: 0.0
+          minimum: -4.0
+          maximum: 4.0
+        temperature_k:
+          type: number
+          default: 6500.0
+          minimum: 2500.0
+          maximum: 12000.0
+        tint:
+          type: number
+          default: 0.0
+          minimum: -1.0
+          maximum: 1.0
+        lift:
+          type: array
+          items:
+            type: number
+          minItems: 3
+          maxItems: 3
+          default: [0.0, 0.0, 0.0]
+        gamma:
+          type: array
+          items:
+            type: number
+          minItems: 3
+          maxItems: 3
+          default: [1.0, 1.0, 1.0]
+        gain:
+          type: array
+          items:
+            type: number
+          minItems: 3
+          maxItems: 3
+          default: [1.0, 1.0, 1.0]
+        saturation:
+          type: number
+          default: 1.0
+          minimum: 0.0
+          maximum: 2.5
+        contrast:
+          type: number
+          default: 1.0
+          minimum: 0.5
+          maximum: 2.0
+        working_space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        target_display:
+          $ref: "#/components/schemas/TargetDisplayId"
+    HealthResponse:
+      type: object
+      required: [status, service, version, aces_pipeline, supported_spaces, supported_targets, colorchecker_patches]
+      properties:
+        status:
+          type: string
+          enum: ["ok"]
+        service:
+          type: string
+        version:
+          type: string
+        aces_pipeline:
+          type: string
+        supported_spaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColorSpaceId"
+        supported_targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/TargetDisplayId"
+        colorchecker_patches:
+          type: integer
+    TransformColorRequest:
+      type: object
+      required: [rgb]
+      properties:
+        rgb:
+          $ref: "#/components/schemas/RGBTriplet"
+        source_space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        target_space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        input_is_linear:
+          type: boolean
+          default: false
+    SpaceProjection:
+      type: object
+      required: [space, linear_rgb, encoded_rgb, in_gamut, gamut_margin]
+      properties:
+        space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        linear_rgb:
+          type: array
+          items:
+            type: number
+        encoded_rgb:
+          type: array
+          items:
+            type: number
+        in_gamut:
+          type: boolean
+        gamut_margin:
+          type: number
+    TransformColorResponse:
+      type: object
+      required:
+        - source_space
+        - target_space
+        - bradford_adapted
+        - xyz_d65
+        - xyz_d60
+        - cie_xyY
+        - oklab
+        - oklch
+        - cielab_d65
+        - target_linear_rgb
+        - target_encoded_rgb
+        - target_in_gamut
+        - projections
+      properties:
+        source_space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        target_space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        bradford_adapted:
+          type: boolean
+        xyz_d65:
+          type: array
+          items:
+            type: number
+        xyz_d60:
+          type: array
+          items:
+            type: number
+        cie_xyY:
+          type: array
+          items:
+            type: number
+        oklab:
+          type: array
+          items:
+            type: number
+        oklch:
+          type: array
+          items:
+            type: number
+        cielab_d65:
+          type: array
+          items:
+            type: number
+        target_linear_rgb:
+          type: array
+          items:
+            type: number
+        target_encoded_rgb:
+          type: array
+          items:
+            type: number
+        target_in_gamut:
+          type: boolean
+        projections:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpaceProjection"
+    GamutCoverageRequest:
+      type: object
+      properties:
+        spaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/ColorSpaceId"
+          minItems: 1
+          maxItems: 4
+        oklab_samples_per_axis:
+          type: integer
+          minimum: 5
+          maximum: 17
+          default: 9
+    GamutSpaceMetrics:
+      type: object
+      required: [space, white_point_name, white_point_xy, primaries_xy, cie_xy_area, cie_1931_coverage_pct, pointers_gamut_coverage_pct, oklab_volume_milli, rgb_to_xyz_matrix]
+      properties:
+        space:
+          $ref: "#/components/schemas/ColorSpaceId"
+        white_point_name:
+          type: string
+        white_point_xy:
+          type: array
+          items:
+            type: number
+        primaries_xy:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: number
+        cie_xy_area:
+          type: number
+        cie_1931_coverage_pct:
+          type: number
+        pointers_gamut_coverage_pct:
+          type: number
+        oklab_volume_milli:
+          type: number
+        rgb_to_xyz_matrix:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+    GamutCoverageResponse:
+      type: object
+      required: [spaces, pairwise_overlaps, spectral_locus_xy]
+      properties:
+        spaces:
+          type: array
+          items:
+            $ref: "#/components/schemas/GamutSpaceMetrics"
+        pairwise_overlaps:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                $ref: "#/components/schemas/ColorSpaceId"
+              target:
+                $ref: "#/components/schemas/ColorSpaceId"
+              coverage_of_target_pct:
+                type: number
+        spectral_locus_xy:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+    GradePipelineRequest:
+      type: object
+      properties:
+        grade:
+          $ref: "#/components/schemas/GradeParameters"
+        include_lattice:
+          type: boolean
+          default: true
+        lattice_grid:
+          type: integer
+          minimum: 3
+          maximum: 11
+          default: 9
+    GradePipelineResponse:
+      type: object
+      required:
+        - grade
+        - cdl_slope
+        - cdl_offset
+        - cdl_power
+        - cdl_saturation
+        - mean_delta_e_2000
+        - max_delta_e_2000
+        - p95_delta_e_2000
+        - mean_delta_e_oklab
+        - out_of_gamut_patch_count
+        - highlight_clip_pct
+        - shadow_crush_pct
+        - patches
+        - tone_curve
+        - parade_scopes
+        - lattice
+      properties:
+        grade:
+          $ref: "#/components/schemas/GradeParameters"
+        cdl_slope:
+          type: array
+          items:
+            type: number
+        cdl_offset:
+          type: array
+          items:
+            type: number
+        cdl_power:
+          type: array
+          items:
+            type: number
+        cdl_saturation:
+          type: number
+        mean_delta_e_2000:
+          type: number
+        max_delta_e_2000:
+          type: number
+        p95_delta_e_2000:
+          type: number
+        mean_delta_e_oklab:
+          type: number
+        out_of_gamut_patch_count:
+          type: integer
+        highlight_clip_pct:
+          type: number
+        shadow_crush_pct:
+          type: number
+        patches:
+          type: array
+          items:
+            type: object
+        tone_curve:
+          type: array
+          items:
+            type: object
+        parade_scopes:
+          type: array
+          items:
+            type: object
+        lattice:
+          type: array
+          items:
+            type: object
+    ExportLutRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          default: Prism_ACES20_Master_Grade
+        lut_size:
+          type: integer
+          enum: [17, 33]
+          default: 33
+        grade:
+          $ref: "#/components/schemas/GradeParameters"
+        include_full_cube:
+          type: boolean
+          default: true
+    ExportLutResponse:
+      type: object
+      required: [title, lut_size, entry_count, line_count, sha256, mean_rgb_shift, clipped_entry_pct, cube_preview, asc_cdl_xml]
+      properties:
+        title:
+          type: string
+        lut_size:
+          type: integer
+        entry_count:
+          type: integer
+        line_count:
+          type: integer
+        sha256:
+          type: string
+        mean_rgb_shift:
+          type: number
+        clipped_entry_pct:
+          type: number
+        cube_preview:
+          type: string
+        cube_content:
+          type: [string, "null"]
+        asc_cdl_xml:
+          type: string

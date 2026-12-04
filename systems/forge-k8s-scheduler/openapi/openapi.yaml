@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: Forge K8s Scheduler v3.0 API
+  version: 3.0.0
+  description: >
+    Deterministic Kubernetes GPU cluster bin-packing scheduler, NVLink topology-aware
+    gang scheduling (Kueue/Volcano), MIG slice packing (1g.10gb / 3g.40gb), and
+    Karpenter node consolidation / FinOps optimization engine built on .NET 10 Minimal API.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:5080
+    description: Local .NET 10 Scheduler API
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Service health and scheduler plugin capabilities
+      responses:
+        "200":
+          description: Scheduler service metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/schedule-workload:
+    post:
+      operationId: scheduleWorkload
+      summary: Run kube-scheduler Filter & Score pipeline (MostAllocated vs LeastAllocated)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleWorkloadRequest"
+      responses:
+        "200":
+          description: Placement decisions, node snapshots, and cluster utilization telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleWorkloadResponse"
+        "400":
+          description: Validation error
+  /api/v1/consolidate-cluster:
+    post:
+      operationId: consolidateCluster
+      summary: Run Karpenter WhenEmptyOrUnderutilized bin-packing & Spot right-sizing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsolidateClusterRequest"
+      responses:
+        "200":
+          description: Before/after cluster states, consolidation actions, and hourly/monthly FinOps savings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsolidateClusterResponse"
+        "400":
+          description: Validation error
+  /api/v1/gang-deadlock-compare:
+    post:
+      operationId: gangDeadlockCompare
+      summary: Compare Naive pod-by-pod scheduling vs Kueue/Volcano atomic gang scheduling
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GangDeadlockCompareRequest"
+      responses:
+        "200":
+          description: Side-by-side deadlock, wasted GPU, and cluster goodput comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GangDeadlockCompareResponse"
+        "400":
+          description: Validation error
+  /api/v1/export-manifests:
+    post:
+      operationId: exportManifests
+      summary: Export production Kubernetes PodGroup, Karpenter NodePool, EC2NodeClass & MIG Deployment YAML
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportManifestsRequest"
+      responses:
+        "200":
+          description: Multi-document Kubernetes YAML bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportManifestsResponse"
+        "400":
+          description: Validation error
+components:
+  schemas:
+    ScoringStrategy:
+      type: string
+      enum: [MostAllocated, LeastAllocated]
+    GpuArchitecture:
+      type: string
+      enum: [H100_80GB, B200_192GB]
+    MigProfile:
+      type: string
+      enum: [None, Mig1g10gb, Mig3g40gb]
+    CapacityType:
+      type: string
+      enum: [OnDemand, Spot]
+    NodePowerState:
+      type: string
+      enum: [Active, Draining, PoweredDown]
+    HealthResponse:
+      type: object
+      required: [service, version, status, runtime, schedulerPlugins, supportedGpuProfiles, supportedMigProfiles, scenarios]
+      properties:
+        service: { type: string }
+        version: { type: string }
+        status: { type: string }
+        runtime: { type: string }
+        schedulerPlugins:
+          type: array
+          items: { type: string }
+        supportedGpuProfiles:
+          type: array
+          items: { type: string }
+        supportedMigProfiles:
+          type: array
+          items: { type: string }
+        scenarios:
+          type: array
+          items: { type: string }
+    ScheduleWorkloadRequest:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+          default: llm-training-mig-mix
+        strategy:
+          $ref: "#/components/schemas/ScoringStrategy"
+        enableGangScheduling:
+          type: boolean
+          default: true
+        enableMigPacking:
+          type: boolean
+          default: true
+        enforceNvLinkTopology:
+          type: boolean
+          default: true
+    ScheduleWorkloadResponse:
+      type: object
+      required: [scenarioId, strategy, gangSchedulingEnabled, migPackingEnabled, placements, nodes, summary]
+      properties:
+        scenarioId: { type: string }
+        strategy: { $ref: "#/components/schemas/ScoringStrategy" }
+        gangSchedulingEnabled: { type: boolean }
+        migPackingEnabled: { type: boolean }
+        placements:
+          type: array
+          items: { type: object }
+        nodes:
+          type: array
+          items: { type: object }
+        summary:
+          type: object
+          properties:
+            activeNodes: { type: integer }
+            poweredDownNodes: { type: integer }
+            totalNodes: { type: integer }
+            scheduledPods: { type: integer }
+            pendingPods: { type: integer }
+            clusterCpuUtilizationPct: { type: number }
+            clusterRamUtilizationPct: { type: number }
+            clusterGpuUtilizationPct: { type: number }
+            fragmentationIndex: { type: number }
+            nvLinkLocalityPct: { type: number }
+            totalHourlyCostUsd: { type: number }
+            projectedMonthlyCostUsd: { type: number }
+            spotNodeCount: { type: integer }
+            onDemandNodeCount: { type: integer }
+    ConsolidateClusterRequest:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+          default: llm-training-mig-mix
+        enableSpotRightSizing:
+          type: boolean
+          default: true
+        enforceNvLinkTopology:
+          type: boolean
+          default: true
+        underutilizedGpuThresholdPct:
+          type: number
+          minimum: 5
+          maximum: 99
+          default: 65.0
+    ConsolidateClusterResponse:
+      type: object
+      required: [scenarioId, beforeFragmented, afterConsolidated, actions, nodesPoweredDown, podsEvictedAndRepacked, nodesConvertedToSpot, hourlySavingsUsd, costSavingsPct]
+      properties:
+        scenarioId: { type: string }
+        beforeFragmented: { $ref: "#/components/schemas/ScheduleWorkloadResponse" }
+        afterConsolidated: { $ref: "#/components/schemas/ScheduleWorkloadResponse" }
+        actions:
+          type: array
+          items: { type: object }
+        nodesPoweredDown: { type: integer }
+        podsEvictedAndRepacked: { type: integer }
+        nodesConvertedToSpot: { type: integer }
+        hourlySavingsUsd: { type: number }
+        costSavingsPct: { type: number }
+        monthlySavingsUsd: { type: number }
+        annualSavingsUsd: { type: number }
+        gpuUtilizationGainPct: { type: number }
+        fragmentationReductionPct: { type: number }
+    GangDeadlockCompareRequest:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+          default: llm-training-mig-mix
+        availableH100Nodes:
+          type: integer
+          minimum: 2
+          maximum: 8
+          default: 4
+        allowPreemption:
+          type: boolean
+          default: true
+    GangDeadlockCompareResponse:
+      type: object
+      required: [scenarioId, totalClusterGpus, naivePodByPod, atomicGangScheduler, deadlocksEliminated, wastedGpusRecovered, goodputGainPct]
+      properties:
+        scenarioId: { type: string }
+        totalClusterGpus: { type: integer }
+        naivePodByPod: { type: object }
+        atomicGangScheduler: { type: object }
+        deadlocksEliminated: { type: integer }
+        wastedGpusRecovered: { type: integer }
+        goodputGainPct: { type: number }
+    ExportManifestsRequest:
+      type: object
+      properties:
+        scenarioId:
+          type: string
+          default: llm-training-mig-mix
+        namespace:
+          type: string
+          default: ml-training
+        podGroupName:
+          type: string
+          default: llama3-70b-fsdp-gang
+        minMember:
+          type: integer
+          minimum: 1
+          maximum: 16
+          default: 2
+        gpusPerPod:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 8
+        gpuArch:
+          $ref: "#/components/schemas/GpuArchitecture"
+        inferenceMigProfile:
+          $ref: "#/components/schemas/MigProfile"
+        scoringStrategy:
+          $ref: "#/components/schemas/ScoringStrategy"
+        enableSpotConsolidation:
+          type: boolean
+          default: true
+        consolidateAfterSeconds:
+          type: integer
+          minimum: 10
+          maximum: 600
+          default: 30
+    ExportManifestsResponse:
+      type: object
+      required: [scenarioId, generatedAtUtc, documents, combinedYaml]
+      properties:
+        scenarioId: { type: string }
+        generatedAtUtc: { type: string, format: date-time }
+        documents:
+          type: array
+          items: { type: object }
+        combinedYaml: { type: string }
