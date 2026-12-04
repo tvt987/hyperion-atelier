@@ -64,7 +64,7 @@ gsap.registerPlugin(ScrollTrigger);
 const HERO_KEYWORDS = ['.NET 10', 'Python', 'React 19', 'MCP / A2A', 'DuckDB-WASM', 'Three.js', 'WebGPU'];
 
 const CATEGORIES: Array<{ id: WorkCategory; labelEn: string; labelVi: string }> = [
-  { id: 'all', labelEn: 'All (28)', labelVi: 'Tất Cả (28)' },
+  { id: 'all', labelEn: 'All (31)', labelVi: 'Tất Cả (31)' },
   { id: 'enterprise', labelEn: 'SaaS, EHR & FinTech', labelVi: 'SaaS, Y Tế & FinTech' },
   { id: 'ai', labelEn: 'AI & Hybrid RAG', labelVi: 'AI & Hybrid RAG' },
   { id: 'systems', labelEn: 'GIS, IoT & Core', labelVi: 'GIS, IoT & Hệ Thống' },
@@ -376,7 +376,7 @@ export function App() {
       })),
       {
         id: 'act-theme',
-        code: '29',
+        code: '32',
         group: 'INTERFACE',
         label: theme === 'obsidian' ? 'Switch to Light Paper Surface' : 'Switch to Dark Obsidian Surface',
         hint: 'VIEW TRANSITION',
@@ -384,7 +384,7 @@ export function App() {
       },
       {
         id: 'act-audio',
-        code: '30',
+        code: '33',
         group: 'SPATIAL AUDIO',
         label: audioOn ? 'Mute Stereo Ambient Synth & FFT' : 'Engage Stereo Ambient Synth & FFT',
         hint: '3D STEREO PAN',
@@ -392,7 +392,7 @@ export function App() {
       },
       {
         id: 'act-inspector',
-        code: '31',
+        code: '34',
         group: '2026 APIS',
         label: 'Inspect 11 Platform APIs & Fluid / WebGPU Engines',
         hint: 'POPOVER API',
@@ -405,7 +405,7 @@ export function App() {
       },
       {
         id: 'act-raft',
-        code: '32',
+        code: '35',
         group: 'SYSTEMS LAB',
         label: 'Trigger Raft Leader Failover (Web Worker)',
         hint: 'LIVE CHAOS',
@@ -417,7 +417,7 @@ export function App() {
       },
       ...CV_DOSSIERS.map((cv, idx) => ({
         id: `cv-${cv.id}`,
-        code: `${33 + idx}`,
+        code: `${36 + idx}`,
         group: 'CV PDF',
         label: `${cv.titleEn} (${cv.keywords})`,
         hint: 'PDF',
@@ -425,7 +425,7 @@ export function App() {
       })),
       {
         id: 'contact-zalo',
-        code: '36',
+        code: '39',
         group: 'CONTACT',
         label: 'Zalo QR — (+84) 0931 467 024',
         hint: 'QR',
@@ -778,7 +778,7 @@ export function App() {
                   style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
                   className="px-6 py-3 rounded-full text-xs sm:text-sm font-semibold tracking-wide hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 28 Dự Án Live ↓' : '28 Live Works ↓'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 31 Dự Án Live ↓' : '31 Live Works ↓'} />
                 </button>
                 <a
                   href="https://tvt987.github.io/tvt-studio/"
@@ -787,7 +787,7 @@ export function App() {
                   style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
                   className="px-5 py-3 rounded-full border text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 26 Hệ Thống ↗' : 'Order Web / 26 Systems ↗'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 29 Hệ Thống ↗' : 'Order Web / 29 Systems ↗'} />
                 </a>
                 <a
                   href="https://tvt987.github.io/tvt-tools/"
@@ -907,7 +907,7 @@ export function App() {
                   01 · {lang === 'vi' ? 'Sản Phẩm Live' : 'Selected Works'}
                 </span>
                 <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--fg-primary)] mt-1">
-                  {lang === 'vi' ? '28 Hệ Thống & 12 Pro Tools' : '28 Live Production Apps'}
+                  {lang === 'vi' ? '31 Hệ Thống & 12 Pro Tools' : '31 Live Production Apps'}
                 </h2>
               </div>
 
@@ -1166,7 +1166,7 @@ export function App() {
       <footer className="relative z-10 py-8 pb-10 md:pb-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
-          <span>29 Live Apps · 26/26 Full-Stack .NET 10 / FastAPI Monorepos (100% Master Interactive · 20 Three.js 3D) · 12 Free Pro Tools v3.0 · 5,043 Live CI Tests · v12.0</span>
+          <span>32 Live Apps · 29/29 Full-Stack .NET 10 / FastAPI Monorepos (100% Master Interactive · 23 Three.js 3D) · 12 Free Pro Tools v3.0 · 5,104 Live CI Tests · v13.0</span>
         </div>
       </footer>
 

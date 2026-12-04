@@ -1,5 +1,5 @@
 /**
- * HYPERION ATELIER v12.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
+ * HYPERION ATELIER v13.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
  * + Deterministic Hybrid BM25 / Semantic Vector Digital Twin & Instant JD Fit Matcher.
  */
 
@@ -133,21 +133,23 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
   },
   {
     id: 'live-flagships',
-    title: '29 Live Production Web Apps · 26/26 Monorepos (100% Master Interactive · 20 Three.js 3D) · 12 Free Pro Tools v3.0 (5,043 Live CI)',
+    title: '32 Live Production Web Apps · 29/29 Monorepos (100% Master Interactive · 23 Three.js 3D) · 12 Free Pro Tools v3.0 (5,104 Live CI)',
     terms: [
       'flagship', 'project', 'portfolio', 'live', 'demo', 'maison', 'vera', 'atelier',
       'canvas', 'aether', 'nexus', 'lake', 'three', 'webgl', 'webgpu', 'duckdb', 'wasm', 'crdt', 'yjs', 'figma', '3d',
       'studio', 'store', 'pos', 'medspa', 'proptech', 'lumina', 'kinetix', 'pulsepos', 'order', 'buy',
       'tools', 'vietqr', 'payroll', 'resort', 'ev', 'velox', 'aurelia', 'solaris', 'kuro', 'vanguard', 'meridian', 'coda', 'veritas', 'nordic', 'zenith',
       'chronos', 'tourbillon', 'watch', 'helios', 'quant', 'orderbook', 'trading', 'aeroforge', 'factory', 'twin', 'robot', 'kinematics', 'fft',
-      'orbitalflow', 'saas', 'fleetpulse', 'gis', 'medcore', 'ehr', 'fhir', 'monorepo', 'monorepos', '26', '29', '5043', '5019', '5213', '12',
+      'orbitalflow', 'saas', 'fleetpulse', 'gis', 'medcore', 'ehr', 'fhir', 'monorepo', 'monorepos',
+      'chronicle', 'pglite', 'postgres', 'durable', 'saga', 'outbox', 'sentinel', 'firewall', 'owasp', 'rugpull', 'tensor', 'roofline', 'vllm', 'pagedattention', 'h100', 'b200',
+      '26', '29', '32', '5043', '5104', '5080', '5274', '12',
     ],
-    metrics: ['29 Live Web Apps (26/26 Master Interactive · 20 Three.js 3D)', '18 .NET 10 + 8 FastAPI Backends', '12 Free Pro Tools v3.0 (107/107 CI)', '5,043 Live CI Tests (5,213 Total GitHub)'],
-    keywords: ['Lumina v5 (3D Laser)', 'CodaHR v5 (3D Globe)', 'Vanguard v4 (3D Athlete)', 'Veritas v4 (3D Waterfall)', 'Solaris v4 (3D Cloud)', 'Pro Tools v3 (ERD+OWASP)'],
+    metrics: ['32 Live Web Apps (29/29 Master Interactive · 23 Three.js 3D)', '19 .NET 10 + 10 FastAPI Backends', '12 Free Pro Tools v3.0 (107/107 CI)', '5,104 Live CI Tests (5,274 Total GitHub)'],
+    keywords: ['Chronicle (.NET 10 + PGlite PG17)', 'Sentinel (OWASP LLM01 + MCP Pin)', 'Tensor Roofline (H100/B200 vLLM)', 'Lumina v5', 'CodaHR v5', 'Pro Tools v3'],
     actions: [
-      { label: 'Lumina 3D Laser v5.0 ↗', href: 'https://tvt987.github.io/lumina-medspa/', accent: true },
-      { label: 'CodaHR 3D Globe v5.0 ↗', href: 'https://tvt987.github.io/coda-hr-payroll/' },
-      { label: 'Solaris 3D Cloud v4.0 ↗', href: 'https://tvt987.github.io/solaris-academy/' },
+      { label: 'Chronicle PGlite WASM ↗', href: 'https://tvt987.github.io/chronicle-durable-engine/', accent: true },
+      { label: 'Sentinel OWASP Firewall ↗', href: 'https://tvt987.github.io/sentinel-agent-firewall/' },
+      { label: 'Tensor Roofline GPU ↗', href: 'https://tvt987.github.io/tensor-roofline-studio/' },
     ],
   },
 ];
@@ -320,7 +322,7 @@ export function analyzeJdFit(jdText: string): JdFitReport {
 
   const topSkillsText =
     matchedSkills.slice(0, 5).join(', ') || '.NET 10, Python/FastAPI, React 19, MCP/RAG';
-  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 29 live web apps (26/26 full-stack .NET 10 & FastAPI monorepos · 100% Master Interactive · 20 Three.js 3D apps), 12 Free Pro Tools v3.0, 5,043 live CI tests (26/26 OpenAPI 3.1, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
+  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 32 live web apps (29/29 full-stack .NET 10 & FastAPI monorepos · 100% Master Interactive · 23 Three.js 3D apps), 12 Free Pro Tools v3.0, 5,104 live CI tests (26/26 OpenAPI 3.1, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
 
   return {
     fitScorePct,

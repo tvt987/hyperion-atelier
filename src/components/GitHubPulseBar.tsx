@@ -15,7 +15,7 @@ const DEFAULT_PULSE: GitHubPulseData = {
   publicRepos: 33,
   livePages: 22,
   latestRepo: 'tvt-studio',
-  latestDate: '2026-11-27',
+  latestDate: '2026-12-04',
   bars: [
     0.32, 0.55, 0.42, 0.78, 0.92, 0.64, 0.48,
     0.85, 0.96, 0.72, 0.58, 0.44, 0.88, 1.0,
