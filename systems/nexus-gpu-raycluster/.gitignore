@@ -1,0 +1,17 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+TestResults/
+
+# Node / Vite
+web/node_modules/
+web/dist/
+web/.vite/
+*.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

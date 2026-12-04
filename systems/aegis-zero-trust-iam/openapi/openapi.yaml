@@ -1,0 +1,480 @@
+openapi: 3.1.0
+info:
+  title: Aegis Zero-Trust IAM Policy & Blast-Radius API
+  version: 3.0.0
+  description: >
+    Enterprise Zero-Trust IAM evaluation API providing Google Zanzibar / OpenFGA ReBAC
+    relation-tuple graph traversal with deterministic cycle guards, SPIFFE/SPIRE X.509 SVID
+    mTLS rotation exposure analytics, FIDO2/WebAuthn Passkey phishing-resistance scoring,
+    lateral-movement attack-graph BFS blast-radius containment, and OPA Rego / OpenFGA / SPIFFE
+    trust bundle policy export.
+servers:
+  - url: http://localhost:5080
+    description: Local .NET 10 Minimal API container
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health and enterprise identity graph telemetry
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/check-rebac:
+    post:
+      summary: Evaluate Google Zanzibar / OpenFGA ReBAC relation check with proof trace
+      operationId: checkRebac
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RebacCheckRequest"
+      responses:
+        "200":
+          description: ReBAC check decision and proof trace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RebacCheckResponse"
+  /api/v1/simulate-breach:
+    post:
+      summary: Simulate stolen credential lateral movement via Attack-Graph BFS
+      operationId: simulateBreach
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BreachSimulationRequest"
+      responses:
+        "200":
+          description: Flat VPN vs Zero-Trust SPIFFE+ReBAC blast-radius comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreachSimulationResponse"
+  /api/v1/svid-rotation:
+    post:
+      summary: Evaluate SPIFFE X.509 SVID rotation TTL exposure and Passkey phishing resistance
+      operationId: evaluateSvidRotation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SvidRotationRequest"
+      responses:
+        "200":
+          description: SVID exposure profiles and NIST AAL phishing-resistance matrix
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SvidRotationResponse"
+  /api/v1/export-policy:
+    post:
+      summary: Export OPA Rego v1, OpenFGA 1.1 DSL, and SPIFFE Trust Bundle JSON
+      operationId: exportPolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PolicyExportRequest"
+      responses:
+        "200":
+          description: Generated zero-trust policy artifacts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyExportResponse"
+components:
+  schemas:
+    RelationTuple:
+      type: object
+      required:
+        - subject
+        - relation
+        - objectId
+      properties:
+        subject:
+          type: string
+          examples: ["user:bob", "group:payments-eng#member"]
+        relation:
+          type: string
+          examples: ["viewer", "editor", "member", "quorum_signer"]
+        objectId:
+          type: string
+          examples: ["vault:ledger-db", "svc:ledger-core"]
+        condition:
+          type: ["string", "null"]
+          examples: ["valid_spiffe_svid", "passkey_aal3"]
+    CaveatContext:
+      type: object
+      properties:
+        mtlsVerified:
+          type: boolean
+          default: true
+        svidTtlMinutes:
+          type: integer
+          default: 15
+        passkeyVerified:
+          type: boolean
+          default: true
+        trustDomain:
+          type: string
+          default: aegis.corp
+    RebacCheckRequest:
+      type: object
+      required:
+        - subject
+        - relation
+        - objectId
+      properties:
+        subject:
+          type: string
+        relation:
+          type: string
+        objectId:
+          type: string
+        additionalTuples:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/RelationTuple"
+        replaceDefaultTuples:
+          type: boolean
+          default: false
+        context:
+          $ref: "#/components/schemas/CaveatContext"
+        maxDepth:
+          type: integer
+          default: 16
+    ProofStep:
+      type: object
+      properties:
+        stepIndex:
+          type: integer
+        ruleType:
+          type: string
+        sourceNode:
+          type: string
+        relation:
+          type: string
+        targetNode:
+          type: string
+        detail:
+          type: string
+    RebacCheckResponse:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        subject:
+          type: string
+        relation:
+          type: string
+        objectId:
+          type: string
+        visitedCount:
+          type: integer
+        maxDepthReached:
+          type: integer
+        cycleDetected:
+          type: boolean
+        cyclesBroken:
+          type: integer
+        evaluationLatencyUs:
+          type: number
+        decisionSummary:
+          type: string
+        deniedReason:
+          type: ["string", "null"]
+        proofTrace:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProofStep"
+    BreachSimulationRequest:
+      type: object
+      required:
+        - compromisedIdentityId
+      properties:
+        compromisedIdentityId:
+          type: string
+          examples: ["user:dave", "user:bob", "user:alice"]
+        architectureMode:
+          type: string
+          enum: ["flat-vpn", "partial-rbac", "zero-trust-spiffe-rebac"]
+          default: zero-trust-spiffe-rebac
+        authMethod:
+          type: string
+          enum: ["sms-otp", "totp", "platform-passkey", "fido2-hardware-passkey", "spiffe-svid", "static-api-key"]
+          default: sms-otp
+        svidTtlMinutes:
+          type: integer
+          default: 15
+        requireMtls:
+          type: boolean
+          default: true
+        enforceRebac:
+          type: boolean
+          default: true
+        enforcePasskeyStepUp:
+          type: boolean
+          default: true
+        customTuples:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/RelationTuple"
+    ReachableAsset:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        label:
+          type: string
+        tier:
+          type: string
+        isCrownJewel:
+          type: boolean
+        hopDistance:
+          type: integer
+        attackPath:
+          type: array
+          items:
+            type: string
+        riskImpactUsd:
+          type: number
+    BlockedLateralEdge:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        policyGate:
+          type: string
+        blockReason:
+          type: string
+        attemptedHop:
+          type: integer
+    ModeBlastMetrics:
+      type: object
+      properties:
+        mode:
+          type: string
+        totalInfrastructureAssets:
+          type: integer
+        reachableAssets:
+          type: integer
+        totalCrownJewels:
+          type: integer
+        reachableCrownJewels:
+          type: integer
+        exposureScorePercent:
+          type: number
+        estimatedBreachCostUsd:
+          type: number
+        meanContainmentSeconds:
+          type: number
+        compromisedNodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReachableAsset"
+        blockedEdges:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlockedLateralEdge"
+    BreachSimulationResponse:
+      type: object
+      properties:
+        compromisedIdentityId:
+          type: string
+        activeArchitectureMode:
+          type: string
+        authMethod:
+          type: string
+        svidTtlMinutes:
+          type: integer
+        activeMetrics:
+          $ref: "#/components/schemas/ModeBlastMetrics"
+        flatVpnBaseline:
+          $ref: "#/components/schemas/ModeBlastMetrics"
+        zeroTrustComparison:
+          $ref: "#/components/schemas/ModeBlastMetrics"
+        totalAssetReductionPercent:
+          type: number
+        crownJewelReductionPercent:
+          type: number
+        avoidedLossUsd:
+          type: number
+        phishingResistanceScore:
+          type: number
+        initialAuthBlockedByPasskey:
+          type: boolean
+    SvidRotationRequest:
+      type: object
+      properties:
+        activeSvidTtlMinutes:
+          type: integer
+          default: 15
+        staticKeyTtlDays:
+          type: integer
+          default: 90
+        attackerMedianPivotMinutes:
+          type: number
+          default: 45
+        trustDomain:
+          type: string
+          default: aegis.corp
+        workloadNamespace:
+          type: string
+          default: fin
+        serviceAccount:
+          type: string
+          default: ledger-core
+    CredentialExposureProfile:
+      type: object
+      properties:
+        profileId:
+          type: string
+        label:
+          type: string
+        ttlMinutes:
+          type: integer
+        meanRemainingExposureMinutes:
+          type: number
+        rotationsPerDay:
+          type: number
+        exploitationProbabilityPercent:
+          type: number
+        exposureReductionVsStaticPercent:
+          type: number
+        reductionFactorVsStatic:
+          type: number
+        riskTier:
+          type: string
+    AuthMethodPhishingScore:
+      type: object
+      properties:
+        methodId:
+          type: string
+        label:
+          type: string
+        nistAalLevel:
+          type: string
+        phishingResistanceScore:
+          type: number
+        aitmProxyResistancePercent:
+          type: number
+        credentialStuffingResistancePercent:
+          type: number
+        simSwapResistancePercent:
+          type: number
+        cryptographicOriginBound:
+          type: boolean
+        cryptographicMechanism:
+          type: string
+    SvidBundleMetadata:
+      type: object
+      properties:
+        spiffeId:
+          type: string
+        trustDomain:
+          type: string
+        signatureAlgorithm:
+          type: string
+        x509TtlSeconds:
+          type: integer
+        renewalTriggerSeconds:
+          type: integer
+        jwtSvidTtlSeconds:
+          type: integer
+        attestationPlugin:
+          type: string
+        serialFingerprint:
+          type: string
+    SvidRotationResponse:
+      type: object
+      properties:
+        trustDomain:
+          type: string
+        activeSvidTtlMinutes:
+          type: integer
+        activeReductionFactorVsStatic:
+          type: number
+        activeExposureReductionPercent:
+          type: number
+        activeExploitationProbabilityPercent:
+          type: number
+        staticExploitationProbabilityPercent:
+          type: number
+        sampleSvid:
+          $ref: "#/components/schemas/SvidBundleMetadata"
+        exposureProfiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/CredentialExposureProfile"
+        authMethodComparison:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuthMethodPhishingScore"
+    PolicyExportRequest:
+      type: object
+      properties:
+        trustDomain:
+          type: string
+          default: aegis.corp
+        maxSvidTtlMinutes:
+          type: integer
+          default: 15
+        requireFido2ForCrownJewels:
+          type: boolean
+          default: true
+        enforceMtls:
+          type: boolean
+          default: true
+        additionalTuples:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/RelationTuple"
+    PolicyExportResponse:
+      type: object
+      properties:
+        trustDomain:
+          type: string
+        maxSvidTtlMinutes:
+          type: integer
+        tupleCount:
+          type: integer
+        openFgaDsl:
+          type: string
+        opaRegoV1:
+          type: string
+        spiffeTrustBundleJson:
+          type: string
+    HealthResponse:
+      type: object
+      properties:
+        service:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+        architecture:
+          type: string
+        totalTopologyNodes:
+          type: integer
+        infrastructureAssetCount:
+          type: integer
+        crownJewelCount:
+          type: integer
+        defaultRebacTupleCount:
+          type: integer
+        endpoints:
+          type: array
+          items:
+            type: string

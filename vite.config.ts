@@ -34,6 +34,9 @@ export default defineConfig({
             ) {
               return 'motion';
             }
+            if (id.includes('/three/') || id.includes('\\three\\')) {
+              return 'three';
+            }
           }
           if (
             id.includes('src/data/atelierContent') ||

@@ -54,7 +54,7 @@ export function FlagshipCard({
             </span>
           </div>
 
-          {/* Crisp Floating Inspect Lightbox Trigger */}
+          {/* Crisp Floating Live Split-Screen Inspector Trigger */}
           <button
             type="button"
             data-testid={`btn-inspect-${item.id}`}
@@ -76,7 +76,7 @@ export function FlagshipCard({
             >
               <path d="M10 2h4v4M6 14H2v-4M14 2l-4.5 4.5M2 14l4.5-4.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <span>{lang === 'vi' ? 'Xem Nhanh' : 'Inspect'}</span>
+            <span>{lang === 'vi' ? 'Soi Trực Tiếp' : 'Live Inspect'}</span>
           </button>
         </div>
 
@@ -133,7 +133,7 @@ export function FlagshipCard({
                 }}
                 className="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Phóng To' : 'Inspect'}
+                {lang === 'vi' ? 'Soi Live' : 'Live Inspect'}
               </button>
               <a
                 href={item.repoUrl}

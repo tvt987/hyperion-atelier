@@ -1,4 +1,4 @@
-name: Wave 8 Monorepo Systems CI
+name: Wave 8-10 Monorepo Systems CI
 
 on:
   push:
@@ -31,6 +31,10 @@ jobs:
             service: rail-etcs-dotnet
           - slug: forge-k8s-scheduler
             service: k8s-scheduler-dotnet
+          - slug: nexus-gpu-raycluster
+            service: fabric-sim-dotnet
+          - slug: aegis-zero-trust-iam
+            service: iam-policy-dotnet
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
@@ -67,6 +71,10 @@ jobs:
             service: tokamak-physics-python
           - slug: quake-seismic-twin
             service: seismic-physics-python
+          - slug: synapse-robotics-ik
+            service: robotics-ik-python
+          - slug: helios-climate-grid
+            service: climate-grid-python
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
@@ -105,6 +113,10 @@ jobs:
           - atlas-rail-etcs
           - quake-seismic-twin
           - forge-k8s-scheduler
+          - nexus-gpu-raycluster
+          - synapse-robotics-ik
+          - aegis-zero-trust-iam
+          - helios-climate-grid
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/web

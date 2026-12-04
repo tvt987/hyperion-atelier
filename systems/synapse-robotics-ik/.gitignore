@@ -1,0 +1,20 @@
+# Node / Vite
+web/node_modules/
+web/dist/
+web/coverage/
+web/tsconfig.tsbuildinfo
+*.local
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

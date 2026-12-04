@@ -1,0 +1,29 @@
+services:
+  fabric-sim-api:
+    build:
+      context: ./services/fabric-sim-dotnet
+      dockerfile: Dockerfile
+    container_name: nexus-gpu-fabric-sim-api
+    ports:
+      - "5080:5080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:5080
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  nexus-web:
+    image: node:22-alpine
+    container_name: nexus-gpu-raycluster-web
+    working_dir: /app
+    volumes:
+      - ./web:/app
+    command: sh -c "npm ci && npm run preview -- --host 0.0.0.0 --port 4261"
+    ports:
+      - "4261:4261"
+    depends_on:
+      - fabric-sim-api

@@ -162,8 +162,8 @@ export function GalleryFilterBar({
               }
               placeholder={
                 lang === 'vi'
-                  ? 'Tìm theo từ khóa, stack, giao thức (.NET 10, FastAPI, Three.js, HFT, WASI, Tokamak, SEPA, CBAM)...'
-                  : 'Search by keyword, tech, protocol (.NET 10, FastAPI, Three.js, HFT, WASI, Tokamak, SEPA, CBAM)...'
+                  ? 'Tìm theo từ khóa, stack, giao thức (.NET 10, FastAPI, Three.js, NVL72, 6-DOF, SPIFFE, Wind, HFT)...'
+                  : 'Search by keyword, tech, protocol (.NET 10, FastAPI, Three.js, NVL72, 6-DOF, SPIFFE, Wind, HFT)...'
               }
               className="w-full min-w-0 bg-transparent outline-none font-mono-tech text-xs text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)]"
             />

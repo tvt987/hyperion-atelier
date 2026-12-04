@@ -16,7 +16,9 @@ import {
   CV_DOSSIERS,
   EXPERIENCE_ROWS,
   FLAGSHIP_WORKS,
+  PORTFOLIO_AUDIT_SUMMARY,
   SKILL_GROUPS,
+  type FlagshipWorkItem,
   type WorkCategory,
 } from './data/atelierContent';
 import {
@@ -48,8 +50,15 @@ const CommandPaletteModal = lazy(() =>
 const DistributedSystemsLab = lazy(() =>
   import('./components/DistributedSystemsLab').then((m) => ({ default: m.DistributedSystemsLab }))
 );
-const FlagshipLightbox = lazy(() =>
-  import('./components/FlagshipLightbox').then((m) => ({ default: m.FlagshipLightbox }))
+const EcosystemConstellation3D = lazy(() =>
+  import('./components/EcosystemConstellation3D').then((m) => ({
+    default: m.EcosystemConstellation3D,
+  }))
+);
+const LiveInspectorDrawer = lazy(() =>
+  import('./components/LiveInspectorDrawer').then((m) => ({
+    default: m.LiveInspectorDrawer,
+  }))
 );
 const NavierStokesFluidCanvas = lazy(() =>
   import('./components/NavierStokesFluidCanvas').then((m) => ({
@@ -70,7 +79,7 @@ gsap.registerPlugin(ScrollTrigger);
 const HERO_KEYWORDS = ['.NET 10', 'Python', 'React 19', 'MCP / A2A', 'DuckDB-WASM', 'Three.js', 'WebGPU'];
 
 const CATEGORIES: Array<{ id: WorkCategory; labelEn: string; labelVi: string }> = [
-  { id: 'all', labelEn: 'All (62)', labelVi: 'Tất Cả (62)' },
+  { id: 'all', labelEn: 'All (66)', labelVi: 'Tất Cả (66)' },
   { id: 'enterprise', labelEn: 'SaaS, EHR & FinTech', labelVi: 'SaaS, Y Tế & FinTech' },
   { id: 'ai', labelEn: 'AI & Hybrid RAG', labelVi: 'AI & Hybrid RAG' },
   { id: 'systems', labelEn: 'GIS, IoT & Core', labelVi: 'GIS, IoT & Hệ Thống' },
@@ -115,6 +124,9 @@ export function App() {
   });
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [askAiOpen, setAskAiOpen] = useState<boolean>(false);
+  const [askAiInitialTab, setAskAiInitialTab] = useState<'twin' | 'jd'>('twin');
+  const [askAiInitialBrief, setAskAiInitialBrief] = useState<string>('');
+  const [worksView, setWorksView] = useState<'grid' | 'constellation'>('grid');
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [transitionCardId, setTransitionCardId] = useState<string | null>(null);
@@ -474,6 +486,19 @@ export function App() {
     [category, stackWave, searchQuery]
   );
 
+  const filteredIdSet = useMemo(
+    () => new Set(filteredWorks.map((w) => w.id)),
+    [filteredWorks]
+  );
+
+  const handleRequestSimilarArchitecture = useCallback((work: FlagshipWorkItem) => {
+    const brief = `Request similar production architecture to ${work.title} (${work.version}): ${work.taglineEn}. Key stack & proofs: ${work.keywords.join(', ')} (${work.ciBadge}).`;
+    setLightboxId(null);
+    setAskAiInitialTab('jd');
+    setAskAiInitialBrief(brief);
+    setAskAiOpen(true);
+  }, []);
+
   const handleResetGalleryFilters = useCallback(() => {
     setCategory('all');
     setStackWave('all');
@@ -485,21 +510,38 @@ export function App() {
       {
         id: 'act-ask-ai',
         code: 'AI',
-        group: 'AI TWIN & JD FIT',
+        group: 'AI TWIN & ARCH MATCHER',
         category: 'actions',
-        label: 'Ask AI Digital Twin / Instant JD Fit Matcher (/)',
+        label: 'Ask AI Digital Twin / Smart Architecture Matcher & Proposal (/)',
         hint: aiProbe.label,
-        searchKeywords: 'ai twin rag jd fit score match',
-        onSelect: () => setAskAiOpen(true),
+        searchKeywords: 'ai twin rag jd fit score match proposal architecture',
+        onSelect: () => {
+          setAskAiInitialTab('jd');
+          setAskAiInitialBrief('');
+          setAskAiOpen(true);
+        },
+      },
+      {
+        id: 'act-constellation',
+        code: '3D',
+        group: 'LIVING PORTFOLIO OS',
+        category: 'actions',
+        label: 'Toggle 3D Ecosystem Constellation Galaxy (67 Live Apps)',
+        hint: 'THREE.JS 3D',
+        searchKeywords: '3d constellation galaxy threejs cluster view ecosystem',
+        onSelect: () => {
+          setWorksView((v) => (v === 'grid' ? 'constellation' : 'grid'));
+          scrollToSection('sec-works');
+        },
       },
       {
         id: 'work-hyperion-atelier',
         code: '00',
         group: 'LIVE APPS',
         category: 'apps',
-        label: 'Hyperion Atelier v17.0 — 63 Live Apps Command Center',
-        hint: '40/40 CI',
-        searchKeywords: 'hyperion atelier portfolio root tvt987 github io hub v17 60fps',
+        label: 'Hyperion Atelier v18.0 — 67 Live Apps Living Portfolio OS',
+        hint: `${PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests}/${PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests} CI`,
+        searchKeywords: 'hyperion atelier portfolio root tvt987 github io hub v18 living os 60fps',
         onSelect: () => scrollToSection('top'),
       },
       ...FLAGSHIP_WORKS.map((w, idx) => ({
@@ -951,7 +993,7 @@ export function App() {
                   style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
                   className="px-6 py-3 rounded-full text-xs sm:text-sm font-semibold tracking-wide hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 62 Dự Án Live ↓' : '62 Live Works ↓'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 66 Dự Án Live ↓' : '66 Live Works ↓'} />
                 </button>
                 <a
                   href="https://tvt987.github.io/tvt-studio/"
@@ -960,7 +1002,7 @@ export function App() {
                   style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
                   className="px-5 py-3 rounded-full border text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 60 Hệ Thống ↗' : 'Order Web / 60 Systems ↗'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 64 Hệ Thống ↗' : 'Order Web / 64 Systems ↗'} />
                 </a>
                 <a
                   href="https://tvt987.github.io/tvt-tools/"
@@ -968,17 +1010,19 @@ export function App() {
                   rel="noreferrer"
                   className="px-5 py-3 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? '30 Pro Tools Miễn Phí ↗' : '30 Free Pro Tools ↗'} />
+                  <GlyphDecodeText text={lang === 'vi' ? '36 Pro Tools Miễn Phí ↗' : '36 Free Pro Tools ↗'} />
                 </a>
                 <button
                   type="button"
                   onClick={() => {
                     tactileAudio.playLatch();
+                    setAskAiInitialTab('jd');
+                    setAskAiInitialBrief('');
                     setAskAiOpen(true);
                   }}
                   className="px-5 py-3 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'AI Twin & Chấm JD' : 'AI Twin · JD Fit'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'AI Twin & Khớp Kiến Trúc' : 'AI Twin · Arch Matcher'} />
                 </button>
                 <button
                   type="button"
@@ -1074,20 +1118,66 @@ export function App() {
         {/* =================================================================== */}
         <section id="sec-works" className="py-16 sm:py-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
           <div className="max-w-[1200px] mx-auto">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-7">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-7">
               <div className="min-w-0">
                 <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[var(--accent)]">
-                  01 · {lang === 'vi' ? 'Sản Phẩm Live' : 'Selected Works'}
+                  01 · {lang === 'vi' ? 'Hệ Sinh Thái Live v18.0' : 'Selected Works · Living Portfolio OS'}
                 </span>
                 <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--fg-primary)] mt-1">
-                  {lang === 'vi' ? '62 Hệ Thống & 30 Pro Tools' : '62 Live Production Apps'}
+                  {lang === 'vi' ? '66 Dự Án & 36 Pro Tools' : '66 Live Showcase Cards'}
                 </h2>
               </div>
-              <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] lg:shrink-0 lg:text-right">
-                {lang === 'vi'
-                  ? '60 Hệ Thống (.NET 10 / FastAPI) · 54 3D WebGL · 0 SAST'
-                  : '60 Systems (.NET 10 / FastAPI) · 54 3D WebGL · 0 SAST'}
-              </span>
+
+              <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+                <span className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
+                  {lang === 'vi'
+                    ? '64 Hệ Thống (.NET 10 / FastAPI) · 58 3D WebGL · 0 SAST'
+                    : '64 Systems (.NET 10 / FastAPI) · 58 3D WebGL · 0 SAST'}
+                </span>
+
+                {/* Grid / 3D Constellation View Toggle */}
+                <div
+                  role="tablist"
+                  aria-label={lang === 'vi' ? 'Chế độ xem dự án' : 'Works gallery view mode'}
+                  className="inline-flex items-center p-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline-strong)] font-mono-tech text-[11px] shrink-0"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={worksView === 'grid'}
+                    data-testid="works-view-grid"
+                    onClick={() => {
+                      tactileAudio.playTick(1360);
+                      setWorksView('grid');
+                    }}
+                    style={{
+                      backgroundColor: worksView === 'grid' ? 'var(--fg-primary)' : 'transparent',
+                      color: worksView === 'grid' ? 'var(--bg-primary)' : 'var(--fg-secondary)',
+                    }}
+                    className="px-3.5 py-1.5 rounded-full font-semibold transition cursor-pointer"
+                  >
+                    {lang === 'vi' ? 'Lưới Thẻ' : 'Grid'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={worksView === 'constellation'}
+                    data-testid="works-view-constellation"
+                    onMouseEnter={() => void import('./components/EcosystemConstellation3D')}
+                    onClick={() => {
+                      tactileAudio.playLatch();
+                      setWorksView('constellation');
+                    }}
+                    style={{
+                      backgroundColor: worksView === 'constellation' ? 'var(--accent)' : 'transparent',
+                      color: worksView === 'constellation' ? '#ffffff' : 'var(--fg-secondary)',
+                    }}
+                    className="px-3.5 py-1.5 rounded-full font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'vi' ? '3D Constellation (67)' : '3D Constellation'}
+                  </button>
+                </div>
+              </div>
             </div>
 
             <GalleryFilterBar
@@ -1105,7 +1195,25 @@ export function App() {
               onResetFilters={handleResetGalleryFilters}
             />
 
-            {filteredWorks.length > 0 ? (
+            {worksView === 'constellation' ? (
+              <Suspense
+                fallback={
+                  <div className="h-[560px] rounded-3xl border border-[var(--hairline)] bg-[var(--bg-elevated)] flex items-center justify-center font-mono-tech text-xs text-[var(--fg-muted)]">
+                    {lang === 'vi'
+                      ? 'Đang khởi tạo Thiên Hà 3D Constellation (67 App Live)...'
+                      : 'Initializing 3D Ecosystem Constellation (67 Live Apps)...'}
+                  </div>
+                }
+              >
+                <EcosystemConstellation3D
+                  works={FLAGSHIP_WORKS}
+                  filteredIds={filteredIdSet}
+                  theme={theme}
+                  lang={lang}
+                  onInspectWork={(workId) => openLightboxWithTransition(workId)}
+                />
+              </Suspense>
+            ) : filteredWorks.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-7">
                 {filteredWorks.map((item) => (
                   <FlagshipCard
@@ -1130,7 +1238,7 @@ export function App() {
                 <p className="font-mono-tech text-xs text-[var(--fg-secondary)]">
                   {lang === 'vi'
                     ? 'Thử xóa từ khóa tìm kiếm hoặc đặt lại bộ lọc Stack / Lĩnh vực.'
-                    : 'Clear the keyword query or reset the Stack / Vertical filters to view all 62 live apps.'}
+                    : 'Clear the keyword query or reset the Stack / Vertical filters to view all 66 showcase cards.'}
                 </p>
                 <button
                   type="button"
@@ -1141,7 +1249,7 @@ export function App() {
                   style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
                   className="px-5 py-2 rounded-full font-mono-tech text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                 >
-                  {lang === 'vi' ? 'Đặt Lại Bộ Lọc (62)' : 'Reset All Filters (62)'}
+                  {lang === 'vi' ? 'Đặt Lại Bộ Lọc (66)' : 'Reset All Filters (66)'}
                 </button>
               </div>
             )}
@@ -1364,7 +1472,9 @@ export function App() {
       <footer className="relative z-10 py-8 pb-10 md:pb-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
-          <span>63/63 Live Apps (60 FPS Smooth · 0 WebGL Leaks) · 60/60 Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 11 Monorepo · 60/60 OpenAPI 3.1.0 &amp; Docker · 54 Three.js 3D) · 30 Free Pro Tools v6.0 · 9,677 Live CI Tests · v17.0</span>
+          <span>
+            67/67 Live Apps (60 FPS Smooth · 0 WebGL Leaks) · 64/64 Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 15 Monorepo · 64/64 OpenAPI 3.1.0 &amp; Docker · 58 Three.js 3D) · 36 Free Pro Tools v7.0 · {PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests · v18.0
+          </span>
         </div>
       </footer>
 
@@ -1373,30 +1483,38 @@ export function App() {
         works={FLAGSHIP_WORKS}
         onScrollToSection={scrollToSection}
         onOpenCommandPalette={() => setCmdOpen(true)}
-        onOpenAskAi={() => setAskAiOpen(true)}
+        onOpenAskAi={() => {
+          setAskAiInitialTab('twin');
+          setAskAiInitialBrief('');
+          setAskAiOpen(true);
+        }}
       />
 
-      {/* Ask AI Digital Twin & Instant JD Fit Matcher Modal */}
+      {/* Ask AI Digital Twin & Smart Architecture Matcher + Proposal Exporter Modal */}
       {askAiOpen && (
         <Suspense fallback={null}>
           <AskTinhModal
             open={askAiOpen}
             lang={lang}
+            initialTab={askAiInitialTab}
+            initialBrief={askAiInitialBrief}
             onClose={() => setAskAiOpen(false)}
             onEngineProbe={setAiProbe}
+            onInspectWork={(workId) => openLightboxWithTransition(workId)}
           />
         </Suspense>
       )}
 
-      {/* Shared-Element View Transition Lightbox + Live Interactive Sandbox */}
+      {/* macOS-Grade Split-Screen Live Sandbox Inspector + Architecture X-Ray Dossier */}
       {lightboxId !== null && (
         <Suspense fallback={null}>
-          <FlagshipLightbox
+          <LiveInspectorDrawer
             items={FLAGSHIP_WORKS}
             activeId={lightboxId}
             lang={lang}
             onClose={closeLightboxWithTransition}
             onSelectId={setLightboxId}
+            onRequestSimilarArchitecture={handleRequestSimilarArchitecture}
           />
         </Suspense>
       )}
@@ -1423,7 +1541,7 @@ export function App() {
           >
             <div className="flex items-center justify-between pb-2.5 border-b border-[var(--hairline)]">
               <span className="font-bold tracking-wider uppercase text-[var(--fg-primary)]">
-                {lang === 'vi' ? 'Phím Tắt Nhanh · Atelier v17.0' : 'VIP Keyboard Shortcuts · Atelier v17.0'}
+                {lang === 'vi' ? 'Phím Tắt Nhanh · Living OS v18.0' : 'VIP Keyboard Shortcuts · Living OS v18.0'}
               </span>
               <button
                 type="button"
@@ -1435,11 +1553,11 @@ export function App() {
             </div>
             <div className="space-y-2 text-[11px]">
               {[
-                { key: '⌘K / Ctrl+K', desc: lang === 'vi' ? 'Mở Command Palette (63 Web Live + 30 Pro Tools)' : 'Open Command Palette (63 Live Apps + 30 Pro Tools)' },
-                { key: '/', desc: lang === 'vi' ? 'Hỏi AI Digital Twin & Chấm Điểm JD' : 'Open AI Digital Twin & JD Fit Matcher' },
+                { key: '⌘K / Ctrl+K', desc: lang === 'vi' ? 'Mở Command Palette (67 Web Live + 36 Pro Tools)' : 'Open Command Palette (67 Live Apps + 36 Pro Tools)' },
+                { key: '/', desc: lang === 'vi' ? 'Hỏi AI Digital Twin & Khớp Top 5 Kiến Trúc' : 'Open AI Digital Twin & Architecture Matcher' },
                 { key: 'L', desc: lang === 'vi' ? 'Chuyển nhanh ngôn ngữ EN / VI' : 'Toggle EN / VI Bilingual Mode' },
                 { key: '?', desc: lang === 'vi' ? 'Mở / Đóng bảng phím tắt này' : 'Toggle This Shortcuts Legend' },
-                { key: 'ESC', desc: lang === 'vi' ? 'Đóng hộp thoại đang mở' : 'Dismiss Active Modal / Palette' },
+                { key: 'ESC', desc: lang === 'vi' ? 'Đóng hộp thoại đang mở' : 'Dismiss Active Modal / Inspector' },
               ].map((row) => (
                 <div key={row.key} className="flex items-center justify-between gap-3 py-1.5 border-b border-[var(--hairline)] last:border-b-0">
                   <kbd className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--hairline-strong)] font-bold text-[var(--accent)] shrink-0">

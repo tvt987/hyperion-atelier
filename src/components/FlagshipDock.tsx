@@ -21,7 +21,7 @@ const MONOGRAMS: Record<string, string> = {
   'helios-quant-terminal': 'HQ',
   'chronos-horology': 'CH',
   aegispulse: 'AP',
-  'tvt-tools': '12T',
+  'tvt-tools': '36T',
   'verdict-graph': 'VG',
   'nexus-lake': 'NL',
   'maison-vera': 'MV',

@@ -1,0 +1,640 @@
+openapi: 3.1.0
+info:
+  title: Helios Climate Grid API
+  version: 3.0.0
+  description: >-
+    Planetary atmospheric circulation, Coriolis geostrophic wind, Rossby wave
+    jetstream dispersion, 10-day NWP vs AI graph-ensemble ACC forecast skill,
+    Jensen Park (1983) offshore wind farm wake steering, and 24-hour multi-GW
+    Offshore Wind + Solar PV + LFP BESS renewable grid balancing API.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8000
+    description: Local FastAPI server
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health and physical constants
+      operationId: getHealth
+      tags: [Health]
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/simulate-atmosphere:
+    post:
+      summary: Simulate Coriolis geostrophic wind, Rossby wave dispersion, cyclone intensity, and 10-day forecast skill
+      operationId: simulateAtmosphere
+      tags: [Atmosphere]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AtmosphereRequest"
+      responses:
+        "200":
+          description: Atmospheric circulation and ensemble skill telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtmosphereResponse"
+        "422":
+          description: Validation error
+  /api/v1/wake-array:
+    post:
+      summary: Simulate Jensen Park (1983) offshore turbine wake velocity deficit, Betz-capped power curve, and yaw steering AEP gain
+      operationId: simulateWakeArray
+      tags: [Offshore Wake]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WakeArrayRequest"
+      responses:
+        "200":
+          description: Offshore wind array wake and AEP telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WakeArrayResponse"
+        "422":
+          description: Validation error
+  /api/v1/balance-grid:
+    post:
+      summary: Solve 24-hour multi-GW Offshore Wind, Solar PV, and LFP BESS grid dispatch
+      operationId: balanceGrid
+      tags: [Grid Dispatch]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GridBalanceRequest"
+      responses:
+        "200":
+          description: 24-hour renewable dispatch schedule and stability KPIs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GridBalanceResponse"
+        "422":
+          description: Validation error
+  /api/v1/export-forecast:
+    post:
+      summary: Export CF-1.10 NetCDF-4 metadata header and RFC 7946 GeoJSON dispatch dataset
+      operationId: exportForecast
+      tags: [Export]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportForecastRequest"
+      responses:
+        "200":
+          description: NetCDF-4 metadata and GeoJSON FeatureCollection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportForecastResponse"
+        "422":
+          description: Validation error
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, version, betz_limit, earth_omega_rad_s]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+        version:
+          type: string
+        betz_limit:
+          type: number
+        earth_omega_rad_s:
+          type: number
+    AtmosphereRequest:
+      type: object
+      properties:
+        latitude_deg:
+          type: number
+          minimum: -80
+          maximum: 80
+          default: 45.0
+        pressure_gradient_hpa_per_100km:
+          type: number
+          minimum: 0.2
+          maximum: 12.0
+          default: 2.2
+        altitude_km:
+          type: number
+          minimum: 0.0
+          maximum: 16.0
+          default: 10.5
+        rossby_wavenumber:
+          type: integer
+          minimum: 2
+          maximum: 9
+          default: 5
+        meridional_wavenumber:
+          type: number
+          minimum: 0.2
+          maximum: 4.0
+          default: 1.2
+        cyclone_central_pressure_hpa:
+          type: number
+          minimum: 870.0
+          maximum: 1013.0
+          default: 948.0
+        ambient_pressure_hpa:
+          type: number
+          minimum: 990.0
+          maximum: 1035.0
+          default: 1013.25
+        ensemble_members:
+          type: integer
+          minimum: 10
+          maximum: 200
+          default: 51
+        jet_base_speed_ms:
+          type: number
+          minimum: 15.0
+          maximum: 95.0
+          default: 48.0
+    EnsembleDaySkill:
+      type: object
+      required: [lead_day, nwp_rmse_m, ai_rmse_m, nwp_acc, ai_acc, nwp_crps_m, ai_crps_m, acc_gain]
+      properties:
+        lead_day:
+          type: integer
+        nwp_rmse_m:
+          type: number
+        ai_rmse_m:
+          type: number
+        nwp_acc:
+          type: number
+        ai_acc:
+          type: number
+        nwp_crps_m:
+          type: number
+        ai_crps_m:
+          type: number
+        acc_gain:
+          type: number
+    AtmosphereResponse:
+      type: object
+      required:
+        - latitude_deg
+        - air_density_kg_m3
+        - coriolis_f_rad_s
+        - coriolis_deflection
+        - geostrophic_wind_ms
+        - geostrophic_wind_kmh
+        - rossby_beta_m_s
+        - rossby_wavelength_km
+        - rossby_phase_speed_ms
+        - jetstream_curvature_e6
+        - synoptic_regime
+        - cyclone_pressure_deficit_hpa
+        - cyclone_peak_wind_ms
+        - cyclone_peak_wind_kmh
+        - cyclone_rmw_km
+        - cyclone_category
+        - ensemble_skill
+        - nwp_skillful_days
+        - ai_skillful_days
+        - skill_horizon_gain_days
+        - day5_rmse_reduction_pct
+      properties:
+        latitude_deg:
+          type: number
+        air_density_kg_m3:
+          type: number
+        coriolis_f_rad_s:
+          type: number
+        coriolis_deflection:
+          type: string
+          enum: [RIGHT_NORTHERN, LEFT_SOUTHERN]
+        geostrophic_wind_ms:
+          type: number
+        geostrophic_wind_kmh:
+          type: number
+        rossby_beta_m_s:
+          type: number
+        rossby_wavelength_km:
+          type: number
+        rossby_phase_speed_ms:
+          type: number
+        jetstream_curvature_e6:
+          type: number
+        synoptic_regime:
+          type: string
+          enum: [BLOCKING_OMEGA, RETROGRADING_TROUGH, ZONAL_JET_SURGE, PROGRESSIVE_ROSSBY]
+        cyclone_pressure_deficit_hpa:
+          type: number
+        cyclone_peak_wind_ms:
+          type: number
+        cyclone_peak_wind_kmh:
+          type: number
+        cyclone_rmw_km:
+          type: number
+        cyclone_category:
+          type: string
+        ensemble_skill:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnsembleDaySkill"
+        nwp_skillful_days:
+          type: number
+        ai_skillful_days:
+          type: number
+        skill_horizon_gain_days:
+          type: number
+        day5_rmse_reduction_pct:
+          type: number
+    WakeArrayRequest:
+      type: object
+      properties:
+        freestream_wind_ms:
+          type: number
+          minimum: 3.0
+          maximum: 28.0
+          default: 9.8
+        rows:
+          type: integer
+          minimum: 2
+          maximum: 8
+          default: 4
+        cols:
+          type: integer
+          minimum: 2
+          maximum: 8
+          default: 5
+        rotor_diameter_m:
+          type: number
+          minimum: 80.0
+          maximum: 280.0
+          default: 236.0
+        streamwise_spacing_d:
+          type: number
+          minimum: 3.0
+          maximum: 12.0
+          default: 6.2
+        crosswind_spacing_d:
+          type: number
+          minimum: 2.5
+          maximum: 10.0
+          default: 4.5
+        wake_decay_k:
+          type: number
+          minimum: 0.02
+          maximum: 0.12
+          default: 0.05
+        thrust_coeff_ct:
+          type: number
+          minimum: 0.10
+          maximum: 0.95
+          default: 0.82
+        power_coeff_cp:
+          type: number
+          minimum: 0.10
+          maximum: 0.75
+          default: 0.48
+        rated_power_mw:
+          type: number
+          minimum: 2.0
+          maximum: 25.0
+          default: 15.0
+        air_density_kg_m3:
+          type: number
+          minimum: 0.90
+          maximum: 1.40
+          default: 1.225
+        layout:
+          type: string
+          enum: [aligned, staggered]
+          default: aligned
+        yaw_steering_enabled:
+          type: boolean
+          default: true
+        yaw_angle_deg:
+          type: number
+          minimum: 0.0
+          maximum: 30.0
+          default: 18.5
+        wind_direction_deg:
+          type: number
+          minimum: -45.0
+          maximum: 45.0
+          default: 0.0
+    TurbineState:
+      type: object
+      required:
+        - turbine_id
+        - row
+        - col
+        - x_m
+        - y_m
+        - yaw_deg
+        - inflow_ms
+        - wake_deficit_pct
+        - power_mw
+        - wake_cone_end_radius_m
+        - wake_deflection_m
+      properties:
+        turbine_id:
+          type: string
+        row:
+          type: integer
+        col:
+          type: integer
+        x_m:
+          type: number
+        y_m:
+          type: number
+        yaw_deg:
+          type: number
+        inflow_ms:
+          type: number
+        wake_deficit_pct:
+          type: number
+        power_mw:
+          type: number
+        wake_cone_end_radius_m:
+          type: number
+        wake_deflection_m:
+          type: number
+    WakeArrayResponse:
+      type: object
+      required:
+        - layout
+        - yaw_steering_enabled
+        - turbine_count
+        - installed_capacity_mw
+        - total_power_mw
+        - baseline_aligned_power_mw
+        - aligned_yaw_steered_power_mw
+        - staggered_yaw_steered_power_mw
+        - ideal_unwaked_power_mw
+        - wake_loss_pct
+        - yaw_steering_aep_gain_pct
+        - total_gain_vs_aligned_pct
+        - staggered_bonus_gain_pct
+        - annual_energy_gwh
+        - baseline_aep_gwh
+        - aep_gain_gwh
+        - capacity_factor_pct
+        - avg_inflow_ms
+        - min_inflow_ms
+        - max_deficit_pct
+        - betz_limit
+        - effective_cp
+        - betz_capped
+        - turbines
+      properties:
+        layout:
+          type: string
+          enum: [aligned, staggered]
+        yaw_steering_enabled:
+          type: boolean
+        turbine_count:
+          type: integer
+        installed_capacity_mw:
+          type: number
+        total_power_mw:
+          type: number
+        baseline_aligned_power_mw:
+          type: number
+        aligned_yaw_steered_power_mw:
+          type: number
+        staggered_yaw_steered_power_mw:
+          type: number
+        ideal_unwaked_power_mw:
+          type: number
+        wake_loss_pct:
+          type: number
+        yaw_steering_aep_gain_pct:
+          type: number
+        total_gain_vs_aligned_pct:
+          type: number
+        staggered_bonus_gain_pct:
+          type: number
+        annual_energy_gwh:
+          type: number
+        baseline_aep_gwh:
+          type: number
+        aep_gain_gwh:
+          type: number
+        capacity_factor_pct:
+          type: number
+        avg_inflow_ms:
+          type: number
+        min_inflow_ms:
+          type: number
+        max_deficit_pct:
+          type: number
+        betz_limit:
+          type: number
+        effective_cp:
+          type: number
+        betz_capped:
+          type: boolean
+        turbines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TurbineState"
+    GridBalanceRequest:
+      type: object
+      properties:
+        wind_capacity_gw:
+          type: number
+          minimum: 0.5
+          maximum: 40.0
+          default: 6.4
+        solar_capacity_gw:
+          type: number
+          minimum: 0.0
+          maximum: 40.0
+          default: 4.8
+        bess_power_gw:
+          type: number
+          minimum: 0.1
+          maximum: 20.0
+          default: 2.5
+        bess_energy_gwh:
+          type: number
+          minimum: 0.5
+          maximum: 100.0
+          default: 10.0
+        initial_soc_pct:
+          type: number
+          minimum: 10.0
+          maximum: 95.0
+          default: 45.0
+        min_soc_pct:
+          type: number
+          minimum: 5.0
+          maximum: 40.0
+          default: 10.0
+        max_soc_pct:
+          type: number
+          minimum: 60.0
+          maximum: 100.0
+          default: 95.0
+        round_trip_efficiency:
+          type: number
+          minimum: 0.70
+          maximum: 0.98
+          default: 0.90
+        peak_demand_gw:
+          type: number
+          minimum: 2.0
+          maximum: 60.0
+          default: 10.8
+        cloud_cover_pct:
+          type: number
+          minimum: 0.0
+          maximum: 100.0
+          default: 18.0
+        wind_capacity_factor:
+          type: number
+          minimum: 0.10
+          maximum: 0.95
+          default: 0.62
+        wake_steering_boost_pct:
+          type: number
+          minimum: 0.0
+          maximum: 50.0
+          default: 11.45
+    HourlyDispatchPoint:
+      type: object
+      required:
+        - hour
+        - demand_gw
+        - offshore_wind_gw
+        - solar_pv_gw
+        - bess_charge_gw
+        - bess_discharge_gw
+        - curtailment_gw
+        - residual_firming_gw
+        - soc_pct
+        - grid_frequency_hz
+      properties:
+        hour:
+          type: integer
+        demand_gw:
+          type: number
+        offshore_wind_gw:
+          type: number
+        solar_pv_gw:
+          type: number
+        bess_charge_gw:
+          type: number
+        bess_discharge_gw:
+          type: number
+        curtailment_gw:
+          type: number
+        residual_firming_gw:
+          type: number
+        soc_pct:
+          type: number
+        grid_frequency_hz:
+          type: number
+    GridBalanceResponse:
+      type: object
+      required:
+        - hourly
+        - total_demand_gwh
+        - total_wind_gwh
+        - total_solar_gwh
+        - total_bess_charged_gwh
+        - total_bess_discharged_gwh
+        - total_curtailment_gwh
+        - total_residual_firming_gwh
+        - renewable_penetration_pct
+        - curtailment_rate_pct
+        - bess_cycles
+        - avoided_co2_kt
+        - end_soc_pct
+        - max_frequency_deviation_mhz
+        - grid_stability_grade
+      properties:
+        hourly:
+          type: array
+          items:
+            $ref: "#/components/schemas/HourlyDispatchPoint"
+        total_demand_gwh:
+          type: number
+        total_wind_gwh:
+          type: number
+        total_solar_gwh:
+          type: number
+        total_bess_charged_gwh:
+          type: number
+        total_bess_discharged_gwh:
+          type: number
+        total_curtailment_gwh:
+          type: number
+        total_residual_firming_gwh:
+          type: number
+        renewable_penetration_pct:
+          type: number
+        curtailment_rate_pct:
+          type: number
+        bess_cycles:
+          type: number
+        avoided_co2_kt:
+          type: number
+        end_soc_pct:
+          type: number
+        max_frequency_deviation_mhz:
+          type: number
+        grid_stability_grade:
+          type: string
+          enum: [OPTIMAL_TIER_1, STABLE_NOMINAL, RESERVE_WATCH]
+    ExportForecastRequest:
+      type: object
+      properties:
+        scenario_name:
+          type: string
+          default: HELIOS-NORTH-SEA-2026
+        origin_lat_deg:
+          type: number
+          default: 54.15
+        origin_lon_deg:
+          type: number
+          default: 2.85
+        atmosphere:
+          $ref: "#/components/schemas/AtmosphereRequest"
+        wake_array:
+          $ref: "#/components/schemas/WakeArrayRequest"
+        grid_balance:
+          $ref: "#/components/schemas/GridBalanceRequest"
+    ExportForecastResponse:
+      type: object
+      required: [schema_version, scenario_name, generated_at_utc, netcdf_metadata, geojson, summary]
+      properties:
+        schema_version:
+          type: string
+        scenario_name:
+          type: string
+        generated_at_utc:
+          type: string
+        netcdf_metadata:
+          type: object
+          additionalProperties: true
+        geojson:
+          type: object
+          additionalProperties: true
+        summary:
+          type: object
+          additionalProperties: true

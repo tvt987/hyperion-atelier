@@ -1,0 +1,517 @@
+openapi: 3.1.0
+info:
+  title: Nexus GPU RayCluster Distributed AI Fabric API
+  version: 3.0.0
+  description: >-
+    Deterministic multi-node AI training fabric simulator for NVLink 5.0 NVL72 SuperPOD
+    clusters, RDMA RoCEv2 / InfiniBand NDR & XDR rail topologies, Ring vs Double-Binary-Tree
+    AllReduce collectives, 3D parallelism MFU overlap, and straggler ETTR goodput analysis.
+servers:
+  - url: http://localhost:5080
+    description: Local .NET 10 Minimal API server
+paths:
+  /api/v1/health:
+    get:
+      summary: Service health and supported fabric profile inventory
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/simulate-allreduce:
+    post:
+      summary: Compare Ring-AllReduce vs Double-Binary-Tree AllReduce bus bandwidth and latency
+      operationId: simulateAllReduce
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AllReduceRequest"
+      responses:
+        "200":
+          description: Analytical collective latency, bus bandwidth, and scale sweep curve
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AllReduceResponse"
+        "400":
+          description: Invalid simulation parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+  /api/v1/parallelism-mfu:
+    post:
+      summary: Evaluate 3D parallelism (TP x PP x DP) compute/communication overlap and MFU
+      operationId: simulateParallelismMfu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParallelismMfuRequest"
+      responses:
+        "200":
+          description: Step latency breakdown, MFU percentage, HBM footprint, and bottleneck diagnosis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParallelismMfuResponse"
+        "400":
+          description: Invalid parallelism configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+  /api/v1/straggler-ettr:
+    post:
+      summary: Quantify thermal straggler tail amplification and Young-Daly ETTR goodput
+      operationId: simulateStragglerEttr
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StragglerEttrRequest"
+      responses:
+        "200":
+          description: Effective step latency, ETTR goodput, optimal checkpoint interval, and comparison curve
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StragglerEttrResponse"
+        "400":
+          description: Invalid resilience parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+  /api/v1/export-nccl:
+    post:
+      summary: Generate production NCCL 2.21+ environment variables, Slurm sbatch script, and JSON topology manifest
+      operationId: exportNccl
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportNcclRequest"
+      responses:
+        "200":
+          description: Sanitized NCCL environment, Slurm launch script, and JSON manifest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportNcclResponse"
+        "400":
+          description: Invalid export parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [service, status, version, runtime, timestampUtc, supportedInterconnects, supportedNvlinkDomains]
+      properties:
+        service:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+        runtime:
+          type: string
+        timestampUtc:
+          type: string
+          format: date-time
+        supportedInterconnects:
+          type: array
+          items:
+            type: string
+        supportedNvlinkDomains:
+          type: array
+          items:
+            type: string
+    AllReduceRequest:
+      type: object
+      properties:
+        gpuCount:
+          type: integer
+          minimum: 2
+          maximum: 16384
+          default: 512
+        messageSizeMb:
+          type: number
+          minimum: 0.25
+          maximum: 16384
+          default: 256
+        interconnect:
+          type: string
+          enum: [IB_XDR_800, IB_NDR_400, ROCEV2_800, ROCEV2_400]
+          default: IB_XDR_800
+        nvlinkDomain:
+          type: string
+          enum: [NVLINK5_NVL72, NVLINK4_HGX8]
+          default: NVLINK5_NVL72
+        railOptimized:
+          type: boolean
+          default: true
+        ecnCongestionRatio:
+          type: number
+          minimum: 0
+          maximum: 0.5
+          default: 0.05
+    ScaleSweepPoint:
+      type: object
+      required: [gpuCount, ringLatencyMs, treeLatencyMs, ringBusBwGbs, treeBusBwGbs, winner]
+      properties:
+        gpuCount:
+          type: integer
+        ringLatencyMs:
+          type: number
+        treeLatencyMs:
+          type: number
+        ringBusBwGbs:
+          type: number
+        treeBusBwGbs:
+          type: number
+        winner:
+          type: string
+    AllReduceResponse:
+      type: object
+      required:
+        - gpuCount
+        - domainSize
+        - effectiveDomainCount
+        - ringTotalLatencyMs
+        - treeTotalLatencyMs
+        - ringBusBwGbs
+        - treeBusBwGbs
+        - recommendedAlgorithm
+        - scaleCurve
+      properties:
+        gpuCount:
+          type: integer
+        domainSize:
+          type: integer
+        effectiveDomainCount:
+          type: integer
+        messageSizeMb:
+          type: number
+        interconnect:
+          type: string
+        nvlinkDomain:
+          type: string
+        railOptimized:
+          type: boolean
+        nvlinkBidirectionalGbs:
+          type: number
+        effectiveInterNodeRailGbs:
+          type: number
+        ringLatencyTermMs:
+          type: number
+        ringBandwidthTermMs:
+          type: number
+        ringTotalLatencyMs:
+          type: number
+        ringAlgoBwGbs:
+          type: number
+        ringBusBwGbs:
+          type: number
+        treeLatencyTermMs:
+          type: number
+        treeBandwidthTermMs:
+          type: number
+        treeTotalLatencyMs:
+          type: number
+        treeAlgoBwGbs:
+          type: number
+        treeBusBwGbs:
+          type: number
+        recommendedAlgorithm:
+          type: string
+          enum: [RING, DOUBLE_BINARY_TREE]
+        speedupPct:
+          type: number
+        scaleCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScaleSweepPoint"
+    ParallelismMfuRequest:
+      type: object
+      properties:
+        modelParamsBillions:
+          type: number
+          minimum: 1
+          maximum: 4000
+          default: 405
+        tensorParallel:
+          type: integer
+          minimum: 1
+          maximum: 64
+          default: 8
+        pipelineParallel:
+          type: integer
+          minimum: 1
+          maximum: 64
+          default: 8
+        dataParallel:
+          type: integer
+          minimum: 1
+          maximum: 2048
+          default: 8
+        microBatchCount:
+          type: integer
+          minimum: 1
+          maximum: 1024
+          default: 64
+        seqLength:
+          type: integer
+          minimum: 512
+          maximum: 262144
+          default: 8192
+        globalBatchTokensM:
+          type: number
+          minimum: 0.25
+          maximum: 128
+          default: 16
+        interconnect:
+          type: string
+          enum: [IB_XDR_800, IB_NDR_400, ROCEV2_800, ROCEV2_400]
+          default: IB_XDR_800
+        nvlinkDomain:
+          type: string
+          enum: [NVLINK5_NVL72, NVLINK4_HGX8]
+          default: NVLINK5_NVL72
+        railOptimized:
+          type: boolean
+          default: true
+        fp8Enabled:
+          type: boolean
+          default: false
+        overlapCommEnabled:
+          type: boolean
+          default: true
+    ParallelismMfuResponse:
+      type: object
+      required: [totalGpus, mfuPct, stepTimeMs, tokensPerSec, vramPerGpuGb, vramFitsHbm, bottleneckDiagnosis]
+      properties:
+        totalGpus:
+          type: integer
+        modelParamsBillions:
+          type: number
+        tensorParallel:
+          type: integer
+        pipelineParallel:
+          type: integer
+        dataParallel:
+          type: integer
+        gpuPeakTflops:
+          type: number
+        achievedTflopsPerGpu:
+          type: number
+        mfuPct:
+          type: number
+        tokensPerSec:
+          type: number
+        stepTimeMs:
+          type: number
+        kernelComputeMs:
+          type: number
+        ppBubbleMs:
+          type: number
+        ppBubbleRatioPct:
+          type: number
+        tpExposedCommMs:
+          type: number
+        ppP2pMs:
+          type: number
+        dpExposedCommMs:
+          type: number
+        commOverheadPct:
+          type: number
+        tpCrossesNvlinkDomain:
+          type: boolean
+        vramPerGpuGb:
+          type: number
+        hbmCapacityGb:
+          type: number
+        vramFitsHbm:
+          type: boolean
+        bottleneckDiagnosis:
+          type: string
+    StragglerEttrRequest:
+      type: object
+      properties:
+        gpuCount:
+          type: integer
+          minimum: 8
+          maximum: 32768
+          default: 1024
+        baseStepTimeMs:
+          type: number
+          minimum: 10
+          maximum: 60000
+          default: 850
+        stragglerSeverityPct:
+          type: number
+          minimum: 0
+          maximum: 500
+          default: 45
+        opticalFlapRatePerHour:
+          type: number
+          minimum: 0
+          maximum: 60
+          default: 0.4
+        mtbfHoursPerGpu:
+          type: number
+          minimum: 100
+          maximum: 100000
+          default: 4500
+        checkpointIntervalMin:
+          type: number
+          minimum: 2
+          maximum: 360
+          default: 30
+        checkpointMode:
+          type: string
+          enum: [ASYNC_IN_MEMORY, SYNC_NFS_STORAGE]
+          default: ASYNC_IN_MEMORY
+        autoFailoverEnabled:
+          type: boolean
+          default: true
+    EttrCurvePoint:
+      type: object
+      required: [checkpointIntervalMin, asyncInMemoryEttrPct, syncNfsEttrPct]
+      properties:
+        checkpointIntervalMin:
+          type: number
+        asyncInMemoryEttrPct:
+          type: number
+        syncNfsEttrPct:
+          type: number
+    StragglerEttrResponse:
+      type: object
+      required: [gpuCount, effectiveStepTimeMs, tailAmplificationRatio, goodputEttrPct, optimalCheckpointMin, healthTier, ettrCurve]
+      properties:
+        gpuCount:
+          type: integer
+        baseStepTimeMs:
+          type: number
+        effectiveStepTimeMs:
+          type: number
+        effectiveStragglerPenaltyPct:
+          type: number
+        flapStallOverheadPct:
+          type: number
+        tailAmplificationRatio:
+          type: number
+        clusterMtbfHours:
+          type: number
+        checkpointIntervalMin:
+          type: number
+        optimalCheckpointMin:
+          type: number
+        ckptWriteStallMin:
+          type: number
+        recoveryDowntimeMin:
+          type: number
+        wastedRollbackMin:
+          type: number
+        rawAvailabilityPct:
+          type: number
+        goodputEttrPct:
+          type: number
+        baselineNoFailoverEttrPct:
+          type: number
+        ettrGainFromFailoverPct:
+          type: number
+        checkpointMode:
+          type: string
+        autoFailoverEnabled:
+          type: boolean
+        healthTier:
+          type: string
+          enum: [OPTIMAL, DEGRADED_WATCH, CRITICAL_STRAGGLER]
+        ettrCurve:
+          type: array
+          items:
+            $ref: "#/components/schemas/EttrCurvePoint"
+    ExportNcclRequest:
+      type: object
+      properties:
+        clusterName:
+          type: string
+          default: nexus-nvl72-superpod
+        gpuCount:
+          type: integer
+          minimum: 2
+          maximum: 32768
+          default: 512
+        tensorParallel:
+          type: integer
+          minimum: 1
+          default: 8
+        pipelineParallel:
+          type: integer
+          minimum: 1
+          default: 8
+        dataParallel:
+          type: integer
+          minimum: 1
+          default: 8
+        interconnect:
+          type: string
+          enum: [IB_XDR_800, IB_NDR_400, ROCEV2_800, ROCEV2_400]
+          default: IB_XDR_800
+        nvlinkDomain:
+          type: string
+          enum: [NVLINK5_NVL72, NVLINK4_HGX8]
+          default: NVLINK5_NVL72
+        railOptimized:
+          type: boolean
+          default: true
+        checkpointMode:
+          type: string
+          enum: [ASYNC_IN_MEMORY, SYNC_NFS_STORAGE]
+          default: ASYNC_IN_MEMORY
+        autoFailoverEnabled:
+          type: boolean
+          default: true
+        messageSizeMb:
+          type: number
+          default: 256
+    ExportNcclResponse:
+      type: object
+      required: [sanitizedClusterName, recommendedNcclAlgo, ncclEnvContent, slurmSbatchScript, topologyManifestJson, nodeCount, gpusPerNode]
+      properties:
+        sanitizedClusterName:
+          type: string
+        recommendedNcclAlgo:
+          type: string
+        ncclEnvContent:
+          type: string
+        slurmSbatchScript:
+          type: string
+        topologyManifestJson:
+          type: string
+        nodeCount:
+          type: integer
+        gpusPerNode:
+          type: integer
+    ValidationErrorResponse:
+      type: object
+      required: [code, message, field]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        field:
+          type: string

@@ -1,8 +1,8 @@
 {
   "name": "hyperion-atelier",
   "private": true,
-  "version": "17.0.0",
-  "description": "Hyperion Atelier v17.0 VIP Pro Ultra — 63/63 60 FPS Smooth Portfolio Command Center (0 WebGL Leaks · 60/60 OpenAPI 3.1.0 & Docker · 63 Live Apps + 30 Pro Tools v6.0 Cmd+K · 9,677 Live CI) — Truong Van Tinh",
+  "version": "18.0.0",
+  "description": "Hyperion Atelier v18.0 Living Portfolio OS — 67/67 60 FPS Smooth Live Apps (Split-Screen Live Inspector · 3D Ecosystem Constellation · Smart Architecture Matcher · 64/64 OpenAPI 3.1.0 & Docker · 36 Pro Tools v7.0 Cmd+K · 10,346 Live CI) — Truong Van Tinh",
   "type": "module",
   "scripts": {
     "dev": "vite --port 4280",

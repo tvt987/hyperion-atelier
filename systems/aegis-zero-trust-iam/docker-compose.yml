@@ -1,0 +1,17 @@
+services:
+  iam-policy-dotnet:
+    build:
+      context: ./services/iam-policy-dotnet
+      dockerfile: Dockerfile
+    container_name: aegis-iam-policy-api
+    ports:
+      - "5080:5080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5080
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5080/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped

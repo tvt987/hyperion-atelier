@@ -41,4 +41,10 @@ export const PRO_TOOLS_CATALOG: ProToolEntry[] = [
   { slug: 'fx-remittance-calc', group: 'BUSINESS', titleEn: 'Remote USD/EUR → VND Net-Payout Compare', titleVi: 'So Sánh Kênh Rút USD/EUR → VNĐ (Wise/Deel/Wire)', keywords: 'fx wise deel wire payoneer vnd' },
   { slug: 'equity-esop-model', group: 'BUSINESS', titleEn: 'Startup ESOP 48m Vesting & 3x–10x Exit Tax', titleVi: 'Mô Phỏng ESOP 48 Tháng, Pha Loãng & Exit 3x–10x', keywords: 'esop vesting dilution cliff exit' },
   { slug: 'meeting-tz-overlap', group: 'BUSINESS', titleEn: 'Global Team Timezone Overlap Planner', titleVi: 'Lập Lịch Trùng Múi Giờ Toàn Cầu (VN/US/EU/SGP/TYO)', keywords: 'timezone dst overlap remote meeting' },
+  { slug: 'openapi-mock-studio', group: 'ENGINEERING', titleEn: 'OpenAPI 3.0/3.1 Mock Studio & Client Codegen', titleVi: 'OpenAPI 3.0/3.1 Mock Studio & Sinh Code Client', keywords: 'openapi swagger mock yaml json curl httpx httpclient' },
+  { slug: 'k8s-hpa-cost-sim', group: 'ENGINEERING', titleEn: 'K8s HPA/VPA Burst & EKS/GKE Cost Simulator', titleVi: 'Mô Phỏng K8s HPA/VPA Burst & Chi Phí EKS/GKE', keywords: 'k8s kubernetes hpa vpa oomkill eks gke binpacking finops' },
+  { slug: 'mermaid-arch-studio', group: 'ENGINEERING', titleEn: '0-CDN Local Mermaid Architecture SVG Studio', titleVi: 'Studio Sơ Đồ Kiến Trúc Mermaid SVG (0-CDN)', keywords: 'mermaid flowchart sequence c4 erd architecture svg diagram' },
+  { slug: 'jwt-oauth-pkce-lab', group: 'ENGINEERING', titleEn: 'WebCrypto OAuth2 PKCE S256 & JWKS Auditor', titleVi: 'Phòng Lab OAuth2 PKCE S256 & Kiểm Toán JWKS', keywords: 'jwt oauth2 pkce s256 oidc jwks rfc7638 webcrypto' },
+  { slug: 'b2b-contract-roi', group: 'BUSINESS', titleEn: 'B2B Hourly vs Fixed-Bid vs Retainer Yield Calc', titleVi: 'So Sánh Hiệu Suất Hợp Đồng B2B (Giờ / Khoán / Retainer)', keywords: 'b2b contract hourly fixed-bid retainer scope creep vn tax' },
+  { slug: 'ai-agent-token-roi', group: 'BUSINESS', titleEn: 'AI Agent & RAG Token Caching / vLLM FinOps ROI', titleVi: 'Kinh Tế Token AI Agent / RAG, Prompt Caching & vLLM', keywords: 'ai agent rag token prompt caching vllm break-even finops' },
 ];

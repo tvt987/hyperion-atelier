@@ -169,8 +169,8 @@ export function CommandPaletteModal({
 
   const tabs: Array<{ id: CommandCategory; label: string }> = [
     { id: 'all', label: lang === 'vi' ? `Tất Cả (${counts.all})` : `All (${counts.all})` },
-    { id: 'apps', label: lang === 'vi' ? `63 Web Live (${counts.apps})` : `Live Apps (${counts.apps})` },
-    { id: 'tools', label: lang === 'vi' ? `30 Pro Tools (${counts.tools})` : `Pro Tools (${counts.tools})` },
+    { id: 'apps', label: lang === 'vi' ? `67 Web Live (${counts.apps})` : `Live Apps (${counts.apps})` },
+    { id: 'tools', label: lang === 'vi' ? `36 Pro Tools (${counts.tools})` : `Pro Tools (${counts.tools})` },
     { id: 'actions', label: lang === 'vi' ? `Lệnh & CV (${counts.actions})` : `Actions & CV (${counts.actions})` },
   ];
 
@@ -201,8 +201,8 @@ export function CommandPaletteModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               lang === 'vi'
-                ? 'Tìm mờ 63 Web Live + 30 Pro Tools (cron, tokamak, k8s, bhxh, hft, sepa, cv)...'
-                : 'Fuzzy search 63 Live Apps + 30 Pro Tools (cron, tokamak, k8s, bhxh, hft, sepa, cv)...'
+                ? 'Tìm mờ 67 Web Live + 36 Pro Tools (nvl72, spiffe, robotics, wind, pkce, mermaid, cv)...'
+                : 'Fuzzy search 67 Live Apps + 36 Pro Tools (nvl72, spiffe, robotics, wind, pkce, mermaid, cv)...'
             }
             className="w-full bg-transparent text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:outline-none font-mono-tech"
           />
@@ -298,8 +298,8 @@ export function CommandPaletteModal({
 
         {/* Footer Keyboard Legend */}
         <div className="px-4 py-2.5 hairline-t bg-[var(--bg-elevated)] flex items-center justify-between font-mono-tech text-[10px] text-[var(--fg-muted)]">
-          <span>UP / DOWN TO NAVIGATE · ENTER TO EXECUTE · 63 APPS + 30 TOOLS</span>
-          <span>TRUONG VAN TINH // ATELIER OS v17.0</span>
+          <span>UP / DOWN TO NAVIGATE · ENTER TO EXECUTE · 67 APPS + 36 TOOLS</span>
+          <span>TRUONG VAN TINH // LIVING PORTFOLIO OS v18.0</span>
         </div>
       </div>
     </div>

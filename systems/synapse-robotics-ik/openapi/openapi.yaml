@@ -1,0 +1,491 @@
+openapi: 3.1.0
+info:
+  title: Synapse Robotics IK API
+  version: 3.0.0
+  description: >-
+    6-DOF Articulated Cobot Denavit-Hartenberg Forward Kinematics,
+    Damped Least-Squares (Levenberg-Marquardt) & FABRIK Hybrid Inverse Kinematics,
+    Yoshikawa Manipulability Ellipsoid Singularity Detector, Collision-Free
+    Minimum-Jerk Trajectory Planner, Static + Payload Gravity Torque Dynamics,
+    and URDF / ROS 2 MoveIt2 Exporter.
+servers:
+  - url: http://localhost:8062
+    description: Local Robotics IK Python FastAPI Service
+paths:
+  /api/v1/health:
+    get:
+      summary: Robotics kinematics service health and capabilities
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service online with 6-DOF solver metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, dof, max_reach_m, solvers, profiles]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: synapse-robotics-ik
+                  version:
+                    type: string
+                    example: 3.0.0
+                  dof:
+                    type: integer
+                    example: 6
+                  max_reach_m:
+                    type: number
+                    example: 1.012
+                  solvers:
+                    type: array
+                    items:
+                      type: string
+                  profiles:
+                    type: array
+                    items:
+                      type: string
+
+  /api/v1/solve-ik:
+    post:
+      summary: Solve 6-DOF Inverse Kinematics (DLS or FABRIK Hybrid) with Yoshikawa manipulability
+      operationId: solveInverseKinematics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolveIKRequest"
+      responses:
+        "200":
+          description: Converged or damped-nearest 6-DOF joint angles, FK transforms, and manipulability ellipsoid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SolveIKResponse"
+        "422":
+          description: Request validation error
+
+  /api/v1/plan-trajectory:
+    post:
+      summary: Plan cubic or quintic minimum-jerk 3D trajectory avoiding spherical workspace obstacles
+      operationId: planTrajectory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanTrajectoryRequest"
+      responses:
+        "200":
+          description: Collision-checked joint-space & Cartesian trajectory waypoints with velocity, acceleration, torque, and clearance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanTrajectoryResponse"
+        "422":
+          description: Request validation error
+
+  /api/v1/joint-dynamics:
+    post:
+      summary: Compute static gravity, payload, and dynamic inertia torques plus Class-F thermal load per joint
+      operationId: computeJointDynamics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JointDynamicsRequest"
+      responses:
+        "200":
+          description: Per-joint torque breakdown, peak limit utilization, motor current, winding temperature, and manipulability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JointDynamicsResponse"
+        "422":
+          description: Request validation error
+
+  /api/v1/export-urdf:
+    post:
+      summary: Export standards-compliant URDF XML and ROS 2 MoveIt2 RobotTrajectory JSON
+      operationId: exportUrdf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportUrdfRequest"
+      responses:
+        "200":
+          description: URDF XML model, ROS 2 MoveIt2 trajectory JSON, and DH table
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportUrdfResponse"
+        "422":
+          description: Request validation error
+
+components:
+  schemas:
+    SolveIKRequest:
+      type: object
+      properties:
+        target_position:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+          example: [0.46, 0.14, 0.44]
+        target_euler_deg:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+          example: [180.0, 0.0, 15.0]
+        seed_joints_deg:
+          type: ["array", "null"]
+          minItems: 6
+          maxItems: 6
+          items:
+            type: number
+        solver_mode:
+          type: string
+          enum: [dls, fabrik_hybrid]
+          default: dls
+        damping:
+          type: number
+          minimum: 0.005
+          maximum: 0.5
+          default: 0.045
+        orientation_weight:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+          default: 0.35
+        max_iterations:
+          type: integer
+          minimum: 5
+          maximum: 250
+          default: 90
+
+    ManipulabilityReport:
+      type: object
+      required:
+        - yoshikawa_w
+        - translational_w
+        - singular_values
+        - min_singular_value
+        - condition_number
+        - singularity_status
+        - ellipsoid_radii
+        - ellipsoid_axes
+      properties:
+        yoshikawa_w:
+          type: number
+        translational_w:
+          type: number
+        singular_values:
+          type: array
+          items:
+            type: number
+        min_singular_value:
+          type: number
+        condition_number:
+          type: number
+        singularity_status:
+          type: string
+          enum: [nominal, caution, critical]
+        ellipsoid_radii:
+          type: array
+          items:
+            type: number
+        ellipsoid_axes:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+
+    SolveIKResponse:
+      type: object
+      required:
+        - solver_mode
+        - converged
+        - reachable_estimate
+        - iterations
+        - joints_deg
+        - position_error_mm
+        - orientation_error_deg
+        - end_effector_position
+        - end_effector_euler_deg
+        - joint_positions
+        - end_effector_transform
+        - manipulability
+      properties:
+        solver_mode:
+          type: string
+        converged:
+          type: boolean
+        reachable_estimate:
+          type: boolean
+        iterations:
+          type: integer
+        joints_deg:
+          type: array
+          items:
+            type: number
+        position_error_mm:
+          type: number
+        orientation_error_deg:
+          type: number
+        end_effector_position:
+          type: array
+          items:
+            type: number
+        end_effector_euler_deg:
+          type: array
+          items:
+            type: number
+        joint_positions:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+        end_effector_transform:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+        manipulability:
+          $ref: "#/components/schemas/ManipulabilityReport"
+
+    PlanTrajectoryRequest:
+      type: object
+      properties:
+        start_position:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+        goal_position:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+        start_euler_deg:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+        goal_euler_deg:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+        obstacle_center:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            type: number
+        obstacle_radius_m:
+          type: number
+          minimum: 0.02
+          maximum: 0.35
+        safety_margin_m:
+          type: number
+          minimum: 0.0
+          maximum: 0.2
+        duration_s:
+          type: number
+          minimum: 0.4
+          maximum: 15.0
+        samples:
+          type: integer
+          minimum: 11
+          maximum: 101
+        profile:
+          type: string
+          enum: [quintic, cubic]
+        payload_kg:
+          type: number
+          minimum: 0.0
+          maximum: 12.0
+        solver_mode:
+          type: string
+          enum: [dls, fabrik_hybrid]
+        damping:
+          type: number
+          minimum: 0.005
+          maximum: 0.5
+        seed_joints_deg:
+          type: ["array", "null"]
+          items:
+            type: number
+
+    PlanTrajectoryResponse:
+      type: object
+      required:
+        - profile
+        - duration_s
+        - samples
+        - detour_applied
+        - via_control_point
+        - collision_free
+        - min_clearance_m
+        - path_length_m
+        - peak_joint_velocity_deg_s
+        - peak_torque_nm
+        - min_manipulability
+        - waypoints
+      properties:
+        profile:
+          type: string
+        duration_s:
+          type: number
+        samples:
+          type: integer
+        detour_applied:
+          type: boolean
+        via_control_point:
+          type: array
+          items:
+            type: number
+        collision_free:
+          type: boolean
+        min_clearance_m:
+          type: number
+        path_length_m:
+          type: number
+        peak_joint_velocity_deg_s:
+          type: number
+        peak_torque_nm:
+          type: number
+        min_manipulability:
+          type: number
+        waypoints:
+          type: array
+          items:
+            type: object
+
+    JointDynamicsRequest:
+      type: object
+      properties:
+        joints_deg:
+          type: array
+          minItems: 6
+          maxItems: 6
+          items:
+            type: number
+        payload_kg:
+          type: number
+          minimum: 0.0
+          maximum: 12.0
+        joint_velocities_deg_s:
+          type: ["array", "null"]
+          items:
+            type: number
+        joint_accelerations_deg_s2:
+          type: ["array", "null"]
+          items:
+            type: number
+        ambient_temp_c:
+          type: number
+          minimum: 0.0
+          maximum: 60.0
+
+    JointDynamicsResponse:
+      type: object
+      required:
+        - payload_kg
+        - total_electrical_power_w
+        - peak_torque_nm
+        - max_utilization_pct
+        - max_thermal_load_pct
+        - manipulability
+        - joints
+      properties:
+        payload_kg:
+          type: number
+        total_electrical_power_w:
+          type: number
+        peak_torque_nm:
+          type: number
+        max_utilization_pct:
+          type: number
+        max_thermal_load_pct:
+          type: number
+        manipulability:
+          $ref: "#/components/schemas/ManipulabilityReport"
+        joints:
+          type: array
+          items:
+            type: object
+
+    ExportUrdfRequest:
+      type: object
+      properties:
+        joints_deg:
+          type: array
+          minItems: 6
+          maxItems: 6
+          items:
+            type: number
+        payload_kg:
+          type: number
+          minimum: 0.0
+          maximum: 12.0
+        robot_name:
+          type: string
+        include_trajectory:
+          type: boolean
+        start_position:
+          type: array
+          items:
+            type: number
+        goal_position:
+          type: array
+          items:
+            type: number
+        obstacle_center:
+          type: array
+          items:
+            type: number
+        obstacle_radius_m:
+          type: number
+        safety_margin_m:
+          type: number
+        duration_s:
+          type: number
+        samples:
+          type: integer
+        profile:
+          type: string
+          enum: [quintic, cubic]
+
+    ExportUrdfResponse:
+      type: object
+      required: [robot_name, urdf_xml, ros2_moveit_trajectory, dh_table]
+      properties:
+        robot_name:
+          type: string
+        urdf_xml:
+          type: string
+        ros2_moveit_trajectory:
+          type: object
+        dh_table:
+          type: array
+          items:
+            type: object

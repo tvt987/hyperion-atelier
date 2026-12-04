@@ -1,0 +1,29 @@
+services:
+  robotics-ik-api:
+    build:
+      context: ./services/robotics-ik-python
+      dockerfile: Dockerfile
+    container_name: synapse-robotics-ik-api
+    ports:
+      - "8062:8062"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8062/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  robotics-ik-web:
+    image: node:22-alpine
+    container_name: synapse-robotics-ik-web
+    working_dir: /workspace/web
+    volumes:
+      - ./web:/workspace/web
+    ports:
+      - "4262:4262"
+    command: sh -c "npm ci && npm run build && npx vite preview --host 0.0.0.0 --port 4262"
+    depends_on:
+      robotics-ik-api:
+        condition: service_healthy

@@ -29,7 +29,7 @@ function collectProdFiles(dir: string): string[] {
   return out;
 }
 
-describe('HYPERION ATELIER v17.0 — Wave 9 VIP Pro Ultra & 60 FPS Smoothness Regressions', () => {
+describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness Regressions', () => {
   it('enforces zero color emojis AND zero dingbats (U+2600..U+27BF) across all production source & index.html', () => {
     const strictEmojiOrDingbat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
     const files = [...collectProdFiles(SRC_DIR), resolve(ROOT, 'index.html')];
@@ -48,6 +48,7 @@ describe('HYPERION ATELIER v17.0 — Wave 9 VIP Pro Ultra & 60 FPS Smoothness Re
 
   it('eliminates 120Hz += 0.016 speed bugs and enforces clamped dt, smooth camera lerp & full WebGL dispose', () => {
     const monolith = readFileSync(resolve(SRC_DIR, 'components/WebGLMonolithCanvas.tsx'), 'utf-8');
+    const constellation = readFileSync(resolve(SRC_DIR, 'components/EcosystemConstellation3D.tsx'), 'utf-8');
     const fixedStepBug = /\b[a-zA-Z_]\w*\s*\+=\s*0\.016\b/;
 
     for (const fp of collectProdFiles(SRC_DIR)) {
@@ -55,16 +56,19 @@ describe('HYPERION ATELIER v17.0 — Wave 9 VIP Pro Ultra & 60 FPS Smoothness Re
       expect(fixedStepBug.test(txt), `Found += 0.016 in ${fp}`).toBe(false);
     }
 
-    expect(monolith).toMatch(/Math\.min\s*\(\s*0\.05\b/);
-    expect(monolith).toMatch(/camera\.position\.lerp\s*\(/);
-    expect(monolith).toMatch(/scene\.traverse\s*\(/);
-    expect(monolith).toMatch(/renderer\?\.dispose\s*\(\s*\)/);
-    expect(monolith).toMatch(/setPixelRatio\s*\(\s*Math\.min\s*\(/);
+    for (const src of [monolith, constellation]) {
+      expect(src).toMatch(/Math\.min\s*\(\s*0\.05\b/);
+      expect(src).toMatch(/camera\.position\.lerp\s*\(/);
+      expect(src).toMatch(/scene\.traverse\s*\(/);
+      expect(src).toMatch(/renderer\?\.dispose\s*\(\s*\)/);
+      expect(src).toMatch(/setPixelRatio\s*\(\s*Math\.min\s*\(/);
+    }
   });
 
-  it('wires visibilitychange + IntersectionObserver rAF pause/resume across WebGL & Canvas loops', () => {
+  it('wires visibilitychange + IntersectionObserver rAF pause/resume across all WebGL & Canvas loops', () => {
     const sceneFiles = [
       'components/WebGLMonolithCanvas.tsx',
+      'components/EcosystemConstellation3D.tsx',
       'components/DistributedSystemsLab.tsx',
       'components/NavierStokesFluidCanvas.tsx',
       'components/WebGpuAmbientField.tsx',
@@ -98,31 +102,33 @@ describe('HYPERION ATELIER v17.0 — Wave 9 VIP Pro Ultra & 60 FPS Smoothness Re
     expect(card).toContain('flagship-card-slot');
   });
 
-  it('indexes all 63 live web apps + all 30 Free Pro Tools v6.0 in Cmd+K Command Palette with fuzzy search', () => {
-    expect(PRO_TOOLS_CATALOG).toHaveLength(30);
+  it('indexes all 67 live web apps + all 36 Free Pro Tools v7.0 in Cmd+K Command Palette with fuzzy search', () => {
+    expect(PRO_TOOLS_CATALOG).toHaveLength(36);
     const uniqueSlugs = new Set(PRO_TOOLS_CATALOG.map((t) => t.slug));
-    expect(uniqueSlugs.size).toBe(30);
+    expect(uniqueSlugs.size).toBe(36);
+    expect(PRO_TOOLS_CATALOG.filter((t) => t.group === 'ENGINEERING')).toHaveLength(20);
+    expect(PRO_TOOLS_CATALOG.filter((t) => t.group === 'BUSINESS')).toHaveLength(16);
     expect(TOOLS_BASE_URL).toBe('https://tvt987.github.io/tvt-tools/');
 
     const toolItems = buildProToolCommandItems('en');
-    expect(toolItems).toHaveLength(30);
+    expect(toolItems).toHaveLength(36);
     expect(toolItems.every((it) => it.hint.startsWith('#/'))).toBe(true);
 
-    // 1 root app (Hyperion Atelier) + 62 showcase cards = 63 live web apps
-    expect(1 + FLAGSHIP_WORKS.length).toBe(63);
+    // 1 root app (Hyperion Atelier v18.0) + 66 showcase cards = 67 live web apps
+    expect(1 + FLAGSHIP_WORKS.length).toBe(67);
 
-    const cronItem = toolItems.find((t) => t.id === 'tool-cron-quartz-sim');
-    expect(cronItem).toBeDefined();
-    expect(scoreFuzzyCommand(cronItem!, 'cron')).toBeGreaterThan(80);
-    expect(scoreFuzzyCommand(cronItem!, 'k8s yaml')).toBeGreaterThan(60);
-    expect(scoreFuzzyCommand(cronItem!, 'crnqr')).toBeGreaterThan(20);
-    expect(scoreFuzzyCommand(cronItem!, 'zzzzzz999')).toBe(0);
+    const pkceItem = toolItems.find((t) => t.id === 'tool-jwt-oauth-pkce-lab');
+    expect(pkceItem).toBeDefined();
+    expect(scoreFuzzyCommand(pkceItem!, 'pkce')).toBeGreaterThan(70);
+    expect(scoreFuzzyCommand(pkceItem!, 'oauth2 jwks')).toBeGreaterThan(60);
+    expect(scoreFuzzyCommand(pkceItem!, 'zzzzzz999')).toBe(0);
   });
 
   it('uses throttled >= 500ms DOM-ref Live FPS pills with zero 60Hz React state updates', () => {
     const appSrc = readFileSync(resolve(SRC_DIR, 'App.tsx'), 'utf-8');
     const labSrc = readFileSync(resolve(SRC_DIR, 'components/DistributedSystemsLab.tsx'), 'utf-8');
     const monoSrc = readFileSync(resolve(SRC_DIR, 'components/WebGLMonolithCanvas.tsx'), 'utf-8');
+    const constSrc = readFileSync(resolve(SRC_DIR, 'components/EcosystemConstellation3D.tsx'), 'utf-8');
 
     expect(appSrc).toContain('liveFpsPillRef');
     expect(appSrc).toContain('elapsed >= 500');
@@ -130,9 +136,11 @@ describe('HYPERION ATELIER v17.0 — Wave 9 VIP Pro Ultra & 60 FPS Smoothness Re
     expect(labSrc).toContain('now - fpsClock >= 500');
     expect(monoSrc).toContain('fpsPillRef');
     expect(monoSrc).toContain('now - fpsClock >= 500');
+    expect(constSrc).toContain('fpsPillRef');
+    expect(constSrc).toContain('now - fpsClock >= 500');
   });
 
-  it('locks exact Wave 9 ecosystem CI arithmetic (9,226 systems + 336 tools + 75 studio = 9,637 -> 9,677 Core / 9,847 Total)', () => {
+  it('locks exact Wave 10 ecosystem CI arithmetic (9,791 systems + 408 tools + studio = showcase -> >10,300 Core / >10,500 Total)', () => {
     const systemsTests = FLAGSHIP_WORKS.filter(
       (w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools'
     ).reduce((sum, w) => sum + Number(w.ciBadge.split('/')[0]), 0);
@@ -143,19 +151,22 @@ describe('HYPERION ATELIER v17.0 — Wave 9 VIP Pro Ultra & 60 FPS Smoothness Re
       FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio')?.ciBadge.split('/')[0] ?? 0
     );
 
-    expect(systemsTests).toBe(9226);
-    expect(toolsTests).toBe(336);
-    expect(studioTests).toBe(75);
+    expect(systemsTests).toBe(9791);
+    expect(toolsTests).toBe(408);
+    expect(studioTests).toBe(93);
     expect(systemsTests + toolsTests + studioTests).toBe(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests);
-    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(9637);
-    expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(40);
-    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(9677);
-    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(9847);
+    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10292);
+    expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(54);
+    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10346);
+    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(10516);
   });
 
-  it('maintains Strict OWASP CSP (zero unsafe-eval) and zero SAST findings across production source', () => {
+  it('maintains Strict OWASP CSP (frame-src tvt987.github.io, zero unsafe-eval, object-src none) and zero SAST findings', () => {
     const html = readFileSync(resolve(ROOT, 'index.html'), 'utf-8');
     expect(html).toContain('Content-Security-Policy');
+    expect(html).toContain('frame-src');
+    expect(html).toContain('https://tvt987.github.io');
+    expect(html).toContain("object-src 'none'");
     expect(html.toLowerCase()).not.toContain('unsafe-eval');
 
     const sastHits: string[] = [];
