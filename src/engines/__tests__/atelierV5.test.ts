@@ -112,18 +112,18 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     }
   });
 
-  it('verifies all 39 full-stack monorepos (Wave 1–7) plus TVT Studio v12.0 & TVT Tools v3.0 (6,202 showcase CI)', () => {
+  it('verifies all 39 full-stack monorepos (Wave 1–7, 100% v3.0–v7.0) plus TVT Studio v13.0 & TVT Tools v4.0 (6,567 showcase CI)', () => {
     const studio = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio');
     const tools = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-tools');
-    expect(studio?.version).toBe('v12.0 · Supabase RLS');
-    expect(studio?.ciBadge).toBe('62/62 CI');
-    expect(tools?.version).toBe('v3.0 · 12 Engines');
-    expect(tools?.ciBadge).toBe('107/107 CI');
+    expect(studio?.version).toBe('v13.0 · Supabase RLS');
+    expect(studio?.ciBadge).toBe('63/63 CI');
+    expect(tools?.version).toBe('v4.0 · 15 Engines');
+    expect(tools?.ciBadge).toBe('161/161 CI');
 
     const monorepos = FLAGSHIP_WORKS.filter((w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools');
     expect(monorepos).toHaveLength(39);
     for (const m of monorepos) {
-      expect(m.version).toMatch(/^v[134-7]\.0 · /);
+      expect(m.version).toMatch(/^v[3-7]\.0 · /);
     }
 
     const dotnetRepos = monorepos.filter((w) => w.version.includes('.NET 10'));
@@ -138,7 +138,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
       expect(m?.[1]).toBe(m?.[2]);
       return sum + Number(m?.[1] ?? 0);
     }, 0);
-    expect(totalShowcaseTests).toBe(6202);
+    expect(totalShowcaseTests).toBe(6567);
   });
 
   it('verifies all 26/26 Master Interactive flagship upgrades across Waves 1–5 (20 Three.js 3D + 6 GPU Canvas/WebGL2)', () => {
@@ -247,18 +247,18 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(byId.get('solaris-academy')?.ciBadge).toBe('144/144 CI');
     expect(byId.get('solaris-academy')?.highlightMetric).toBe('3D Cloud Topology · Cache Stampede · Auto-Scale');
 
-    // Wave 6 Frontier 2026 Three.js 3D Monorepos (29/29 = 100% Master Interactive, 23 Three.js 3D)
-    expect(byId.get('chronicle-durable-engine')?.version).toBe('v1.0 · .NET 10');
-    expect(byId.get('chronicle-durable-engine')?.ciBadge).toBe('26/26 CI');
-    expect(byId.get('chronicle-durable-engine')?.highlightMetric).toBe('.NET 10 AOT · PGlite PG17 WASM · 3D Saga');
+    // Wave 6 Frontier 2026 Three.js 3D Monorepos upgraded to v3.0 Masterpieces (39/39 v3.0–v7.0)
+    expect(byId.get('chronicle-durable-engine')?.version).toBe('v3.0 · .NET 10');
+    expect(byId.get('chronicle-durable-engine')?.ciBadge).toBe('118/118 CI');
+    expect(byId.get('chronicle-durable-engine')?.highlightMetric).toBe('.NET 10 AOT · PG17 WASM · Timers & Fencing');
 
-    expect(byId.get('sentinel-agent-firewall')?.version).toBe('v1.0 · FastAPI');
-    expect(byId.get('sentinel-agent-firewall')?.ciBadge).toBe('20/20 CI');
-    expect(byId.get('sentinel-agent-firewall')?.highlightMetric).toBe('OWASP LLM01/ASI · MCP SHA-256 Pin · 3D Gates');
+    expect(byId.get('sentinel-agent-firewall')?.version).toBe('v3.0 · FastAPI');
+    expect(byId.get('sentinel-agent-firewall')?.ciBadge).toBe('122/122 CI');
+    expect(byId.get('sentinel-agent-firewall')?.highlightMetric).toBe('OWASP LLM01/ASI · Canary DLP · Policy DSL');
 
-    expect(byId.get('tensor-roofline-studio')?.version).toBe('v1.0 · FastAPI');
-    expect(byId.get('tensor-roofline-studio')?.ciBadge).toBe('15/15 CI');
-    expect(byId.get('tensor-roofline-studio')?.highlightMetric).toBe('GPU Roofline · 3D HBM PagedAttn · vLLM FinOps');
+    expect(byId.get('tensor-roofline-studio')?.version).toBe('v3.0 · FastAPI');
+    expect(byId.get('tensor-roofline-studio')?.ciBadge).toBe('131/131 CI');
+    expect(byId.get('tensor-roofline-studio')?.highlightMetric).toBe('GPU Roofline · DistServe · M/G/1 + NVFP4');
 
     // Wave 7 Deca-Flagship v3.0 Masterpieces (39/39 = 100% Master Interactive, 33 Three.js 3D, +1,122 CI tests)
     expect(byId.get('aegis-pqc-vault')?.ciBadge).toBe('111/111 CI');
@@ -304,15 +304,17 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(fastapiBench).toHaveLength(3);
     expect(VERIFIED_API_BENCHMARKS.filter((b) => b.p50Ms < 2.0)).toHaveLength(7);
 
-    expect(PORTFOLIO_AUDIT_SUMMARY.openApiValid).toBe('26/26 OpenAPI 3.1 Valid');
-    expect(PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid).toBe('26/26 Docker Compose Valid');
-    expect(PORTFOLIO_AUDIT_SUMMARY.sastFindings).toBe('0 SAST Findings / 1,118 Files');
+    expect(PORTFOLIO_AUDIT_SUMMARY.openApiValid).toBe('39/39 OpenAPI 3.1.0 Valid');
+    expect(PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid).toBe('39/39 Docker Compose Valid');
+    expect(PORTFOLIO_AUDIT_SUMMARY.sastFindings).toBe('0 SAST Findings');
+    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('15 Free Pro Tools v4.0');
 
     const emojiRe = /\p{Emoji_Presentation}/u;
     const combinedTelemetry = [
       PORTFOLIO_AUDIT_SUMMARY.openApiValid,
       PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid,
       PORTFOLIO_AUDIT_SUMMARY.sastFindings,
+      PORTFOLIO_AUDIT_SUMMARY.proToolsSummary,
       ...VERIFIED_API_BENCHMARKS.flatMap((b) => [b.service, b.runtime, b.endpoint]),
     ].join(' ');
     expect(emojiRe.test(combinedTelemetry)).toBe(false);
@@ -323,19 +325,19 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(DEFAULT_ACCENT_PAPER).not.toBe(DEFAULT_ACCENT_OBSIDIAN);
   });
 
-  it('surfaces v14.0 portfolio facts (42 live apps, 39/39 Master Interactive monorepos, 12 pro tools v3.0, 6,226 live CI) in AI Twin & JD Fit', () => {
+  it('surfaces v15.0 portfolio facts (42 live apps, 39/39 v3.0–v7.0 monorepos, 15 pro tools v4.0, 6,596 live CI) in AI Twin & JD Fit', () => {
     const portfolioAns = queryDigitalTwinLocal('Tell me about your 39 monorepos and live portfolio apps');
     expect(portfolioAns.id).toBe('live-flagships');
     expect(portfolioAns.title).toContain('42 Live Production Web Apps');
     expect(portfolioAns.title).toContain('39/39 Monorepos');
-    expect(portfolioAns.metrics.some((m) => m.includes('12 Free Pro Tools v3.0'))).toBe(true);
-    expect(portfolioAns.metrics.some((m) => m.includes('6,226 Live CI Tests'))).toBe(true);
+    expect(portfolioAns.metrics.some((m) => m.includes('15 Free Pro Tools v4.0'))).toBe(true);
+    expect(portfolioAns.metrics.some((m) => m.includes('6,596 Live CI Tests'))).toBe(true);
 
     const report = analyzeJdFit(SAMPLE_SENIOR_JD);
     expect(report.tailoredPitch).toContain('42 live web apps');
     expect(report.tailoredPitch).toContain('39/39 full-stack .NET 10 & FastAPI monorepos');
-    expect(report.tailoredPitch).toContain('12 Free Pro Tools v3.0');
-    expect(report.tailoredPitch).toContain('6,226 live CI tests');
+    expect(report.tailoredPitch).toContain('15 Free Pro Tools v4.0');
+    expect(report.tailoredPitch).toContain('6,596 live CI tests');
   });
 
   it('enforces zero UI emojis across all 41 flagship showcase entries', () => {

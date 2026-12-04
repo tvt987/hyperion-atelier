@@ -91,7 +91,7 @@ export function FlagshipLightbox({
           <div className="flex items-center gap-2.5 min-w-0">
             <span style={{ backgroundColor: 'var(--accent)' }} className="w-2 h-2 rounded-full shrink-0" />
             <span className="font-bold text-[var(--fg-primary)]">
-              {item.index} / 0{items.length}
+              {item.index} / {String(items.length).padStart(2, '0')}
             </span>
             <span className="text-[var(--fg-muted)]">·</span>
             <span className="text-[var(--fg-secondary)] truncate">

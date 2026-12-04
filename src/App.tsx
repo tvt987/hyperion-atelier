@@ -6,6 +6,7 @@ import Lenis from 'lenis';
 import type { CommandItem } from './components/CommandPaletteModal';
 import { FlagshipCard } from './components/FlagshipCard';
 import { FlagshipDock } from './components/FlagshipDock';
+import { GalleryFilterBar } from './components/GalleryFilterBar';
 import { HeroFlagshipShowcase } from './components/HeroFlagshipShowcase';
 import { GlyphDecodeText, KineticText } from './components/KineticText';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
@@ -25,6 +26,11 @@ import {
 } from './engines/accentEngine';
 import type { BuiltInAiProbe } from './engines/aiTwinEngine';
 import { ambientAudio } from './engines/ambientAudio';
+import {
+  countStackWaveFilters,
+  filterFlagshipWorks,
+  type GalleryStackWaveFilter,
+} from './engines/galleryFilter';
 import { tactileAudio } from './engines/tactileAudio';
 import { applyAtelierThemeWithTransition, type AtelierTheme } from './engines/themeTransition';
 import {
@@ -87,6 +93,8 @@ export function App() {
   const [customAccentHex, setCustomAccentHex] = useState<string | null>(null);
   const [lang, setLang] = useState<'en' | 'vi'>('en');
   const [category, setCategory] = useState<WorkCategory>('all');
+  const [stackWave, setStackWave] = useState<GalleryStackWaveFilter>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [audioOn, setAudioOn] = useState<boolean>(false);
   const [fluidEnabled, setFluidEnabled] = useState<boolean>(false);
   const [particlesEnabled, setParticlesEnabled] = useState<boolean>(false);
@@ -351,10 +359,26 @@ export function App() {
     window.setTimeout(() => setCopiedEmail(false), 1800);
   }, []);
 
-  const filteredWorks = useMemo(
-    () => (category === 'all' ? FLAGSHIP_WORKS : FLAGSHIP_WORKS.filter((w) => w.category === category)),
-    [category]
+  const stackWaveCounts = useMemo(
+    () => countStackWaveFilters(FLAGSHIP_WORKS),
+    []
   );
+
+  const filteredWorks = useMemo(
+    () =>
+      filterFlagshipWorks(FLAGSHIP_WORKS, {
+        category,
+        stackWave,
+        query: searchQuery,
+      }),
+    [category, stackWave, searchQuery]
+  );
+
+  const handleResetGalleryFilters = useCallback(() => {
+    setCategory('all');
+    setStackWave('all');
+    setSearchQuery('');
+  }, []);
 
   const commandItems: CommandItem[] = useMemo(
     () => [
@@ -795,7 +819,7 @@ export function App() {
                   rel="noreferrer"
                   className="px-5 py-3 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? '12 Pro Tools Miễn Phí ↗' : '12 Free Pro Tools ↗'} />
+                  <GlyphDecodeText text={lang === 'vi' ? '15 Pro Tools Miễn Phí ↗' : '15 Free Pro Tools ↗'} />
                 </a>
                 <button
                   type="button"
@@ -897,56 +921,81 @@ export function App() {
         </section>
 
         {/* =================================================================== */}
-        {/* 02 // VISUAL FLAGSHIP GALLERY (3D TILT + VIEW TRANSITION + SANDBOX) */}
+        {/* 02 // VISUAL FLAGSHIP GALLERY (SEARCH + STACK/WAVE + AUDIT PROOF)   */}
         {/* =================================================================== */}
         <section id="sec-works" className="py-16 sm:py-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
           <div className="max-w-[1200px] mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-10">
-              <div>
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-7">
+              <div className="min-w-0">
                 <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[var(--accent)]">
                   01 · {lang === 'vi' ? 'Sản Phẩm Live' : 'Selected Works'}
                 </span>
                 <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--fg-primary)] mt-1">
-                  {lang === 'vi' ? '41 Hệ Thống & 12 Pro Tools' : '41 Live Production Apps'}
+                  {lang === 'vi' ? '41 Hệ Thống & 15 Pro Tools' : '41 Live Production Apps'}
                 </h2>
               </div>
+              <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] lg:shrink-0 lg:text-right">
+                {lang === 'vi'
+                  ? '39 Monorepo (.NET 10 / FastAPI) · 33 3D WebGL · 0 SAST'
+                  : '39 Monorepos (.NET 10 / FastAPI) · 33 3D WebGL · 0 SAST'}
+              </span>
+            </div>
 
-              {/* Clean Filter Pills */}
-              <div className="flex flex-wrap gap-1.5">
-                {CATEGORIES.map((c) => {
-                  const active = category === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        tactileAudio.playTick(1400);
-                        setCategory(c.id);
-                      }}
-                      style={{
-                        backgroundColor: active ? 'var(--fg-primary)' : 'var(--bg-elevated)',
-                        color: active ? 'var(--bg-primary)' : 'var(--fg-secondary)',
-                      }}
-                      className="px-3.5 py-1.5 rounded-full border border-[var(--hairline)] font-mono-tech text-[11px] font-semibold transition cursor-pointer"
-                    >
-                      {lang === 'vi' ? c.labelVi : c.labelEn}
-                    </button>
-                  );
-                })}
+            <GalleryFilterBar
+              lang={lang}
+              categories={CATEGORIES}
+              category={category}
+              stackWave={stackWave}
+              searchQuery={searchQuery}
+              stackWaveCounts={stackWaveCounts}
+              filteredCount={filteredWorks.length}
+              totalCount={FLAGSHIP_WORKS.length}
+              onCategoryChange={setCategory}
+              onStackWaveChange={setStackWave}
+              onSearchChange={setSearchQuery}
+              onResetFilters={handleResetGalleryFilters}
+            />
+
+            {filteredWorks.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-7">
+                {filteredWorks.map((item) => (
+                  <FlagshipCard
+                    key={item.id}
+                    item={item}
+                    lang={lang}
+                    isTransitionTarget={transitionCardId === item.id}
+                    onInspect={(work) => openLightboxWithTransition(work.id)}
+                  />
+                ))}
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-7">
-              {filteredWorks.map((item) => (
-                <FlagshipCard
-                  key={item.id}
-                  item={item}
-                  lang={lang}
-                  isTransitionTarget={transitionCardId === item.id}
-                  onInspect={(work) => openLightboxWithTransition(work.id)}
-                />
-              ))}
-            </div>
+            ) : (
+              <div
+                data-testid="gallery-empty-state"
+                className="p-10 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--hairline)] text-center space-y-3"
+              >
+                <p className="font-display text-lg font-bold text-[var(--fg-primary)]">
+                  {lang === 'vi'
+                    ? 'Không tìm thấy hệ thống khớp bộ lọc hiện tại'
+                    : 'No flagship systems match the current filters'}
+                </p>
+                <p className="font-mono-tech text-xs text-[var(--fg-secondary)]">
+                  {lang === 'vi'
+                    ? 'Thử xóa từ khóa tìm kiếm hoặc đặt lại bộ lọc Stack / Lĩnh vực.'
+                    : 'Clear the keyword query or reset the Stack / Vertical filters to view all 41 live apps.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    tactileAudio.playLatch();
+                    handleResetGalleryFilters();
+                  }}
+                  style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
+                  className="px-5 py-2 rounded-full font-mono-tech text-xs font-semibold hover:opacity-90 transition cursor-pointer"
+                >
+                  {lang === 'vi' ? 'Đặt Lại Bộ Lọc (41)' : 'Reset All Filters (41)'}
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
@@ -1166,7 +1215,7 @@ export function App() {
       <footer className="relative z-10 py-8 pb-10 md:pb-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
-          <span>42 Live Apps · 39/39 Full-Stack .NET 10 / FastAPI Monorepos (100% Master Interactive · 33 Three.js 3D) · 12 Free Pro Tools v3.0 · 6,226 Live CI Tests · v14.0</span>
+          <span>42 Live Apps · 39/39 Full-Stack .NET 10 / FastAPI Monorepos (100% v3.0–v7.0 · 39/39 OpenAPI 3.1.0 &amp; Docker · 33 Three.js 3D) · 15 Free Pro Tools v4.0 · 6,596 Live CI Tests · v15.0</span>
         </div>
       </footer>
 
