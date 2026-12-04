@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ACCENT_SWATCHES,
@@ -96,41 +98,52 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(parseVoiceCommand('unrecognized silence')).toBeNull();
   });
 
-  it('registers all 41 live flagship production apps with unique IDs, sequential 01..41 indices, and valid URLs', () => {
-    expect(FLAGSHIP_WORKS.length).toBe(41);
+  it('registers all 62 live flagship showcase apps with unique IDs, sequential 01..62 indices, and valid URLs', () => {
+    expect(FLAGSHIP_WORKS.length).toBe(62);
     const ids = new Set(FLAGSHIP_WORKS.map((w) => w.id));
-    expect(ids.size).toBe(41);
+    expect(ids.size).toBe(62);
 
-    const expectedIndices = Array.from({ length: 41 }, (_, i) => String(i + 1).padStart(2, '0'));
+    const expectedIndices = Array.from({ length: 62 }, (_, i) => String(i + 1).padStart(2, '0'));
     expect(FLAGSHIP_WORKS.map((w) => w.index)).toEqual(expectedIndices);
 
+    const publicDir = resolve(process.cwd(), 'public');
     for (const work of FLAGSHIP_WORKS) {
       expect(work.liveUrl).toMatch(/^https:\/\/tvt987\.github\.io\//);
       expect(work.repoUrl).toMatch(/^https:\/\/github\.com\/tvt987\//);
       expect(work.previewImage).toMatch(/^previews\/[a-z0-9-]+\.webp$/);
+      expect(existsSync(resolve(publicDir, work.previewImage)), `Missing preview ${work.previewImage}`).toBe(true);
       expect(work.ciBadge).toMatch(/^\d+\/\d+ CI$/);
     }
   });
 
-  it('verifies all 39 full-stack monorepos (Wave 1–7, 100% v3.0–v7.0) plus TVT Studio v13.0 & TVT Tools v4.0 (6,567 showcase CI)', () => {
+  it('verifies all 60 full-stack systems (Wave 1–8, 100% v3.0–v7.0) plus TVT Studio v14.0 & TVT Tools v5.0 (9,272 showcase CI)', () => {
     const studio = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio');
     const tools = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-tools');
-    expect(studio?.version).toBe('v13.0 · Supabase RLS');
-    expect(studio?.ciBadge).toBe('63/63 CI');
-    expect(tools?.version).toBe('v4.0 · 15 Engines');
-    expect(tools?.ciBadge).toBe('161/161 CI');
+    expect(studio?.version).toBe('v14.0 · Supabase RLS');
+    expect(studio?.ciBadge).toBe('65/65 CI');
+    expect(tools?.version).toBe('v5.0 · 30 Engines');
+    expect(tools?.ciBadge).toBe('320/320 CI');
 
-    const monorepos = FLAGSHIP_WORKS.filter((w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools');
-    expect(monorepos).toHaveLength(39);
-    for (const m of monorepos) {
-      expect(m.version).toMatch(/^v[3-7]\.0 · /);
+    const systems = FLAGSHIP_WORKS.filter((w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools');
+    expect(systems).toHaveLength(60);
+    for (const s of systems) {
+      expect(s.version).toMatch(/^v[3-7]\.0 · /);
     }
 
-    const dotnetRepos = monorepos.filter((w) => w.version.includes('.NET 10'));
-    const fastapiRepos = monorepos.filter((w) => w.version.includes('FastAPI'));
-    expect(dotnetRepos).toHaveLength(24);
-    expect(fastapiRepos).toHaveLength(15);
-    expect(dotnetRepos.length + fastapiRepos.length).toBe(39);
+    const dotnetRepos = systems.filter((w) => w.version.includes('.NET 10'));
+    const fastapiRepos = systems.filter((w) => w.version.includes('FastAPI'));
+    expect(dotnetRepos).toHaveLength(35);
+    expect(fastapiRepos).toHaveLength(25);
+    expect(dotnetRepos.length + fastapiRepos.length).toBe(60);
+
+    const monorepoSystems = systems.filter((w) =>
+      w.repoUrl.startsWith('https://github.com/tvt987/hyperion-atelier/tree/main/systems/')
+    );
+    const standaloneSystems = systems.filter(
+      (w) => !w.repoUrl.startsWith('https://github.com/tvt987/hyperion-atelier/tree/main/systems/')
+    );
+    expect(monorepoSystems).toHaveLength(11);
+    expect(standaloneSystems).toHaveLength(49);
 
     const totalShowcaseTests = FLAGSHIP_WORKS.reduce((sum, w) => {
       const m = w.ciBadge.match(/^(\d+)\/(\d+) CI$/);
@@ -138,7 +151,50 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
       expect(m?.[1]).toBe(m?.[2]);
       return sum + Number(m?.[1] ?? 0);
     }, 0);
-    expect(totalShowcaseTests).toBe(6567);
+    expect(totalShowcaseTests).toBe(9272);
+  });
+
+  it('verifies all 21 Wave 8 Frontier systems (10 standalone + 11 monorepo, +2,544 CI tests)', () => {
+    const byId = new Map(FLAGSHIP_WORKS.map((w) => [w.id, w]));
+    const expectedWave8: Array<[string, string, number, boolean]> = [
+      ['kestrel-hft-matching', 'v3.0 · .NET 10', 117, false],
+      ['vortex-cfd-aero', 'v3.0 · FastAPI', 110, false],
+      ['vaultmesh-fhe-compute', 'v3.0 · .NET 10', 110, false],
+      ['hydra-pg-sharding', 'v3.0 · .NET 10', 122, false],
+      ['lumina-raytrace-pbr', 'v3.0 · FastAPI', 104, false],
+      ['quanta-qec-surface', 'v3.0 · FastAPI', 113, false],
+      ['nomad-bgp-anycast', 'v3.0 · .NET 10', 104, false],
+      ['aegis-wasm-sandbox', 'v3.0 · .NET 10', 128, false],
+      ['pyro-wildfire-twin', 'v3.0 · FastAPI', 123, true],
+      ['meridian-subsea-cable', 'v3.0 · .NET 10', 125, false],
+      ['cortex-neuro-bci', 'v3.0 · FastAPI', 114, true],
+      ['stratos-drone-swarm', 'v3.0 · FastAPI', 119, true],
+      ['titan-bridge-fea', 'v3.0 · .NET 10', 123, false],
+      ['chrono-consensus-bft', 'v3.0 · .NET 10', 135, true],
+      ['echo-sonar-ocean', 'v3.0 · FastAPI', 119, true],
+      ['prism-color-cinema', 'v3.0 · FastAPI', 135, true],
+      ['ledger-sepa-iso', 'v3.0 · .NET 10', 125, true],
+      ['aurora-fusion-tokamak', 'v3.0 · FastAPI', 133, true],
+      ['atlas-rail-etcs', 'v3.0 · .NET 10', 136, true],
+      ['quake-seismic-twin', 'v3.0 · FastAPI', 128, true],
+      ['forge-k8s-scheduler', 'v3.0 · .NET 10', 121, true],
+    ];
+
+    let wave8Tests = 0;
+    for (const [slug, version, tests, isMonorepo] of expectedWave8) {
+      const work = byId.get(slug);
+      expect(work, `Missing Wave 8 item ${slug}`).toBeDefined();
+      expect(work?.version).toBe(version);
+      expect(work?.ciBadge).toBe(`${tests}/${tests} CI`);
+      expect(work?.liveUrl).toBe(`https://tvt987.github.io/${slug}/`);
+      expect(work?.repoUrl).toBe(
+        isMonorepo
+          ? `https://github.com/tvt987/hyperion-atelier/tree/main/systems/${slug}`
+          : `https://github.com/tvt987/${slug}`
+      );
+      wave8Tests += tests;
+    }
+    expect(wave8Tests).toBe(2544);
   });
 
   it('verifies all 26/26 Master Interactive flagship upgrades across Waves 1–5 (20 Three.js 3D + 6 GPU Canvas/WebGL2)', () => {
@@ -304,16 +360,18 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(fastapiBench).toHaveLength(3);
     expect(VERIFIED_API_BENCHMARKS.filter((b) => b.p50Ms < 2.0)).toHaveLength(7);
 
-    expect(PORTFOLIO_AUDIT_SUMMARY.openApiValid).toBe('39/39 OpenAPI 3.1.0 Valid');
-    expect(PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid).toBe('39/39 Docker Compose Valid');
+    expect(PORTFOLIO_AUDIT_SUMMARY.openApiValid).toBe('60/60 OpenAPI 3.1.0 Valid');
+    expect(PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid).toBe('60/60 Docker Compose Valid');
     expect(PORTFOLIO_AUDIT_SUMMARY.sastFindings).toBe('0 SAST Findings');
-    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('15 Free Pro Tools v4.0');
+    expect(PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary).toBe('9,304 Live CI Tests');
+    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('30 Free Pro Tools v5.0');
 
     const emojiRe = /\p{Emoji_Presentation}/u;
     const combinedTelemetry = [
       PORTFOLIO_AUDIT_SUMMARY.openApiValid,
       PORTFOLIO_AUDIT_SUMMARY.dockerComposeValid,
       PORTFOLIO_AUDIT_SUMMARY.sastFindings,
+      PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary,
       PORTFOLIO_AUDIT_SUMMARY.proToolsSummary,
       ...VERIFIED_API_BENCHMARKS.flatMap((b) => [b.service, b.runtime, b.endpoint]),
     ].join(' ');
@@ -325,22 +383,22 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(DEFAULT_ACCENT_PAPER).not.toBe(DEFAULT_ACCENT_OBSIDIAN);
   });
 
-  it('surfaces v15.0 portfolio facts (42 live apps, 39/39 v3.0–v7.0 monorepos, 15 pro tools v4.0, 6,596 live CI) in AI Twin & JD Fit', () => {
-    const portfolioAns = queryDigitalTwinLocal('Tell me about your 39 monorepos and live portfolio apps');
+  it('surfaces v16.0 portfolio facts (63 live apps, 60/60 v3.0–v7.0 systems, 30 pro tools v5.0, 9,304 live CI) in AI Twin & JD Fit', () => {
+    const portfolioAns = queryDigitalTwinLocal('Tell me about your 60 systems and live portfolio apps');
     expect(portfolioAns.id).toBe('live-flagships');
-    expect(portfolioAns.title).toContain('42 Live Production Web Apps');
-    expect(portfolioAns.title).toContain('39/39 Monorepos');
-    expect(portfolioAns.metrics.some((m) => m.includes('15 Free Pro Tools v4.0'))).toBe(true);
-    expect(portfolioAns.metrics.some((m) => m.includes('6,596 Live CI Tests'))).toBe(true);
+    expect(portfolioAns.title).toContain('63 Live Production Web Apps');
+    expect(portfolioAns.title).toContain('60/60 Systems');
+    expect(portfolioAns.metrics.some((m) => m.includes('30 Free Pro Tools v5.0'))).toBe(true);
+    expect(portfolioAns.metrics.some((m) => m.includes('9,304 Live CI Tests'))).toBe(true);
 
     const report = analyzeJdFit(SAMPLE_SENIOR_JD);
-    expect(report.tailoredPitch).toContain('42 live web apps');
-    expect(report.tailoredPitch).toContain('39/39 full-stack .NET 10 & FastAPI monorepos');
-    expect(report.tailoredPitch).toContain('15 Free Pro Tools v4.0');
-    expect(report.tailoredPitch).toContain('6,596 live CI tests');
+    expect(report.tailoredPitch).toContain('63 live web apps');
+    expect(report.tailoredPitch).toContain('60/60 full-stack .NET 10 & FastAPI systems');
+    expect(report.tailoredPitch).toContain('30 Free Pro Tools v5.0');
+    expect(report.tailoredPitch).toContain('9,304 live CI tests');
   });
 
-  it('enforces zero UI emojis across all 41 flagship showcase entries', () => {
+  it('enforces zero UI emojis across all 62 flagship showcase entries', () => {
     const emojiRe = /\p{Emoji_Presentation}/u;
     for (const work of FLAGSHIP_WORKS) {
       const combined = [

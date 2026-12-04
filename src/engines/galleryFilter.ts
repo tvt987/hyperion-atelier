@@ -2,6 +2,7 @@ import type { FlagshipWorkItem, WorkCategory } from '../data/atelierContent';
 
 export type GalleryStackWaveFilter =
   | 'all'
+  | 'wave8'
   | 'wave7'
   | 'wave6'
   | 'dotnet'
@@ -13,6 +14,30 @@ export interface StackWavePillSpec {
   labelEn: string;
   labelVi: string;
 }
+
+export const WAVE8_WORK_IDS = new Set<string>([
+  'kestrel-hft-matching',
+  'vortex-cfd-aero',
+  'vaultmesh-fhe-compute',
+  'hydra-pg-sharding',
+  'lumina-raytrace-pbr',
+  'quanta-qec-surface',
+  'nomad-bgp-anycast',
+  'aegis-wasm-sandbox',
+  'pyro-wildfire-twin',
+  'meridian-subsea-cable',
+  'cortex-neuro-bci',
+  'stratos-drone-swarm',
+  'titan-bridge-fea',
+  'chrono-consensus-bft',
+  'echo-sonar-ocean',
+  'prism-color-cinema',
+  'ledger-sepa-iso',
+  'aurora-fusion-tokamak',
+  'atlas-rail-etcs',
+  'quake-seismic-twin',
+  'forge-k8s-scheduler',
+]);
 
 export const WAVE7_WORK_IDS = new Set<string>([
   'aegis-pqc-vault',
@@ -51,6 +76,8 @@ export function matchesStackWaveFilter(
   switch (filter) {
     case 'all':
       return true;
+    case 'wave8':
+      return WAVE8_WORK_IDS.has(work.id);
     case 'wave7':
       return WAVE7_WORK_IDS.has(work.id);
     case 'wave6':
@@ -74,6 +101,7 @@ export function matchesSearchQuery(work: FlagshipWorkItem, rawQuery: string): bo
   if (tokens.length === 0) return true;
 
   const waveTags: string[] = [];
+  if (WAVE8_WORK_IDS.has(work.id)) waveTags.push('wave 8', 'wave8', 'frontier');
   if (WAVE7_WORK_IDS.has(work.id)) waveTags.push('wave 7', 'wave7', 'frontier');
   if (WAVE6_WORK_IDS.has(work.id)) waveTags.push('wave 6', 'wave6', 'runtime');
   if (!NON_3D_WORK_IDS.has(work.id)) waveTags.push('3d', 'webgl', 'three.js', 'threejs');
@@ -123,6 +151,7 @@ export function countStackWaveFilters(
 ): Record<GalleryStackWaveFilter, number> {
   const counts: Record<GalleryStackWaveFilter, number> = {
     all: works.length,
+    wave8: 0,
     wave7: 0,
     wave6: 0,
     dotnet: 0,
@@ -131,6 +160,7 @@ export function countStackWaveFilters(
   };
 
   for (const work of works) {
+    if (matchesStackWaveFilter(work, 'wave8')) counts.wave8 += 1;
     if (matchesStackWaveFilter(work, 'wave7')) counts.wave7 += 1;
     if (matchesStackWaveFilter(work, 'wave6')) counts.wave6 += 1;
     if (matchesStackWaveFilter(work, 'dotnet')) counts.dotnet += 1;
@@ -146,6 +176,7 @@ export function buildStackWavePills(
 ): StackWavePillSpec[] {
   return [
     { id: 'all', labelEn: `All (${counts.all})`, labelVi: `Tất Cả (${counts.all})` },
+    { id: 'wave8', labelEn: `Wave 8 (${counts.wave8})`, labelVi: `Wave 8 (${counts.wave8})` },
     { id: 'wave7', labelEn: 'Wave 7 Frontier v3.0', labelVi: 'Wave 7 Frontier v3.0' },
     { id: 'wave6', labelEn: 'Wave 6 Runtime v3.0', labelVi: 'Wave 6 Runtime v3.0' },
     { id: 'dotnet', labelEn: `.NET 10 (${counts.dotnet})`, labelVi: `.NET 10 (${counts.dotnet})` },

@@ -70,7 +70,7 @@ gsap.registerPlugin(ScrollTrigger);
 const HERO_KEYWORDS = ['.NET 10', 'Python', 'React 19', 'MCP / A2A', 'DuckDB-WASM', 'Three.js', 'WebGPU'];
 
 const CATEGORIES: Array<{ id: WorkCategory; labelEn: string; labelVi: string }> = [
-  { id: 'all', labelEn: 'All (41)', labelVi: 'Tất Cả (41)' },
+  { id: 'all', labelEn: 'All (62)', labelVi: 'Tất Cả (62)' },
   { id: 'enterprise', labelEn: 'SaaS, EHR & FinTech', labelVi: 'SaaS, Y Tế & FinTech' },
   { id: 'ai', labelEn: 'AI & Hybrid RAG', labelVi: 'AI & Hybrid RAG' },
   { id: 'systems', labelEn: 'GIS, IoT & Core', labelVi: 'GIS, IoT & Hệ Thống' },
@@ -400,7 +400,7 @@ export function App() {
       })),
       {
         id: 'act-theme',
-        code: '42',
+        code: '63',
         group: 'INTERFACE',
         label: theme === 'obsidian' ? 'Switch to Light Paper Surface' : 'Switch to Dark Obsidian Surface',
         hint: 'VIEW TRANSITION',
@@ -408,7 +408,7 @@ export function App() {
       },
       {
         id: 'act-audio',
-        code: '43',
+        code: '64',
         group: 'SPATIAL AUDIO',
         label: audioOn ? 'Mute Stereo Ambient Synth & FFT' : 'Engage Stereo Ambient Synth & FFT',
         hint: '3D STEREO PAN',
@@ -416,7 +416,7 @@ export function App() {
       },
       {
         id: 'act-inspector',
-        code: '44',
+        code: '65',
         group: '2026 APIS',
         label: 'Inspect 11 Platform APIs & Fluid / WebGPU Engines',
         hint: 'POPOVER API',
@@ -429,7 +429,7 @@ export function App() {
       },
       {
         id: 'act-raft',
-        code: '45',
+        code: '66',
         group: 'SYSTEMS LAB',
         label: 'Trigger Raft Leader Failover (Web Worker)',
         hint: 'LIVE CHAOS',
@@ -441,7 +441,7 @@ export function App() {
       },
       ...CV_DOSSIERS.map((cv, idx) => ({
         id: `cv-${cv.id}`,
-        code: `${46 + idx}`,
+        code: `${67 + idx}`,
         group: 'CV PDF',
         label: `${cv.titleEn} (${cv.keywords})`,
         hint: 'PDF',
@@ -449,7 +449,7 @@ export function App() {
       })),
       {
         id: 'contact-zalo',
-        code: '49',
+        code: '70',
         group: 'CONTACT',
         label: 'Zalo QR — (+84) 0931 467 024',
         hint: 'QR',
@@ -802,7 +802,7 @@ export function App() {
                   style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
                   className="px-6 py-3 rounded-full text-xs sm:text-sm font-semibold tracking-wide hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 41 Dự Án Live ↓' : '41 Live Works ↓'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 62 Dự Án Live ↓' : '62 Live Works ↓'} />
                 </button>
                 <a
                   href="https://tvt987.github.io/tvt-studio/"
@@ -811,7 +811,7 @@ export function App() {
                   style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
                   className="px-5 py-3 rounded-full border text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 39 Hệ Thống ↗' : 'Order Web / 39 Systems ↗'} />
+                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 60 Hệ Thống ↗' : 'Order Web / 60 Systems ↗'} />
                 </a>
                 <a
                   href="https://tvt987.github.io/tvt-tools/"
@@ -819,7 +819,7 @@ export function App() {
                   rel="noreferrer"
                   className="px-5 py-3 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? '15 Pro Tools Miễn Phí ↗' : '15 Free Pro Tools ↗'} />
+                  <GlyphDecodeText text={lang === 'vi' ? '30 Pro Tools Miễn Phí ↗' : '30 Free Pro Tools ↗'} />
                 </a>
                 <button
                   type="button"
@@ -931,13 +931,13 @@ export function App() {
                   01 · {lang === 'vi' ? 'Sản Phẩm Live' : 'Selected Works'}
                 </span>
                 <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--fg-primary)] mt-1">
-                  {lang === 'vi' ? '41 Hệ Thống & 15 Pro Tools' : '41 Live Production Apps'}
+                  {lang === 'vi' ? '62 Hệ Thống & 30 Pro Tools' : '62 Live Production Apps'}
                 </h2>
               </div>
               <span className="font-mono-tech text-[11px] text-[var(--fg-muted)] lg:shrink-0 lg:text-right">
                 {lang === 'vi'
-                  ? '39 Monorepo (.NET 10 / FastAPI) · 33 3D WebGL · 0 SAST'
-                  : '39 Monorepos (.NET 10 / FastAPI) · 33 3D WebGL · 0 SAST'}
+                  ? '60 Hệ Thống (.NET 10 / FastAPI) · 54 3D WebGL · 0 SAST'
+                  : '60 Systems (.NET 10 / FastAPI) · 54 3D WebGL · 0 SAST'}
               </span>
             </div>
 
@@ -981,7 +981,7 @@ export function App() {
                 <p className="font-mono-tech text-xs text-[var(--fg-secondary)]">
                   {lang === 'vi'
                     ? 'Thử xóa từ khóa tìm kiếm hoặc đặt lại bộ lọc Stack / Lĩnh vực.'
-                    : 'Clear the keyword query or reset the Stack / Vertical filters to view all 41 live apps.'}
+                    : 'Clear the keyword query or reset the Stack / Vertical filters to view all 62 live apps.'}
                 </p>
                 <button
                   type="button"
@@ -992,7 +992,7 @@ export function App() {
                   style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
                   className="px-5 py-2 rounded-full font-mono-tech text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                 >
-                  {lang === 'vi' ? 'Đặt Lại Bộ Lọc (41)' : 'Reset All Filters (41)'}
+                  {lang === 'vi' ? 'Đặt Lại Bộ Lọc (62)' : 'Reset All Filters (62)'}
                 </button>
               </div>
             )}
@@ -1215,7 +1215,7 @@ export function App() {
       <footer className="relative z-10 py-8 pb-10 md:pb-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
-          <span>42 Live Apps · 39/39 Full-Stack .NET 10 / FastAPI Monorepos (100% v3.0–v7.0 · 39/39 OpenAPI 3.1.0 &amp; Docker · 33 Three.js 3D) · 15 Free Pro Tools v4.0 · 6,596 Live CI Tests · v15.0</span>
+          <span>63 Live Apps · 60/60 Full-Stack .NET 10 / FastAPI Systems (100% v3.0–v7.0 · 49 Standalone + 11 Monorepo · 60/60 OpenAPI 3.1.0 &amp; Docker · 54 Three.js 3D) · 30 Free Pro Tools v5.0 · 9,304 Live CI Tests · v16.0</span>
         </div>
       </footer>
 

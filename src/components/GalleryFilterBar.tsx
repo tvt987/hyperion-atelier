@@ -86,6 +86,15 @@ export function GalleryFilterBar({
           <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
             ·
           </span>
+          <span
+            style={{ color: 'var(--signal-ok)' }}
+            className="px-2.5 py-1 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] font-semibold tabular-nums"
+          >
+            {PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary}
+          </span>
+          <span className="hidden sm:inline text-[var(--fg-muted)]" aria-hidden="true">
+            ·
+          </span>
           <a
             href="https://tvt987.github.io/tvt-tools/"
             target="_blank"
@@ -135,8 +144,8 @@ export function GalleryFilterBar({
               }
               placeholder={
                 lang === 'vi'
-                  ? 'Tìm theo từ khóa, stack, giao thức (.NET 10, FastAPI, Three.js, PGlite, OWASP, CBAM)...'
-                  : 'Search by keyword, tech, protocol (.NET 10, FastAPI, Three.js, PGlite, OWASP, CBAM)...'
+                  ? 'Tìm theo từ khóa, stack, giao thức (.NET 10, FastAPI, Three.js, HFT, WASI, Tokamak, SEPA, CBAM)...'
+                  : 'Search by keyword, tech, protocol (.NET 10, FastAPI, Three.js, HFT, WASI, Tokamak, SEPA, CBAM)...'
               }
               className="w-full min-w-0 bg-transparent outline-none font-mono-tech text-xs text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)]"
             />

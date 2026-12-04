@@ -9,12 +9,12 @@ interface GitHubPulseData {
   liveFetched: boolean;
 }
 
-const CACHE_KEY = 'tvt_gh_pulse_v6';
+const CACHE_KEY = 'tvt_gh_pulse_v16';
 
 const DEFAULT_PULSE: GitHubPulseData = {
-  publicRepos: 33,
-  livePages: 22,
-  latestRepo: 'tvt-studio',
+  publicRepos: 56,
+  livePages: 63,
+  latestRepo: 'hyperion-atelier',
   latestDate: '2026-12-04',
   bars: [
     0.32, 0.55, 0.42, 0.78, 0.92, 0.64, 0.48,

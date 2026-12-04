@@ -1,5 +1,5 @@
 /**
- * HYPERION ATELIER v15.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
+ * HYPERION ATELIER v16.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
  * + Deterministic Hybrid BM25 / Semantic Vector Digital Twin & Instant JD Fit Matcher.
  */
 
@@ -91,12 +91,12 @@ interface KnowledgeEntry {
 const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
   {
     id: 'concurrency-dotnet',
-    title: 'High-Concurrency .NET 8/10 & 24 Full-Stack .NET 10 Monorepos',
+    title: 'High-Concurrency .NET 8/10 & 35 Full-Stack .NET 10 Systems',
     terms: [
       '139k', 'rps', 'dotnet', '.net', 'c#', 'concurrency', 'redis', 'dapper', 'sql',
       'voucher', 'double', 'spend', 'cas', 'con cung', '700', 'stores', 'backend', 'aegispulse', 'latency',
     ],
-    metrics: ['139,099 RPS (.NET 10 CAS)', '700+ Retail Stores · 0.00% Leak', '24 Full-Stack .NET 10 Monorepos', 'AegisPulse v7.0 219/219 CI · Chronicle v3.0 118/118 CI'],
+    metrics: ['139,099 RPS (.NET 10 CAS)', '700+ Retail Stores · 0.00% Leak', '35 Full-Stack .NET 10 Systems', 'AegisPulse v7.0 219/219 CI · Atlas Rail v3.0 136/136 CI'],
     keywords: ['.NET 8/10', 'Dapper', 'Redis Lua', 'Channel<T> WAL', 'SQL Server', 'Polly v8', 'OpenTelemetry'],
     actions: [
       { label: 'Launch AegisPulse v7.0 ↗', href: 'https://tvt987.github.io/aegispulse-distributed-sre/', accent: true },
@@ -105,7 +105,7 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
   },
   {
     id: 'ai-protocols',
-    title: 'Applied AI, MCP 2.0, A2A, Hybrid RAG & 15 FastAPI Monorepos',
+    title: 'Applied AI, MCP 2.0, A2A, Hybrid RAG & 25 FastAPI Systems',
     terms: [
       'ai', 'mcp', 'a2a', 'ag-ui', 'rag', 'bm25', 'rrf', 'vector', 'hnsw', 'langgraph',
       'agent', 'multi-agent', 'python', 'fastapi', 'qdrant', 'llm', 'verdict', 'gemini', 'nano', 'vectradoc',
@@ -133,24 +133,25 @@ const TWIN_KNOWLEDGE_BASE: KnowledgeEntry[] = [
   },
   {
     id: 'live-flagships',
-    title: '42 Live Production Web Apps · 39/39 Monorepos (100% v3.0–v7.0 · 33 Three.js 3D) · 15 Free Pro Tools v4.0 (6,596 Live CI)',
+    title: '63 Live Production Web Apps · 60/60 Systems (100% v3.0–v7.0 · 54 Three.js 3D) · 30 Free Pro Tools v5.0 (9,304 Live CI)',
     terms: [
       'flagship', 'project', 'portfolio', 'live', 'demo', 'maison', 'vera', 'atelier',
       'canvas', 'aether', 'nexus', 'lake', 'three', 'webgl', 'webgpu', 'duckdb', 'wasm', 'crdt', 'yjs', 'figma', '3d',
       'studio', 'store', 'pos', 'medspa', 'proptech', 'lumina', 'kinetix', 'pulsepos', 'order', 'buy',
       'tools', 'vietqr', 'payroll', 'resort', 'ev', 'velox', 'aurelia', 'solaris', 'kuro', 'vanguard', 'meridian', 'coda', 'veritas', 'nordic', 'zenith',
       'chronos', 'tourbillon', 'watch', 'helios', 'quant', 'orderbook', 'trading', 'aeroforge', 'factory', 'twin', 'robot', 'kinematics', 'fft',
-      'orbitalflow', 'saas', 'fleetpulse', 'gis', 'medcore', 'ehr', 'fhir', 'monorepo', 'monorepos',
+      'orbitalflow', 'saas', 'fleetpulse', 'gis', 'medcore', 'ehr', 'fhir', 'monorepo', 'monorepos', 'systems',
       'chronicle', 'pglite', 'postgres', 'durable', 'saga', 'outbox', 'fencing', 'timer', 'sentinel', 'firewall', 'owasp', 'rugpull', 'canary', 'policy', 'tensor', 'roofline', 'vllm', 'pagedattention', 'distserve', 'nvfp4', 'h100', 'b200',
       'pqc', 'quantum', 'ml-kem', 'fips', 'gridpulse', 'vpp', 'bess', 'orbital', 'leo', 'kessler', 'zk', 'merkle', 'mica', 'ebpf', 'xdp', 'tetragon', 'maglev', 'protein', 'alphafold', 'docking', 'foundry', 'move-tree', 'voice', 'webrtc', 'duplex', 'cbam', 'esg', 'carbon', 'chiplet', 'cowos', 'euv', 'silicon',
-      '26', '29', '32', '39', '41', '42', '6567', '6596', '6766', '15',
+      'kestrel', 'hft', 'fpga', 'vortex', 'cfd', 'venturi', 'vaultmesh', 'fhe', 'ckks', 'hydra', 'sharding', 'mvcc', 'raytrace', 'bvh', 'quanta', 'qec', 'cryostat', 'nomad', 'bgp', 'rpki', 'aegiswasm', 'wasi', 'pyro', 'wildfire', 'rothermel', 'subsea', 'edfa', 'cortex', 'bci', 'eeg', 'stratos', 'drone', 'swarm', 'titan', 'bridge', 'fea', 'chrono', 'bft', 'hotstuff', 'echo', 'sonar', 'sofar', 'prism', 'aces', 'lut', 'ledger', 'sepa', 'target2', 'aurora', 'tokamak', 'fusion', 'atlas', 'etcs', 'rail', 'quake', 'seismic', 'eew', 'forge', 'k8s', 'karpenter',
+      '30', '60', '62', '63', '9272', '9304', '9474',
     ],
-    metrics: ['42 Live Web Apps (39/39 OpenAPI 3.1.0 & Docker · 33 Three.js 3D)', '24 .NET 10 + 15 FastAPI Backends', '15 Free Pro Tools v4.0 (161/161 CI)', '6,596 Live CI Tests (6,766 Total GitHub)'],
-    keywords: ['Chronicle v3.0', 'Sentinel v3.0', 'Tensor Roofline v3.0', 'TVT Pro Tools v4.0', 'Aegis PQC v3.0', 'CarbonTrace v3.0'],
+    metrics: ['63 Live Web Apps (60/60 OpenAPI 3.1.0 & Docker · 54 Three.js 3D)', '35 .NET 10 + 25 FastAPI (49 Standalone + 11 Monorepo)', '30 Free Pro Tools v5.0 (320/320 CI)', '9,304 Live CI Tests (9,474 Total GitHub)'],
+    keywords: ['Kestrel HFT v3.0', 'Aurora Tokamak v3.0', 'Atlas Rail v3.0', 'TVT Pro Tools v5.0', 'Forge K8s v3.0', 'Ledger SEPA v3.0'],
     actions: [
-      { label: 'Chronicle Durable v3.0 ↗', href: 'https://tvt987.github.io/chronicle-durable-engine/', accent: true },
-      { label: 'Sentinel Firewall v3.0 ↗', href: 'https://tvt987.github.io/sentinel-agent-firewall/' },
-      { label: '15 Pro Tools v4.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
+      { label: 'Kestrel HFT v3.0 ↗', href: 'https://tvt987.github.io/kestrel-hft-matching/', accent: true },
+      { label: 'Aurora Tokamak v3.0 ↗', href: 'https://tvt987.github.io/aurora-fusion-tokamak/' },
+      { label: '30 Pro Tools v5.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
     ],
   },
 ];
@@ -323,7 +324,7 @@ export function analyzeJdFit(jdText: string): JdFitReport {
 
   const topSkillsText =
     matchedSkills.slice(0, 5).join(', ') || '.NET 10, Python/FastAPI, React 19, MCP/RAG';
-  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 42 live web apps (39/39 full-stack .NET 10 & FastAPI monorepos · 100% v3.0–v7.0 Master Interactive · 33 Three.js 3D apps), 15 Free Pro Tools v4.0, 6,596 live CI tests (39/39 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
+  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 63 live web apps (60/60 full-stack .NET 10 & FastAPI systems · 100% v3.0–v7.0 Master Interactive · 54 Three.js 3D apps · 49 standalone + 11 monorepo), 30 Free Pro Tools v5.0, 9,304 live CI tests (60/60 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
 
   return {
     fitScorePct,
