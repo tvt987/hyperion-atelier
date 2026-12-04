@@ -1,0 +1,343 @@
+openapi: 3.1.0
+info:
+  title: Chrono BFT Consensus & Slashing Engine API
+  version: 3.0.0
+  description: >
+    Deterministic HotStuff 3-Chain / Tendermint 3f+1 Byzantine Fault-Tolerant consensus
+    simulation, Pacemaker view-change recovery, equivocation fraud-proof slashing (5%-33%),
+    network partition safety/liveness proofs, and CometBFT genesis & evidence export API.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:5053
+    description: Local .NET 10 BFT Consensus Engine
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Service health and BFT protocol invariant metadata
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/run-round:
+    post:
+      operationId: runRound
+      summary: Execute deterministic HotStuff 3-chain Prepare -> Pre-Commit -> Commit -> Decide round
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunRoundRequest"
+      responses:
+        "200":
+          description: Consensus round executed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoundExecutionResult"
+        "400":
+          description: Invalid BFT protocol parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/inject-byzantine:
+    post:
+      operationId: injectByzantine
+      summary: Inject Byzantine double-signing equivocation or silent leader fault and execute correlated slashing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InjectByzantineRequest"
+      responses:
+        "200":
+          description: Fraud proofs generated, stake slashed, and post-attack round evaluated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ByzantineInjectionResult"
+        "400":
+          description: Invalid fault injection parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/partition-matrix:
+    post:
+      operationId: computePartitionMatrix
+      summary: Compute quorum intersection proof, HotStuff O(n) vs PBFT O(n^2) scaling, and safety/liveness phase diagram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartitionMatrixRequest"
+      responses:
+        "200":
+          description: Partition tolerance and scaling analysis completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartitionMatrixResult"
+        "400":
+          description: Invalid analysis parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/export-evidence:
+    post:
+      operationId: exportEvidence
+      summary: Export CometBFT v0.38 genesis JSON and DuplicateVoteEvidence slashing bundle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportEvidenceRequest"
+      responses:
+        "200":
+          description: CometBFT genesis and slashing evidence bundle generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvidenceExportBundle"
+        "400":
+          description: Invalid export parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    HealthResponse:
+      type: object
+      required: [status, service, version, protocol, invariant, quorumRule, timestampUtc]
+      properties:
+        status:
+          type: string
+        service:
+          type: string
+        version:
+          type: string
+        protocol:
+          type: string
+        invariant:
+          type: string
+        quorumRule:
+          type: string
+        timestampUtc:
+          type: string
+          format: date-time
+    RunRoundRequest:
+      type: object
+      properties:
+        validatorCount:
+          type: integer
+          minimum: 4
+          maximum: 22
+          default: 13
+        view:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          default: 1
+        height:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          default: 100
+        networkDelayMs:
+          type: integer
+          minimum: 10
+          maximum: 5000
+          default: 120
+        silentLeader:
+          type: boolean
+          default: false
+        byzantineCount:
+          type: integer
+          minimum: 0
+          default: 0
+        consecutiveTimeouts:
+          type: integer
+          minimum: 0
+          default: 0
+        seed:
+          type: integer
+          default: 42
+        parentHash:
+          type: ["string", "null"]
+        slashedValidatorIds:
+          type: ["array", "null"]
+          items:
+            type: string
+    InjectByzantineRequest:
+      type: object
+      properties:
+        validatorCount:
+          type: integer
+          minimum: 4
+          maximum: 22
+          default: 13
+        view:
+          type: integer
+          minimum: 1
+          default: 4
+        height:
+          type: integer
+          minimum: 1
+          default: 103
+        equivocatingCount:
+          type: integer
+          minimum: 1
+          maximum: 22
+          default: 2
+        targetLeader:
+          type: boolean
+          default: true
+        attackType:
+          type: string
+          enum: [EQUIVOCATION, SILENT_LEADER, COMBINED]
+          default: EQUIVOCATION
+        networkDelayMs:
+          type: integer
+          minimum: 10
+          maximum: 5000
+          default: 120
+        seed:
+          type: integer
+          default: 42
+    PartitionMatrixRequest:
+      type: object
+      properties:
+        validatorCount:
+          type: integer
+          minimum: 4
+          maximum: 22
+          default: 13
+        networkDelayMs:
+          type: integer
+          minimum: 10
+          maximum: 5000
+          default: 120
+        maxValidatorsForCurve:
+          type: integer
+          minimum: 22
+          maximum: 64
+          default: 40
+    ExportEvidenceRequest:
+      type: object
+      properties:
+        validatorCount:
+          type: integer
+          minimum: 4
+          maximum: 22
+          default: 13
+        chainId:
+          type: string
+          default: chrono-bft-mainnet-1
+        view:
+          type: integer
+          minimum: 1
+          default: 4
+        height:
+          type: integer
+          minimum: 1
+          default: 103
+        equivocatingCount:
+          type: integer
+          minimum: 0
+          maximum: 22
+          default: 2
+        targetLeader:
+          type: boolean
+          default: true
+        seed:
+          type: integer
+          default: 42
+    RoundExecutionResult:
+      type: object
+      required: [protocolInvariant, validators, pacemaker, phases, threeChain, metrics, events]
+      properties:
+        protocolInvariant:
+          type: object
+        validators:
+          type: array
+          items:
+            type: object
+        pacemaker:
+          type: object
+        phases:
+          type: array
+          items:
+            type: object
+        threeChain:
+          type: array
+          items:
+            type: object
+        metrics:
+          type: object
+        events:
+          type: array
+          items:
+            type: object
+    ByzantineInjectionResult:
+      type: object
+      required: [fraudProofs, slashingSummary, postAttackRound]
+      properties:
+        fraudProofs:
+          type: array
+          items:
+            type: object
+        slashingSummary:
+          type: object
+        postAttackRound:
+          $ref: "#/components/schemas/RoundExecutionResult"
+    PartitionMatrixResult:
+      type: object
+      required: [invariantProof, latencyCurve, phaseDiagram, criticalThresholdFraction, theoreticalByzantineLimit]
+      properties:
+        invariantProof:
+          type: object
+        latencyCurve:
+          type: array
+          items:
+            type: object
+        phaseDiagram:
+          type: array
+          items:
+            type: object
+        criticalThresholdFraction:
+          type: number
+        theoreticalByzantineLimit:
+          type: number
+    EvidenceExportBundle:
+      type: object
+      required: [formatVersion, bundleChecksumSha256, cometBftGenesis, slashingEvidenceBundle, quorumInvariant]
+      properties:
+        formatVersion:
+          type: string
+        bundleChecksumSha256:
+          type: string
+        cometBftGenesis:
+          type: object
+        slashingEvidenceBundle:
+          type: array
+          items:
+            type: object
+        quorumInvariant:
+          type: object

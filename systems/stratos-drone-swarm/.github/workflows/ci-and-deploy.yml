@@ -1,0 +1,82 @@
+name: CI & Deploy GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  backend-tests:
+    name: Backend Swarm Autonomy Tests (Python 3.12)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/swarm-autonomy-python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: services/swarm-autonomy-python/requirements.txt
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Validate OpenAPI & Docker Compose YAML
+        working-directory: .
+        run: |
+          python -c "import yaml; d=yaml.safe_load(open('openapi/openapi.yaml', encoding='utf-8')); assert d['openapi'] == '3.1.0'; assert len(d['paths']) == 5"
+          python -c "import yaml; c=yaml.safe_load(open('docker-compose.yml', encoding='utf-8')); assert 'services' in c"
+      - name: Run pytest suite
+        run: PYTHONPATH=. pytest -v
+
+  frontend-test-and-build:
+    name: Frontend Swarm Twin Tests & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Run Vitest unit suite
+        run: npm test
+      - name: Typecheck & Vite production build
+        run: npm run build
+      - name: Setup Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend-tests, frontend-test-and-build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,546 @@
+openapi: 3.1.0
+info:
+  title: PyroTwin v3.0 Wildfire Physics & Aerial Containment Dispatch API
+  version: "3.0.0"
+  summary: Rothermel (1972) surface wildfire spread physics, Byram fireline intensity, spotting transport, and VLAT/LAT Phos-Chek aerial containment dispatch.
+  description: |
+    Deterministic wildfire physics digital twin implementing Rothermel (1972) INT-115 surface spread
+    equations across four Anderson (1982) fuel models (Short Grass, Chaparral, Closed Timber Litter,
+    Medium Logging Slash), Byram (1959) fireline intensity and flame length, ember spotting transport,
+    USFS Phos-Chek LC95A aerial tanker optimization, and RFC 7946 GeoJSON + CAP v1.2 export.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/pyro-wildfire-twin
+servers:
+  - url: http://localhost:8000
+    description: Local FastAPI physics engine
+tags:
+  - name: System
+    description: Engine liveness and physics kernel metadata
+  - name: Fuel Models
+    description: Anderson (1982) surface fuel bed parameters
+  - name: Simulation
+    description: Rothermel (1972) spread physics and containment timeline
+  - name: Aerial Dispatch
+    description: VLAT/LAT/SEAT/Helitanker Phos-Chek LC95A containment optimizer
+  - name: Export
+    description: RFC 7946 GeoJSON and CAP v1.2 incident packages
+paths:
+  /api/v1/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Service health and physics kernel check
+      responses:
+        "200":
+          description: Engine healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/fuel-models:
+    get:
+      tags: [Fuel Models]
+      operationId: getFuelModels
+      summary: List calibrated Anderson (1982) fuel model specifications
+      responses:
+        "200":
+          description: Ordered list of 4 Anderson fuel models
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FuelModelSpec"
+  /api/v1/simulate-spread:
+    post:
+      tags: [Simulation]
+      operationId: postSimulateSpread
+      summary: Run Rothermel (1972) surface fire spread & containment timeline simulation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpreadSimulationRequest"
+      responses:
+        "200":
+          description: Deterministic Rothermel spread output and uncontained vs contained timeline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpreadSimulationResponse"
+        "422":
+          description: Validation error on out-of-range environmental parameters
+  /api/v1/dispatch-tankers:
+    post:
+      tags: [Aerial Dispatch]
+      operationId: postDispatchTankers
+      summary: Optimize VLAT/LAT/SEAT/Helitanker Phos-Chek containment corridor sorties
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TankerDispatchRequest"
+      responses:
+        "200":
+          description: Fleet dispatch plan with arrival margins and barrier holding probability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TankerDispatchResponse"
+        "422":
+          description: Validation error
+  /api/v1/export-geojson:
+    post:
+      tags: [Export]
+      operationId: postExportGeoJson
+      summary: Export RFC 7946 GeoJSON FeatureCollection and CAP v1.2 incident alert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportGeoJsonRequest"
+      responses:
+        "200":
+          description: GeoJSON FeatureCollection, CAP v1.2 alert metadata, and SHA-256 verification digest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportGeoJsonResponse"
+        "422":
+          description: Validation error
+components:
+  schemas:
+    FuelModelId:
+      type: string
+      enum:
+        - FM1_SHORT_GRASS
+        - FM4_CHAPARRAL
+        - FM8_TIMBER_LITTER
+        - FM12_SLASH
+    DispatchStrategy:
+      type: string
+      enum:
+        - BALANCED
+        - VLAT_HEAVY
+        - RAPID_ATTACK
+    HealthResponse:
+      type: object
+      required: [status, service, version, engine, fuel_models_loaded]
+      properties:
+        status:
+          type: string
+          const: healthy
+        service:
+          type: string
+        version:
+          type: string
+        engine:
+          type: string
+        fuel_models_loaded:
+          type: integer
+    FuelModelSpec:
+      type: object
+      required:
+        - id
+        - anderson_code
+        - name_en
+        - name_vi
+        - category
+        - w0_lb_ft2
+        - w0_kg_m2
+        - sav_ft_inv
+        - bed_depth_ft
+        - bed_depth_m
+        - moisture_extinction
+        - heat_content_btu_lb
+        - particle_density_lb_ft3
+        - wind_adjustment_factor
+        - typical_behavior
+      properties:
+        id:
+          $ref: "#/components/schemas/FuelModelId"
+        anderson_code:
+          type: integer
+        name_en:
+          type: string
+        name_vi:
+          type: string
+        category:
+          type: string
+        w0_lb_ft2:
+          type: number
+        w0_kg_m2:
+          type: number
+        sav_ft_inv:
+          type: number
+        bed_depth_ft:
+          type: number
+        bed_depth_m:
+          type: number
+        moisture_extinction:
+          type: number
+        heat_content_btu_lb:
+          type: number
+        particle_density_lb_ft3:
+          type: number
+        wind_adjustment_factor:
+          type: number
+        typical_behavior:
+          type: string
+    SpreadSimulationRequest:
+      type: object
+      properties:
+        fuel_model_id:
+          $ref: "#/components/schemas/FuelModelId"
+          default: FM4_CHAPARRAL
+        wind_speed_kmh:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 24.0
+        wind_azimuth_deg:
+          type: number
+          minimum: 0
+          maximum: 360
+          default: 45.0
+        slope_deg:
+          type: number
+          minimum: 0
+          maximum: 45
+          default: 16.0
+        fuel_moisture_pct:
+          type: number
+          minimum: 2
+          maximum: 40
+          default: 7.0
+        ambient_temp_c:
+          type: number
+          minimum: 0
+          maximum: 55
+          default: 34.0
+        relative_humidity_pct:
+          type: number
+          minimum: 5
+          maximum: 95
+          default: 18.0
+        duration_minutes:
+          type: integer
+          minimum: 10
+          maximum: 360
+          default: 120
+        retardant_deployed:
+          type: boolean
+          default: true
+        retardant_drop_distance_m:
+          type: number
+          minimum: 150
+          maximum: 3000
+          default: 680.0
+        retardant_coverage_level:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 5
+    RothermelIntermediates:
+      type: object
+      required:
+        - reaction_intensity_kw_m2
+        - wind_coefficient_phi_w
+        - slope_coefficient_phi_s
+        - moisture_damping_eta_m
+        - heat_per_unit_area_kj_m2
+      properties:
+        net_fuel_load_lb_ft2:
+          type: number
+        bulk_density_lb_ft3:
+          type: number
+        packing_ratio_beta:
+          type: number
+        optimum_packing_ratio:
+          type: number
+        relative_packing_ratio:
+          type: number
+        reaction_velocity_per_min:
+          type: number
+        moisture_damping_eta_m:
+          type: number
+        mineral_damping_eta_s:
+          type: number
+        reaction_intensity_btu_ft2_min:
+          type: number
+        reaction_intensity_kw_m2:
+          type: number
+        propagating_flux_ratio_xi:
+          type: number
+        midflame_wind_ft_min:
+          type: number
+        midflame_wind_kmh:
+          type: number
+        wind_coefficient_phi_w:
+          type: number
+        slope_coefficient_phi_s:
+          type: number
+        effective_heating_number:
+          type: number
+        heat_of_preignition_btu_lb:
+          type: number
+        residence_time_min:
+          type: number
+        heat_per_unit_area_kj_m2:
+          type: number
+    TimelinePoint:
+      type: object
+      required:
+        - minute
+        - head_distance_uncontained_m
+        - head_distance_contained_m
+        - burned_area_uncontained_ha
+        - burned_area_contained_ha
+        - perimeter_uncontained_m
+        - perimeter_contained_m
+        - hectares_saved
+      properties:
+        minute:
+          type: integer
+        head_distance_uncontained_m:
+          type: number
+        head_distance_contained_m:
+          type: number
+        burned_area_uncontained_ha:
+          type: number
+        burned_area_contained_ha:
+          type: number
+        perimeter_uncontained_m:
+          type: number
+        perimeter_contained_m:
+          type: number
+        hectares_saved:
+          type: number
+    SpreadSimulationResponse:
+      type: object
+      required:
+        - fuel_model
+        - extinguished
+        - rate_of_spread_m_min
+        - byram_intensity_kw_m
+        - flame_length_m
+        - spotting_distance_m
+        - suppression_class
+        - intermediates
+        - timeline
+        - sha256_digest
+      properties:
+        fuel_model:
+          $ref: "#/components/schemas/FuelModelSpec"
+        extinguished:
+          type: boolean
+        rate_of_spread_m_min:
+          type: number
+        rate_of_spread_km_h:
+          type: number
+        backing_ros_m_min:
+          type: number
+        flanking_ros_m_min:
+          type: number
+        byram_intensity_kw_m:
+          type: number
+        flame_length_m:
+          type: number
+        spotting_distance_m:
+          type: number
+        spot_ignition_probability:
+          type: number
+        length_to_breadth_ratio:
+          type: number
+        suppression_class:
+          type: string
+          enum: [DIRECT_HAND, DOZER_SEAT, LAT_VLAT_INDIRECT, EXTREME_CROWN]
+        final_head_distance_uncontained_m:
+          type: number
+        final_head_distance_contained_m:
+          type: number
+        final_area_uncontained_ha:
+          type: number
+        final_area_contained_ha:
+          type: number
+        hectares_saved:
+          type: number
+        containment_effectiveness_pct:
+          type: number
+        intermediates:
+          $ref: "#/components/schemas/RothermelIntermediates"
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelinePoint"
+        sha256_digest:
+          type: string
+    TankerDispatchRequest:
+      type: object
+      properties:
+        fuel_model_id:
+          $ref: "#/components/schemas/FuelModelId"
+        wind_speed_kmh:
+          type: number
+          minimum: 0
+          maximum: 100
+        slope_deg:
+          type: number
+          minimum: 0
+          maximum: 45
+        fuel_moisture_pct:
+          type: number
+          minimum: 2
+          maximum: 40
+        ambient_temp_c:
+          type: number
+          minimum: 0
+          maximum: 55
+        relative_humidity_pct:
+          type: number
+          minimum: 5
+          maximum: 95
+        retardant_drop_distance_m:
+          type: number
+          minimum: 150
+          maximum: 3000
+        retardant_coverage_level:
+          type: integer
+          minimum: 1
+          maximum: 8
+        airtanker_base_distance_km:
+          type: number
+          minimum: 5
+          maximum: 250
+        strategy:
+          $ref: "#/components/schemas/DispatchStrategy"
+    TankerAllocation:
+      type: object
+      required:
+        - aircraft_id
+        - model_name
+        - role
+        - sorties
+        - capacity_liters
+        - total_retardant_liters
+        - swath_width_m
+        - line_length_per_drop_m
+        - total_line_length_m
+        - eta_first_drop_min
+        - turnaround_min
+        - estimated_cost_usd
+      properties:
+        aircraft_id:
+          type: string
+        model_name:
+          type: string
+        role:
+          type: string
+        sorties:
+          type: integer
+        capacity_liters:
+          type: integer
+        total_retardant_liters:
+          type: integer
+        swath_width_m:
+          type: number
+        line_length_per_drop_m:
+          type: number
+        total_line_length_m:
+          type: number
+        eta_first_drop_min:
+          type: number
+        turnaround_min:
+          type: number
+        estimated_cost_usd:
+          type: integer
+    TankerDispatchResponse:
+      type: object
+      required:
+        - strategy
+        - required_line_length_m
+        - deployed_line_length_m
+        - required_coverage_level
+        - applied_coverage_level
+        - barrier_holding_probability_pct
+        - containment_status
+        - allocations
+        - sha256_digest
+      properties:
+        strategy:
+          $ref: "#/components/schemas/DispatchStrategy"
+        required_line_length_m:
+          type: number
+        deployed_line_length_m:
+          type: number
+        required_coverage_level:
+          type: integer
+        applied_coverage_level:
+          type: integer
+        phos_chek_liters_per_m2:
+          type: number
+        fire_arrival_eta_min:
+          type: number
+        first_drop_eta_min:
+          type: number
+        arrival_margin_min:
+          type: number
+        spotting_breach_risk_pct:
+          type: number
+        barrier_holding_probability_pct:
+          type: number
+        containment_status:
+          type: string
+          enum: [HOLDING_HIGH, MARGINAL_REINFORCE, BREACH_LIKELY]
+        total_sorties:
+          type: integer
+        total_retardant_liters:
+          type: integer
+        total_mission_cost_usd:
+          type: integer
+        allocations:
+          type: array
+          items:
+            $ref: "#/components/schemas/TankerAllocation"
+        tactical_recommendation:
+          type: string
+        sha256_digest:
+          type: string
+    ExportGeoJsonRequest:
+      allOf:
+        - $ref: "#/components/schemas/SpreadSimulationRequest"
+        - type: object
+          properties:
+            origin_lat:
+              type: number
+              minimum: -80
+              maximum: 80
+              default: 38.742
+            origin_lon:
+              type: number
+              minimum: -180
+              maximum: 180
+              default: -120.418
+            incident_name:
+              type: string
+              minLength: 3
+              maxLength: 64
+              default: SIERRA-RIDGE-048
+    ExportGeoJsonResponse:
+      type: object
+      required: [incident_name, cap_alert, geojson, summary, sha256_digest]
+      properties:
+        incident_name:
+          type: string
+        cap_alert:
+          type: object
+        geojson:
+          type: object
+        summary:
+          type: object
+        sha256_digest:
+          type: string

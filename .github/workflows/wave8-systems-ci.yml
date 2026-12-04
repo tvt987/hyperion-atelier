@@ -1,0 +1,105 @@
+name: Wave 8 Monorepo Systems CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "systems/**"
+      - ".github/workflows/wave8-systems-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "wave8-systems-ci-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  dotnet-backends:
+    name: .NET 10 Backend (${{ matrix.slug }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - slug: chrono-consensus-bft
+            service: bft-consensus-dotnet
+    defaults:
+      run:
+        working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run xUnit Test Suite (Release)
+        run: dotnet test --configuration Release --nologo
+
+  python-backends:
+    name: Python 3.12 Backend (${{ matrix.slug }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - slug: pyro-wildfire-twin
+            service: wildfire-physics-python
+          - slug: cortex-neuro-bci
+            service: neuro-dsp-python
+          - slug: stratos-drone-swarm
+            service: swarm-autonomy-python
+    defaults:
+      run:
+        working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: systems/${{ matrix.slug }}/services/${{ matrix.service }}/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+
+      - name: Run pytest suite
+        run: PYTHONPATH=. pytest -q
+
+  web-frontends:
+    name: Web Frontend (${{ matrix.slug }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        slug:
+          - pyro-wildfire-twin
+          - cortex-neuro-bci
+          - stratos-drone-swarm
+          - chrono-consensus-bft
+    defaults:
+      run:
+        working-directory: systems/${{ matrix.slug }}/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: systems/${{ matrix.slug }}/web/package-lock.json
+
+      - name: Install, Test & Build Web Frontend
+        run: |
+          npm ci
+          npm test
+          npm run build

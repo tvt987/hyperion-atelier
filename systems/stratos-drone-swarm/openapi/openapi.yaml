@@ -1,0 +1,296 @@
+openapi: 3.1.0
+info:
+  title: Stratos Drone Swarm Autonomy API
+  version: 3.0.0
+  description: >
+    Deterministic 3D Reynolds Boids and ORCA reciprocal velocity obstacle collision avoidance
+    engine, GPS-denied UWB multilateration SLAM covariance estimator, decentralized Raft/Gossip
+    formation consensus with Byzantine/jammed node isolation, and QGroundControl MAVLink v2
+    mission exporter for 16-64 autonomous UAVs.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:8051
+    description: Local Stratos Swarm Autonomy FastAPI service
+tags:
+  - name: System
+    description: Service health and deterministic engine capability metadata
+  - name: Formations
+    description: Tactical 3D swarm formation geometries and altitude bands
+  - name: Simulation
+    description: Full multi-agent Boids + 3D ORCA + UWB SLAM + consensus simulation
+  - name: Anti-Jamming
+    description: RF jamming dome injection and pre/post resilience delta analysis
+  - name: MAVLink
+    description: Standards-compliant QGroundControl .plan / MAVLink v2 mission exporter
+paths:
+  /api/v1/health:
+    get:
+      tags: [System]
+      summary: Check Stratos autonomy service health
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service operational telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/formations:
+    get:
+      tags: [Formations]
+      summary: List supported 3D tactical swarm formations
+      operationId: listFormations
+      responses:
+        "200":
+          description: Catalog of V-Wedge, Geodesic Dome, Search Grid, and Orbit Ring formations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormationsCatalogResponse"
+  /api/v1/simulate-swarm:
+    post:
+      tags: [Simulation]
+      summary: Execute deterministic 3D Boids + ORCA + UWB SLAM + Consensus simulation
+      operationId: simulateSwarm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwarmSimulationRequest"
+      responses:
+        "200":
+          description: Full deterministic swarm state, UWB covariance, consensus summary, and telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwarmSimulationResponse"
+        "422":
+          description: Validation error on fleet bounds, formation ID, or Byzantine budget
+  /api/v1/inject-jamming:
+    post:
+      tags: [Anti-Jamming]
+      summary: Inject RF jamming dome and Byzantine fault against clean baseline
+      operationId: injectJamming
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InjectJammingRequest"
+      responses:
+        "200":
+          description: Baseline vs jammed localization RMSE, ORCA reroute interventions, and quarantine report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InjectJammingResponse"
+        "422":
+          description: Validation error on jamming power, radius, or fleet bounds
+  /api/v1/export-mavlink:
+    post:
+      tags: [MAVLink]
+      summary: Export QGroundControl .plan and MAVLink v2 mission JSON with NFZ geofence
+      operationId: exportMavlink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportMavlinkRequest"
+      responses:
+        "200":
+          description: Deterministic QGroundControl .plan JSON with SHA-256 checksum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportMavlinkResponse"
+        "422":
+          description: Validation error on WGS-84 datum coordinates or mission bounds
+components:
+  schemas:
+    FormationType:
+      type: string
+      enum: [v_wedge, geodesic_dome, search_grid, orbit_ring]
+    NavMode:
+      type: string
+      enum: [GPS_FUSED, UWB_SLAM_FALLBACK, DEAD_RECKONING_GUARD]
+    ConsensusRole:
+      type: string
+      enum: [LEADER, FOLLOWER, CANDIDATE, QUARANTINED]
+    Vec3:
+      type: object
+      required: [x, y, z]
+      properties:
+        x: { type: number }
+        y: { type: number }
+        z: { type: number }
+    JammingConfig:
+      type: object
+      properties:
+        enabled: { type: boolean, default: true }
+        center: { $ref: "#/components/schemas/Vec3" }
+        radius_m: { type: number, minimum: 8.0, maximum: 80.0, default: 26.0 }
+        power_dbm: { type: number, minimum: 15.0, maximum: 65.0, default: 44.0 }
+        activation_step: { type: integer, minimum: 0, maximum: 200, default: 12 }
+    SwarmSimulationRequest:
+      type: object
+      properties:
+        drone_count: { type: integer, minimum: 16, maximum: 64, default: 32 }
+        formation: { $ref: "#/components/schemas/FormationType", default: v_wedge }
+        steps: { type: integer, minimum: 10, maximum: 120, default: 48 }
+        dt: { type: number, minimum: 0.05, maximum: 0.5, default: 0.15 }
+        safety_radius_m: { type: number, minimum: 2.0, maximum: 12.0, default: 4.2 }
+        max_speed_mps: { type: number, minimum: 5.0, maximum: 28.0, default: 14.0 }
+        uwb_range_m: { type: number, minimum: 20.0, maximum: 90.0, default: 46.0 }
+        jamming: { $ref: "#/components/schemas/JammingConfig" }
+        byzantine_count: { type: integer, minimum: 0, maximum: 12, default: 2 }
+        seed: { type: integer, minimum: 1, default: 51042 }
+    InjectJammingRequest:
+      type: object
+      properties:
+        drone_count: { type: integer, minimum: 16, maximum: 64, default: 32 }
+        formation: { $ref: "#/components/schemas/FormationType", default: v_wedge }
+        jamming_center: { $ref: "#/components/schemas/Vec3" }
+        jamming_radius_m: { type: number, minimum: 8.0, maximum: 80.0, default: 28.0 }
+        jamming_power_dbm: { type: number, minimum: 15.0, maximum: 65.0, default: 48.0 }
+        byzantine_count: { type: integer, minimum: 0, maximum: 12, default: 3 }
+        safety_radius_m: { type: number, minimum: 2.0, maximum: 12.0, default: 4.2 }
+        steps: { type: integer, minimum: 12, maximum: 100, default: 40 }
+        seed: { type: integer, minimum: 1, default: 51042 }
+    ExportMavlinkRequest:
+      type: object
+      properties:
+        drone_count: { type: integer, minimum: 16, maximum: 64, default: 32 }
+        formation: { $ref: "#/components/schemas/FormationType", default: v_wedge }
+        home_lat: { type: number, minimum: -89.9, maximum: 89.9, default: 37.4275 }
+        home_lon: { type: number, minimum: -180.0, maximum: 180.0, default: -122.1697 }
+        home_alt_m: { type: number, minimum: -100.0, maximum: 5000.0, default: 12.0 }
+        cruise_speed_mps: { type: number, minimum: 4.0, maximum: 25.0, default: 12.0 }
+        jamming: { $ref: "#/components/schemas/JammingConfig" }
+        safety_radius_m: { type: number, minimum: 2.0, maximum: 12.0, default: 4.2 }
+        byzantine_count: { type: integer, minimum: 0, maximum: 12, default: 2 }
+        seed: { type: integer, minimum: 1, default: 51042 }
+    CovarianceSummary:
+      type: object
+      required: [p_xx_cm2, p_yy_cm2, p_zz_cm2, trace_cm2, rmse_cm, gdop, hdop, vdop, active_anchors, mesh_links_count]
+      properties:
+        p_xx_cm2: { type: number }
+        p_yy_cm2: { type: number }
+        p_zz_cm2: { type: number }
+        trace_cm2: { type: number }
+        rmse_cm: { type: number }
+        gdop: { type: number }
+        hdop: { type: number }
+        vdop: { type: number }
+        active_anchors: { type: integer }
+        mesh_links_count: { type: integer }
+    ConsensusSummary:
+      type: object
+      required: [protocol, term, leader_id, formation_epoch, total_nodes, healthy_nodes, jammed_nodes, quarantined_nodes, max_byzantine_tolerable, quorum_required, quorum_achieved, quorum_safe, gossip_convergence_ms, events]
+      properties:
+        protocol: { type: string }
+        term: { type: integer }
+        leader_id: { type: string }
+        formation_epoch: { type: integer }
+        total_nodes: { type: integer }
+        healthy_nodes: { type: integer }
+        jammed_nodes: { type: integer }
+        quarantined_nodes: { type: integer }
+        max_byzantine_tolerable: { type: integer }
+        quorum_required: { type: integer }
+        quorum_achieved: { type: integer }
+        quorum_safe: { type: boolean }
+        gossip_convergence_ms: { type: number }
+        events:
+          type: array
+          items:
+            type: object
+    HealthResponse:
+      type: object
+      required: [status, service, engine_version, supported_formations, min_drones, max_drones, deterministic_prng, capabilities]
+      properties:
+        status: { type: string }
+        service: { type: string }
+        engine_version: { type: string }
+        supported_formations:
+          type: array
+          items: { $ref: "#/components/schemas/FormationType" }
+        min_drones: { type: integer }
+        max_drones: { type: integer }
+        deterministic_prng: { type: string }
+        capabilities:
+          type: array
+          items: { type: string }
+    FormationsCatalogResponse:
+      type: object
+      required: [formations]
+      properties:
+        formations:
+          type: array
+          items:
+            type: object
+    SwarmSimulationResponse:
+      type: object
+      required: [engine_version, formation, drone_count, steps_executed, dt, seed, safety_radius_m, collision_free, min_separation_overall_m, total_orca_interventions, final_formation_error_m, gps_rmse_final_cm, uwb_slam_rmse_final_cm, uwb_improvement_ratio, avg_battery_pct, fleet_endurance_min, uwb_covariance, consensus, drones, uwb_links, telemetry]
+      properties:
+        engine_version: { type: string }
+        formation: { $ref: "#/components/schemas/FormationType" }
+        drone_count: { type: integer }
+        steps_executed: { type: integer }
+        dt: { type: number }
+        seed: { type: integer }
+        safety_radius_m: { type: number }
+        collision_free: { type: boolean }
+        min_separation_overall_m: { type: number }
+        total_orca_interventions: { type: integer }
+        final_formation_error_m: { type: number }
+        gps_rmse_final_cm: { type: number }
+        uwb_slam_rmse_final_cm: { type: number }
+        uwb_improvement_ratio: { type: number }
+        avg_battery_pct: { type: number }
+        fleet_endurance_min: { type: number }
+        uwb_covariance: { $ref: "#/components/schemas/CovarianceSummary" }
+        consensus: { $ref: "#/components/schemas/ConsensusSummary" }
+        drones: { type: array, items: { type: object } }
+        uwb_links: { type: array, items: { type: object } }
+        telemetry: { type: array, items: { type: object } }
+    InjectJammingResponse:
+      type: object
+      required: [formation, drone_count, jamming_center, jamming_radius_m, jamming_power_dbm, baseline_min_separation_m, jammed_min_separation_m, collision_free_under_jamming, orca_reroute_interventions, baseline_gps_rmse_cm, jammed_gps_rmse_cm, jammed_uwb_slam_rmse_cm, localization_resilience_gain_x, drones_in_uwb_fallback, quarantined_byzantine_ids, leader_failover_occurred, active_leader_id, consensus_term, quorum_safe, uwb_covariance, telemetry]
+      properties:
+        formation: { $ref: "#/components/schemas/FormationType" }
+        drone_count: { type: integer }
+        jamming_center: { $ref: "#/components/schemas/Vec3" }
+        jamming_radius_m: { type: number }
+        jamming_power_dbm: { type: number }
+        baseline_min_separation_m: { type: number }
+        jammed_min_separation_m: { type: number }
+        collision_free_under_jamming: { type: boolean }
+        orca_reroute_interventions: { type: integer }
+        baseline_gps_rmse_cm: { type: number }
+        jammed_gps_rmse_cm: { type: number }
+        jammed_uwb_slam_rmse_cm: { type: number }
+        localization_resilience_gain_x: { type: number }
+        drones_in_uwb_fallback: { type: integer }
+        quarantined_byzantine_ids: { type: array, items: { type: string } }
+        leader_failover_occurred: { type: boolean }
+        active_leader_id: { type: string }
+        consensus_term: { type: integer }
+        quorum_safe: { type: boolean }
+        uwb_covariance: { $ref: "#/components/schemas/CovarianceSummary" }
+        telemetry: { type: array, items: { type: object } }
+    ExportMavlinkResponse:
+      type: object
+      required: [format, mavlink_dialect, checksum_sha256, waypoint_count, geofence_nfz_included, formation, leader_id, consensus_term, qgc_plan]
+      properties:
+        format: { type: string }
+        mavlink_dialect: { type: string }
+        checksum_sha256: { type: string }
+        waypoint_count: { type: integer }
+        geofence_nfz_included: { type: boolean }
+        formation: { $ref: "#/components/schemas/FormationType" }
+        leader_id: { type: string }
+        consensus_term: { type: integer }
+        qgc_plan: { type: object }

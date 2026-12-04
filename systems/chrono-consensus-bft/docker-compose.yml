@@ -1,0 +1,24 @@
+services:
+  bft-consensus-api:
+    build:
+      context: ./services/bft-consensus-dotnet
+      dockerfile: Dockerfile
+    container_name: chrono-bft-api
+    ports:
+      - "5053:5053"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5053
+    restart: unless-stopped
+
+  chrono-bft-web:
+    image: node:22-alpine
+    container_name: chrono-bft-web
+    working_dir: /workspace/web
+    volumes:
+      - ./web:/workspace/web
+    command: sh -c "npm ci && npm run preview -- --host 0.0.0.0 --port 4173"
+    ports:
+      - "4173:4173"
+    depends_on:
+      - bft-consensus-api

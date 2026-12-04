@@ -1,0 +1,705 @@
+openapi: 3.1.0
+info:
+  title: Cortex Neuro BCI v3.0 — 64-Channel EEG Neural DSP API
+  version: 3.0.0
+  description: >
+    Deterministic 64-channel International 10-10 EEG neural signal processing service
+    providing zero-phase bandpass (0.5-45 Hz) and 50/60 Hz notch filtering, Welch FFT
+    spectral bandpower decomposition (Delta, Theta, Alpha/Mu, Beta, Gamma), Ramoser
+    Common Spatial Patterns (CSP) motor imagery decoding with Wolpaw ITR, Farwell-Donchin
+    P300 oddball ERP extraction (+300ms peak), and BIDS v1.9.0 / EDF+ metadata export.
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/cortex-neuro-bci
+servers:
+  - url: http://localhost:8000
+    description: Local FastAPI Neural DSP Service
+paths:
+  /api/v1/health:
+    get:
+      summary: Neural DSP Service Health & Montage Status
+      operationId: getHealth
+      tags: [System]
+      responses:
+        "200":
+          description: Healthy service status with 64-channel montage capabilities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/analyze-eeg:
+    post:
+      summary: Run 64-Channel EEG Filtering, Welch FFT Bandpower & Cortical Topography
+      operationId: analyzeEeg
+      tags: [Spectral DSP]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeEegRequest"
+      responses:
+        "200":
+          description: 64-channel spectral telemetry, PSD curve, 8-lead waveforms, and neural arcs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeEegResponse"
+        "422":
+          description: Validation error on EEG DSP parameters
+  /api/v1/decode-motor-imagery:
+    post:
+      summary: Decode Left/Right Hand Motor Imagery via 8-Channel CSP & ERD/ERS
+      operationId: decodeMotorImagery
+      tags: [Motor Imagery CSP]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MotorImageryRequest"
+      responses:
+        "200":
+          description: CSP spatial filter weights, log-variance features, C3/C4 ERD%, accuracy & ITR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MotorImageryResponse"
+        "422":
+          description: Validation error on motor imagery parameters
+  /api/v1/p300-speller:
+    post:
+      summary: Extract P300 Oddball ERP (+300ms) & Decode 6x6 Farwell-Donchin Speller
+      operationId: runP300Speller
+      tags: [P300 Speller]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/P300SpellerRequest"
+      responses:
+        "200":
+          description: Target vs non-target ERP curve (-200..+800ms), peak latency, SNR, decoded character & ITR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/P300SpellerResponse"
+        "422":
+          description: Validation error on P300 speller parameters
+  /api/v1/export-bids:
+    post:
+      summary: Export BIDS v1.9.0 EEG JSON Sidecar, Channels TSV, Events TSV & EDF+ Header
+      operationId: exportBids
+      tags: [BIDS Export]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportBidsRequest"
+      responses:
+        "200":
+          description: BIDS v1.9.0 compliant EEG metadata bundle with SHA-256 integrity checksum
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportBidsResponse"
+        "422":
+          description: Validation error on BIDS metadata parameters
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [service, version, status, channel_count, sampling_rate_hz, montage, paradigms, deterministic_engine]
+      properties:
+        service:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+          enum: [healthy]
+        channel_count:
+          type: integer
+          example: 64
+        sampling_rate_hz:
+          type: integer
+          example: 256
+        montage:
+          type: string
+        paradigms:
+          type: array
+          items:
+            type: string
+        deterministic_engine:
+          type: boolean
+    BandPowers:
+      type: object
+      required: [delta, theta, alpha, beta, gamma]
+      properties:
+        delta:
+          type: number
+        theta:
+          type: number
+        alpha:
+          type: number
+        beta:
+          type: number
+        gamma:
+          type: number
+    AnalyzeEegRequest:
+      type: object
+      properties:
+        mental_state:
+          type: string
+          enum: [rest, left_hand, right_hand, p300_target, focus_gamma]
+          default: left_hand
+        sampling_rate_hz:
+          type: integer
+          minimum: 128
+          maximum: 512
+          default: 256
+        duration_sec:
+          type: number
+          minimum: 1.0
+          maximum: 4.0
+          default: 2.0
+        bandpass_low_hz:
+          type: number
+          minimum: 0.1
+          maximum: 10.0
+          default: 0.5
+        bandpass_high_hz:
+          type: number
+          minimum: 20.0
+          maximum: 100.0
+          default: 45.0
+        notch_hz:
+          type: integer
+          enum: [50, 60]
+          default: 50
+        enable_filters:
+          type: boolean
+          default: true
+        noise_level:
+          type: number
+          minimum: 0.05
+          maximum: 2.0
+          default: 0.35
+        line_noise_uv:
+          type: number
+          minimum: 0.0
+          maximum: 50.0
+          default: 12.0
+        seed:
+          type: integer
+          minimum: 1
+          maximum: 999999
+          default: 42
+    ChannelTelemetry:
+      type: object
+      required: [index, name, lobe, hemisphere, x, y, z, rms_uv, alpha_power, beta_power, erd_pct, p300_uv, impedance_kohm, normalized_activity, status]
+      properties:
+        index:
+          type: integer
+        name:
+          type: string
+        lobe:
+          type: string
+        hemisphere:
+          type: string
+          enum: [L, M, R]
+        x:
+          type: number
+        y:
+          type: number
+        z:
+          type: number
+        rms_uv:
+          type: number
+        alpha_power:
+          type: number
+        beta_power:
+          type: number
+        erd_pct:
+          type: number
+        p300_uv:
+          type: number
+        impedance_kohm:
+          type: number
+        normalized_activity:
+          type: number
+        status:
+          type: string
+          enum: [good, warning]
+    PsdPoint:
+      type: object
+      required: [freq_hz, power_uv2_hz, raw_power_uv2_hz]
+      properties:
+        freq_hz:
+          type: number
+        power_uv2_hz:
+          type: number
+        raw_power_uv2_hz:
+          type: number
+    WaveformLead:
+      type: object
+      required: [channel, lobe, rms_uv, samples_uv]
+      properties:
+        channel:
+          type: string
+        lobe:
+          type: string
+        rms_uv:
+          type: number
+        samples_uv:
+          type: array
+          items:
+            type: number
+    NeuralArc:
+      type: object
+      required: [source, target, strength, band]
+      properties:
+        source:
+          type: string
+        target:
+          type: string
+        strength:
+          type: number
+        band:
+          type: string
+          enum: [mu, beta, p300, gamma]
+    AnalyzeEegResponse:
+      type: object
+      required:
+        - mental_state
+        - sampling_rate_hz
+        - sample_count
+        - channel_count
+        - filters_applied
+        - bandpass_hz
+        - notch_hz
+        - notch_attenuation_db
+        - mean_impedance_kohm
+        - signal_quality_pct
+        - dominant_band
+        - peak_alpha_freq_hz
+        - global_bandpower_uv2
+        - relative_bandpower_pct
+        - psd_curve
+        - waveform_time_ms
+        - waveform_leads
+        - channels
+        - neural_arcs
+      properties:
+        mental_state:
+          type: string
+        sampling_rate_hz:
+          type: integer
+        sample_count:
+          type: integer
+        channel_count:
+          type: integer
+        filters_applied:
+          type: boolean
+        bandpass_hz:
+          type: array
+          items:
+            type: number
+        notch_hz:
+          type: integer
+        notch_attenuation_db:
+          type: number
+        mean_impedance_kohm:
+          type: number
+        signal_quality_pct:
+          type: number
+        dominant_band:
+          type: string
+        peak_alpha_freq_hz:
+          type: number
+        global_bandpower_uv2:
+          $ref: "#/components/schemas/BandPowers"
+        relative_bandpower_pct:
+          $ref: "#/components/schemas/BandPowers"
+        psd_curve:
+          type: array
+          items:
+            $ref: "#/components/schemas/PsdPoint"
+        waveform_time_ms:
+          type: array
+          items:
+            type: number
+        waveform_leads:
+          type: array
+          items:
+            $ref: "#/components/schemas/WaveformLead"
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelTelemetry"
+        neural_arcs:
+          type: array
+          items:
+            $ref: "#/components/schemas/NeuralArc"
+    MotorImageryRequest:
+      type: object
+      properties:
+        intended_class:
+          type: string
+          enum: [left_hand, right_hand, rest]
+          default: left_hand
+        trial_duration_sec:
+          type: number
+          minimum: 1.5
+          maximum: 8.0
+          default: 4.0
+        noise_level:
+          type: number
+          minimum: 0.05
+          maximum: 2.0
+          default: 0.35
+        bandpass_low_hz:
+          type: number
+          minimum: 4.0
+          maximum: 12.0
+          default: 8.0
+        bandpass_high_hz:
+          type: number
+          minimum: 18.0
+          maximum: 45.0
+          default: 30.0
+        seed:
+          type: integer
+          minimum: 1
+          maximum: 999999
+          default: 108
+    CspFilterWeight:
+      type: object
+      required: [channel, weight_left_mi, weight_right_mi, erd_pct]
+      properties:
+        channel:
+          type: string
+        weight_left_mi:
+          type: number
+        weight_right_mi:
+          type: number
+        erd_pct:
+          type: number
+    MotorImageryResponse:
+      type: object
+      required:
+        - intended_class
+        - predicted_class
+        - is_correct
+        - probabilities
+        - c3_mu_erd_pct
+        - c4_mu_erd_pct
+        - c3_beta_erd_pct
+        - c4_beta_erd_pct
+        - laterality_index
+        - csp_log_variance
+        - csp_weights
+        - estimated_accuracy
+        - itr_bits_per_min
+        - trial_duration_sec
+      properties:
+        intended_class:
+          type: string
+        predicted_class:
+          type: string
+          enum: [left_hand, right_hand, rest]
+        is_correct:
+          type: boolean
+        probabilities:
+          type: object
+          additionalProperties:
+            type: number
+        c3_mu_erd_pct:
+          type: number
+        c4_mu_erd_pct:
+          type: number
+        c3_beta_erd_pct:
+          type: number
+        c4_beta_erd_pct:
+          type: number
+        laterality_index:
+          type: number
+        csp_log_variance:
+          type: array
+          items:
+            type: number
+        csp_weights:
+          type: array
+          items:
+            $ref: "#/components/schemas/CspFilterWeight"
+        estimated_accuracy:
+          type: number
+        itr_bits_per_min:
+          type: number
+        trial_duration_sec:
+          type: number
+    P300SpellerRequest:
+      type: object
+      properties:
+        target_symbol:
+          type: string
+          minLength: 1
+          maxLength: 1
+          default: C
+        flash_repetitions:
+          type: integer
+          minimum: 1
+          maximum: 15
+          default: 6
+        stimulus_soa_ms:
+          type: integer
+          minimum: 100
+          maximum: 300
+          default: 175
+        noise_level:
+          type: number
+          minimum: 0.05
+          maximum: 2.0
+          default: 0.45
+        seed:
+          type: integer
+          minimum: 1
+          maximum: 999999
+          default: 300
+    ErpSample:
+      type: object
+      required: [time_ms, target_uv, nontarget_uv]
+      properties:
+        time_ms:
+          type: number
+        target_uv:
+          type: number
+        nontarget_uv:
+          type: number
+    P300SpellerResponse:
+      type: object
+      required:
+        - matrix
+        - target_symbol
+        - decoded_symbol
+        - target_row
+        - target_col
+        - decoded_row
+        - decoded_col
+        - is_correct
+        - confidence
+        - peak_amplitude_uv
+        - peak_latency_ms
+        - snr_db
+        - flash_repetitions
+        - stimulus_soa_ms
+        - selection_time_sec
+        - speller_accuracy
+        - itr_bits_per_min
+        - row_scores
+        - col_scores
+        - erp_waveform
+        - topography_pz_uv
+      properties:
+        matrix:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+        target_symbol:
+          type: string
+        decoded_symbol:
+          type: string
+        target_row:
+          type: integer
+        target_col:
+          type: integer
+        decoded_row:
+          type: integer
+        decoded_col:
+          type: integer
+        is_correct:
+          type: boolean
+        confidence:
+          type: number
+        peak_amplitude_uv:
+          type: number
+        peak_latency_ms:
+          type: number
+        snr_db:
+          type: number
+        flash_repetitions:
+          type: integer
+        stimulus_soa_ms:
+          type: integer
+        selection_time_sec:
+          type: number
+        speller_accuracy:
+          type: number
+        itr_bits_per_min:
+          type: number
+        row_scores:
+          type: array
+          items:
+            type: number
+        col_scores:
+          type: array
+          items:
+            type: number
+        erp_waveform:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErpSample"
+        topography_pz_uv:
+          type: number
+    ExportBidsRequest:
+      type: object
+      properties:
+        subject_id:
+          type: string
+          pattern: "^sub-[A-Za-z0-9]+$"
+          default: sub-01
+        session_id:
+          type: string
+          pattern: "^ses-[A-Za-z0-9]+$"
+          default: ses-01
+        task_name:
+          type: string
+          enum: [motor_imagery, p300_speller, resting_state]
+          default: motor_imagery
+        sampling_rate_hz:
+          type: integer
+          minimum: 128
+          maximum: 512
+          default: 256
+        bandpass_low_hz:
+          type: number
+          minimum: 0.1
+          maximum: 10.0
+          default: 0.5
+        bandpass_high_hz:
+          type: number
+          minimum: 20.0
+          maximum: 100.0
+          default: 45.0
+        notch_hz:
+          type: integer
+          enum: [50, 60]
+          default: 50
+        mental_state:
+          type: string
+          enum: [rest, left_hand, right_hand, p300_target, focus_gamma]
+          default: left_hand
+        seed:
+          type: integer
+          minimum: 1
+          maximum: 999999
+          default: 42
+    BidsChannelRow:
+      type: object
+      required: [name, type, units, low_cutoff, high_cutoff, notch, sampling_frequency, impedance_kohm, status]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+        units:
+          type: string
+        low_cutoff:
+          type: number
+        high_cutoff:
+          type: number
+        notch:
+          type: integer
+        sampling_frequency:
+          type: integer
+        impedance_kohm:
+          type: number
+        status:
+          type: string
+          enum: [good, bad]
+    BidsEventRow:
+      type: object
+      required: [onset_sec, duration_sec, trial_type, value]
+      properties:
+        onset_sec:
+          type: number
+        duration_sec:
+          type: number
+        trial_type:
+          type: string
+        value:
+          type: integer
+    EdfPlusHeader:
+      type: object
+      required: [format_version, patient_id, recording_id, num_signals, sampling_rate_hz, physical_dimension, digital_min, digital_max, physical_min_uv, physical_max_uv, prefiltering]
+      properties:
+        format_version:
+          type: string
+        patient_id:
+          type: string
+        recording_id:
+          type: string
+        num_signals:
+          type: integer
+        sampling_rate_hz:
+          type: integer
+        physical_dimension:
+          type: string
+        digital_min:
+          type: integer
+        digital_max:
+          type: integer
+        physical_min_uv:
+          type: number
+        physical_max_uv:
+          type: number
+        prefiltering:
+          type: string
+    ExportBidsResponse:
+      type: object
+      required:
+        - bids_version
+        - dataset_name
+        - eeg_json_filename
+        - channels_tsv_filename
+        - events_tsv_filename
+        - eeg_sidecar
+        - channels
+        - events
+        - edf_plus_header
+        - good_channel_count
+        - bad_channel_count
+        - sha256_checksum
+      properties:
+        bids_version:
+          type: string
+        dataset_name:
+          type: string
+        eeg_json_filename:
+          type: string
+        channels_tsv_filename:
+          type: string
+        events_tsv_filename:
+          type: string
+        eeg_sidecar:
+          type: object
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/BidsChannelRow"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/BidsEventRow"
+        edf_plus_header:
+          $ref: "#/components/schemas/EdfPlusHeader"
+        good_channel_count:
+          type: integer
+        bad_channel_count:
+          type: integer
+        sha256_checksum:
+          type: string

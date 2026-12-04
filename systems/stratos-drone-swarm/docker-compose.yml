@@ -1,0 +1,29 @@
+services:
+  swarm-autonomy:
+    build:
+      context: ./services/swarm-autonomy-python
+      dockerfile: Dockerfile
+    container_name: stratos-swarm-autonomy
+    ports:
+      - "8051:8051"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8051/api/v1/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  stratos-web:
+    image: node:22-alpine
+    container_name: stratos-web-console
+    working_dir: /workspace/web
+    volumes:
+      - ./web:/workspace/web
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173"
+    ports:
+      - "5173:5173"
+    depends_on:
+      swarm-autonomy:
+        condition: service_healthy
