@@ -96,12 +96,12 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(parseVoiceCommand('unrecognized silence')).toBeNull();
   });
 
-  it('registers all 31 live flagship production apps with unique IDs, sequential 01..31 indices, and valid URLs', () => {
-    expect(FLAGSHIP_WORKS.length).toBe(31);
+  it('registers all 41 live flagship production apps with unique IDs, sequential 01..41 indices, and valid URLs', () => {
+    expect(FLAGSHIP_WORKS.length).toBe(41);
     const ids = new Set(FLAGSHIP_WORKS.map((w) => w.id));
-    expect(ids.size).toBe(31);
+    expect(ids.size).toBe(41);
 
-    const expectedIndices = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
+    const expectedIndices = Array.from({ length: 41 }, (_, i) => String(i + 1).padStart(2, '0'));
     expect(FLAGSHIP_WORKS.map((w) => w.index)).toEqual(expectedIndices);
 
     for (const work of FLAGSHIP_WORKS) {
@@ -112,25 +112,25 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     }
   });
 
-  it('verifies all 29 full-stack monorepos (Wave 1–6) plus TVT Studio v10.0 & TVT Tools v3.0 (5,080 showcase CI)', () => {
+  it('verifies all 39 full-stack monorepos (Wave 1–7) plus TVT Studio v12.0 & TVT Tools v3.0 (6,202 showcase CI)', () => {
     const studio = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio');
     const tools = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-tools');
-    expect(studio?.version).toBe('v10.0 · Supabase RLS');
+    expect(studio?.version).toBe('v12.0 · Supabase RLS');
     expect(studio?.ciBadge).toBe('62/62 CI');
     expect(tools?.version).toBe('v3.0 · 12 Engines');
     expect(tools?.ciBadge).toBe('107/107 CI');
 
     const monorepos = FLAGSHIP_WORKS.filter((w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools');
-    expect(monorepos).toHaveLength(29);
+    expect(monorepos).toHaveLength(39);
     for (const m of monorepos) {
-      expect(m.version).toMatch(/^v[14-7]\.0 · /);
+      expect(m.version).toMatch(/^v[134-7]\.0 · /);
     }
 
     const dotnetRepos = monorepos.filter((w) => w.version.includes('.NET 10'));
     const fastapiRepos = monorepos.filter((w) => w.version.includes('FastAPI'));
-    expect(dotnetRepos).toHaveLength(19);
-    expect(fastapiRepos).toHaveLength(10);
-    expect(dotnetRepos.length + fastapiRepos.length).toBe(29);
+    expect(dotnetRepos).toHaveLength(24);
+    expect(fastapiRepos).toHaveLength(15);
+    expect(dotnetRepos.length + fastapiRepos.length).toBe(39);
 
     const totalShowcaseTests = FLAGSHIP_WORKS.reduce((sum, w) => {
       const m = w.ciBadge.match(/^(\d+)\/(\d+) CI$/);
@@ -138,7 +138,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
       expect(m?.[1]).toBe(m?.[2]);
       return sum + Number(m?.[1] ?? 0);
     }, 0);
-    expect(totalShowcaseTests).toBe(5080);
+    expect(totalShowcaseTests).toBe(6202);
   });
 
   it('verifies all 26/26 Master Interactive flagship upgrades across Waves 1–5 (20 Three.js 3D + 6 GPU Canvas/WebGL2)', () => {
@@ -259,6 +259,18 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(byId.get('tensor-roofline-studio')?.version).toBe('v1.0 · FastAPI');
     expect(byId.get('tensor-roofline-studio')?.ciBadge).toBe('15/15 CI');
     expect(byId.get('tensor-roofline-studio')?.highlightMetric).toBe('GPU Roofline · 3D HBM PagedAttn · vLLM FinOps');
+
+    // Wave 7 Deca-Flagship v3.0 Masterpieces (39/39 = 100% Master Interactive, 33 Three.js 3D, +1,122 CI tests)
+    expect(byId.get('aegis-pqc-vault')?.ciBadge).toBe('111/111 CI');
+    expect(byId.get('gridpulse-vpp-energy')?.ciBadge).toBe('106/106 CI');
+    expect(byId.get('helios-orbital-leo')?.ciBadge).toBe('100/100 CI');
+    expect(byId.get('veriflow-zk-ledger')?.ciBadge).toBe('110/110 CI');
+    expect(byId.get('stratos-ebpf-mesh')?.ciBadge).toBe('108/108 CI');
+    expect(byId.get('helix-protein-forge')?.ciBadge).toBe('112/112 CI');
+    expect(byId.get('foundry-crdt-collab')?.ciBadge).toBe('112/112 CI');
+    expect(byId.get('aether-voice-duplex')?.ciBadge).toBe('106/106 CI');
+    expect(byId.get('carbon-trace-esg')?.ciBadge).toBe('139/139 CI');
+    expect(byId.get('synth-chip-silicon')?.ciBadge).toBe('118/118 CI');
   });
 
   it('verifies all 8 locally measured production API endpoints in VERIFIED_API_BENCHMARKS (HTTP 200, ordered P50/P95/P99)', () => {
@@ -311,22 +323,22 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(DEFAULT_ACCENT_PAPER).not.toBe(DEFAULT_ACCENT_OBSIDIAN);
   });
 
-  it('surfaces v13.0 portfolio facts (32 live apps, 29/29 Master Interactive monorepos, 12 pro tools v3.0, 5,104 live CI) in AI Twin & JD Fit', () => {
-    const portfolioAns = queryDigitalTwinLocal('Tell me about your 29 monorepos and live portfolio apps');
+  it('surfaces v14.0 portfolio facts (42 live apps, 39/39 Master Interactive monorepos, 12 pro tools v3.0, 6,226 live CI) in AI Twin & JD Fit', () => {
+    const portfolioAns = queryDigitalTwinLocal('Tell me about your 39 monorepos and live portfolio apps');
     expect(portfolioAns.id).toBe('live-flagships');
-    expect(portfolioAns.title).toContain('32 Live Production Web Apps');
-    expect(portfolioAns.title).toContain('29/29 Monorepos');
+    expect(portfolioAns.title).toContain('42 Live Production Web Apps');
+    expect(portfolioAns.title).toContain('39/39 Monorepos');
     expect(portfolioAns.metrics.some((m) => m.includes('12 Free Pro Tools v3.0'))).toBe(true);
-    expect(portfolioAns.metrics.some((m) => m.includes('5,104 Live CI Tests'))).toBe(true);
+    expect(portfolioAns.metrics.some((m) => m.includes('6,226 Live CI Tests'))).toBe(true);
 
     const report = analyzeJdFit(SAMPLE_SENIOR_JD);
-    expect(report.tailoredPitch).toContain('32 live web apps');
-    expect(report.tailoredPitch).toContain('29/29 full-stack .NET 10 & FastAPI monorepos');
+    expect(report.tailoredPitch).toContain('42 live web apps');
+    expect(report.tailoredPitch).toContain('39/39 full-stack .NET 10 & FastAPI monorepos');
     expect(report.tailoredPitch).toContain('12 Free Pro Tools v3.0');
-    expect(report.tailoredPitch).toContain('5,104 live CI tests');
+    expect(report.tailoredPitch).toContain('6,226 live CI tests');
   });
 
-  it('enforces zero UI emojis across all 31 flagship showcase entries', () => {
+  it('enforces zero UI emojis across all 41 flagship showcase entries', () => {
     const emojiRe = /\p{Emoji_Presentation}/u;
     for (const work of FLAGSHIP_WORKS) {
       const combined = [
