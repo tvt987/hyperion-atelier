@@ -1,12 +1,13 @@
 /**
- * Exact 1:1 TypeScript Physics Twin for Helios Climate Grid v3.0.
- * Mirrors services/climate-grid-python/app/physics.py numerically.
+ * Exact 1:1 TypeScript Physics Twin for Helios Climate Grid v4.0.
+ * Mirrors services/climate-grid-python/app/physics.py numerically and cryptographically.
  */
 
 export const EARTH_OMEGA_RAD_S = 7.2921159e-5;
 export const EARTH_RADIUS_M = 6_371_000.0;
 export const BETZ_LIMIT = 16.0 / 27.0;
 export const SEA_LEVEL_DENSITY_KG_M3 = 1.225;
+export const TROPICAL_SURFACE_DENSITY_KG_M3 = 1.15;
 export const SCALE_HEIGHT_KM = 8.4;
 export const CUT_IN_SPEED_MS = 3.0;
 export const CUT_OUT_SPEED_MS = 25.0;
@@ -14,6 +15,9 @@ export const CLIMATOLOGY_Z500_STD_M = 95.0;
 export const ASYMPTOTIC_RMSE_M = 115.0;
 export const SKILL_ACC_THRESHOLD = 0.60;
 export const ANNUAL_HOURS_AVAILABILITY = 8760.0 * 0.88;
+export const HOLLAND_RADII_KM = [
+  0.0, 10.0, 20.0, 30.0, 40.0, 55.0, 75.0, 100.0, 140.0, 200.0, 280.0, 360.0,
+] as const;
 
 export type SynopticRegime =
   | "BLOCKING_OMEGA"
@@ -45,6 +49,13 @@ export interface EnsembleDaySkill {
   nwpCrpsM: number;
   aiCrpsM: number;
   accGain: number;
+  aiSpreadM: number;
+}
+
+export interface HollandRadialPoint {
+  radiusKm: number;
+  windMs: number;
+  pressureHpa: number;
 }
 
 export interface AtmosphereResult {
@@ -64,6 +75,9 @@ export interface AtmosphereResult {
   cyclonePeakWindKmh: number;
   cycloneRmwKm: number;
   cycloneCategory: string;
+  hollandB: number;
+  hollandPeakWindMs: number;
+  cycloneRadialProfile: HollandRadialPoint[];
   ensembleSkill: EnsembleDaySkill[];
   nwpSkillfulDays: number;
   aiSkillfulDays: number;
@@ -133,6 +147,7 @@ export interface WakeArrayResult {
 export interface GridBalanceParams {
   windCapacityGw: number;
   solarCapacityGw: number;
+  hydroCapacityGw?: number;
   bessPowerGw: number;
   bessEnergyGwh: number;
   initialSocPct: number;
@@ -150,11 +165,16 @@ export interface HourlyDispatchPoint {
   demandGw: number;
   offshoreWindGw: number;
   solarPvGw: number;
+  hydroGw: number;
   bessChargeGw: number;
   bessDischargeGw: number;
   curtailmentGw: number;
   residualFirmingGw: number;
   socPct: number;
+  socMwh: number;
+  bessChargeMwh: number;
+  bessDischargeMwh: number;
+  bessConservationErrorMwh: number;
   gridFrequencyHz: number;
 }
 
@@ -163,6 +183,7 @@ export interface GridBalanceResult {
   totalDemandGwh: number;
   totalWindGwh: number;
   totalSolarGwh: number;
+  totalHydroGwh: number;
   totalBessChargedGwh: number;
   totalBessDischargedGwh: number;
   totalCurtailmentGwh: number;
@@ -172,6 +193,7 @@ export interface GridBalanceResult {
   bessCycles: number;
   avoidedCo2Kt: number;
   endSocPct: number;
+  maxBessConservationErrorMwh: number;
   maxFrequencyDeviationMhz: number;
   gridStabilityGrade: GridStabilityGrade;
 }
@@ -202,6 +224,7 @@ export interface ExportForecastBundle {
     renewablePenetrationPct: number;
     avoidedCo2Kt: number;
     featureCount: number;
+    sha256ParityDigest: string;
   };
 }
 
@@ -238,6 +261,7 @@ export const DEFAULT_WAKE_PARAMS: WakeArrayParams = {
 export const DEFAULT_GRID_PARAMS: GridBalanceParams = {
   windCapacityGw: 6.4,
   solarCapacityGw: 4.8,
+  hydroCapacityGw: 0.0,
   bessPowerGw: 2.5,
   bessEnergyGwh: 10.0,
   initialSocPct: 45.0,
@@ -275,6 +299,51 @@ export function circleOverlapArea(r1: number, r2: number, d: number): number {
   return r1 * r1 * Math.acos(cos1) + r2 * r2 * Math.acos(cos2) - 0.5 * Math.sqrt(term);
 }
 
+/** Empirical Holland (1980) shape parameter B bounded to physical [1.0, 2.4]. */
+export function hollandShapeParameterB(pressureDeficitHpa: number): number {
+  return clamp(1.0 + 0.011 * Math.max(0.0, pressureDeficitHpa), 1.0, 2.4);
+}
+
+/** Holland (1980) gradient wind radial profile V(r) in m/s for a tropical cyclone. */
+export function hollandRadialWindMs(
+  radiusKm: number,
+  rmwKm: number,
+  pressureDeficitHpa: number,
+  coriolisFRadS: number,
+  airDensityKgM3 = TROPICAL_SURFACE_DENSITY_KG_M3,
+  hollandB?: number
+): number {
+  if (radiusKm <= 0.0 || rmwKm <= 0.0 || pressureDeficitHpa <= 0.0) {
+    return 0.0;
+  }
+  const bVal =
+    hollandB === undefined ? hollandShapeParameterB(pressureDeficitHpa) : clamp(hollandB, 1.0, 2.5);
+  const rM = radiusKm * 1000.0;
+  const rmM = rmwKm * 1000.0;
+  const dpPa = pressureDeficitHpa * 100.0;
+  const ratioB = Math.pow(rmM / rM, bVal);
+  const cyclostrophic = ((bVal * dpPa) / airDensityKgM3) * ratioB * Math.exp(-ratioB);
+  const coriolisHalf = 0.5 * rM * Math.abs(coriolisFRadS);
+  return Math.max(0.0, Math.sqrt(cyclostrophic + coriolisHalf * coriolisHalf) - coriolisHalf);
+}
+
+/** Holland (1980) axisymmetric sea-level pressure profile P(r) in hPa. */
+export function hollandRadialPressureHpa(
+  radiusKm: number,
+  rmwKm: number,
+  centralPressureHpa: number,
+  ambientPressureHpa: number,
+  hollandB?: number
+): number {
+  const deficit = Math.max(0.0, ambientPressureHpa - centralPressureHpa);
+  if (deficit <= 0.0 || radiusKm <= 0.0 || rmwKm <= 0.0) {
+    return centralPressureHpa;
+  }
+  const bVal =
+    hollandB === undefined ? hollandShapeParameterB(deficit) : clamp(hollandB, 1.0, 2.5);
+  return centralPressureHpa + deficit * Math.exp(-Math.pow(rmwKm / radiusKm, bVal));
+}
+
 export function jensenSingleWakeVelocity(
   v0: number,
   ct: number,
@@ -303,7 +372,8 @@ export function betzCappedTurbinePowerMw(
   const radius = rotorDiameterM / 2.0;
   const area = Math.PI * radius * radius;
   const yawFactor = Math.pow(Math.cos(degToRad(yawAngleDeg)), 1.88);
-  const rawMw = (0.5 * airDensityKgM3 * area * cpEff * Math.pow(velocityMs, 3) * yawFactor) / 1_000_000.0;
+  const rawMw =
+    (0.5 * airDensityKgM3 * area * cpEff * Math.pow(velocityMs, 3) * yawFactor) / 1_000_000.0;
   return Math.min(ratedPowerMw, Math.max(0.0, rawMw));
 }
 
@@ -364,6 +434,40 @@ export function simulateAtmosphere(params: AtmosphereParams): AtmosphereResult {
   const cycloneRmwKm = Math.max(18.0, 58.0 - 0.35 * cycloneDeficit);
   const cycloneCategory = classifyCyclone(cyclonePeakWindMs);
 
+  const hollandB = hollandShapeParameterB(cycloneDeficit);
+  const hollandPeakWindMs = hollandRadialWindMs(
+    cycloneRmwKm,
+    cycloneRmwKm,
+    cycloneDeficit,
+    fEff,
+    TROPICAL_SURFACE_DENSITY_KG_M3,
+    hollandB
+  );
+  const cycloneRadialProfile: HollandRadialPoint[] = HOLLAND_RADII_KM.map((rKm) => ({
+    radiusKm: roundTo(rKm, 1),
+    windMs: roundTo(
+      hollandRadialWindMs(
+        rKm,
+        cycloneRmwKm,
+        cycloneDeficit,
+        fEff,
+        TROPICAL_SURFACE_DENSITY_KG_M3,
+        hollandB
+      ),
+      2
+    ),
+    pressureHpa: roundTo(
+      hollandRadialPressureHpa(
+        rKm,
+        cycloneRmwKm,
+        params.cycloneCentralPressureHpa,
+        params.ambientPressureHpa,
+        hollandB
+      ),
+      2
+    ),
+  }));
+
   const meanderAmpDeg =
     10.0 * Math.pow(5.0 / params.rossbyWavenumber, 0.6) * (1.0 + 0.0015 * cycloneDeficit);
   const meanderAmpM = meanderAmpDeg * 111_120.0;
@@ -396,6 +500,7 @@ export function simulateAtmosphere(params: AtmosphereParams): AtmosphereResult {
 
     const nwpAcc = clamp(1.0 - 0.5 * Math.pow(nwpRmse / CLIMATOLOGY_Z500_STD_M, 2), 0.05, 0.998);
     const aiAcc = clamp(1.0 - 0.5 * Math.pow(aiRmse / CLIMATOLOGY_Z500_STD_M, 2), 0.05, 0.998);
+    const aiSpread = aiRmse * (0.72 + 0.14 / Math.sqrt(params.ensembleMembers / 10.0));
 
     nwpAccPts.push([day, nwpAcc]);
     aiAccPts.push([day, aiAcc]);
@@ -413,6 +518,7 @@ export function simulateAtmosphere(params: AtmosphereParams): AtmosphereResult {
       nwpCrpsM: roundTo(nwpRmse * 0.56, 2),
       aiCrpsM: roundTo(aiRmse * 0.54, 2),
       accGain: roundTo(aiAcc - nwpAcc, 4),
+      aiSpreadM: roundTo(aiSpread, 2),
     });
   }
 
@@ -436,6 +542,9 @@ export function simulateAtmosphere(params: AtmosphereParams): AtmosphereResult {
     cyclonePeakWindKmh: roundTo(cyclonePeakWindKmh, 2),
     cycloneRmwKm: roundTo(cycloneRmwKm, 1),
     cycloneCategory,
+    hollandB: roundTo(hollandB, 4),
+    hollandPeakWindMs: roundTo(hollandPeakWindMs, 2),
+    cycloneRadialProfile,
     ensembleSkill,
     nwpSkillfulDays,
     aiSkillfulDays,
@@ -615,6 +724,7 @@ export function simulateWakeArray(params: WakeArrayParams): WakeArrayResult {
 }
 
 export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
+  const hydroCapGw = params.hydroCapacityGw ?? 0.0;
   const rawDemand: number[] = [];
   for (let h = 0; h < 24; h++) {
     rawDemand.push(
@@ -641,13 +751,16 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
   let totalDemand = 0.0;
   let totalWind = 0.0;
   let totalSolar = 0.0;
+  let totalHydro = 0.0;
   let totalCharged = 0.0;
   let totalDischarged = 0.0;
   let totalCurtailment = 0.0;
   let totalResidual = 0.0;
   let maxFreqDevMhz = 0.0;
+  let maxBessErrMwh = 0.0;
 
   for (let h = 0; h < 24; h++) {
+    const prevSocGwh = socGwh;
     const demandGw = params.peakDemandGw * (rawDemand[h] / peakRaw);
     const windMod = clamp(
       params.windCapacityFactor *
@@ -662,8 +775,10 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
 
     const elev = h >= 6 && h <= 18 ? Math.pow(Math.sin((Math.PI * (h - 6.0)) / 12.0), 1.35) : 0.0;
     const solarGw = params.solarCapacityGw * elev * cloudFactor * 0.88;
+    const hydroGw =
+      hydroCapGw > 0.0 ? hydroCapGw * (0.68 + 0.24 * (rawDemand[h] / peakRaw)) : 0.0;
 
-    const netBal = windGw + solarGw - demandGw;
+    const netBal = windGw + solarGw + hydroGw - demandGw;
     let bessCharge = 0.0;
     let bessDischarge = 0.0;
     let curtailment = 0.0;
@@ -682,6 +797,12 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
       residual = Math.max(0.0, deficit - bessDischarge);
     }
 
+    const bessErrMwh = Math.abs(
+      (socGwh - prevSocGwh) * 1000.0 -
+        (etaOneWay * bessCharge * 1000.0 - (bessDischarge * 1000.0) / etaOneWay)
+    );
+    maxBessErrMwh = Math.max(maxBessErrMwh, bessErrMwh);
+
     const socPct = (socGwh / params.bessEnergyGwh) * 100.0;
     const freqDevHz = clamp(curtailment * 0.004 - residual * 0.014, -0.18, 0.18);
     const freqHz = 50.0 + freqDevHz;
@@ -690,6 +811,7 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
     totalDemand += demandGw;
     totalWind += windGw;
     totalSolar += solarGw;
+    totalHydro += hydroGw;
     totalCharged += bessCharge;
     totalDischarged += bessDischarge;
     totalCurtailment += curtailment;
@@ -700,18 +822,23 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
       demandGw: roundTo(demandGw, 3),
       offshoreWindGw: roundTo(windGw, 3),
       solarPvGw: roundTo(solarGw, 3),
+      hydroGw: roundTo(hydroGw, 3),
       bessChargeGw: roundTo(bessCharge, 3),
       bessDischargeGw: roundTo(bessDischarge, 3),
       curtailmentGw: roundTo(curtailment, 3),
       residualFirmingGw: roundTo(residual, 3),
       socPct: roundTo(socPct, 2),
+      socMwh: roundTo(socGwh * 1000.0, 4),
+      bessChargeMwh: roundTo(bessCharge * 1000.0, 4),
+      bessDischargeMwh: roundTo(bessDischarge * 1000.0, 4),
+      bessConservationErrorMwh: roundTo(bessErrMwh, 6),
       gridFrequencyHz: roundTo(freqHz, 4),
     });
   }
 
   const cleanServed = Math.max(0.0, totalDemand - totalResidual);
   const renewablePenetrationPct = totalDemand > 0 ? (cleanServed / totalDemand) * 100.0 : 0.0;
-  const totalReGen = totalWind + totalSolar;
+  const totalReGen = totalWind + totalSolar + totalHydro;
   const curtailmentRatePct = totalReGen > 1e-6 ? (totalCurtailment / totalReGen) * 100.0 : 0.0;
   const bessCycles = totalDischarged / params.bessEnergyGwh;
   const avoidedCo2Kt = cleanServed * 0.42;
@@ -729,6 +856,7 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
     totalDemandGwh: roundTo(totalDemand, 2),
     totalWindGwh: roundTo(totalWind, 2),
     totalSolarGwh: roundTo(totalSolar, 2),
+    totalHydroGwh: roundTo(totalHydro, 2),
     totalBessChargedGwh: roundTo(totalCharged, 2),
     totalBessDischargedGwh: roundTo(totalDischarged, 2),
     totalCurtailmentGwh: roundTo(totalCurtailment, 2),
@@ -738,20 +866,111 @@ export function balanceGrid(params: GridBalanceParams): GridBalanceResult {
     bessCycles: roundTo(bessCycles, 3),
     avoidedCo2Kt: roundTo(avoidedCo2Kt, 2),
     endSocPct: roundTo(endSocPct, 2),
+    maxBessConservationErrorMwh: roundTo(maxBessErrMwh, 6),
     maxFrequencyDeviationMhz: roundTo(maxFreqDevMhz, 1),
     gridStabilityGrade,
   };
 }
 
-function deterministicHash16(input: string): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < input.length; i++) {
-    const ch = input.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
+// Pure FIPS 180-4 SHA-256 (synchronous, zero-dep, exact parity with Python hashlib.sha256)
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+export function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 =
+        ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^
+        ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^
+        (w[i - 15] >>> 3);
+      const s1 =
+        ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^
+        ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^
+        (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
   }
-  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((v) => v.toString(16).padStart(8, "0"))
+    .join("");
+}
+
+export function computeCanonicalParityDigest(
+  scenarioName: string,
+  geostrophicWindMs: number,
+  wakeTotalPowerMw: number,
+  renewablePenetrationPct: number
+): string {
+  const canonical = `helios-v4|${scenarioName}|${geostrophicWindMs.toFixed(2)}|${wakeTotalPowerMw.toFixed(2)}|${renewablePenetrationPct.toFixed(2)}`;
+  return sha256Hex(canonical);
 }
 
 export function buildForecastExport(
@@ -823,6 +1042,7 @@ export function buildForecastExport(
       role: "cyclone_eye",
       central_pressure_hpa: atmoParams.cycloneCentralPressureHpa,
       peak_wind_ms: atmo.cyclonePeakWindMs,
+      holland_peak_wind_ms: atmo.hollandPeakWindMs,
       rmw_km: atmo.cycloneRmwKm,
       category: atmo.cycloneCategory,
     },
@@ -844,21 +1064,27 @@ export function buildForecastExport(
     },
   });
 
-  const digest = deterministicHash16(
-    `${scenarioName}|${atmo.geostrophicWindMs}|${wake.totalPowerMw}|${grid.renewablePenetrationPct}`
+  const sha256Full = computeCanonicalParityDigest(
+    scenarioName,
+    atmo.geostrophicWindMs,
+    wake.totalPowerMw,
+    grid.renewablePenetrationPct
   );
+  const digest = sha256Full.slice(0, 16);
 
   return {
-    schemaVersion: "3.0.0",
+    schemaVersion: "4.0.0",
     scenarioName,
     generatedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     netcdfMetadata: {
       format: "NETCDF4_CLASSIC",
       conventions: "CF-1.10",
-      title: `Helios Climate Grid v3.0 Planetary & Offshore Dispatch Dataset (${scenarioName})`,
+      title: `Helios Climate Grid v4.0 Planetary & Offshore Dispatch Dataset (${scenarioName})`,
       institution: "Helios Atmospheric Observatory & Renewable Grid Twin",
-      source: "helios-climate-grid-web-twin v3.0.0",
+      source: "helios-climate-grid-web-twin v4.0.0",
       manifest_digest: digest,
+      sha256_manifest_digest: digest,
+      sha256_parity_digest: sha256Full,
       dimensions: {
         time: 24,
         lead_day: 10,
@@ -903,6 +1129,7 @@ export function buildForecastExport(
         yaw_steering_aep_gain_pct: wake.yawSteeringAepGainPct,
         ai_skillful_days: atmo.aiSkillfulDays,
         renewable_penetration_pct: grid.renewablePenetrationPct,
+        max_bess_conservation_error_mwh: grid.maxBessConservationErrorMwh,
       },
     },
     geojson: {
@@ -919,6 +1146,7 @@ export function buildForecastExport(
       renewablePenetrationPct: grid.renewablePenetrationPct,
       avoidedCo2Kt: grid.avoidedCo2Kt,
       featureCount: features.length,
+      sha256ParityDigest: sha256Full,
     },
   };
 }

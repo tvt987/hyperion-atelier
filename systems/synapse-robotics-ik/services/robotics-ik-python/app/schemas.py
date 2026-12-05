@@ -101,3 +101,28 @@ class ExportUrdfRequest(BaseModel):
     duration_s: float = Field(default=3.2, ge=0.4, le=15.0)
     samples: int = Field(default=21, ge=11, le=101)
     profile: Literal["quintic", "cubic"] = Field(default="quintic")
+
+
+class CompareSolversRequest(BaseModel):
+    target_position: list[float] = Field(default=[0.46, 0.16, 0.44], min_length=3, max_length=3)
+    target_euler_deg: list[float] = Field(default=[180.0, 0.0, 16.0], min_length=3, max_length=3)
+    seed_joints_deg: list[float] | None = Field(default=None, min_length=6, max_length=6)
+    damping: float = Field(default=0.045, ge=0.005, le=0.5)
+    orientation_weight: float = Field(default=0.35, ge=0.0, le=1.0)
+    max_iterations: int = Field(default=90, ge=5, le=250)
+
+
+class OptimizeCycleRequest(BaseModel):
+    start_position: list[float] = Field(default=[0.44, -0.28, 0.34], min_length=3, max_length=3)
+    goal_position: list[float] = Field(default=[0.44, 0.28, 0.38], min_length=3, max_length=3)
+    obstacle_center: list[float] = Field(default=[0.44, 0.0, 0.38], min_length=3, max_length=3)
+    obstacle_radius_m: float = Field(default=0.10, ge=0.02, le=0.35)
+    safety_margin_m: float = Field(default=0.04, ge=0.0, le=0.20)
+    payload_kg: float = Field(default=2.5, ge=0.5, le=12.0)
+    ambient_temp_c: float = Field(default=28.0, ge=0.0, le=60.0)
+    profile: Literal["quintic", "cubic"] = Field(default="quintic")
+    solver_mode: Literal["dls", "fabrik_hybrid"] = Field(default="dls")
+    damping: float = Field(default=0.045, ge=0.005, le=0.5)
+    max_util_limit_pct: float = Field(default=85.0, ge=25.0, le=100.0)
+    max_winding_temp_c: float = Field(default=90.0, ge=45.0, le=110.0)
+    min_clearance_mm: float = Field(default=20.0, ge=0.0, le=250.0)

@@ -151,14 +151,14 @@ describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness
       FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio')?.ciBadge.split('/')[0] ?? 0
     );
 
-    expect(systemsTests).toBe(9791);
+    expect(systemsTests).toBe(10331);
     expect(toolsTests).toBe(408);
-    expect(studioTests).toBe(93);
+    expect(studioTests).toBe(108);
     expect(systemsTests + toolsTests + studioTests).toBe(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests);
-    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10292);
-    expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(54);
-    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10346);
-    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(10516);
+    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10847);
+    expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(58);
+    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10905);
+    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(11075);
   });
 
   it('maintains Strict OWASP CSP (frame-src tvt987.github.io, zero unsafe-eval, object-src none) and zero SAST findings', () => {

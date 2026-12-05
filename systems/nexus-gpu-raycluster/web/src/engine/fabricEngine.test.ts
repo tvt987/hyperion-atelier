@@ -476,8 +476,10 @@ describe("Nexus GPU Fabric Engine — 1:1 Distributed Collective & ETTR Twin", (
     expect(ib.nodeCount).toBe(72);
     expect(ib.gpusPerNode).toBe(4);
     const parsed = JSON.parse(ib.topologyManifestJson);
-    expect(parsed.schema).toBe("nexus.gpu.raycluster/v3.0");
+    expect(parsed.schema).toBe("nexus.gpu.raycluster/v4.0");
     expect(parsed.gpuCount).toBe(288);
+    expect(ib.volcanoJobYaml).toContain("apiVersion: batch.volcano.sh/v1alpha1");
+    expect(ib.auditReportMarkdown).toContain("gb200-superpod");
   });
 
   it("matches deterministic backend parity checkpoints for default 512-GPU NVL72 config", () => {
@@ -588,5 +590,26 @@ describe("Nexus GPU Fabric Engine — 1:1 Distributed Collective & ETTR Twin", (
     expect(res.vramFitsHbm).toBe(true);
     expect(res.dpExposedCommMs).toBeGreaterThan(res.kernelComputeMs * 0.15);
     expect(res.bottleneckDiagnosis).toBe("DP_ALLREDUCE_BOUND");
+  });
+
+  it.each<[number, number]>([
+    [64, 256],
+    [256, 256],
+    [512, 256],
+    [1024, 128],
+    [2048, 64],
+  ])("computes Hierarchical NVLS+SHARP beating Ring and Tree on NVL72 IB-XDR for %d GPUs / %d MB", (gpus, msgMb) => {
+    const res = simulateAllReduce({
+      gpuCount: gpus,
+      messageSizeMb: msgMb,
+      interconnect: "IB_XDR_800",
+      nvlinkDomain: "NVLINK5_NVL72",
+      railOptimized: true,
+      ecnCongestionRatio: 0.02,
+    });
+    expect(res.hierarchicalTotalLatencyMs).toBeLessThan(res.ringTotalLatencyMs);
+    expect(res.hierarchicalTotalLatencyMs).toBeLessThan(res.treeTotalLatencyMs);
+    expect(res.hierarchicalBusBwGbs).toBeGreaterThan(res.ringBusBwGbs);
+    expect(res.optimalWithNvlsAlgorithm).toBe("HIERARCHICAL_NVLS");
   });
 });

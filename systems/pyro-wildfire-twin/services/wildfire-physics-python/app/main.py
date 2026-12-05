@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .models import (
     ExportGeoJsonRequest,
     ExportGeoJsonResponse,
+    ForecastUncertaintyResponse,
     FuelModelSpec,
     HealthResponse,
     SpreadSimulationRequest,
@@ -16,6 +17,7 @@ from .models import (
     TankerDispatchResponse,
 )
 from .physics import (
+    compute_forecast_uncertainty,
     dispatch_tankers,
     export_incident_geojson,
     list_fuel_models,
@@ -77,3 +79,8 @@ def post_dispatch_tankers(payload: TankerDispatchRequest) -> TankerDispatchRespo
 @app.post("/api/v1/export-geojson", response_model=ExportGeoJsonResponse, tags=["Export"])
 def post_export_geojson(payload: ExportGeoJsonRequest) -> ExportGeoJsonResponse:
     return export_incident_geojson(payload)
+
+
+@app.post("/api/v1/forecast-uncertainty", response_model=ForecastUncertaintyResponse, tags=["Simulation"])
+def post_forecast_uncertainty(payload: SpreadSimulationRequest) -> ForecastUncertaintyResponse:
+    return compute_forecast_uncertainty(payload)

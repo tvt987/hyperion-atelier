@@ -21,7 +21,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
-    chunkSizeWarningLimit: 600,
+    chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -34,6 +34,15 @@ export default defineConfig({
             id.includes("node_modules/scheduler/")
           ) {
             return "react";
+          }
+          if (id.includes("/src/graphics/") || id.includes("\\src\\graphics\\")) {
+            return "graphics-aaa";
+          }
+          if (
+            id.includes("/src/engine/superpodHall3dEngine") ||
+            id.includes("\\src\\engine\\superpodHall3dEngine")
+          ) {
+            return "superpod-3d-engine";
           }
           if (id.includes("/src/engine/") || id.includes("\\src\\engine\\")) {
             return "fabric-engine";

@@ -20,7 +20,7 @@ def test_health_endpoint_returns_200_metadata() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["service"] == "synapse-robotics-ik"
-    assert body["version"] == "3.0.0"
+    assert body["version"] == "4.0.0"
     assert body["dof"] == 6
     assert "dls" in body["solvers"]
     assert "fabrik_hybrid" in body["solvers"]

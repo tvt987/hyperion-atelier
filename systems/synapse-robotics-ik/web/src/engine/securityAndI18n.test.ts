@@ -41,29 +41,32 @@ function collectStringValues(obj: unknown): string[] {
 }
 
 describe('OWASP Security, Strict CSP & Zero-SAST Compliance', () => {
-  it('enforces strict CSP meta tag with zero unsafe-eval in index.html', () => {
+  it('enforces strict CSP meta tag with zero unsafe-eval and zero localhost fetch leaks in index.html', () => {
     const html = fs.readFileSync(path.join(WEB_ROOT, 'index.html'), 'utf-8');
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).toContain("default-src 'self'");
     expect(html).toContain("script-src 'self'");
+    expect(html).toContain("connect-src 'self'");
     expect(html).toContain("object-src 'none'");
     expect(html).not.toContain('unsafe-eval');
     expect(html).not.toContain('cdn.jsdelivr');
     expect(html).not.toContain('fonts.googleapis.com');
   });
 
-  it('configures Vite base path to /synapse-robotics-ik/ and manualChunks splitting', () => {
+  it('configures Vite base path to /synapse-robotics-ik/ and Wave 11 manualChunks splitting', () => {
     const viteCfg = fs.readFileSync(path.join(WEB_ROOT, 'vite.config.ts'), 'utf-8');
     expect(viteCfg).toContain("base: '/synapse-robotics-ik/'");
     expect(viteCfg).toContain('manualChunks');
     expect(viteCfg).toContain('three-vendor');
+    expect(viteCfg).toContain('graphics-aaa');
+    expect(viteCfg).toContain('workbench-deep');
     expect(viteCfg).toContain('react-vendor');
     expect(viteCfg).toContain('robotics-engine');
   });
 
   it('contains zero dangerous DOM/JS sinks across all source files', () => {
     const files = collectSourceFiles(SRC_ROOT);
-    expect(files.length).toBeGreaterThanOrEqual(7);
+    expect(files.length).toBeGreaterThanOrEqual(12);
     const forbiddenPatterns = [
       /\bdangerouslySetInnerHTML\b/,
       /\.innerHTML\s*=/,
@@ -94,7 +97,7 @@ describe('Bilingual EN/VI Parity, Precision Ceramic Palette & Zero-Emoji/Dingbat
   it('maintains 100% identical nested key structure between EN and VI dictionaries', () => {
     const enKeys = flattenKeys(TRANSLATIONS.en);
     const viKeys = flattenKeys(TRANSLATIONS.vi);
-    expect(enKeys.length).toBeGreaterThan(100);
+    expect(enKeys.length).toBeGreaterThan(140);
     expect(viKeys).toEqual(enKeys);
   });
 
@@ -125,14 +128,15 @@ describe('Bilingual EN/VI Parity, Precision Ceramic Palette & Zero-Emoji/Dingbat
     expect(css).toContain('#dc2626');
   });
 
-  it('defines exact English and distinct Vietnamese tab labels for all 4 tabs', () => {
-    expect(TRANSLATIONS.en.tabs.arm3d).toBe('01 3D 6-DOF Arm & IK');
-    expect(TRANSLATIONS.en.tabs.trajectory).toBe('02 Trajectory & Obstacles');
-    expect(TRANSLATIONS.en.tabs.torque).toBe('03 Joint Torque & Singularity');
-    expect(TRANSLATIONS.en.tabs.exportUrdf).toBe('04 URDF / ROS 2 Export');
-    expect(TRANSLATIONS.vi.tabs.arm3d).not.toBe(TRANSLATIONS.en.tabs.arm3d);
-    expect(TRANSLATIONS.vi.tabs.trajectory).not.toBe(TRANSLATIONS.en.tabs.trajectory);
-    expect(TRANSLATIONS.vi.tabs.torque).not.toBe(TRANSLATIONS.en.tabs.torque);
-    expect(TRANSLATIONS.vi.tabs.exportUrdf).not.toBe(TRANSLATIONS.en.tabs.exportUrdf);
+  it('defines distinct EN and VI labels for all 4 persistent CAD inspector sections and 6 waypoints', () => {
+    expect(TRANSLATIONS.en.inspectorTabs.ikDiff).toBe('IK & A/B Diff');
+    expect(TRANSLATIONS.en.inspectorTabs.optimizer).toBe('Optimizer');
+    expect(TRANSLATIONS.en.inspectorTabs.torqueT06).toBe('Torque & T06');
+    expect(TRANSLATIONS.en.inspectorTabs.exportCert).toBe('Export & Cert');
+    expect(TRANSLATIONS.vi.inspectorTabs.ikDiff).not.toBe(TRANSLATIONS.en.inspectorTabs.ikDiff);
+    expect(TRANSLATIONS.vi.inspectorTabs.optimizer).not.toBe(TRANSLATIONS.en.inspectorTabs.optimizer);
+    expect(TRANSLATIONS.vi.inspectorTabs.torqueT06).not.toBe(TRANSLATIONS.en.inspectorTabs.torqueT06);
+    expect(TRANSLATIONS.vi.inspectorTabs.exportCert).not.toBe(TRANSLATIONS.en.inspectorTabs.exportCert);
+    expect(Object.keys(TRANSLATIONS.en.viewport.waypoints)).toHaveLength(6);
   });
 });

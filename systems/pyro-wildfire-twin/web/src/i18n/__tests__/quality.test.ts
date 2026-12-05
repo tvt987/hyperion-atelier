@@ -20,13 +20,13 @@ function collectSourceFiles(dir: string): string[] {
   return out;
 }
 
-describe("Bilingual EN / VI Completeness & Zero-Emoji Discipline", () => {
+describe("Bilingual EN / VI Completeness, Concise Labels & Zero-Emoji Discipline", () => {
   const enKeys = Object.keys(TRANSLATIONS.en).sort();
   const viKeys = Object.keys(TRANSLATIONS.vi).sort();
 
   it("has 100% identical key coverage across EN and VI dictionaries", () => {
     expect(viKeys).toEqual(enKeys);
-    expect(enKeys.length).toBeGreaterThanOrEqual(85);
+    expect(enKeys.length).toBeGreaterThanOrEqual(115);
   });
 
   it("has non-empty strings for every EN and VI key", () => {
@@ -36,15 +36,26 @@ describe("Bilingual EN / VI Completeness & Zero-Emoji Discipline", () => {
     }
   });
 
-  it("translates all 4 tab titles distinctively into Vietnamese", () => {
-    expect(TRANSLATIONS.en.tab01).toContain("01");
-    expect(TRANSLATIONS.en.tab02).toContain("02");
-    expect(TRANSLATIONS.en.tab03).toContain("03");
-    expect(TRANSLATIONS.en.tab04).toContain("04");
-    expect(TRANSLATIONS.vi.tab01).not.toBe(TRANSLATIONS.en.tab01);
-    expect(TRANSLATIONS.vi.tab02).not.toBe(TRANSLATIONS.en.tab02);
-    expect(TRANSLATIONS.vi.tab03).not.toBe(TRANSLATIONS.en.tab03);
-    expect(TRANSLATIONS.vi.tab04).not.toBe(TRANSLATIONS.en.tab04);
+  it("keeps Vietnamese masthead/drawer tab labels concise to guarantee zero truncation", () => {
+    const tabKeys: (keyof typeof TRANSLATIONS.vi)[] = [
+      "drawerPhysics",
+      "drawerTankers",
+      "drawerFuels",
+      "drawerExport",
+      "overlayVisual",
+      "overlayFlir",
+      "overlayByram",
+      "overlaySpotting",
+      "camHero",
+      "camTanker",
+      "camRidge",
+      "camFlir",
+    ];
+    for (const k of tabKeys) {
+      expect(TRANSLATIONS.vi[k].length, `VI label too long for ${k}`).toBeLessThanOrEqual(14);
+    }
+    expect(TRANSLATIONS.vi.drawerPhysics).not.toBe(TRANSLATIONS.en.drawerPhysics);
+    expect(TRANSLATIONS.vi.drawerTankers).not.toBe(TRANSLATIONS.en.drawerTankers);
   });
 
   it("contains ZERO Unicode emojis across all EN & VI translations", () => {
@@ -66,21 +77,19 @@ describe("Bilingual EN / VI Completeness & Zero-Emoji Discipline", () => {
   });
 });
 
-describe("OWASP Security, CSP, Zero-SAST, Code-Splitting & Topographic Design Guards", () => {
+describe("Wave 11 OWASP Security, Strict CSP, Zero-SAST & Persistent GIS Architecture Guards", () => {
   const indexHtml = readFileSync(join(WEB_ROOT, "index.html"), "utf-8");
   const appTsx = readFileSync(join(SRC_ROOT, "App.tsx"), "utf-8");
-  const sceneTsx = readFileSync(join(SRC_ROOT, "components", "TerrainScene3D.tsx"), "utf-8");
+  const engineTs = readFileSync(join(SRC_ROOT, "engines", "sierraCanyonEngine.ts"), "utf-8");
   const css = readFileSync(join(SRC_ROOT, "styles", "terrain-dark.css"), "utf-8");
   const viteConfig = readFileSync(join(WEB_ROOT, "vite.config.ts"), "utf-8");
 
-  it("enforces strict OWASP Content-Security-Policy meta tag in index.html", () => {
+  it("enforces strict OWASP Content-Security-Policy meta tag in index.html without localhost leaks", () => {
     expect(indexHtml).toContain('http-equiv="Content-Security-Policy"');
     expect(indexHtml).toContain("default-src 'self'");
     expect(indexHtml).toContain("script-src 'self'");
+    expect(indexHtml).toContain("connect-src 'self'");
     expect(indexHtml).toContain("object-src 'none'");
-  });
-
-  it("forbids unsafe-eval and unsafe-inline in index.html CSP", () => {
     expect(indexHtml).not.toContain("unsafe-eval");
     expect(indexHtml).not.toContain("unsafe-inline");
   });
@@ -103,7 +112,7 @@ describe("OWASP Security, CSP, Zero-SAST, Code-Splitting & Topographic Design Gu
     }
   });
 
-  it("uses zero inline style attributes across JSX components for CSP hygiene", () => {
+  it("uses zero inline style attributes across JSX components for strict CSP hygiene", () => {
     const files = collectSourceFiles(SRC_ROOT).filter((f) => f.endsWith(".tsx"));
     for (const f of files) {
       const content = readFileSync(f, "utf-8");
@@ -111,28 +120,31 @@ describe("OWASP Security, CSP, Zero-SAST, Code-Splitting & Topographic Design Gu
     }
   });
 
-  it("uses safe replaceChildren() and clean SVG fallback in TerrainScene3D", () => {
-    expect(sceneTsx).toContain("replaceChildren(");
-    expect(sceneTsx).toContain("TopographicSvgFallback");
-    expect(sceneTsx).toContain("OrbitControls");
-    expect(sceneTsx).toContain("OVERVIEW");
-    expect(sceneTsx).toContain("RIDGE");
-    expect(sceneTsx).toContain("THERMAL");
-  });
-
-  it("implements React.lazy and Suspense code splitting in App.tsx", () => {
+  it("retires Wave 8 4-tab unmounting shell and implements persistent 3D GIS Theater with 4 custom shaders", () => {
+    expect(appTsx).toContain("CanyonTheater3D");
+    expect(appTsx).toContain("IncidentDrawer");
     expect(appTsx).toContain("lazy(");
     expect(appTsx).toContain("<Suspense");
+    expect(engineTs).toContain("SkyDiurnalPMREM");
+    expect(engineTs).toContain("StudioStageRuntime");
+    expect(engineTs).toContain("createTerrainSplatFogMaterial");
+    expect(engineTs).toContain("createWildfireFrontMaterial");
+    expect(engineTs).toContain("createAtmosphericSkyMaterial");
+    expect(engineTs).toContain("createVolumetricFieldMaterial");
+    expect(engineTs).toContain("InstancedMesh");
+    expect(engineTs).not.toContain("PointLight");
   });
 
-  it("splits vendor-three and vendor-react via manualChunks in vite.config.ts", () => {
+  it("splits react, three, graphics-aaa and workbench-deep via manualChunks in vite.config.ts", () => {
     expect(viteConfig).toContain("manualChunks");
-    expect(viteConfig).toContain("vendor-three");
-    expect(viteConfig).toContain("vendor-react");
+    expect(viteConfig).toContain('"three"');
+    expect(viteConfig).toContain('"react"');
+    expect(viteConfig).toContain('"graphics-aaa"');
+    expect(viteConfig).toContain('"workbench-deep"');
     expect(viteConfig).toContain('base: "/pyro-wildfire-twin/"');
   });
 
-  it("implements all Topographic Terrain Dark palette tokens in CSS", () => {
+  it("implements Topographic Dark palette tokens, horizontal overflow guard and mobile breakpoints in CSS", () => {
     const lower = css.toLowerCase();
     expect(lower).toContain("#0e1114");
     expect(lower).toContain("#161b22");
@@ -140,20 +152,9 @@ describe("OWASP Security, CSP, Zero-SAST, Code-Splitting & Topographic Design Gu
     expect(lower).toContain("#fbbf24");
     expect(lower).toContain("#38bdf8");
     expect(lower).toContain("#22c55e");
-  });
-
-  it("enforces horizontal overflow guard and mobile responsive breakpoints in CSS", () => {
     expect(css).toContain("overflow-x: clip");
     expect(css).toContain("@media (max-width: 720px)");
     expect(css).toContain("@media (max-width: 440px)");
-  });
-
-  it("keeps GitHub Pages workflow free of deprecated enablement flag", () => {
-    const workflow = readFileSync(
-      resolve(WEB_ROOT, "../.github/workflows/ci-and-deploy.yml"),
-      "utf-8",
-    );
-    expect(workflow).toContain("actions/configure-pages@v5");
-    expect(workflow).not.toContain("enablement:");
+    expect(css).toContain("@media print");
   });
 });

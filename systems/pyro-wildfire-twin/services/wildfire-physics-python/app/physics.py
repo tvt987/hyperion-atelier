@@ -12,6 +12,7 @@ from .models import (
     DispatchStrategy,
     ExportGeoJsonRequest,
     ExportGeoJsonResponse,
+    ForecastUncertaintyResponse,
     FuelModelId,
     FuelModelSpec,
     RothermelIntermediates,
@@ -21,6 +22,7 @@ from .models import (
     TankerDispatchRequest,
     TankerDispatchResponse,
     TimelinePoint,
+    UncertaintyBandPoint,
 )
 
 # Physical constants (Rothermel 1972 INT-115 / Albini 1976 / Byram 1959 / USFS Phos-Chek)
@@ -848,5 +850,64 @@ def export_incident_geojson(req: ExportGeoJsonRequest) -> ExportGeoJsonResponse:
         cap_alert=cap_alert,
         geojson=geojson,
         summary=summary,
+        sha256_digest=digest,
+    )
+
+
+def compute_forecast_uncertainty(req: SpreadSimulationRequest) -> ForecastUncertaintyResponse:
+    """Compute 10th-90th percentile wind/moisture uncertainty envelopes over 0..duration_minutes."""
+    p10_req = req.model_copy(
+        update={
+            "wind_speed_kmh": clamp(r_fixed(req.wind_speed_kmh * 0.72, 2), 0.0, 100.0),
+            "fuel_moisture_pct": clamp(r_fixed(req.fuel_moisture_pct + 1.5, 2), 2.0, 40.0),
+        }
+    )
+    p90_req = req.model_copy(
+        update={
+            "wind_speed_kmh": clamp(r_fixed(req.wind_speed_kmh * 1.32, 2), 0.0, 100.0),
+            "fuel_moisture_pct": clamp(r_fixed(req.fuel_moisture_pct - 1.5, 2), 2.0, 40.0),
+        }
+    )
+    sim_p10 = simulate_spread(p10_req)
+    sim_p50 = simulate_spread(req)
+    sim_p90 = simulate_spread(p90_req)
+
+    bands: list[UncertaintyBandPoint] = []
+    for pt10, pt50, pt90 in zip(sim_p10.timeline, sim_p50.timeline, sim_p90.timeline):
+        bands.append(
+            UncertaintyBandPoint(
+                minute=pt50.minute,
+                p10_head_m=pt10.head_distance_uncontained_m,
+                p50_head_m=pt50.head_distance_uncontained_m,
+                p90_head_m=pt90.head_distance_uncontained_m,
+                p10_area_ha=pt10.burned_area_uncontained_ha,
+                p50_area_ha=pt50.burned_area_uncontained_ha,
+                p90_area_ha=pt90.burned_area_uncontained_ha,
+                p50_contained_area_ha=pt50.burned_area_contained_ha,
+            )
+        )
+
+    digest = canonical_sha256(
+        {
+            "fuel": req.fuel_model_id,
+            "p10_area": _fmt(sim_p10.final_area_uncontained_ha, 3),
+            "p10_ros": _fmt(sim_p10.rate_of_spread_m_min, 4),
+            "p50_area": _fmt(sim_p50.final_area_uncontained_ha, 3),
+            "p50_ros": _fmt(sim_p50.rate_of_spread_m_min, 4),
+            "p90_area": _fmt(sim_p90.final_area_uncontained_ha, 3),
+            "p90_ros": _fmt(sim_p90.rate_of_spread_m_min, 4),
+        }
+    )
+
+    return ForecastUncertaintyResponse(
+        fuel_model_id=req.fuel_model_id,
+        p10_ros_m_min=sim_p10.rate_of_spread_m_min,
+        p50_ros_m_min=sim_p50.rate_of_spread_m_min,
+        p90_ros_m_min=sim_p90.rate_of_spread_m_min,
+        p10_final_area_ha=sim_p10.final_area_uncontained_ha,
+        p50_final_area_ha=sim_p50.final_area_uncontained_ha,
+        p90_final_area_ha=sim_p90.final_area_uncontained_ha,
+        p50_contained_area_ha=sim_p50.final_area_contained_ha,
+        bands=bands,
         sha256_digest=digest,
     )

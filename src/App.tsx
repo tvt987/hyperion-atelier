@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { flushSync } from 'react-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
 import type { CommandItem } from './components/CommandPaletteModal';
 import { FlagshipCard } from './components/FlagshipCard';
 import { FlagshipDock } from './components/FlagshipDock';
@@ -140,7 +139,6 @@ export function App() {
   const scrollProgressRef = useRef<number>(0);
   const scrollVelocityRef = useRef<number>(0);
   const liveFpsPillRef = useRef<HTMLSpanElement | null>(null);
-  const lenisRef = useRef<Lenis | null>(null);
   const stopVoiceRef = useRef<(() => void) | null>(null);
 
   const speechSupported = useMemo(() => isSpeechRecognitionSupported(), []);
@@ -298,38 +296,26 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // Native CSS Scroll Progress & Velocity Tracker (Lenis retired in v19.0 for zero inertia hijack)
   useEffect(() => {
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
-
-    const lenis = new Lenis({
-      duration: 1.02,
-      smoothWheel: true,
-      wheelMultiplier: 0.95,
-    });
-    lenisRef.current = lenis;
-
-    lenis.on('scroll', (e: { progress: number; velocity: number }) => {
-      scrollProgressRef.current = e.progress;
-      scrollVelocityRef.current = e.velocity;
-      ScrollTrigger.update();
-    });
-
-    const tickerCallback = (time: number) => lenis.raf(time * 1000);
-    gsap.ticker.add(tickerCallback);
-    gsap.ticker.lagSmoothing(0);
+    let lastY = window.scrollY;
+    let lastT = performance.now();
 
     const onNativeScroll = () => {
+      const now = performance.now();
+      const y = window.scrollY;
+      const dtMs = Math.max(8, now - lastT);
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      scrollProgressRef.current = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      scrollProgressRef.current = Math.min(1, Math.max(0, y / maxScroll));
+      scrollVelocityRef.current = ((y - lastY) / dtMs) * 16.67;
+      lastY = y;
+      lastT = now;
+      ScrollTrigger.update();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
 
     return () => {
       window.removeEventListener('scroll', onNativeScroll);
-      gsap.ticker.remove(tickerCallback);
-      lenis.destroy();
-      lenisRef.current = null;
     };
   }, []);
 
@@ -337,11 +323,7 @@ export function App() {
     tactileAudio.playTick(1360);
     const el = document.getElementById(id);
     if (!el) return;
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(el, { offset: -84 });
-    } else {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
   const handleToggleAudio = useCallback(() => {
@@ -920,10 +902,10 @@ export function App() {
         {/* =================================================================== */}
         {/* 01 // ULTRA-CLEAN VISUAL HERO (ZERO PROSE PARAGRAPHS)               */}
         {/* =================================================================== */}
-        <section className="hero-ambient pt-24 pb-14 sm:pt-32 sm:pb-20 px-5 sm:px-8">
-          <div className="max-w-[1200px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            {/* Left 7 Cols: Pure Signal Kinetic Typography & Keywords */}
-            <div className="lg:col-span-7 space-y-7">
+        <section className="hero-ambient pt-[74px] pb-10 sm:pt-20 sm:pb-14 px-4 sm:px-6">
+          <div className="max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] gap-7 lg:gap-10 items-center">
+            {/* Left Editorial Column: Pure Signal Kinetic Typography & Keywords */}
+            <div className="min-w-0 space-y-5">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] font-mono-tech text-[11px] text-[var(--fg-secondary)]">
                   <span style={{ backgroundColor: 'var(--signal-ok)' }} className="w-2 h-2 rounded-full animate-pulse" />
@@ -1034,11 +1016,12 @@ export function App() {
               </div>
             </div>
 
-            {/* Right 5 Cols: Real Live Production Showcase (Zero Meaningless 3D Crystal) */}
-            <div className="lg:col-span-5">
+            {/* Right Stage: Persistent WebGL2 Wave 11 Showcase Monoliths & 67-Star Orrery */}
+            <div className="min-w-0">
               <HeroFlagshipShowcase
                 works={FLAGSHIP_WORKS}
                 lang={lang}
+                theme={theme}
                 onInspect={(workId) => openLightboxWithTransition(workId)}
               />
             </div>
@@ -1047,7 +1030,7 @@ export function App() {
           {/* Direct Executive Contact & CV Bar (Moved Up to Hero as Requested) */}
           <div
             data-testid="hero-contact-strip"
-            className="max-w-[1200px] mx-auto mt-9 px-4 py-3.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--hairline-strong)] shadow-[0_1px_3px_rgba(17,19,24,0.05)] flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+            className="max-w-[1400px] mx-auto mt-5 px-4 py-3 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--hairline-strong)] shadow-[0_1px_3px_rgba(17,19,24,0.05)] flex flex-col xl:flex-row xl:items-center justify-between gap-3"
           >
             <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
               <span className="inline-flex items-center gap-1.5 pr-1.5 font-semibold text-[var(--fg-primary)]">
@@ -1121,7 +1104,7 @@ export function App() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-7">
               <div className="min-w-0">
                 <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[var(--accent)]">
-                  01 · {lang === 'vi' ? 'Hệ Sinh Thái Live v18.0' : 'Selected Works · Living Portfolio OS'}
+                  01 · {lang === 'vi' ? 'Hệ Sinh Thái Live v19.0' : 'Selected Works · Living Portfolio OS v19.0'}
                 </span>
                 <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--fg-primary)] mt-1">
                   {lang === 'vi' ? '66 Dự Án & 36 Pro Tools' : '66 Live Showcase Cards'}
@@ -1473,7 +1456,7 @@ export function App() {
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
           <span>
-            67/67 Live Apps (60 FPS Smooth · 0 WebGL Leaks) · 64/64 Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 15 Monorepo · 64/64 OpenAPI 3.1.0 &amp; Docker · 58 Three.js 3D) · 36 Free Pro Tools v7.0 · {PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests · v18.0
+            67/67 Live Apps (Wave 11 AAA · 60 FPS Smooth · 0 WebGL Leaks) · 64/64 Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 15 Monorepo · 64/64 OpenAPI 3.1.0 &amp; Docker · 58 Three.js 3D) · 36 Free Pro Tools v8.0 · {PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests · v19.0
           </span>
         </div>
       </footer>
@@ -1541,7 +1524,7 @@ export function App() {
           >
             <div className="flex items-center justify-between pb-2.5 border-b border-[var(--hairline)]">
               <span className="font-bold tracking-wider uppercase text-[var(--fg-primary)]">
-                {lang === 'vi' ? 'Phím Tắt Nhanh · Living OS v18.0' : 'VIP Keyboard Shortcuts · Living OS v18.0'}
+                {lang === 'vi' ? 'Phím Tắt Nhanh · Living OS v19.0' : 'VIP Keyboard Shortcuts · Living OS v19.0'}
               </span>
               <button
                 type="button"

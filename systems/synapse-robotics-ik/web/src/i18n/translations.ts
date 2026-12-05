@@ -5,11 +5,15 @@ export interface Translations {
   appSubtitle: string;
   badgeStandard: string;
   presetLabel: string;
-  tabs: {
-    arm3d: string;
-    trajectory: string;
-    torque: string;
-    exportUrdf: string;
+  apiModeTwin: string;
+  apiModeLive: string;
+  lightingDaylight: string;
+  lightingNightShift: string;
+  inspectorTabs: {
+    ikDiff: string;
+    optimizer: string;
+    torqueT06: string;
+    exportCert: string;
   };
   presets: {
     cleanroom_pick: string;
@@ -47,106 +51,141 @@ export interface Translations {
     camCell: string;
     camWrist: string;
     camTop: string;
+    camIso: string;
     pause: string;
     resume: string;
     resetCam: string;
     modeSweep: string;
     modeTarget: string;
+    thermalCutawayBtn: string;
+    solverDiffBtn: string;
+    ellipsoidBtn: string;
+    sdfBtn: string;
+    toolOrbit: string;
+    toolDragTarget: string;
+    toolDragObstacle: string;
+    toolRuler: string;
     dragHint: string;
     fallbackBanner: string;
-    legendArm: string;
-    legendLaser: string;
-    legendObstacle: string;
-    legendRibbon: string;
     waypointsLabel: string;
     waypoints: {
       wp_pick: string;
+      wp_lift: string;
       wp_inspect: string;
       wp_vault: string;
+      wp_align: string;
       wp_place: string;
     };
   };
+  tree: {
+    title: string;
+    collapse: string;
+    expand: string;
+    kinematicChain: string;
+    tcpNode: string;
+    waypointSequencer: string;
+    nextWaypoint: string;
+    obstaclesSection: string;
+    obstaclePylon: string;
+    clearState: string;
+    intrusionState: string;
+  };
+  oscilloscope: {
+    title: string;
+    channelAngle: string;
+    channelVel: string;
+    channelTorque: string;
+    channelJerk: string;
+    channelTemp: string;
+    channelClearance: string;
+    stepBack: string;
+    stepForward: string;
+    shellLimit: string;
+    thermalLimit: string;
+    peakJerkLabel: string;
+    energyLabel: string;
+  };
   controls: {
     panelTitle: string;
-    panelSubtitle: string;
     solverMode: string;
     solverDls: string;
     solverFabrik: string;
+    abDiffTitle: string;
+    abResidual: string;
+    abIterations: string;
+    abCondK: string;
+    abYoshikawa: string;
+    abMaxJointDelta: string;
+    abRecommended: string;
+    abToggleGhost: string;
     profileLabel: string;
     profileQuintic: string;
     profileCubic: string;
+    targetSection: string;
+    obstacleSection: string;
     targetX: string;
     targetY: string;
     targetZ: string;
     targetYaw: string;
     dampingLambda: string;
+    oriWeight: string;
     payloadMass: string;
-    obstacleRadius: string;
-    safetyMargin: string;
-    durationS: string;
-    jointReadoutTitle: string;
-    tcpCoords: string;
-  };
-  trajectoryTab: {
-    title: string;
-    subtitle: string;
-    anglesChartTitle: string;
-    velocitiesChartTitle: string;
-    clearanceChartTitle: string;
-    obstacleControlsTitle: string;
+    ambientTemp: string;
     obsX: string;
     obsY: string;
     obsZ: string;
-    obsRadius: string;
-    obsMargin: string;
-    startLabel: string;
-    goalLabel: string;
-    collisionFree: string;
-    collisionRisk: string;
-    viaPoint: string;
-    peakVel: string;
-    minClearance: string;
+    obstacleRadius: string;
+    safetyMargin: string;
+    durationS: string;
   };
-  torqueTab: {
+  optimizer: {
     title: string;
     subtitle: string;
+    maxUtilLabel: string;
+    maxTempLabel: string;
+    minClearanceLabel: string;
+    optimalCycleLabel: string;
+    applyOptimalBtn: string;
+    feasibleBadge: string;
+    constrainedBadge: string;
+    frontierChartTitle: string;
+    colDur: string;
+    colTorque: string;
+    colUtil: string;
+    colTemp: string;
+    colScore: string;
+  };
+  torquePanel: {
+    title: string;
     torqueChartTitle: string;
     thermalTitle: string;
     spectrumTitle: string;
     matrixTitle: string;
-    colJoint: string;
-    colAngle: string;
-    colGravity: string;
-    colPayload: string;
-    colTotal: string;
-    colLimit: string;
-    colUtil: string;
-    colTemp: string;
-    colStatus: string;
     powerSummary: string;
-    ellipsoidSummary: string;
+    thermalCutawayTrigger: string;
     continuousThreshold: string;
   };
-  exportTab: {
+  exportPanel: {
     title: string;
-    subtitle: string;
     tabUrdf: string;
+    tabYaml: string;
     tabRos2: string;
-    tabApi: string;
+    tabDh: string;
+    tabReport: string;
     copyBtn: string;
     copiedBtn: string;
     downloadUrdf: string;
+    downloadYaml: string;
     downloadRos2: string;
-    dhTableTitle: string;
+    downloadReport: string;
+    robotNameLabel: string;
     dhJoint: string;
     dhRosName: string;
     dhA: string;
     dhD: string;
     dhAlpha: string;
-    dhLimits: string;
     dhPeak: string;
     dhMass: string;
-    robotNameLabel: string;
   };
   shortcuts: {
     buttonLabel: string;
@@ -157,6 +196,9 @@ export interface Translations {
       tabs: string;
       space: string;
       reset: string;
+      thermal: string;
+      diff: string;
+      lighting: string;
       lang: string;
       help: string;
       esc: string;
@@ -168,34 +210,38 @@ export interface Translations {
 
 export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
-    appTitle: 'Synapse Robotics v3.0',
-    appSubtitle: '6-DOF Articulated Cobot Inverse Kinematics, Collision-Free Trajectory & Torque Lab',
+    appTitle: 'Synapse Robotics v4.0',
+    appSubtitle: 'ISO-4 Cleanroom 6-DOF Cobot CAD/CAE Studio',
     badgeStandard: '6-DOF DH | DLS + FABRIK',
     presetLabel: 'Workcell Preset',
-    tabs: {
-      arm3d: '01 3D 6-DOF Arm & IK',
-      trajectory: '02 Trajectory & Obstacles',
-      torque: '03 Joint Torque & Singularity',
-      exportUrdf: '04 URDF / ROS 2 Export',
+    apiModeTwin: 'DETERMINISTIC TWIN',
+    apiModeLive: 'LIVE FASTAPI',
+    lightingDaylight: 'Daylight Cleanroom',
+    lightingNightShift: 'Night-Shift Thermal',
+    inspectorTabs: {
+      ikDiff: 'IK & A/B Diff',
+      optimizer: 'Optimizer',
+      torqueT06: 'Torque & T06',
+      exportCert: 'Export & Cert',
     },
     presets: {
       cleanroom_pick: 'Cleanroom Pick & Place',
-      obstacle_vault: 'Obstacle Avoidance Vault',
+      obstacle_vault: 'Obstacle Vault',
       heavy_pallet: '8.5 kg Heavy Pallet',
-      singularity_probe: 'Singularity Boundary Probe',
+      singularity_probe: 'Singularity Probe',
     },
     kpis: {
-      ikResidual: 'IK TCP Residual',
+      ikResidual: 'IK Residual',
       ikConverged: 'Converged',
-      ikClamped: 'Damped Reach Limit',
-      manipulability: 'Yoshikawa Index w',
+      ikClamped: 'Reach Limit',
+      manipulability: 'Yoshikawa w',
       condNumber: 'Cond k',
-      clearance: 'Obstacle Clearance',
-      detourActive: '3D Bezier Detour',
+      clearance: 'SDF Clearance',
+      detourActive: 'Bezier Detour',
       directPath: 'Direct Chord',
-      peakTorque: 'Peak Joint Torque',
-      thermalPeak: 'Peak Winding Temp',
-      cycleDuration: 'Min-Jerk Cycle',
+      peakTorque: 'Peak Torque',
+      thermalPeak: 'Winding Peak',
+      cycleDuration: 'Cycle Time',
       pathLength: 'Arc Length',
     },
     singularityLabels: {
@@ -209,163 +255,205 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       overload: 'Overload',
     },
     viewport: {
-      title: '3D Ceramic Cleanroom Robotic Workcell',
-      subtitle: 'Interactive 6-DOF articulated arm with harmonic cobalt rings, emerald laser TCP, obstacle shell, and live trajectory ribbon',
+      title: 'ISO-Class-4 Ceramic Cleanroom 6-DOF Robotic Workcell',
+      subtitle: 'Machined optical breadboard, sculpted 6-DOF cobot, volumetric trajectory ribbon, SDF pylon shell & Yoshikawa ellipsoid',
       camCell: 'CELL',
       camWrist: 'WRIST',
       camTop: 'TOP-DOWN',
+      camIso: 'ISO-CLOSE',
       pause: 'Pause',
-      resume: 'Resume',
-      resetCam: 'Reset View',
-      modeSweep: 'Trajectory Sweep',
-      modeTarget: 'Lock IK Target',
-      dragHint: 'Orbit: Drag | Zoom: Scroll | Click waypoint beacons to snap IK target',
+      resume: 'Play',
+      resetCam: 'Reset',
+      modeSweep: 'Sweep',
+      modeTarget: 'IK Lock',
+      thermalCutawayBtn: 'Thermal Cutaway',
+      solverDiffBtn: 'A/B Solver Diff',
+      ellipsoidBtn: 'Ellipsoid',
+      sdfBtn: 'SDF Shell',
+      toolOrbit: 'Orbit / Pick',
+      toolDragTarget: 'Drag Target',
+      toolDragObstacle: 'Drag Obstacle',
+      toolRuler: '3D Ruler',
+      dragHint: 'Drag Target or Obstacle in 3D | Click Joint or Waypoint | Scroll Zoom',
       fallbackBanner: 'Synapse Robotics 6-DOF Workcell (2D Schematic Fallback)',
-      legendArm: '6-DOF Servo Arm',
-      legendLaser: 'Emerald Laser TCP',
-      legendObstacle: 'Obstacle Safety Shell',
-      legendRibbon: 'Minimum-Jerk Ribbon',
       waypointsLabel: 'Target Waypoints',
       waypoints: {
-        wp_pick: 'WP-1 Pick',
-        wp_inspect: 'WP-2 Inspect',
-        wp_vault: 'WP-3 Vault',
-        wp_place: 'WP-4 Place',
+        wp_pick: 'WP-1 Pick Wafer',
+        wp_lift: 'WP-2 Retract',
+        wp_inspect: 'WP-3 Optical Inspect',
+        wp_vault: 'WP-4 Vault Apex',
+        wp_align: 'WP-5 Pre-Align',
+        wp_place: 'WP-6 Place Nest',
       },
     },
+    tree: {
+      title: 'Workcell Tree',
+      collapse: 'Collapse Tree',
+      expand: 'Expand Tree',
+      kinematicChain: 'Kinematic Chain (6-DOF)',
+      tcpNode: 'Tool0 TCP Laser',
+      waypointSequencer: 'Waypoint Sequencer (WP-1..6)',
+      nextWaypoint: 'Step Next WP',
+      obstaclesSection: 'Collision Envelopes',
+      obstaclePylon: 'OB-1 Metrology Pylon',
+      clearState: 'CLEAR',
+      intrusionState: 'INTRUSION',
+    },
+    oscilloscope: {
+      title: 'Minimum-Jerk Trajectory Playback & 6-Axis Oscilloscope',
+      channelAngle: 'Angles (deg)',
+      channelVel: 'Velocity (deg/s)',
+      channelTorque: 'Torque (N.m)',
+      channelJerk: 'Jerk (deg/s3)',
+      channelTemp: 'Winding (C)',
+      channelClearance: 'SDF Clearance (m)',
+      stepBack: 'Prev Frame',
+      stepForward: 'Next Frame',
+      shellLimit: '0.00m SDF SHELL',
+      thermalLimit: '110C CLASS-F',
+      peakJerkLabel: 'Peak Jerk',
+      energyLabel: 'Cycle Energy',
+    },
     controls: {
-      panelTitle: 'IK & Workcell Telemetry Controls',
-      panelSubtitle: 'Live 1:1 Denavit-Hartenberg + Damped Least-Squares / FABRIK solver',
-      solverMode: 'IK Solver Kernel',
+      panelTitle: 'CAD/CAE Solver Inspector',
+      solverMode: 'Active IK Kernel',
       solverDls: 'DLS Levenberg-Marquardt',
       solverFabrik: 'FABRIK + DLS Hybrid',
+      abDiffTitle: 'A/B Solver Diff (DLS vs FABRIK+DLS)',
+      abResidual: 'TCP Residual',
+      abIterations: 'Iterations',
+      abCondK: 'Condition k',
+      abYoshikawa: 'Yoshikawa w',
+      abMaxJointDelta: 'Max Joint Delta',
+      abRecommended: 'Recommended',
+      abToggleGhost: '3D Ghost Diff',
       profileLabel: 'Time-Scaling Law',
       profileQuintic: 'Quintic Min-Jerk',
       profileCubic: 'Cubic Spline',
+      targetSection: 'Direct TCP Target Pose',
+      obstacleSection: 'Obstacle Pylon Geometry (OB-1)',
       targetX: 'Target X (m)',
       targetY: 'Target Y (m)',
       targetZ: 'Target Z (m)',
       targetYaw: 'Tool Yaw (deg)',
       dampingLambda: 'Damping Lambda',
+      oriWeight: 'Orientation Weight',
       payloadMass: 'TCP Payload (kg)',
-      obstacleRadius: 'Obstacle Radius (m)',
-      safetyMargin: 'Safety Margin (m)',
+      ambientTemp: 'Cleanroom Temp (C)',
+      obsX: 'Pylon X (m)',
+      obsY: 'Pylon Y (m)',
+      obsZ: 'Pylon Z (m)',
+      obstacleRadius: 'Radius (m)',
+      safetyMargin: 'SDF Buffer (m)',
       durationS: 'Cycle Duration (s)',
-      jointReadoutTitle: 'Active Joint Angles (J1-J6)',
-      tcpCoords: 'Solved TCP Pose',
     },
-    trajectoryTab: {
-      title: 'Collision-Free Trajectory & 3D Obstacle Avoidance',
-      subtitle: 'Joint angle, velocity, and spherical clearance profiles across minimum-jerk waypoints',
-      anglesChartTitle: '6-Joint Angle Profiles Over Time (deg)',
-      velocitiesChartTitle: '6-Joint Angular Velocity Profiles (deg/s)',
-      clearanceChartTitle: 'Signed Link-to-Obstacle Safety Clearance (m)',
-      obstacleControlsTitle: '3D Spherical Obstacle Geometry',
-      obsX: 'Obstacle Center X (m)',
-      obsY: 'Obstacle Center Y (m)',
-      obsZ: 'Obstacle Center Z (m)',
-      obsRadius: 'Sphere Radius (m)',
-      obsMargin: 'Safety Buffer (m)',
-      startLabel: 'Start TCP',
-      goalLabel: 'Goal TCP',
-      collisionFree: 'Collision-Free Envelope Verified',
-      collisionRisk: 'Safety Shell Intrusion Detected',
-      viaPoint: 'Bezier Via Control',
-      peakVel: 'Peak Joint Velocity',
-      minClearance: 'Min Link Clearance',
-    },
-    torqueTab: {
-      title: 'Joint Torque Utilization, Thermal Load & Singularity Analysis',
-      subtitle: 'Static gravity + payload virtual-work moments, Class-F motor winding thermal duty, and Yoshikawa singular spectrum',
-      torqueChartTitle: 'Joint Torque Magnitude vs Peak Servo Limit (N.m)',
-      thermalTitle: 'Class-F Motor Winding Thermal Load (28 C Ambient / 110 C Max)',
-      spectrumTitle: 'Jacobian Singular Value Spectrum (sigma_1 .. sigma_6)',
-      matrixTitle: 'End-Effector 4x4 Homogeneous Transform T_06',
-      colJoint: 'Joint',
-      colAngle: 'Angle',
-      colGravity: 'Link Grav',
-      colPayload: 'Payload',
-      colTotal: 'Total Torque',
-      colLimit: 'Peak Limit',
+    optimizer: {
+      title: 'Payload & Cycle-Time Safety Optimizer',
+      subtitle: 'Sweeps candidate cycle times against servo peak duty, Class-F winding ceiling, and SDF obstacle buffer',
+      maxUtilLabel: 'Max Servo (%)',
+      maxTempLabel: 'Max Temp (C)',
+      minClearanceLabel: 'Min SDF Clearance (mm)',
+      optimalCycleLabel: 'Optimal Safe Cycle',
+      applyOptimalBtn: 'Apply Optimal Cycle',
+      feasibleBadge: 'ALL CONSTRAINTS PASS',
+      constrainedBadge: 'MARGIN CONSTRAINED',
+      frontierChartTitle: 'Torque Utilization vs Cycle Time Frontier',
+      colDur: 'Cycle',
+      colTorque: 'Peak Nm',
       colUtil: 'Util %',
-      colTemp: 'Winding C',
-      colStatus: 'State',
-      powerSummary: 'Total Servo Electrical Power',
-      ellipsoidSummary: 'Translational Ellipsoid Semi-Axes (m/rad)',
-      continuousThreshold: '65% Continuous Duty',
+      colTemp: 'Temp C',
+      colScore: 'Margin',
     },
-    exportTab: {
-      title: 'URDF XML & ROS 2 MoveIt2 Trajectory Export',
-      subtitle: 'Production-ready robot description model, MoveIt2 JointTrajectory payload, and FastAPI REST contract',
-      tabUrdf: 'URDF XML Model',
-      tabRos2: 'ROS 2 MoveIt2 JSON',
-      tabApi: 'REST API Curl',
-      copyBtn: 'Copy Payload',
+    torquePanel: {
+      title: 'Joint Torque, Class-F Thermal & T06 Kinematics',
+      torqueChartTitle: 'Joint Torque vs Servo Peak Limit',
+      thermalTitle: 'Class-F Motor Winding Temperature (110 C Max)',
+      spectrumTitle: 'Jacobian Singular Spectrum (sigma_1 .. sigma_6)',
+      matrixTitle: 'Homogeneous Transform T_06',
+      powerSummary: 'Total Servo Electrical Power',
+      thermalCutawayTrigger: 'Toggle 3D Thermal Cutaway',
+      continuousThreshold: '65% Cont. Duty',
+    },
+    exportPanel: {
+      title: 'Production Standards Export & Commissioning',
+      tabUrdf: 'URDF XML',
+      tabYaml: 'MoveIt YAML',
+      tabRos2: 'MoveIt JSON',
+      tabDh: 'DH Table',
+      tabReport: 'Cert Report',
+      copyBtn: 'Copy',
       copiedBtn: 'Copied',
-      downloadUrdf: 'Download .urdf',
-      downloadRos2: 'Download MoveIt .json',
-      dhTableTitle: 'Standard Denavit-Hartenberg Kinematic Parameter Table',
+      downloadUrdf: '.urdf',
+      downloadYaml: '.yaml',
+      downloadRos2: '.json',
+      downloadReport: 'Report .md',
+      robotNameLabel: 'Robot ID',
       dhJoint: 'Joint',
-      dhRosName: 'ROS 2 Joint Name',
-      dhA: 'a_i (m)',
-      dhD: 'd_i (m)',
-      dhAlpha: 'alpha_i (deg)',
-      dhLimits: 'Limits (deg)',
-      dhPeak: 'Peak (N.m)',
-      dhMass: 'Mass (kg)',
-      robotNameLabel: 'URDF Robot Identifier',
+      dhRosName: 'ROS 2 Name',
+      dhA: 'a (m)',
+      dhD: 'd (m)',
+      dhAlpha: 'alpha',
+      dhPeak: 'Peak Nm',
+      dhMass: 'Mass kg',
     },
     shortcuts: {
-      buttonLabel: 'Shortcuts',
-      title: 'Precision Lab Keyboard Shortcuts',
-      subtitle: 'Disabled automatically while typing inside form inputs',
+      buttonLabel: 'Keys',
+      title: 'CAD/CAE Studio Keyboard Shortcuts',
+      subtitle: 'Automatically disabled while typing inside form inputs',
       close: 'Close',
       keys: {
-        tabs: 'Switch between modules 01-04',
-        space: 'Pause / resume 3D trajectory playback',
-        reset: 'Smoothly reset 3D camera to CELL view',
+        tabs: 'Switch right CAD inspector module (1-4)',
+        space: 'Play / pause minimum-jerk trajectory',
+        reset: 'Smoothly reset camera to CELL framing',
+        thermal: 'Toggle 3D Joint Torque Thermal Cutaway',
+        diff: 'Toggle 3D DLS vs FABRIK Ghost Diff Overlay',
+        lighting: 'Switch Daylight Cleanroom / Night-Shift Thermal',
         lang: 'Toggle English / Vietnamese interface',
-        help: 'Open or close this keyboard shortcut legend',
+        help: 'Open or close shortcut reference',
         esc: 'Dismiss active modal overlay',
       },
     },
-    loadingChunk: 'Loading precision robotics module...',
-    footerMeta: 'Synapse Robotics v3.0 | 6-DOF DH Kinematics, DLS/FABRIK IK & MoveIt2 Digital Twin',
+    loadingChunk: 'Initializing ISO-4 cleanroom workcell...',
+    footerMeta: 'Synapse Robotics v4.0 | ISO-4 Cleanroom 6-DOF CAD/CAE Studio & MoveIt2 Digital Twin',
   },
   vi: {
-    appTitle: 'Synapse Robotics v3.0',
-    appSubtitle: 'Phòng Thí Nghiệm Động Học Ngược Cánh Tay Robot 6-DOF, Quỹ Đạo Tránh Vật Cản & Mô-men Khớp',
+    appTitle: 'Synapse Robotics v4.0',
+    appSubtitle: 'Studio CAD/CAE Cánh Tay Robot 6-DOF Phòng Sạch ISO-4',
     badgeStandard: '6-DOF DH | DLS + FABRIK',
-    presetLabel: 'Kịch Bản Buồng Robot',
-    tabs: {
-      arm3d: '01 Cánh Tay 6-DOF 3D & IK',
-      trajectory: '02 Quỹ Đạo & Vật Cản',
-      torque: '03 Mô-men Khớp & Kỳ Dị',
-      exportUrdf: '04 Xuất URDF / ROS 2',
+    presetLabel: 'Kịch Bản Buồng',
+    apiModeTwin: 'BẢN SAO XÁC ĐỊNH',
+    apiModeLive: 'FASTAPI TRỰC TIẾP',
+    lightingDaylight: 'Phòng Sạch Ban Ngày',
+    lightingNightShift: 'Ca Đêm Nhiệt Học',
+    inspectorTabs: {
+      ikDiff: 'IK & A/B',
+      optimizer: 'Tối Ưu',
+      torqueT06: 'Mô-men',
+      exportCert: 'Xuất URDF',
     },
     presets: {
-      cleanroom_pick: 'Gắp Đặt Phòng Sạch',
-      obstacle_vault: 'Vượt Vật Cản 3D',
+      cleanroom_pick: 'Gắp Đặt Wafer ISO-4',
+      obstacle_vault: 'Vượt Trụ Đo Quang',
       heavy_pallet: 'Tải Nặng 8.5 kg',
-      singularity_probe: 'Kiểm Tra Biên Kỳ Dị',
+      singularity_probe: 'Kiểm Tra Kỳ Dị',
     },
     kpis: {
-      ikResidual: 'Sai Số Vị Trí TCP',
-      ikConverged: 'Hội Tụ Chính Xác',
-      ikClamped: 'Giới Hạn Tầm Với',
-      manipulability: 'Chỉ Số Yoshikawa w',
+      ikResidual: 'Sai Số TCP',
+      ikConverged: 'Hội Tụ',
+      ikClamped: 'Giới Hạn Tầm',
+      manipulability: 'Yoshikawa w',
       condNumber: 'Hệ Số k',
-      clearance: 'Khoảng Cách Vật Cản',
-      detourActive: 'Vòng Tránh Bezier 3D',
+      clearance: 'Khoảng Cách SDF',
+      detourActive: 'Vòng Bezier 3D',
       directPath: 'Tuyến Thẳng',
-      peakTorque: 'Mô-men Khớp Cực Đại',
-      thermalPeak: 'Nhiệt Cuộn Dây Max',
-      cycleDuration: 'Chu Kỳ Min-Jerk',
-      pathLength: 'Chiều Dài Cung',
+      peakTorque: 'Mô-men Đỉnh',
+      thermalPeak: 'Nhiệt Đỉnh',
+      cycleDuration: 'Chu Kỳ',
+      pathLength: 'Dài Quỹ Đạo',
     },
     singularityLabels: {
       nominal: 'Linh Hoạt Tối Ưu',
-      caution: 'Cảnh Báo Cận Kỳ Dị',
+      caution: 'Cận Biên Kỳ Dị',
       critical: 'Kỳ Dị Nguy Hiểm',
     },
     torqueStatusLabels: {
@@ -374,127 +462,165 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       overload: 'Quá Tải',
     },
     viewport: {
-      title: 'Buồng Làm Việc Robot 6-DOF Phòng Sạch 3D',
-      subtitle: 'Cánh tay 6 bậc tự do với vòng servo xanh cobalt, tia laser lục bảo TCP, vùng vật cản cam và dải quỹ đạo trực tiếp',
+      title: 'Buồng Làm Việc Robot 6-DOF Phòng Sạch ISO-4',
+      subtitle: 'Bàn quang học CNC, cánh tay 6-DOF đúc nhám, dải quỹ đạo thể tích, vùng SDF và elip Yoshikawa',
       camCell: 'TOÀN CẢNH',
       camWrist: 'CỔ TAY',
       camTop: 'TỪ TRÊN',
-      pause: 'Tạm Dừng',
-      resume: 'Tiếp Tục',
-      resetCam: 'Đặt Lại Góc',
-      modeSweep: 'Chạy Quỹ Đạo',
-      modeTarget: 'Khóa Điểm IK',
-      dragHint: 'Xoay: Kéo chuột | Thu phóng: Cuộn | Bấm mốc mục tiêu để giải IK ngay',
-      fallbackBanner: 'Mô Phỏng Buồng Robot 6-DOF (Chế Độ Dự Phòng 2D SVG)',
-      legendArm: 'Cánh Tay Servo 6-DOF',
-      legendLaser: 'Tia Laser Lục Bảo TCP',
-      legendObstacle: 'Vùng An Toàn Vật Cản',
-      legendRibbon: 'Dải Quỹ Đạo Min-Jerk',
-      waypointsLabel: 'Mốc Mục Tiêu',
+      camIso: 'CẬN CẢNH',
+      pause: 'Dừng',
+      resume: 'Chạy',
+      resetCam: 'Đặt Lại',
+      modeSweep: 'Quỹ Đạo',
+      modeTarget: 'Khóa IK',
+      thermalCutawayBtn: 'Phủ Nhiệt',
+      solverDiffBtn: 'So Sánh A/B',
+      ellipsoidBtn: 'Elip',
+      sdfBtn: 'Vỏ SDF',
+      toolOrbit: 'Xoay / Chọn',
+      toolDragTarget: 'Kéo Điểm Đích',
+      toolDragObstacle: 'Kéo Vật Cản',
+      toolRuler: 'Thước Đo 3D',
+      dragHint: 'Kéo Đích hoặc Vật Cản trong 3D | Bấm Khớp hoặc Mốc | Cuộn Thu Phóng',
+      fallbackBanner: 'Buồng Làm Việc Robot 6-DOF (Chế Độ Dự Phòng 2D SVG)',
+      waypointsLabel: 'Các Mốc Mục Tiêu',
       waypoints: {
-        wp_pick: 'Mốc 1 Gắp',
-        wp_inspect: 'Mốc 2 Kiểm Tra',
-        wp_vault: 'Mốc 3 Vượt Cao',
-        wp_place: 'Mốc 4 Đặt',
+        wp_pick: 'WP-1 Gắp Wafer',
+        wp_lift: 'WP-2 Nâng An Toàn',
+        wp_inspect: 'WP-3 Kiểm Tra Quang',
+        wp_vault: 'WP-4 Đỉnh Vượt',
+        wp_align: 'WP-5 Căn Chỉnh',
+        wp_place: 'WP-6 Đặt Khay Đo',
       },
     },
+    tree: {
+      title: 'Cây Buồng Robot',
+      collapse: 'Thu Gọn Cây',
+      expand: 'Mở Rộng Cây',
+      kinematicChain: 'Chuỗi Động Học (6-DOF)',
+      tcpNode: 'Đầu Laser Tool0 TCP',
+      waypointSequencer: 'Trình Tự Mốc (WP-1..6)',
+      nextWaypoint: 'Mốc Kế Tiếp',
+      obstaclesSection: 'Vùng Tránh Va Chạm',
+      obstaclePylon: 'OB-1 Trụ Đo Quang',
+      clearState: 'AN TOÀN',
+      intrusionState: 'XÂM PHẠM',
+    },
+    oscilloscope: {
+      title: 'Trình Phát Quỹ Đạo Min-Jerk & Dao Động Ký 6 Trục',
+      channelAngle: 'Góc Khớp (độ)',
+      channelVel: 'Vận Tốc (độ/s)',
+      channelTorque: 'Mô-men (N.m)',
+      channelJerk: 'Độ Giật (độ/s3)',
+      channelTemp: 'Nhiệt Cuộn (C)',
+      channelClearance: 'Khoảng Cách SDF (m)',
+      stepBack: 'Khung Trước',
+      stepForward: 'Khung Sau',
+      shellLimit: '0.00m BIÊN SDF',
+      thermalLimit: '110C CLASS-F',
+      peakJerkLabel: 'Độ Giật Đỉnh',
+      energyLabel: 'Năng Lượng Chu Kỳ',
+    },
     controls: {
-      panelTitle: 'Bảng Điều Khiển IK & Thông Số Buồng',
-      panelSubtitle: 'Bộ giải động học DH + Damped Least-Squares / FABRIK 1:1 thời gian thực',
-      solverMode: 'Thuật Toán Giải IK',
+      panelTitle: 'Bảng Tham Số CAD/CAE',
+      solverMode: 'Bộ Giải IK Hiện Tại',
       solverDls: 'DLS Levenberg-Marquardt',
       solverFabrik: 'Lai FABRIK + DLS',
+      abDiffTitle: 'So Sánh A/B (DLS và FABRIK+DLS)',
+      abResidual: 'Sai Số TCP',
+      abIterations: 'Số Vòng Lặp',
+      abCondK: 'Hệ Số Điều Kiện k',
+      abYoshikawa: 'Chỉ Số Yoshikawa',
+      abMaxJointDelta: 'Lệch Góc Khớp Max',
+      abRecommended: 'Khuyến Nghị',
+      abToggleGhost: 'Bóng Ma 3D A/B',
       profileLabel: 'Quy Luật Thời Gian',
       profileQuintic: 'Bậc 5 Min-Jerk',
       profileCubic: 'Đường Cong Bậc 3',
+      targetSection: 'Tọa Độ Đầu TCP Trực Tiếp',
+      obstacleSection: 'Hình Học Trụ Vật Cản (OB-1)',
       targetX: 'Mục Tiêu X (m)',
       targetY: 'Mục Tiêu Y (m)',
       targetZ: 'Mục Tiêu Z (m)',
-      targetYaw: 'Góc Xoay Đầu Yaw (độ)',
-      dampingLambda: 'Hệ Số Giảm Chấn Lambda',
-      payloadMass: 'Tải Trọng Đầu TCP (kg)',
-      obstacleRadius: 'Bán Kính Vật Cản (m)',
-      safetyMargin: 'Biên An Toàn (m)',
+      targetYaw: 'Góc Xoay Yaw (độ)',
+      dampingLambda: 'Giảm Chấn Lambda',
+      oriWeight: 'Trọng Số Hướng',
+      payloadMass: 'Tải Trọng TCP (kg)',
+      ambientTemp: 'Nhiệt Phòng Sạch (C)',
+      obsX: 'Tâm Trụ X (m)',
+      obsY: 'Tâm Trụ Y (m)',
+      obsZ: 'Tâm Trụ Z (m)',
+      obstacleRadius: 'Bán Kính (m)',
+      safetyMargin: 'Đệm SDF (m)',
       durationS: 'Thời Gian Chu Kỳ (s)',
-      jointReadoutTitle: 'Góc 6 Khớp Hiện Tại (J1-J6)',
-      tcpCoords: 'Tọa Độ Đầu Công Tác TCP',
     },
-    trajectoryTab: {
-      title: 'Hoạch Định Quỹ Đạo Tránh Vật Cản 3D',
-      subtitle: 'Biểu đồ góc khớp, vận tốc góc và khoảng cách an toàn qua từng mốc min-jerk',
-      anglesChartTitle: 'Biểu Đồ Góc 6 Khớp Theo Thời Gian (độ)',
-      velocitiesChartTitle: 'Biểu Đồ Vận Tốc Góc 6 Khớp (độ/s)',
-      clearanceChartTitle: 'Khoảng Cách An Toàn Từ Cánh Tay Tới Vật Cản (m)',
-      obstacleControlsTitle: 'Cấu Hình Hình Cầu Vật Cản 3D',
-      obsX: 'Tâm Vật Cản X (m)',
-      obsY: 'Tâm Vật Cản Y (m)',
-      obsZ: 'Tâm Vật Cản Z (m)',
-      obsRadius: 'Bán Kính Cầu (m)',
-      obsMargin: 'Đệm An Toàn (m)',
-      startLabel: 'Điểm Đầu TCP',
-      goalLabel: 'Điểm Đích TCP',
-      collisionFree: 'Quỹ Đạo Không Va Chạm Hợp Lệ',
-      collisionRisk: 'Phát Hiện Xâm Phạm Vùng An Toàn',
-      viaPoint: 'Điểm Điều Khiển Bezier',
-      peakVel: 'Vận Tốc Khớp Cực Đại',
-      minClearance: 'Khoảng Cách Nhỏ Nhất',
+    optimizer: {
+      title: 'Bộ Tối Ưu Tải Trọng & Biên An Toàn Chu Kỳ',
+      subtitle: 'Quét thời gian chu kỳ theo giới hạn mô-men servo, trần nhiệt Class-F và khoảng cách vật cản SDF',
+      maxUtilLabel: 'Tải Đỉnh (%)',
+      maxTempLabel: 'Nhiệt Trần (C)',
+      minClearanceLabel: 'Khoảng Cách Min (mm)',
+      optimalCycleLabel: 'Chu Kỳ An Toàn Tối Ưu',
+      applyOptimalBtn: 'Áp Dụng Chu Kỳ Tối Ưu',
+      feasibleBadge: 'ĐẠT MỌI RÀNG BUỘC',
+      constrainedBadge: 'GIỚI HẠN BIÊN AN TOÀN',
+      frontierChartTitle: 'Đường Biên Tải Mô-men Theo Chu Kỳ',
+      colDur: 'Chu Kỳ',
+      colTorque: 'Đỉnh Nm',
+      colUtil: 'Tải %',
+      colTemp: 'Nhiệt C',
+      colScore: 'Điểm Biên',
     },
-    torqueTab: {
-      title: 'Phân Tích Mô-men Khớp, Nhiệt Động Cơ & Điểm Kỳ Dị',
-      subtitle: 'Mô-men trọng trường + tải trọng, mức tải nhiệt cuộn dây Class-F và phổ giá trị kỳ dị Yoshikawa',
-      torqueChartTitle: 'Mô-men Khớp So Với Ngưỡng Servo Cực Đại (N.m)',
-      thermalTitle: 'Tải Nhiệt Cuộn Dây Động Cơ Class-F (Môi Trường 28 C / Giới Hạn 110 C)',
-      spectrumTitle: 'Phổ Giá Trị Kỳ Dị Ma Trận Jacobian (sigma_1 .. sigma_6)',
-      matrixTitle: 'Ma Trận Chuyển Đổi Đồng Nhất 4x4 T_06',
-      colJoint: 'Khớp',
-      colAngle: 'Góc',
-      colGravity: 'Trọng Lực',
-      colPayload: 'Tải Trọng',
-      colTotal: 'Tổng Mô-men',
-      colLimit: 'Giới Hạn',
-      colUtil: 'Tỷ Lệ %',
-      colTemp: 'Nhiệt Độ C',
-      colStatus: 'Trạng Thái',
+    torquePanel: {
+      title: 'Mô-men Khớp, Nhiệt Class-F & Ma Trận T06',
+      torqueChartTitle: 'Mô-men Khớp So Với Ngưỡng Đỉnh',
+      thermalTitle: 'Nhiệt Độ Cuộn Dây Class-F (Trần 110 C)',
+      spectrumTitle: 'Phổ Giá Trị Kỳ Dị Jacobian (sigma_1 .. sigma_6)',
+      matrixTitle: 'Ma Trận Đồng Nhất 4x4 T_06',
       powerSummary: 'Tổng Công Suất Điện Servo',
-      ellipsoidSummary: 'Bán Trục Elip Linh Hoạt Tịnh Tiến (m/rad)',
-      continuousThreshold: 'Ngưỡng Liên Tục 65%',
+      thermalCutawayTrigger: 'Bật/Tắt Phủ Nhiệt 3D',
+      continuousThreshold: 'Ngưỡng 65%',
     },
-    exportTab: {
-      title: 'Xuất Mô Hình URDF XML & Quỹ Đạo ROS 2 MoveIt2',
-      subtitle: 'Tệp mô tả robot chuẩn URDF, gói tin JointTrajectory MoveIt2 và mẫu API FastAPI',
-      tabUrdf: 'Mô Hình URDF XML',
-      tabRos2: 'JSON ROS 2 MoveIt2',
-      tabApi: 'Mẫu REST API Curl',
-      copyBtn: 'Sao Chép Dữ Liệu',
-      copiedBtn: 'Đã Sao Chép',
-      downloadUrdf: 'Tải Tệp .urdf',
-      downloadRos2: 'Tải MoveIt .json',
-      dhTableTitle: 'Bảng Tham Số Động Học Chuẩn Denavit-Hartenberg',
+    exportPanel: {
+      title: 'Xuất Chuẩn Sản Xuất & Biên Bản Nghiệm Thu',
+      tabUrdf: 'URDF XML',
+      tabYaml: 'MoveIt YAML',
+      tabRos2: 'MoveIt JSON',
+      tabDh: 'Bảng DH',
+      tabReport: 'Biên Bản',
+      copyBtn: 'Sao Chép',
+      copiedBtn: 'Đã Chép',
+      downloadUrdf: '.urdf',
+      downloadYaml: '.yaml',
+      downloadRos2: '.json',
+      downloadReport: 'Báo Cáo .md',
+      robotNameLabel: 'Mã Robot',
       dhJoint: 'Khớp',
-      dhRosName: 'Tên Khớp ROS 2',
-      dhA: 'a_i (m)',
-      dhD: 'd_i (m)',
-      dhAlpha: 'alpha_i (độ)',
-      dhLimits: 'Giới Hạn (độ)',
-      dhPeak: 'Cực Đại (N.m)',
-      dhMass: 'Khối Lượng (kg)',
-      robotNameLabel: 'Tên Định Danh Robot URDF',
+      dhRosName: 'Tên ROS 2',
+      dhA: 'a (m)',
+      dhD: 'd (m)',
+      dhAlpha: 'alpha',
+      dhPeak: 'Đỉnh Nm',
+      dhMass: 'Khối kg',
     },
     shortcuts: {
-      buttonLabel: 'Phím Tắt',
-      title: 'Phím Tắt Điều Khiển Phòng Lab',
-      subtitle: 'Tự động tắt khi đang nhập liệu trong ô input hoặc form',
+      buttonLabel: 'Phím',
+      title: 'Phím Tắt Studio CAD/CAE',
+      subtitle: 'Tự động vô hiệu hóa khi đang gõ trong ô nhập liệu',
       close: 'Đóng',
       keys: {
-        tabs: 'Chuyển nhanh giữa 4 phân hệ 01-04',
-        space: 'Tạm dừng hoặc tiếp tục chạy quỹ đạo 3D',
-        reset: 'Đưa camera 3D mượt mà về góc TOÀN CẢNH',
-        lang: 'Chuyển đổi nhanh ngôn ngữ Anh / Việt',
-        help: 'Mở hoặc đóng bảng hướng dẫn phím tắt',
+        tabs: 'Chuyển mô-đun thanh kiểm tra phải (1-4)',
+        space: 'Chạy / tạm dừng phát quỹ đạo min-jerk',
+        reset: 'Đưa camera 3D về góc TOÀN CẢNH',
+        thermal: 'Bật / tắt chế độ Phủ Nhiệt Mô-men 3D',
+        diff: 'Bật / tắt bóng ma so sánh A/B DLS vs FABRIK',
+        lighting: 'Chuyển ánh sáng Phòng Sạch / Ca Đêm Nhiệt Học',
+        lang: 'Chuyển đổi ngôn ngữ Anh / Việt',
+        help: 'Mở hoặc đóng bảng phím tắt',
         esc: 'Đóng hộp thoại đang mở',
       },
     },
-    loadingChunk: 'Đang tải mô-đun điều khiển robot...',
-    footerMeta: 'Synapse Robotics v3.0 | Động Học DH 6-DOF, Giải IK DLS/FABRIK & Bản Sao Số MoveIt2',
+    loadingChunk: 'Đang khởi tạo buồng robot phòng sạch ISO-4...',
+    footerMeta: 'Synapse Robotics v4.0 | Studio CAD/CAE Cánh Tay Robot 6-DOF & Bản Sao Số MoveIt2',
   },
 };

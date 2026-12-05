@@ -1,8 +1,8 @@
 {
   "name": "hyperion-atelier",
   "private": true,
-  "version": "18.0.0",
-  "description": "Hyperion Atelier v18.0 Living Portfolio OS — 67/67 60 FPS Smooth Live Apps (Split-Screen Live Inspector · 3D Ecosystem Constellation · Smart Architecture Matcher · 64/64 OpenAPI 3.1.0 & Docker · 36 Pro Tools v7.0 Cmd+K · 10,346 Live CI) — Truong Van Tinh",
+  "version": "19.0.0",
+  "description": "Hyperion Atelier v19.0 Living Portfolio OS — Wave 11 AAA WebGL2 Showcase Monoliths & 67-Star Orrery (67/67 60 FPS Smooth Live Apps · 64/64 Full-Stack .NET 10 & FastAPI Systems · 36 Pro Tools v8.0 · 10,905 Live CI) — Truong Van Tinh",
   "type": "module",
   "scripts": {
     "dev": "vite --port 4280",
@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "gsap": "^3.12.7",
-    "lenis": "^1.2.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.174.0"

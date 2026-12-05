@@ -1,0 +1,833 @@
+{
+  "schemaVersion": "synapse-robotics-ik-golden-v1",
+  "tolerances": {
+    "positionM": 0.0001,
+    "angleDeg": 0.01,
+    "torqueNm": 0.05,
+    "manipulability": 0.0002,
+    "tempC": 0.1
+  },
+  "forwardKinematics": [
+    {
+      "id": "zero_pose",
+      "jointsDeg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "expectedJointsDeg": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "expectedTcpPos": [
+        0.817,
+        -0.228,
+        0.08
+      ],
+      "expectedTcpEulerDeg": [
+        90.0,
+        -0.0,
+        0.0
+      ],
+      "expectedYoshikawaW": 0.0,
+      "expectedConditionNumber": 999.0,
+      "expectedSingularityStatus": "critical",
+      "expectedEllipsoidRadii": [
+        0.92039,
+        0.84456,
+        0.13876
+      ]
+    },
+    {
+      "id": "home_cobot",
+      "jointsDeg": [
+        15,
+        62,
+        -78,
+        -14,
+        -78,
+        10
+      ],
+      "expectedJointsDeg": [
+        15.0,
+        62.0,
+        -78.0,
+        -14.0,
+        -78.0,
+        10.0
+      ],
+      "expectedTcpPos": [
+        0.625673,
+        0.009508,
+        0.314138
+      ],
+      "expectedTcpEulerDeg": [
+        119.3168,
+        -2.7517,
+        89.6657
+      ],
+      "expectedYoshikawaW": 0.083898,
+      "expectedConditionNumber": 9.35,
+      "expectedSingularityStatus": "nominal",
+      "expectedEllipsoidRadii": [
+        0.7323,
+        0.63818,
+        0.29313
+      ]
+    },
+    {
+      "id": "yaw_90_arm",
+      "jointsDeg": [
+        90,
+        50,
+        -70,
+        0,
+        -90,
+        0
+      ],
+      "expectedJointsDeg": [
+        90.0,
+        50.0,
+        -70.0,
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "expectedTcpPos": [
+        0.133,
+        0.696613,
+        0.245036
+      ],
+      "expectedTcpEulerDeg": [
+        110.0,
+        0.0,
+        180.0
+      ],
+      "expectedYoshikawaW": 0.095081,
+      "expectedConditionNumber": 10.335,
+      "expectedSingularityStatus": "nominal",
+      "expectedEllipsoidRadii": [
+        0.82308,
+        0.71675,
+        0.27655
+      ]
+    },
+    {
+      "id": "elbow_folded",
+      "jointsDeg": [
+        -32,
+        48,
+        -96,
+        -22,
+        -84,
+        24
+      ],
+      "expectedJointsDeg": [
+        -32.0,
+        48.0,
+        -96.0,
+        -22.0,
+        -84.0,
+        24.0
+      ],
+      "expectedTcpPos": [
+        0.335583,
+        -0.378235,
+        0.08154
+      ],
+      "expectedTcpEulerDeg": [
+        159.3393,
+        -2.8304,
+        33.4571
+      ],
+      "expectedYoshikawaW": 0.074597,
+      "expectedConditionNumber": 8.041,
+      "expectedSingularityStatus": "nominal",
+      "expectedEllipsoidRadii": [
+        0.6234,
+        0.50302,
+        0.31434
+      ]
+    },
+    {
+      "id": "clamped_limits",
+      "jointsDeg": [
+        240,
+        -220,
+        30,
+        -10,
+        195,
+        -190
+      ],
+      "expectedJointsDeg": [
+        180.0,
+        -180.0,
+        30.0,
+        -10.0,
+        180.0,
+        -180.0
+      ],
+      "expectedTcpPos": [
+        0.798684,
+        0.038,
+        0.077969
+      ],
+      "expectedTcpEulerDeg": [
+        90.0,
+        20.0,
+        -0.0
+      ],
+      "expectedYoshikawaW": 0.0,
+      "expectedConditionNumber": 999.0,
+      "expectedSingularityStatus": "critical",
+      "expectedEllipsoidRadii": [
+        0.89269,
+        0.79952,
+        0.14353
+      ]
+    }
+  ],
+  "singularityProbes": [
+    {
+      "id": "wrist_singularity_j5_0",
+      "jointsDeg": [
+        0,
+        45,
+        -60,
+        15,
+        0,
+        0
+      ],
+      "expectedYoshikawaW": 0.0,
+      "expectedSingularityStatus": "critical",
+      "expectedMinSingularValue": 0.0
+    },
+    {
+      "id": "elbow_singularity_j3_0",
+      "jointsDeg": [
+        0,
+        10,
+        0,
+        -10,
+        -90,
+        0
+      ],
+      "expectedYoshikawaW": 0.0,
+      "expectedSingularityStatus": "critical",
+      "expectedMinSingularValue": 0.0
+    }
+  ],
+  "inverseKinematicsComparison": [
+    {
+      "id": "wp_pick",
+      "targetPosition": [
+        0.44,
+        -0.28,
+        0.34
+      ],
+      "targetEulerDeg": [
+        180,
+        0,
+        -24
+      ],
+      "damping": 0.045,
+      "orientationWeight": 0.35,
+      "expectedDls": {
+        "converged": true,
+        "positionErrorMm": 1.1446,
+        "jointsDeg": [
+          -17.6408,
+          57.9486,
+          -73.5665,
+          -74.3017,
+          -89.9543,
+          96.3955
+        ],
+        "yoshikawaW": 0.080387
+      },
+      "expectedFabrik": {
+        "converged": true,
+        "positionErrorMm": 1.0257,
+        "jointsDeg": [
+          -17.5424,
+          57.9876,
+          -73.4584,
+          -74.3656,
+          -89.5866,
+          96.5143
+        ],
+        "yoshikawaW": 0.080344
+      },
+      "expectedRecommendedSolver": "fabrik_hybrid",
+      "expectedMaxJointDeltaDeg": 0.3677
+    },
+    {
+      "id": "wp_lift",
+      "targetPosition": [
+        0.44,
+        -0.22,
+        0.5
+      ],
+      "targetEulerDeg": [
+        180,
+        4,
+        -18
+      ],
+      "damping": 0.045,
+      "orientationWeight": 0.35,
+      "expectedDls": {
+        "converged": true,
+        "positionErrorMm": 0.356,
+        "jointsDeg": [
+          -10.9618,
+          63.6295,
+          -59.695,
+          -97.8902,
+          -90.4817,
+          97.0276
+        ],
+        "yoshikawaW": 0.069051
+      },
+      "expectedFabrik": {
+        "converged": true,
+        "positionErrorMm": 1.1213,
+        "jointsDeg": [
+          -10.8015,
+          63.8062,
+          -59.806,
+          -97.7991,
+          -89.8968,
+          97.3607
+        ],
+        "yoshikawaW": 0.068955
+      },
+      "expectedRecommendedSolver": "dls",
+      "expectedMaxJointDeltaDeg": 0.5849
+    },
+    {
+      "id": "wp_inspect",
+      "targetPosition": [
+        0.48,
+        0.0,
+        0.56
+      ],
+      "targetEulerDeg": [
+        180,
+        10,
+        0
+      ],
+      "damping": 0.045,
+      "orientationWeight": 0.35,
+      "expectedDls": {
+        "converged": true,
+        "positionErrorMm": 1.0741,
+        "jointsDeg": [
+          15.6299,
+          63.2202,
+          -51.884,
+          -110.9737,
+          -92.5141,
+          105.4433
+        ],
+        "yoshikawaW": 0.062496
+      },
+      "expectedFabrik": {
+        "converged": true,
+        "positionErrorMm": 0.3952,
+        "jointsDeg": [
+          15.6226,
+          63.0722,
+          -51.5615,
+          -111.0952,
+          -92.4499,
+          105.4593
+        ],
+        "yoshikawaW": 0.062316
+      },
+      "expectedRecommendedSolver": "fabrik_hybrid",
+      "expectedMaxJointDeltaDeg": 0.3225
+    },
+    {
+      "id": "wp_vault",
+      "targetPosition": [
+        0.36,
+        0.14,
+        0.64
+      ],
+      "targetEulerDeg": [
+        175,
+        -8,
+        18
+      ],
+      "damping": 0.045,
+      "orientationWeight": 0.35,
+      "expectedDls": {
+        "converged": true,
+        "positionErrorMm": 0.7773,
+        "jointsDeg": [
+          43.481,
+          78.5623,
+          -56.7832,
+          -106.6809,
+          -82.043,
+          115.4498
+        ],
+        "yoshikawaW": 0.048132
+      },
+      "expectedFabrik": {
+        "converged": true,
+        "positionErrorMm": 1.1232,
+        "jointsDeg": [
+          43.7306,
+          78.5512,
+          -56.6528,
+          -106.8643,
+          -81.7485,
+          115.7769
+        ],
+        "yoshikawaW": 0.047993
+      },
+      "expectedRecommendedSolver": "dls",
+      "expectedMaxJointDeltaDeg": 0.3271
+    },
+    {
+      "id": "wp_align",
+      "targetPosition": [
+        0.46,
+        0.22,
+        0.48
+      ],
+      "targetEulerDeg": [
+        180,
+        4,
+        20
+      ],
+      "damping": 0.045,
+      "orientationWeight": 0.35,
+      "expectedDls": {
+        "converged": true,
+        "positionErrorMm": 0.9974,
+        "jointsDeg": [
+          40.4605,
+          60.9705,
+          -58.5486,
+          -96.2442,
+          -91.2405,
+          110.3235
+        ],
+        "yoshikawaW": 0.070776
+      },
+      "expectedFabrik": {
+        "converged": true,
+        "positionErrorMm": 0.5876,
+        "jointsDeg": [
+          40.5144,
+          60.9169,
+          -58.4046,
+          -96.1976,
+          -91.1139,
+          110.5028
+        ],
+        "yoshikawaW": 0.070714
+      },
+      "expectedRecommendedSolver": "fabrik_hybrid",
+      "expectedMaxJointDeltaDeg": 0.1793
+    },
+    {
+      "id": "wp_place",
+      "targetPosition": [
+        0.44,
+        0.28,
+        0.38
+      ],
+      "targetEulerDeg": [
+        180,
+        0,
+        24
+      ],
+      "damping": 0.045,
+      "orientationWeight": 0.35,
+      "expectedDls": {
+        "converged": true,
+        "positionErrorMm": 1.2266,
+        "jointsDeg": [
+          47.2224,
+          59.1613,
+          -69.4185,
+          -79.9351,
+          -89.8733,
+          112.9503
+        ],
+        "yoshikawaW": 0.078545
+      },
+      "expectedFabrik": {
+        "converged": true,
+        "positionErrorMm": 0.6962,
+        "jointsDeg": [
+          47.3572,
+          59.1548,
+          -69.3484,
+          -79.7577,
+          -89.7079,
+          113.3804
+        ],
+        "yoshikawaW": 0.078526
+      },
+      "expectedRecommendedSolver": "fabrik_hybrid",
+      "expectedMaxJointDeltaDeg": 0.4301
+    }
+  ],
+  "jointDynamics": [
+    {
+      "id": "light_payload_0_5kg",
+      "jointsDeg": [
+        15,
+        62,
+        -78,
+        -14,
+        -78,
+        10
+      ],
+      "payloadKg": 0.5,
+      "velDegS": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "accDegS2": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ambientTempC": 28.0,
+      "expectedPeakTorqueNm": 34.928,
+      "expectedMaxUtilPct": 23.29,
+      "expectedTotalPowerW": 4.84,
+      "expectedJointTorquesNm": [
+        0.0,
+        34.928,
+        15.919,
+        -0.174,
+        0.061,
+        0.0
+      ],
+      "expectedWindingTempsC": [
+        28.0,
+        33.16,
+        29.66,
+        28.0,
+        28.0,
+        28.0
+      ]
+    },
+    {
+      "id": "nominal_payload_2_5kg",
+      "jointsDeg": [
+        15,
+        62,
+        -78,
+        -14,
+        -78,
+        10
+      ],
+      "payloadKg": 2.5,
+      "velDegS": [
+        30,
+        -25,
+        40,
+        15,
+        -10,
+        20
+      ],
+      "accDegS2": [
+        80,
+        -60,
+        95,
+        45,
+        -30,
+        50
+      ],
+      "ambientTempC": 28.0,
+      "expectedPeakTorqueNm": 46.066,
+      "expectedMaxUtilPct": 30.71,
+      "expectedTotalPowerW": 46.87,
+      "expectedJointTorquesNm": [
+        0.54,
+        46.066,
+        24.579,
+        0.512,
+        0.203,
+        0.058
+      ],
+      "expectedWindingTempsC": [
+        28.02,
+        38.19,
+        32.98,
+        28.04,
+        28.01,
+        28.0
+      ]
+    },
+    {
+      "id": "heavy_payload_8_5kg",
+      "jointsDeg": [
+        0,
+        18,
+        -28,
+        0,
+        -90,
+        0
+      ],
+      "payloadKg": 8.5,
+      "velDegS": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "accDegS2": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ambientTempC": 34.0,
+      "expectedPeakTorqueNm": 123.312,
+      "expectedMaxUtilPct": 82.21,
+      "expectedTotalPowerW": 61.43,
+      "expectedJointTorquesNm": [
+        0.0,
+        123.312,
+        53.093,
+        6.319,
+        0.0,
+        0.0
+      ],
+      "expectedWindingTempsC": [
+        34.0,
+        98.35,
+        52.44,
+        39.1,
+        34.0,
+        34.0
+      ]
+    },
+    {
+      "id": "max_payload_12_0kg",
+      "jointsDeg": [
+        0,
+        10,
+        -15,
+        0,
+        -90,
+        0
+      ],
+      "payloadKg": 12.0,
+      "velDegS": [
+        20,
+        15,
+        -20,
+        10,
+        10,
+        15
+      ],
+      "accDegS2": [
+        50,
+        40,
+        -55,
+        25,
+        20,
+        30
+      ],
+      "ambientTempC": 30.0,
+      "expectedPeakTorqueNm": 158.69,
+      "expectedMaxUtilPct": 105.79,
+      "expectedTotalPowerW": 173.67,
+      "expectedJointTorquesNm": [
+        0.652,
+        158.69,
+        70.406,
+        10.24,
+        0.068,
+        0.079
+      ],
+      "expectedWindingTempsC": [
+        30.02,
+        139.06,
+        63.91,
+        43.49,
+        30.0,
+        30.0
+      ]
+    }
+  ],
+  "trajectories": [
+    {
+      "id": "cleanroom_detour_quintic",
+      "input": {
+        "startPosition": [
+          0.44,
+          -0.28,
+          0.34
+        ],
+        "goalPosition": [
+          0.44,
+          0.28,
+          0.38
+        ],
+        "obstacleCenter": [
+          0.44,
+          0.0,
+          0.38
+        ],
+        "obstacleRadiusM": 0.1,
+        "safetyMarginM": 0.04,
+        "durationS": 3.2,
+        "samples": 33,
+        "profile": "quintic",
+        "payloadKg": 2.5,
+        "solverMode": "dls",
+        "damping": 0.045
+      },
+      "expected": {
+        "detourApplied": true,
+        "collisionFree": true,
+        "minClearanceM": 0.028,
+        "pathLengthM": 0.7387,
+        "peakJointVelocityDegS": 42.908,
+        "peakJointJerkDegS3": 182.67,
+        "peakTorqueNm": 46.369,
+        "peakWindingTempC": 37.3,
+        "totalEnergyJ": 57.79,
+        "viaControlPoint": [
+          0.44,
+          -0.0296,
+          0.794
+        ]
+      }
+    },
+    {
+      "id": "unobstructed_direct_cubic",
+      "input": {
+        "startPosition": [
+          0.42,
+          -0.22,
+          0.4
+        ],
+        "goalPosition": [
+          0.42,
+          0.22,
+          0.42
+        ],
+        "obstacleCenter": [
+          -0.55,
+          0.0,
+          0.35
+        ],
+        "obstacleRadiusM": 0.08,
+        "safetyMarginM": 0.03,
+        "durationS": 2.8,
+        "samples": 21,
+        "profile": "cubic",
+        "payloadKg": 2.0,
+        "solverMode": "dls",
+        "damping": 0.045
+      },
+      "expected": {
+        "detourApplied": false,
+        "collisionFree": true,
+        "minClearanceM": 0.4651,
+        "pathLengthM": 0.4405,
+        "peakJointVelocityDegS": 32.307,
+        "peakJointJerkDegS3": 128.95,
+        "peakTorqueNm": 38.027,
+        "peakWindingTempC": 34.21,
+        "totalEnergyJ": 33.6,
+        "viaControlPoint": [
+          0.42,
+          0.0,
+          0.41
+        ]
+      }
+    }
+  ],
+  "cycleOptimizer": [
+    {
+      "id": "cleanroom_2_5kg",
+      "input": {
+        "startPosition": [
+          0.44,
+          -0.28,
+          0.34
+        ],
+        "goalPosition": [
+          0.44,
+          0.28,
+          0.38
+        ],
+        "obstacleCenter": [
+          0.44,
+          0.0,
+          0.38
+        ],
+        "obstacleRadiusM": 0.1,
+        "safetyMarginM": 0.04,
+        "payloadKg": 2.5
+      },
+      "expected": {
+        "optimalDurationS": 1.2,
+        "optimalPeakTorqueNm": 47.634,
+        "optimalMaxUtilPct": 31.76,
+        "allConstraintsSatisfied": true,
+        "candidateCount": 8
+      }
+    },
+    {
+      "id": "heavy_10_5kg",
+      "input": {
+        "startPosition": [
+          0.58,
+          -0.24,
+          0.28
+        ],
+        "goalPosition": [
+          0.62,
+          0.24,
+          0.32
+        ],
+        "obstacleCenter": [
+          0.56,
+          0.0,
+          0.3
+        ],
+        "obstacleRadiusM": 0.09,
+        "safetyMarginM": 0.035,
+        "payloadKg": 10.5
+      },
+      "expected": {
+        "optimalDurationS": 6.0,
+        "optimalPeakTorqueNm": 117.602,
+        "optimalMaxUtilPct": 78.4,
+        "allConstraintsSatisfied": false,
+        "candidateCount": 8
+      }
+    }
+  ]
+}

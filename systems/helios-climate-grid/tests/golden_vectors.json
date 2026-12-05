@@ -1,0 +1,393 @@
+{
+  "schemaVersion": "4.0.0",
+  "constants": {
+    "betzLimit": 0.592593,
+    "earthOmegaRadS": 7.2921159e-05,
+    "tropicalSurfaceDensityKgM3": 1.15,
+    "bessConservationToleranceMwh": 0.001
+  },
+  "rossbyAndGeostrophic": [
+    {
+      "id": "baseline_progressive_45N",
+      "input": {
+        "latitudeDeg": 45.0,
+        "pressureGradientHpaPer100km": 2.2,
+        "altitudeKm": 10.5,
+        "rossbyWavenumber": 5,
+        "meridionalWavenumber": 1.2,
+        "cycloneCentralPressureHpa": 948.0,
+        "ambientPressureHpa": 1013.25,
+        "ensembleMembers": 51,
+        "jetBaseSpeedMs": 48.0
+      },
+      "expected": {
+        "airDensityKgM3": 0.351,
+        "coriolisFRadS": 0.0001031261,
+        "coriolisDeflection": "RIGHT_NORTHERN",
+        "geostrophicWindMs": 60.78,
+        "rossbyWavelengthKm": 5661.1,
+        "rossbyPhaseSpeedMs": 41.23,
+        "synopticRegime": "PROGRESSIVE_ROSSBY",
+        "hollandB": 1.7178,
+        "hollandPeakWindMs": 58.09,
+        "aiSkillfulDays": 9.64,
+        "nwpSkillfulDays": 7.38
+      }
+    },
+    {
+      "id": "retrograde_rossby_m2_U16",
+      "input": {
+        "latitudeDeg": 45.0,
+        "pressureGradientHpaPer100km": 2.2,
+        "altitudeKm": 10.5,
+        "rossbyWavenumber": 2,
+        "meridionalWavenumber": 0.4,
+        "cycloneCentralPressureHpa": 948.0,
+        "ambientPressureHpa": 1013.25,
+        "ensembleMembers": 51,
+        "jetBaseSpeedMs": 16.0
+      },
+      "expected": {
+        "rossbyPhaseSpeedMs": -33.65,
+        "mustBeRetrograde": true,
+        "synopticRegime": "RETROGRADING_TROUGH"
+      }
+    },
+    {
+      "id": "retrograde_rossby_m2_U15_lat40",
+      "input": {
+        "latitudeDeg": 40.0,
+        "pressureGradientHpaPer100km": 2.2,
+        "altitudeKm": 10.5,
+        "rossbyWavenumber": 2,
+        "meridionalWavenumber": 0.3,
+        "cycloneCentralPressureHpa": 948.0,
+        "ambientPressureHpa": 1013.25,
+        "ensembleMembers": 51,
+        "jetBaseSpeedMs": 15.0
+      },
+      "expected": {
+        "rossbyPhaseSpeedMs": -57.93,
+        "mustBeRetrograde": true,
+        "synopticRegime": "RETROGRADING_TROUGH"
+      }
+    },
+    {
+      "id": "blocking_omega_m2",
+      "input": {
+        "latitudeDeg": 45.0,
+        "pressureGradientHpaPer100km": 2.2,
+        "altitudeKm": 10.5,
+        "rossbyWavenumber": 2,
+        "meridionalWavenumber": 1.0,
+        "cycloneCentralPressureHpa": 948.0,
+        "ambientPressureHpa": 1013.25,
+        "ensembleMembers": 51,
+        "jetBaseSpeedMs": 16.5
+      },
+      "expected": {
+        "rossbyPhaseSpeedMs": 0.36,
+        "synopticRegime": "BLOCKING_OMEGA"
+      }
+    },
+    {
+      "id": "southern_hemisphere_42S",
+      "input": {
+        "latitudeDeg": -42.0,
+        "pressureGradientHpaPer100km": 2.8,
+        "altitudeKm": 10.5,
+        "rossbyWavenumber": 5,
+        "meridionalWavenumber": 1.2,
+        "cycloneCentralPressureHpa": 948.0,
+        "ambientPressureHpa": 1013.25,
+        "ensembleMembers": 51,
+        "jetBaseSpeedMs": 48.0
+      },
+      "expected": {
+        "coriolisFRadS": -9.75876e-05,
+        "coriolisDeflection": "LEFT_SOUTHERN",
+        "geostrophicWindMs": 81.75
+      }
+    },
+    {
+      "id": "cat5_super_typhoon_890hpa",
+      "input": {
+        "latitudeDeg": 24.0,
+        "pressureGradientHpaPer100km": 2.2,
+        "altitudeKm": 10.5,
+        "rossbyWavenumber": 5,
+        "meridionalWavenumber": 1.2,
+        "cycloneCentralPressureHpa": 890.0,
+        "ambientPressureHpa": 1013.25,
+        "ensembleMembers": 51,
+        "jetBaseSpeedMs": 48.0
+      },
+      "expected": {
+        "cycloneCategory": "CAT_5_EXTREME",
+        "cycloneRmwKm": 18.0,
+        "cyclonePeakWindMs": 87.05,
+        "hollandB": 2.3558,
+        "hollandPeakWindMs": 95.84
+      }
+    }
+  ],
+  "hollandCycloneProfiles": [
+    {
+      "id": "cat3_948hpa_45N",
+      "rmwKm": 35.1625,
+      "pressureDeficitHpa": 65.25,
+      "coriolisFRadS": 0.0001031261,
+      "hollandB": 1.7178,
+      "samples": [
+        {
+          "radiusKm": 0.0,
+          "windMs": 0.0
+        },
+        {
+          "radiusKm": 15.0,
+          "windMs": 22.8974
+        },
+        {
+          "radiusKm": 35.1625,
+          "windMs": 58.0933
+        },
+        {
+          "radiusKm": 70.0,
+          "windMs": 43.4168
+        },
+        {
+          "radiusKm": 140.0,
+          "windMs": 22.4355
+        },
+        {
+          "radiusKm": 280.0,
+          "windMs": 7.3982
+        }
+      ]
+    },
+    {
+      "id": "cat5_890hpa_24N",
+      "rmwKm": 18.0,
+      "pressureDeficitHpa": 123.25,
+      "coriolisFRadS": 5.93194e-05,
+      "hollandB": 2.3558,
+      "samples": [
+        {
+          "radiusKm": 0.0,
+          "windMs": 0.0
+        },
+        {
+          "radiusKm": 9.0,
+          "windMs": 27.5439
+        },
+        {
+          "radiusKm": 18.0,
+          "windMs": 95.8421
+        },
+        {
+          "radiusKm": 36.0,
+          "windMs": 62.6369
+        },
+        {
+          "radiusKm": 72.0,
+          "windMs": 28.3951
+        },
+        {
+          "radiusKm": 180.0,
+          "windMs": 6.464
+        }
+      ]
+    }
+  ],
+  "jensenJimenezWake": [
+    {
+      "id": "north_sea_4x5_yaw_steered_18_5deg",
+      "input": {
+        "freestreamWindMs": 9.8,
+        "rows": 4,
+        "cols": 5,
+        "rotorDiameterM": 236.0,
+        "streamwiseSpacingD": 6.2,
+        "crosswindSpacingD": 4.5,
+        "wakeDecayK": 0.05,
+        "thrustCoeffCt": 0.82,
+        "powerCoeffCp": 0.48,
+        "ratedPowerMw": 15.0,
+        "airDensityKgM3": 1.225,
+        "layout": "aligned",
+        "yawSteeringEnabled": true,
+        "yawAngleDeg": 18.5,
+        "windDirectionDeg": 0.0
+      },
+      "expected": {
+        "baselineAlignedPowerMw": 139.88,
+        "alignedYawSteeredPowerMw": 155.89,
+        "staggeredYawSteeredPowerMw": 200.13,
+        "totalPowerMw": 155.89,
+        "yawSteeringAepGainPct": 11.45,
+        "effectiveCp": 0.48,
+        "betzCapped": false,
+        "row4YawDeg": 0.0,
+        "deltaPowerMwPositive": true,
+        "singleWakeAt1000m": 7.016477
+      }
+    },
+    {
+      "id": "betz_limit_enforcement_cp_0_72",
+      "input": {
+        "freestreamWindMs": 9.8,
+        "rows": 4,
+        "cols": 5,
+        "rotorDiameterM": 236.0,
+        "streamwiseSpacingD": 6.2,
+        "crosswindSpacingD": 4.5,
+        "wakeDecayK": 0.05,
+        "thrustCoeffCt": 0.82,
+        "powerCoeffCp": 0.72,
+        "ratedPowerMw": 15.0,
+        "airDensityKgM3": 1.225,
+        "layout": "aligned",
+        "yawSteeringEnabled": true,
+        "yawAngleDeg": 18.5,
+        "windDirectionDeg": 0.0
+      },
+      "expected": {
+        "betzCapped": true,
+        "effectiveCp": 0.592593,
+        "totalPowerMw": 192.45
+      }
+    },
+    {
+      "id": "staggered_yaw_steered",
+      "input": {
+        "freestreamWindMs": 9.8,
+        "rows": 4,
+        "cols": 5,
+        "rotorDiameterM": 236.0,
+        "streamwiseSpacingD": 6.2,
+        "crosswindSpacingD": 4.5,
+        "wakeDecayK": 0.05,
+        "thrustCoeffCt": 0.82,
+        "powerCoeffCp": 0.48,
+        "ratedPowerMw": 15.0,
+        "airDensityKgM3": 1.225,
+        "layout": "staggered",
+        "yawSteeringEnabled": true,
+        "yawAngleDeg": 18.5,
+        "windDirectionDeg": 0.0
+      },
+      "expected": {
+        "totalPowerMw": 200.13,
+        "totalGainVsAlignedPct": 43.08
+      }
+    },
+    {
+      "id": "aligned_unsteered_zero_gain",
+      "input": {
+        "freestreamWindMs": 9.8,
+        "rows": 4,
+        "cols": 5,
+        "rotorDiameterM": 236.0,
+        "streamwiseSpacingD": 6.2,
+        "crosswindSpacingD": 4.5,
+        "wakeDecayK": 0.05,
+        "thrustCoeffCt": 0.82,
+        "powerCoeffCp": 0.48,
+        "ratedPowerMw": 15.0,
+        "airDensityKgM3": 1.225,
+        "layout": "aligned",
+        "yawSteeringEnabled": false,
+        "yawAngleDeg": 18.5,
+        "windDirectionDeg": 0.0
+      },
+      "expected": {
+        "totalPowerMw": 139.88,
+        "totalGainVsAlignedPct": 0.0
+      }
+    }
+  ],
+  "gridBalance24h": [
+    {
+      "id": "default_north_sea_dispatch",
+      "input": {
+        "windCapacityGw": 6.4,
+        "solarCapacityGw": 4.8,
+        "hydroCapacityGw": 0.0,
+        "bessPowerGw": 2.5,
+        "bessEnergyGwh": 10.0,
+        "initialSocPct": 45.0,
+        "minSocPct": 10.0,
+        "maxSocPct": 95.0,
+        "roundTripEfficiency": 0.9,
+        "peakDemandGw": 10.8,
+        "cloudCoverPct": 18.0,
+        "windCapacityFactor": 0.62,
+        "wakeSteeringBoostPct": 11.45
+      },
+      "expected": {
+        "totalDemandGwh": 199.33,
+        "totalWindGwh": 106.14,
+        "totalSolarGwh": 26.28,
+        "renewablePenetrationPct": 68.1,
+        "avoidedCo2Kt": 57.01,
+        "endSocPct": 10.0,
+        "gridStabilityGrade": "STABLE_NOMINAL",
+        "maxBessConservationErrorMwh": 0.0
+      }
+    },
+    {
+      "id": "high_renewable_with_hydro",
+      "input": {
+        "windCapacityGw": 8.5,
+        "solarCapacityGw": 6.2,
+        "hydroCapacityGw": 1.4,
+        "bessPowerGw": 3.5,
+        "bessEnergyGwh": 16.0,
+        "initialSocPct": 45.0,
+        "minSocPct": 10.0,
+        "maxSocPct": 95.0,
+        "roundTripEfficiency": 0.9,
+        "peakDemandGw": 10.8,
+        "cloudCoverPct": 12.0,
+        "windCapacityFactor": 0.62,
+        "wakeSteeringBoostPct": 11.45
+      },
+      "expected": {
+        "totalHydroGwh": 29.05,
+        "renewablePenetrationPct": 99.41,
+        "gridStabilityGrade": "OPTIMAL_TIER_1",
+        "maxBessConservationErrorMwh": 0.0
+      }
+    },
+    {
+      "id": "overcast_low_wind_reserve_watch",
+      "input": {
+        "windCapacityGw": 6.4,
+        "solarCapacityGw": 4.8,
+        "hydroCapacityGw": 0.0,
+        "bessPowerGw": 2.5,
+        "bessEnergyGwh": 10.0,
+        "initialSocPct": 45.0,
+        "minSocPct": 10.0,
+        "maxSocPct": 95.0,
+        "roundTripEfficiency": 0.9,
+        "peakDemandGw": 10.8,
+        "cloudCoverPct": 88.0,
+        "windCapacityFactor": 0.35,
+        "wakeSteeringBoostPct": 0.0
+      },
+      "expected": {
+        "renewablePenetrationPct": 34.18,
+        "gridStabilityGrade": "RESERVE_WATCH",
+        "maxBessConservationErrorMwh": 0.0
+      }
+    }
+  ],
+  "exportParity": {
+    "scenarioName": "HELIOS-NORTH-SEA-2026",
+    "originLatDeg": 54.15,
+    "originLonDeg": 2.85,
+    "featureCount": 23,
+    "sha256ParityDigest": "df0cc9b1d6f959983661b855a5b534bcc5916d518dee5f474c355263f600d19d"
+  }
+}

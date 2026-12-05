@@ -485,14 +485,19 @@ describe("Localization, OWASP Security CSP, SAST & Zero-Emoji Guards", () => {
     }
   });
 
-  it("uses replaceChildren() for WebGL canvas mounting in BathymetryCanvas3D", () => {
+  it("uses replaceChildren() for WebGL canvas mounting and OrbitControls in the 3D engine", () => {
     const canvasPath = path.resolve(
       process.cwd(),
       "src/components/BathymetryCanvas3D.tsx"
     );
+    const enginePath = path.resolve(
+      process.cwd(),
+      "src/engine/abyssalSceneEngine.ts"
+    );
     const src = fs.readFileSync(canvasPath, "utf-8");
+    const engineSrc = fs.readFileSync(enginePath, "utf-8");
     expect(src).toContain("replaceChildren(");
-    expect(src).toContain("OrbitControls");
+    expect(engineSrc).toContain("OrbitControls");
   });
 
   it("contains zero UI emojis across index.html and all src files", () => {

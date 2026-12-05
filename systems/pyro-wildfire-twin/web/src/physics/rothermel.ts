@@ -204,6 +204,42 @@ export interface ExportGeoJsonResponse {
   sha256_digest: string;
 }
 
+export interface UncertaintyBandPoint {
+  minute: number;
+  p10_head_m: number;
+  p50_head_m: number;
+  p90_head_m: number;
+  p10_area_ha: number;
+  p50_area_ha: number;
+  p90_area_ha: number;
+  p50_contained_area_ha: number;
+}
+
+export interface ForecastUncertaintyResponse {
+  fuel_model_id: FuelModelId;
+  p10_ros_m_min: number;
+  p50_ros_m_min: number;
+  p90_ros_m_min: number;
+  p10_final_area_ha: number;
+  p50_final_area_ha: number;
+  p90_final_area_ha: number;
+  p50_contained_area_ha: number;
+  bands: UncertaintyBandPoint[];
+  sha256_digest: string;
+}
+
+export interface InstantaneousSpreadState {
+  minute: number;
+  headUncontainedM: number;
+  headContainedM: number;
+  backUncontainedM: number;
+  backContainedM: number;
+  areaUncontainedHa: number;
+  areaContainedHa: number;
+  hectaresSaved: number;
+  barrierEngaged: boolean;
+}
+
 export const MINERAL_TOTAL_ST = 0.0555;
 export const MINERAL_EFFECTIVE_SE = 0.010;
 export const KMH_TO_FT_MIN = 54.68066491688539;
@@ -1124,4 +1160,111 @@ export function computeRosWindCurve(
       2,
     ),
   }));
+}
+
+/**
+ * 1:1 TypeScript digital twin of Python compute_forecast_uncertainty:
+ * 10th-90th percentile wind/moisture uncertainty envelopes over 0..duration_minutes.
+ */
+export function computeForecastUncertainty(
+  input: Partial<SpreadSimulationRequest> = {},
+): ForecastUncertaintyResponse {
+  const req: SpreadSimulationRequest = { ...DEFAULT_SIMULATION_PARAMS, ...input };
+  const p10Req: SpreadSimulationRequest = {
+    ...req,
+    wind_speed_kmh: clamp(rFixed(req.wind_speed_kmh * 0.72, 2), 0.0, 100.0),
+    fuel_moisture_pct: clamp(rFixed(req.fuel_moisture_pct + 1.5, 2), 2.0, 40.0),
+  };
+  const p90Req: SpreadSimulationRequest = {
+    ...req,
+    wind_speed_kmh: clamp(rFixed(req.wind_speed_kmh * 1.32, 2), 0.0, 100.0),
+    fuel_moisture_pct: clamp(rFixed(req.fuel_moisture_pct - 1.5, 2), 2.0, 40.0),
+  };
+
+  const simP10 = simulateSpread(p10Req);
+  const simP50 = simulateSpread(req);
+  const simP90 = simulateSpread(p90Req);
+
+  const bands: UncertaintyBandPoint[] = simP50.timeline.map((pt50, idx) => {
+    const pt10 = simP10.timeline[idx];
+    const pt90 = simP90.timeline[idx];
+    return {
+      minute: pt50.minute,
+      p10_head_m: pt10.head_distance_uncontained_m,
+      p50_head_m: pt50.head_distance_uncontained_m,
+      p90_head_m: pt90.head_distance_uncontained_m,
+      p10_area_ha: pt10.burned_area_uncontained_ha,
+      p50_area_ha: pt50.burned_area_uncontained_ha,
+      p90_area_ha: pt90.burned_area_uncontained_ha,
+      p50_contained_area_ha: pt50.burned_area_contained_ha,
+    };
+  });
+
+  const digest = canonicalSha256({
+    fuel: req.fuel_model_id,
+    p10_area: fmt(simP10.final_area_uncontained_ha, 3),
+    p10_ros: fmt(simP10.rate_of_spread_m_min, 4),
+    p50_area: fmt(simP50.final_area_uncontained_ha, 3),
+    p50_ros: fmt(simP50.rate_of_spread_m_min, 4),
+    p90_area: fmt(simP90.final_area_uncontained_ha, 3),
+    p90_ros: fmt(simP90.rate_of_spread_m_min, 4),
+  });
+
+  return {
+    fuel_model_id: req.fuel_model_id,
+    p10_ros_m_min: simP10.rate_of_spread_m_min,
+    p50_ros_m_min: simP50.rate_of_spread_m_min,
+    p90_ros_m_min: simP90.rate_of_spread_m_min,
+    p10_final_area_ha: simP10.final_area_uncontained_ha,
+    p50_final_area_ha: simP50.final_area_uncontained_ha,
+    p90_final_area_ha: simP90.final_area_uncontained_ha,
+    p50_contained_area_ha: simP50.final_area_contained_ha,
+    bands,
+    sha256_digest: digest,
+  };
+}
+
+/**
+ * Evaluates exact elliptical fire head/backing/area state at any scrubbed forecast minute [0..240].
+ */
+export function evaluateSpreadAtMinute(
+  sim: SpreadSimulationResponse,
+  req: SpreadSimulationRequest,
+  minuteInput: number,
+): InstantaneousSpreadState {
+  const minute = clamp(minuteInput, 0, Math.max(req.duration_minutes, 240));
+  const ros = sim.rate_of_spread_m_min;
+  const backRos = sim.backing_ros_m_min;
+  const lb = Math.max(1.0, sim.length_to_breadth_ratio);
+  const eff = sim.containment_effectiveness_pct / 100.0;
+  const postBarrierLeak = 1.0 - eff;
+
+  const headU = ros * minute;
+  const backU = backRos * minute;
+  const [areaU] = ellipseAreaPerimeter(headU, backU, lb);
+
+  let headC = headU;
+  let backC = backU;
+  let areaC = areaU;
+  let barrierEngaged = false;
+
+  if (req.retardant_deployed && headU > req.retardant_drop_distance_m) {
+    barrierEngaged = true;
+    const excess = headU - req.retardant_drop_distance_m;
+    headC = req.retardant_drop_distance_m + excess * postBarrierLeak;
+    backC = backU * (0.45 + 0.55 * postBarrierLeak);
+    [areaC] = ellipseAreaPerimeter(headC, backC, lb);
+  }
+
+  return {
+    minute: rFixed(minute, 1),
+    headUncontainedM: rFixed(headU, 2),
+    headContainedM: rFixed(headC, 2),
+    backUncontainedM: rFixed(backU, 2),
+    backContainedM: rFixed(backC, 2),
+    areaUncontainedHa: rFixed(areaU, 3),
+    areaContainedHa: rFixed(areaC, 3),
+    hectaresSaved: rFixed(Math.max(0.0, areaU - areaC), 3),
+    barrierEngaged,
+  };
 }

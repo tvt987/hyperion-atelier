@@ -12,14 +12,23 @@ export default defineConfig({
         manualChunks(id: string) {
           const normalized = id.replace(/\\/g, "/");
           if (normalized.includes("node_modules/three")) {
-            return "vendor-three";
+            return "three";
           }
           if (
             normalized.includes("node_modules/react/") ||
             normalized.includes("node_modules/react-dom/") ||
             normalized.includes("node_modules/scheduler/")
           ) {
-            return "vendor-react";
+            return "react";
+          }
+          if (
+            normalized.includes("/src/graphics/") ||
+            normalized.includes("/src/engines/")
+          ) {
+            return "graphics-aaa";
+          }
+          if (normalized.includes("/src/components/workbench/")) {
+            return "workbench-deep";
           }
           return undefined;
         },

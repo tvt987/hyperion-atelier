@@ -268,3 +268,73 @@ class ExportBathymetryResponse(BaseModel):
     survey_track: list[TrackWaypoint]
     xyz_preview_lines: list[str]
     xyz_total_points: int
+
+
+BeaconVerdict = Literal[
+    "SOFAR_DUCT_HIT",
+    "DIRECT_OR_BOUNCE_HIT",
+    "ACOUSTIC_SHADOW_ZONE",
+]
+
+
+class MunkBenchmarkRequest(BaseModel):
+    province: OceanProvince = "PACIFIC_TEMPERATE"
+    max_depth_m: float = Field(default=4000.0, ge=500.0, le=8000.0)
+    depth_step_m: float = Field(default=100.0, ge=25.0, le=500.0)
+    c_axis_ms: float = Field(default=1500.0, ge=1450.0, le=1540.0)
+    z_axis_m: float = Field(default=1300.0, ge=400.0, le=2500.0)
+    scale_depth_m: float = Field(default=1300.0, ge=400.0, le=2500.0)
+    epsilon: float = Field(default=0.00737, ge=0.001, le=0.02)
+
+
+class MunkSample(BaseModel):
+    depth_m: float
+    munk_speed_ms: float
+    munk_gradient_s_inv: float
+    mackenzie_speed_ms: float
+    delta_ms: float
+
+
+class MunkBenchmarkResponse(BaseModel):
+    province: OceanProvince
+    c_axis_ms: float
+    z_axis_m: float
+    scale_depth_m: float
+    epsilon: float
+    rms_delta_ms: float
+    max_abs_delta_ms: float
+    samples: list[MunkSample]
+
+
+class BeaconEvalRequest(BaseModel):
+    province: OceanProvince = "PACIFIC_TEMPERATE"
+    source_depth_m: float = Field(default=980.0, ge=10.0, le=3800.0)
+    target_range_km: float = Field(default=18.0, ge=0.5, le=60.0)
+    target_depth_m: float = Field(default=1050.0, ge=20.0, le=4000.0)
+    max_depth_m: float = Field(default=4000.0, ge=1000.0, le=8000.0)
+    fan_half_angle_deg: float = Field(default=13.0, ge=2.0, le=28.0)
+    num_rays: int = Field(default=15, ge=3, le=31)
+    frequency_khz: float = Field(default=12.0, ge=1.0, le=400.0)
+    source_level_db: float = Field(default=224.0, ge=180.0, le=245.0)
+    target_strength_db: float = Field(default=-10.0, ge=-40.0, le=25.0)
+    sea_state: int = Field(default=3, ge=0, le=6)
+    directivity_index_db: float = Field(default=22.0, ge=0.0, le=40.0)
+    detection_threshold_db: float = Field(default=12.0, ge=3.0, le=30.0)
+    surface_temp_c: float | None = Field(default=None, ge=-2.0, le=30.0)
+    mixed_layer_depth_m: float | None = Field(default=None, ge=10.0, le=400.0)
+
+
+class BeaconEvalResponse(BaseModel):
+    province: OceanProvince
+    target_range_km: float
+    target_depth_m: float
+    verdict: BeaconVerdict
+    min_ray_miss_m: float
+    closest_ray_class: RayClass
+    closest_launch_angle_deg: float
+    arrival_time_s: float
+    slant_range_m: float
+    transmission_loss_db: float
+    signal_excess_db: float
+    detected: bool
+    max_snell_invariant_drift: float

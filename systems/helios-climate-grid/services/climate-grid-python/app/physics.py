@@ -1,9 +1,8 @@
-"""Core atmospheric circulation, Jensen Park (1983) wake, and 24h grid balancing physics."""
+"""Core atmospheric circulation, Holland (1980) cyclone, Jensen Park (1983) wake, and 24h grid balancing physics."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 from datetime import datetime, timezone
 from typing import Literal
@@ -16,6 +15,7 @@ from app.models import (
     ExportForecastResponse,
     GridBalanceRequest,
     GridBalanceResponse,
+    HollandRadialPoint,
     HourlyDispatchPoint,
     TurbineState,
     WakeArrayRequest,
@@ -26,6 +26,7 @@ EARTH_OMEGA_RAD_S = 7.2921159e-5
 EARTH_RADIUS_M = 6_371_000.0
 BETZ_LIMIT = 16.0 / 27.0
 SEA_LEVEL_DENSITY_KG_M3 = 1.225
+TROPICAL_SURFACE_DENSITY_KG_M3 = 1.15
 SCALE_HEIGHT_KM = 8.4
 CUT_IN_SPEED_MS = 3.0
 CUT_OUT_SPEED_MS = 25.0
@@ -33,6 +34,7 @@ CLIMATOLOGY_Z500_STD_M = 95.0
 ASYMPTOTIC_RMSE_M = 115.0
 SKILL_ACC_THRESHOLD = 0.60
 ANNUAL_HOURS_AVAILABILITY = 8760.0 * 0.88
+HOLLAND_RADII_KM = (0.0, 10.0, 20.0, 30.0, 40.0, 55.0, 75.0, 100.0, 140.0, 200.0, 280.0, 360.0)
 
 
 def clamp(value: float, low: float, high: float) -> float:
@@ -50,6 +52,47 @@ def circle_overlap_area(r1: float, r2: float, d: float) -> float:
     cos2 = clamp((d * d + r2 * r2 - r1 * r1) / (2.0 * d * r2), -1.0, 1.0)
     term = max(0.0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2))
     return r1 * r1 * math.acos(cos1) + r2 * r2 * math.acos(cos2) - 0.5 * math.sqrt(term)
+
+
+def holland_shape_parameter_b(pressure_deficit_hpa: float) -> float:
+    """Empirical Holland (1980) shape parameter B bounded to physical [1.0, 2.4]."""
+    return clamp(1.0 + 0.011 * max(0.0, pressure_deficit_hpa), 1.0, 2.4)
+
+
+def holland_radial_wind_ms(
+    radius_km: float,
+    rmw_km: float,
+    pressure_deficit_hpa: float,
+    coriolis_f_rad_s: float,
+    air_density_kg_m3: float = TROPICAL_SURFACE_DENSITY_KG_M3,
+    holland_b: float | None = None,
+) -> float:
+    """Holland (1980) gradient wind radial profile V(r) for a tropical cyclone."""
+    if radius_km <= 0.0 or rmw_km <= 0.0 or pressure_deficit_hpa <= 0.0:
+        return 0.0
+    b_val = holland_shape_parameter_b(pressure_deficit_hpa) if holland_b is None else clamp(holland_b, 1.0, 2.5)
+    r_m = radius_km * 1000.0
+    rm_m = rmw_km * 1000.0
+    dp_pa = pressure_deficit_hpa * 100.0
+    ratio_b = (rm_m / r_m) ** b_val
+    cyclostrophic = (b_val * dp_pa / air_density_kg_m3) * ratio_b * math.exp(-ratio_b)
+    coriolis_half = 0.5 * r_m * abs(coriolis_f_rad_s)
+    return max(0.0, math.sqrt(cyclostrophic + coriolis_half * coriolis_half) - coriolis_half)
+
+
+def holland_radial_pressure_hpa(
+    radius_km: float,
+    rmw_km: float,
+    central_pressure_hpa: float,
+    ambient_pressure_hpa: float,
+    holland_b: float | None = None,
+) -> float:
+    """Holland (1980) axisymmetric sea-level pressure profile P(r)."""
+    deficit = max(0.0, ambient_pressure_hpa - central_pressure_hpa)
+    if deficit <= 0.0 or radius_km <= 0.0 or rmw_km <= 0.0:
+        return central_pressure_hpa
+    b_val = holland_shape_parameter_b(deficit) if holland_b is None else clamp(holland_b, 1.0, 2.5)
+    return central_pressure_hpa + deficit * math.exp(-((rmw_km / radius_km) ** b_val))
 
 
 def jensen_single_wake_velocity(
@@ -121,7 +164,7 @@ def _classify_cyclone(peak_wind_ms: float) -> str:
 
 
 def simulate_atmosphere(req: AtmosphereRequest) -> AtmosphereResponse:
-    """Solve Coriolis geostrophic wind, Rossby wave dispersion, cyclone eye, and 10-day skill."""
+    """Solve Coriolis geostrophic wind, Rossby wave dispersion, Holland cyclone profile, and 10-day skill."""
     lat_rad = math.radians(req.latitude_deg)
     rho = SEA_LEVEL_DENSITY_KG_M3 * math.exp(-req.altitude_km / SCALE_HEIGHT_KM)
 
@@ -150,6 +193,43 @@ def simulate_atmosphere(req: AtmosphereRequest) -> AtmosphereResponse:
     cyclone_peak_wind_kmh = cyclone_peak_wind_ms * 3.6
     cyclone_rmw_km = max(18.0, 58.0 - 0.35 * cyclone_deficit)
     cyclone_category = _classify_cyclone(cyclone_peak_wind_ms)
+
+    holland_b = holland_shape_parameter_b(cyclone_deficit)
+    holland_peak_wind_ms = holland_radial_wind_ms(
+        radius_km=cyclone_rmw_km,
+        rmw_km=cyclone_rmw_km,
+        pressure_deficit_hpa=cyclone_deficit,
+        coriolis_f_rad_s=f_eff,
+        air_density_kg_m3=TROPICAL_SURFACE_DENSITY_KG_M3,
+        holland_b=holland_b,
+    )
+    cyclone_radial_profile = [
+        HollandRadialPoint(
+            radius_km=round(r_km, 1),
+            wind_ms=round(
+                holland_radial_wind_ms(
+                    radius_km=r_km,
+                    rmw_km=cyclone_rmw_km,
+                    pressure_deficit_hpa=cyclone_deficit,
+                    coriolis_f_rad_s=f_eff,
+                    air_density_kg_m3=TROPICAL_SURFACE_DENSITY_KG_M3,
+                    holland_b=holland_b,
+                ),
+                2,
+            ),
+            pressure_hpa=round(
+                holland_radial_pressure_hpa(
+                    radius_km=r_km,
+                    rmw_km=cyclone_rmw_km,
+                    central_pressure_hpa=req.cyclone_central_pressure_hpa,
+                    ambient_pressure_hpa=req.ambient_pressure_hpa,
+                    holland_b=holland_b,
+                ),
+                2,
+            ),
+        )
+        for r_km in HOLLAND_RADII_KM
+    ]
 
     meander_amp_deg = 10.0 * ((5.0 / req.rossby_wavenumber) ** 0.6) * (1.0 + 0.0015 * cyclone_deficit)
     meander_amp_m = meander_amp_deg * 111_120.0
@@ -185,6 +265,7 @@ def simulate_atmosphere(req: AtmosphereRequest) -> AtmosphereResponse:
 
         nwp_acc = clamp(1.0 - 0.5 * ((nwp_rmse / CLIMATOLOGY_Z500_STD_M) ** 2), 0.05, 0.998)
         ai_acc = clamp(1.0 - 0.5 * ((ai_rmse / CLIMATOLOGY_Z500_STD_M) ** 2), 0.05, 0.998)
+        ai_spread = ai_rmse * (0.72 + 0.14 / math.sqrt(req.ensemble_members / 10.0))
 
         nwp_acc_pts.append((day, nwp_acc))
         ai_acc_pts.append((day, ai_acc))
@@ -203,6 +284,7 @@ def simulate_atmosphere(req: AtmosphereRequest) -> AtmosphereResponse:
                 nwp_crps_m=round(nwp_rmse * 0.56, 2),
                 ai_crps_m=round(ai_rmse * 0.54, 2),
                 acc_gain=round(ai_acc - nwp_acc, 4),
+                ai_spread_m=round(ai_spread, 2),
             )
         )
 
@@ -228,6 +310,9 @@ def simulate_atmosphere(req: AtmosphereRequest) -> AtmosphereResponse:
         cyclone_peak_wind_kmh=round(cyclone_peak_wind_kmh, 2),
         cyclone_rmw_km=round(cyclone_rmw_km, 1),
         cyclone_category=cyclone_category,
+        holland_b=round(holland_b, 4),
+        holland_peak_wind_ms=round(holland_peak_wind_ms, 2),
+        cyclone_radial_profile=cyclone_radial_profile,
         ensemble_skill=ensemble_skill,
         nwp_skillful_days=nwp_skillful_days,
         ai_skillful_days=ai_skillful_days,
@@ -404,7 +489,7 @@ def simulate_wake_array(req: WakeArrayRequest) -> WakeArrayResponse:
 
 
 def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
-    """Solve 24-hour multi-GW Offshore Wind + Solar PV + LFP BESS grid balancing dispatch."""
+    """Solve 24-hour multi-GW Offshore Wind + Solar PV + Hydro + LFP BESS grid balancing dispatch."""
     raw_demand = [
         0.62
         + 0.14 * math.exp(-(((h - 10.5) / 3.2) ** 2))
@@ -416,7 +501,7 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
     eta_one_way = math.sqrt(req.round_trip_efficiency)
     min_soc_gwh = (req.min_soc_pct / 100.0) * req.bess_energy_gwh
     max_soc_gwh = (req.max_soc_pct / 100.0) * req.bess_energy_gwh
-    soc_gwh = (req.initial_soc_pct / 100.0) * req.bess_energy_gwh
+    soc_gwh = clamp((req.initial_soc_pct / 100.0) * req.bess_energy_gwh, min_soc_gwh, max_soc_gwh)
 
     cloud_factor = 1.0 - 0.72 * ((req.cloud_cover_pct / 100.0) ** 1.15)
     wake_multiplier = 1.0 + req.wake_steering_boost_pct / 100.0
@@ -425,13 +510,16 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
     total_demand = 0.0
     total_wind = 0.0
     total_solar = 0.0
+    total_hydro = 0.0
     total_charged = 0.0
     total_discharged = 0.0
     total_curtailment = 0.0
     total_residual = 0.0
     max_freq_dev_mhz = 0.0
+    max_bess_err_mwh = 0.0
 
     for h in range(24):
+        prev_soc_gwh = soc_gwh
         demand_gw = req.peak_demand_gw * (raw_demand[h] / peak_raw)
 
         wind_mod = clamp(
@@ -448,8 +536,9 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
         else:
             elev = 0.0
         solar_gw = req.solar_capacity_gw * elev * cloud_factor * 0.88
+        hydro_gw = req.hydro_capacity_gw * (0.68 + 0.24 * (raw_demand[h] / peak_raw)) if req.hydro_capacity_gw > 0.0 else 0.0
 
-        net_bal = (wind_gw + solar_gw) - demand_gw
+        net_bal = (wind_gw + solar_gw + hydro_gw) - demand_gw
         bess_charge = 0.0
         bess_discharge = 0.0
         curtailment = 0.0
@@ -467,6 +556,13 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
             soc_gwh = max(min_soc_gwh, soc_gwh - bess_discharge / eta_one_way)
             residual = max(0.0, deficit - bess_discharge)
 
+        # Exact BESS energy conservation residual in MWh (dt = 1.0 h)
+        bess_err_mwh = abs(
+            (soc_gwh - prev_soc_gwh) * 1000.0
+            - (eta_one_way * bess_charge * 1000.0 - (bess_discharge * 1000.0) / eta_one_way)
+        )
+        max_bess_err_mwh = max(max_bess_err_mwh, bess_err_mwh)
+
         soc_pct = (soc_gwh / req.bess_energy_gwh) * 100.0
         freq_dev_hz = clamp(curtailment * 0.004 - residual * 0.014, -0.18, 0.18)
         freq_hz = 50.0 + freq_dev_hz
@@ -475,6 +571,7 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
         total_demand += demand_gw
         total_wind += wind_gw
         total_solar += solar_gw
+        total_hydro += hydro_gw
         total_charged += bess_charge
         total_discharged += bess_discharge
         total_curtailment += curtailment
@@ -486,18 +583,23 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
                 demand_gw=round(demand_gw, 3),
                 offshore_wind_gw=round(wind_gw, 3),
                 solar_pv_gw=round(solar_gw, 3),
+                hydro_gw=round(hydro_gw, 3),
                 bess_charge_gw=round(bess_charge, 3),
                 bess_discharge_gw=round(bess_discharge, 3),
                 curtailment_gw=round(curtailment, 3),
                 residual_firming_gw=round(residual, 3),
                 soc_pct=round(soc_pct, 2),
+                soc_mwh=round(soc_gwh * 1000.0, 4),
+                bess_charge_mwh=round(bess_charge * 1000.0, 4),
+                bess_discharge_mwh=round(bess_discharge * 1000.0, 4),
+                bess_conservation_error_mwh=round(bess_err_mwh, 6),
                 grid_frequency_hz=round(freq_hz, 4),
             )
         )
 
     clean_served = max(0.0, total_demand - total_residual)
     renewable_penetration_pct = (clean_served / total_demand) * 100.0 if total_demand > 0 else 0.0
-    total_re_gen = total_wind + total_solar
+    total_re_gen = total_wind + total_solar + total_hydro
     curtailment_rate_pct = (total_curtailment / total_re_gen) * 100.0 if total_re_gen > 1e-6 else 0.0
     bess_cycles = total_discharged / req.bess_energy_gwh
     avoided_co2_kt = clean_served * 0.42
@@ -516,6 +618,7 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
         total_demand_gwh=round(total_demand, 2),
         total_wind_gwh=round(total_wind, 2),
         total_solar_gwh=round(total_solar, 2),
+        total_hydro_gwh=round(total_hydro, 2),
         total_bess_charged_gwh=round(total_charged, 2),
         total_bess_discharged_gwh=round(total_discharged, 2),
         total_curtailment_gwh=round(total_curtailment, 2),
@@ -525,9 +628,24 @@ def balance_grid(req: GridBalanceRequest) -> GridBalanceResponse:
         bess_cycles=round(bess_cycles, 3),
         avoided_co2_kt=round(avoided_co2_kt, 2),
         end_soc_pct=round(end_soc_pct, 2),
+        max_bess_conservation_error_mwh=round(max_bess_err_mwh, 6),
         max_frequency_deviation_mhz=round(max_freq_dev_mhz, 1),
         grid_stability_grade=grade,
     )
+
+
+def compute_canonical_parity_digest(
+    scenario_name: str,
+    geostrophic_wind_ms: float,
+    wake_total_power_mw: float,
+    renewable_penetration_pct: float,
+) -> str:
+    """Cross-language canonical SHA-256 parity digest shared 1:1 with TypeScript Twin."""
+    canonical = (
+        f"helios-v4|{scenario_name}|"
+        f"{geostrophic_wind_ms:.2f}|{wake_total_power_mw:.2f}|{renewable_penetration_pct:.2f}"
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def export_forecast(req: ExportForecastRequest) -> ExportForecastResponse:
@@ -599,6 +717,7 @@ def export_forecast(req: ExportForecastRequest) -> ExportForecastResponse:
                 "role": "cyclone_eye",
                 "central_pressure_hpa": req.atmosphere.cyclone_central_pressure_hpa,
                 "peak_wind_ms": atmo.cyclone_peak_wind_ms,
+                "holland_peak_wind_ms": atmo.holland_peak_wind_ms,
                 "rmw_km": atmo.cyclone_rmw_km,
                 "category": atmo.cyclone_category,
             },
@@ -629,24 +748,22 @@ def export_forecast(req: ExportForecastRequest) -> ExportForecastResponse:
         "features": features,
     }
 
-    digest_payload = json.dumps(
-        {
-            "scenario": req.scenario_name,
-            "atmo": atmo.geostrophic_wind_ms,
-            "wake": wake.total_power_mw,
-            "grid": grid.renewable_penetration_pct,
-        },
-        sort_keys=True,
-    ).encode("utf-8")
-    manifest_digest = hashlib.sha256(digest_payload).hexdigest()[:16]
+    sha256_full = compute_canonical_parity_digest(
+        req.scenario_name,
+        atmo.geostrophic_wind_ms,
+        wake.total_power_mw,
+        grid.renewable_penetration_pct,
+    )
+    manifest_digest = sha256_full[:16]
 
     netcdf_metadata = {
         "format": "NETCDF4_CLASSIC",
         "conventions": "CF-1.10",
-        "title": f"Helios Climate Grid v3.0 Planetary & Offshore Dispatch Dataset ({req.scenario_name})",
+        "title": f"Helios Climate Grid v4.0 Planetary & Offshore Dispatch Dataset ({req.scenario_name})",
         "institution": "Helios Atmospheric Observatory & Renewable Grid Twin",
-        "source": "helios-climate-grid-python v3.0.0",
+        "source": "helios-climate-grid-python v4.0.0",
         "sha256_manifest_digest": manifest_digest,
+        "sha256_parity_digest": sha256_full,
         "dimensions": {
             "time": 24,
             "lead_day": 10,
@@ -691,6 +808,7 @@ def export_forecast(req: ExportForecastRequest) -> ExportForecastResponse:
             "yaw_steering_aep_gain_pct": wake.yaw_steering_aep_gain_pct,
             "ai_skillful_days": atmo.ai_skillful_days,
             "renewable_penetration_pct": grid.renewable_penetration_pct,
+            "max_bess_conservation_error_mwh": grid.max_bess_conservation_error_mwh,
         },
     }
 
@@ -703,10 +821,11 @@ def export_forecast(req: ExportForecastRequest) -> ExportForecastResponse:
         "renewable_penetration_pct": grid.renewable_penetration_pct,
         "avoided_co2_kt": grid.avoided_co2_kt,
         "feature_count": len(features),
+        "sha256_parity_digest": sha256_full,
     }
 
     return ExportForecastResponse(
-        schema_version="3.0.0",
+        schema_version="4.0.0",
         scenario_name=req.scenario_name,
         generated_at_utc=generated_at,
         netcdf_metadata=netcdf_metadata,

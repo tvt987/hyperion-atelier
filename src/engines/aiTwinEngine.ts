@@ -1,5 +1,5 @@
 /**
- * HYPERION ATELIER v18.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
+ * HYPERION ATELIER v19.0 — Chrome Built-in On-Device AI (LanguageModel / Gemini Nano)
  * + Deterministic Hybrid BM25 / Semantic Vector Digital Twin, Smart Architecture Matcher
  * across all 64 Full-Stack Systems & 1-Click Markdown Proposal Exporter.
  */
@@ -117,7 +117,7 @@ function getKnowledgeBase(): KnowledgeEntry[] {
         '139,099 RPS (.NET 10 CAS)',
         '700+ Retail Stores · 0.00% Leak',
         '37 Full-Stack .NET 10 Systems',
-        'Aegis Zero-Trust IAM (147 CI) · Nexus GPU Fabric (146 CI)',
+        'Aegis Zero-Trust IAM (147 CI) · Nexus GPU Fabric (231 CI)',
       ],
       keywords: ['.NET 8/10', 'Dapper', 'Redis Lua', 'Channel<T> WAL', 'SPIFFE mTLS', 'SQL Server', 'OpenTelemetry'],
       actions: [
@@ -136,7 +136,7 @@ function getKnowledgeBase(): KnowledgeEntry[] {
       metrics: [
         '0.99 Grounded Score',
         'VectraDoc v5.0 3D HNSW (249/249 CI)',
-        'Nexus GPU Fabric NVL72 (146/146 CI)',
+        'Nexus GPU Fabric NVL72 v4.0 (231/231 CI)',
         'Sentinel Firewall v3.0 (126/126 CI) · Tensor Roofline (135 CI)',
       ],
       keywords: ['Python 3.12', 'FastAPI', '3D HNSW Nebula', 'MCP Server 2.0', 'OWASP LLM01/ASI', 'NVLink 5 Fabric', 'Hybrid RAG (BM25 + RRF)'],
@@ -161,7 +161,7 @@ function getKnowledgeBase(): KnowledgeEntry[] {
     },
     {
       id: 'live-flagships',
-      title: `67 Live Production Web Apps (60 FPS Smooth) · 64/64 Systems (100% v3.0–v7.0 · 58 Three.js 3D · 0 WebGL Leaks) · 36 Free Pro Tools v7.0 (${coreCi} Live CI)`,
+      title: `67 Live Production Web Apps (Wave 11 AAA · 60 FPS Smooth) · 64/64 Systems (100% v3.0–v8.0 · 58 Three.js 3D · 0 WebGL Leaks) · 36 Free Pro Tools v8.0 (${coreCi} Live CI)`,
       terms: [
         'flagship', 'project', 'portfolio', 'live', 'demo', 'maison', 'vera', 'atelier',
         'canvas', 'aether', 'nexus', 'lake', 'three', 'webgl', 'webgpu', 'duckdb', 'wasm', 'crdt', 'yjs', 'figma', '3d',
@@ -176,16 +176,16 @@ function getKnowledgeBase(): KnowledgeEntry[] {
         '36', '64', '66', '67',
       ],
       metrics: [
-        '67/67 Live Web Apps · 60 FPS Smooth · 0 WebGL Leaks',
+        '67/67 Live Web Apps · Wave 11 AAA · 0 WebGL Leaks',
         '37 .NET 10 + 27 FastAPI (49 Standalone + 15 Monorepo · 64/64 OpenAPI & Docker)',
-        '36 Free Pro Tools v7.0 (408/408 CI)',
+        '36 Free Pro Tools v8.0 (408/408 CI)',
         `${coreCi} Live CI Tests (${totalCi} Total GitHub)`,
       ],
-      keywords: ['Nexus GPU Fabric v3.0', 'Synapse Robotics IK', 'Aegis Zero-Trust IAM', 'Helios Climate Grid', 'TVT Pro Tools v7.0', 'Hyperion OS v18.0'],
+      keywords: ['Nexus GPU Fabric v4.0', 'Synapse Robotics IK v4.0', 'Kinetix PropTech v6.0', 'PyroTwin Wildfire v4.0', 'TVT Pro Tools v8.0', 'Hyperion OS v19.0'],
       actions: [
-        { label: 'Nexus GPU Fabric v3.0 ↗', href: 'https://tvt987.github.io/nexus-gpu-raycluster/', accent: true },
-        { label: 'Aegis Zero-Trust IAM ↗', href: 'https://tvt987.github.io/aegis-zero-trust-iam/' },
-        { label: '36 Pro Tools v7.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
+        { label: 'Nexus GPU Fabric v4.0 ↗', href: 'https://tvt987.github.io/nexus-gpu-raycluster/', accent: true },
+        { label: 'Kinetix PropTech v6.0 ↗', href: 'https://tvt987.github.io/kinetix-proptech/' },
+        { label: '36 Pro Tools v8.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
       ],
     },
   ];
@@ -552,7 +552,7 @@ export function analyzeJdFit(jdText: string): JdFitReport {
   const coreCi = formatNumber(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests);
   const topSkillsText =
     matchedSkills.slice(0, 5).join(', ') || '.NET 10, Python/FastAPI, React 19, MCP/RAG';
-  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 67 live web apps (67/67 60 FPS smooth · 0 WebGL leaks · 64/64 full-stack .NET 10 & FastAPI systems · 58 Three.js 3D apps · 49 standalone + 15 monorepo), 36 Free Pro Tools v7.0, ${coreCi} live CI tests (64/64 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
+  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 67 live web apps (Wave 11 AAA · 67/67 60 FPS smooth · 0 WebGL leaks · 64/64 full-stack .NET 10 & FastAPI systems · 58 Three.js 3D apps · 49 standalone + 15 monorepo), 36 Free Pro Tools v8.0, ${coreCi} live CI tests (64/64 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
 
   const proposalMarkdown = buildArchitectureProposalMarkdown(jdText, {
     fitScorePct,

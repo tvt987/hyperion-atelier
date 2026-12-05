@@ -1221,3 +1221,313 @@ export function buildFullXyzCsv(bundle: ExportBathymetryResponse): string {
   }
   return lines.join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// Canonical Munk (1974) SSP Benchmark, Target Beacon Evaluator & 4-Province Diff
+// (1:1 formula parity with services/sonar-acoustics-python/app/engine.py)
+// ---------------------------------------------------------------------------
+
+export type BeaconVerdict =
+  | "SOFAR_DUCT_HIT"
+  | "DIRECT_OR_BOUNCE_HIT"
+  | "ACOUSTIC_SHADOW_ZONE";
+
+export interface MunkBenchmarkRequest {
+  province?: OceanProvince;
+  maxDepthM?: number;
+  depthStepM?: number;
+  cAxisMs?: number;
+  zAxisM?: number;
+  scaleDepthM?: number;
+  epsilon?: number;
+}
+
+export interface MunkSample {
+  depthM: number;
+  munkSpeedMs: number;
+  munkGradientSInv: number;
+  mackenzieSpeedMs: number;
+  deltaMs: number;
+}
+
+export interface MunkBenchmarkResponse {
+  province: OceanProvince;
+  cAxisMs: number;
+  zAxisM: number;
+  scaleDepthM: number;
+  epsilon: number;
+  rmsDeltaMs: number;
+  maxAbsDeltaMs: number;
+  samples: MunkSample[];
+}
+
+export interface BeaconEvalRequest {
+  province?: OceanProvince;
+  sourceDepthM?: number;
+  targetRangeKm?: number;
+  targetDepthM?: number;
+  maxDepthM?: number;
+  fanHalfAngleDeg?: number;
+  numRays?: number;
+  frequencyKhz?: number;
+  sourceLevelDb?: number;
+  targetStrengthDb?: number;
+  seaState?: number;
+  directivityIndexDb?: number;
+  detectionThresholdDb?: number;
+  surfaceTempC?: number | null;
+  mixedLayerDepthM?: number | null;
+}
+
+export interface BeaconEvalResponse {
+  province: OceanProvince;
+  targetRangeKm: number;
+  targetDepthM: number;
+  verdict: BeaconVerdict;
+  minRayMissM: number;
+  closestRayClass: RayClass;
+  closestLaunchAngleDeg: number;
+  arrivalTimeS: number;
+  slantRangeM: number;
+  transmissionLossDb: number;
+  signalExcessDb: number;
+  detected: boolean;
+  maxSnellInvariantDrift: number;
+}
+
+export interface ProvinceComparisonRow {
+  province: OceanProvince;
+  sofarAxisDepthM: number;
+  sofarMinSpeedMs: number;
+  surfaceSpeedMs: number;
+  sofarTrappedRatio: number;
+  shadowFraction: number;
+  shadowDetected: boolean;
+  maxSnellDrift: number;
+  munkRmsDeltaMs: number;
+}
+
+export function munkSoundSpeed(
+  depthM: number,
+  cAxisMs = 1500.0,
+  zAxisM = 1300.0,
+  scaleDepthM = 1300.0,
+  epsilon = 0.00737
+): number {
+  const z = Math.max(0.0, depthM);
+  const eta = (2.0 * (z - zAxisM)) / Math.max(scaleDepthM, 1.0);
+  return cAxisMs * (1.0 + epsilon * (eta + Math.exp(-eta) - 1.0));
+}
+
+export function munkSoundSpeedGradient(
+  depthM: number,
+  cAxisMs = 1500.0,
+  zAxisM = 1300.0,
+  scaleDepthM = 1300.0,
+  epsilon = 0.00737
+): number {
+  const z = Math.max(0.0, depthM);
+  const b = Math.max(scaleDepthM, 1.0);
+  const eta = (2.0 * (z - zAxisM)) / b;
+  return ((2.0 * cAxisMs * epsilon) / b) * (1.0 - Math.exp(-eta));
+}
+
+export function computeMunkBenchmark(
+  req: MunkBenchmarkRequest = {}
+): MunkBenchmarkResponse {
+  const province: OceanProvince = req.province ?? "PACIFIC_TEMPERATE";
+  const maxDepthM = req.maxDepthM ?? 4000.0;
+  const depthStepM = req.depthStepM ?? 100.0;
+  const cAxisMs = req.cAxisMs ?? 1500.0;
+  const zAxisM = req.zAxisM ?? 1300.0;
+  const scaleDepthM = req.scaleDepthM ?? 1300.0;
+  const epsilon = req.epsilon ?? 0.00737;
+
+  const cfg = resolveProvinceConfig(province);
+  const samples: MunkSample[] = [];
+  let sqErrSum = 0.0;
+  let maxAbs = 0.0;
+
+  for (let depth = 0.0; depth <= maxDepthM + 1e-6; depth += depthStepM) {
+    const z = Math.min(depth, maxDepthM);
+    const cMunk = munkSoundSpeed(z, cAxisMs, zAxisM, scaleDepthM, epsilon);
+    const gMunk = munkSoundSpeedGradient(z, cAxisMs, zAxisM, scaleDepthM, epsilon);
+    const cMack = soundSpeedAtDepth(z, cfg);
+    const delta = cMack - cMunk;
+    sqErrSum += delta * delta;
+    if (Math.abs(delta) > maxAbs) maxAbs = Math.abs(delta);
+    samples.push({
+      depthM: roundTo(z, 2),
+      munkSpeedMs: roundTo(cMunk, 4),
+      munkGradientSInv: roundTo(gMunk, 6),
+      mackenzieSpeedMs: roundTo(cMack, 4),
+      deltaMs: roundTo(delta, 4),
+    });
+  }
+
+  if (samples[samples.length - 1].depthM < maxDepthM) {
+    const z = maxDepthM;
+    const cMunk = munkSoundSpeed(z, cAxisMs, zAxisM, scaleDepthM, epsilon);
+    const gMunk = munkSoundSpeedGradient(z, cAxisMs, zAxisM, scaleDepthM, epsilon);
+    const cMack = soundSpeedAtDepth(z, cfg);
+    const delta = cMack - cMunk;
+    sqErrSum += delta * delta;
+    if (Math.abs(delta) > maxAbs) maxAbs = Math.abs(delta);
+    samples.push({
+      depthM: roundTo(z, 2),
+      munkSpeedMs: roundTo(cMunk, 4),
+      munkGradientSInv: roundTo(gMunk, 6),
+      mackenzieSpeedMs: roundTo(cMack, 4),
+      deltaMs: roundTo(delta, 4),
+    });
+  }
+
+  const rmsDelta = Math.sqrt(sqErrSum / Math.max(1, samples.length));
+  return {
+    province,
+    cAxisMs,
+    zAxisM,
+    scaleDepthM,
+    epsilon,
+    rmsDeltaMs: roundTo(rmsDelta, 4),
+    maxAbsDeltaMs: roundTo(maxAbs, 4),
+    samples,
+  };
+}
+
+export function evaluateBeaconDetection(
+  req: BeaconEvalRequest = {}
+): BeaconEvalResponse {
+  const province: OceanProvince = req.province ?? "PACIFIC_TEMPERATE";
+  const sourceDepthM = req.sourceDepthM ?? 980.0;
+  const targetRangeKm = req.targetRangeKm ?? 18.0;
+  const targetDepthM = req.targetDepthM ?? 1050.0;
+  const maxDepthM = req.maxDepthM ?? 4000.0;
+  const fanHalfAngleDeg = req.fanHalfAngleDeg ?? 13.0;
+  const numRays = req.numRays ?? 15;
+  const frequencyKhz = req.frequencyKhz ?? 12.0;
+  const sourceLevelDb = req.sourceLevelDb ?? 224.0;
+  const targetStrengthDb = req.targetStrengthDb ?? -10.0;
+  const seaState = req.seaState ?? 3;
+  const directivityIndexDb = req.directivityIndexDb ?? 22.0;
+  const detectionThresholdDb = req.detectionThresholdDb ?? 12.0;
+
+  const traceRange = Math.max(40.0, targetRangeKm + 2.0);
+  const rt = traceAcousticRays({
+    province,
+    sourceDepthM,
+    maxDepthM,
+    maxRangeKm: traceRange,
+    fanHalfAngleDeg,
+    numRays,
+    stepM: 100.0,
+    surfaceTempC: req.surfaceTempC,
+    mixedLayerDepthM: req.mixedLayerDepthM,
+  });
+
+  let bestMiss = 1.0e9;
+  let bestRay = rt.rays[0];
+  let bestArrival = rt.rays[0].travelTimeS * (targetRangeKm / traceRange);
+
+  for (const ray of rt.rays) {
+    const pts = ray.points;
+    if (pts.length < 2) continue;
+    let zAtR = pts[pts.length - 1].depthM;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i];
+      const p1 = pts[i + 1];
+      if (p0.rangeKm <= targetRangeKm && targetRangeKm <= p1.rangeKm) {
+        const span = Math.max(1e-9, p1.rangeKm - p0.rangeKm);
+        const frac = (targetRangeKm - p0.rangeKm) / span;
+        zAtR = p0.depthM + frac * (p1.depthM - p0.depthM);
+        break;
+      }
+    }
+    const miss = Math.abs(zAtR - targetDepthM);
+    if (miss < bestMiss) {
+      bestMiss = miss;
+      bestRay = ray;
+      bestArrival = ray.travelTimeS * (targetRangeKm / traceRange);
+    }
+  }
+
+  const hitThresholdM = 220.0;
+  let verdict: BeaconVerdict;
+  let spreading: SpreadingMode;
+  let shadowPenaltyDb: number;
+  if (bestMiss <= hitThresholdM && bestRay.rayClass === "SOFAR_DUCTED") {
+    verdict = "SOFAR_DUCT_HIT";
+    spreading = "DUCTED";
+    shadowPenaltyDb = 0.0;
+  } else if (bestMiss <= hitThresholdM) {
+    verdict = "DIRECT_OR_BOUNCE_HIT";
+    spreading = "SPHERICAL";
+    shadowPenaltyDb = 0.0;
+  } else {
+    verdict = "ACOUSTIC_SHADOW_ZONE";
+    spreading = "SPHERICAL";
+    shadowPenaltyDb = 18.0;
+  }
+
+  const horizM = targetRangeKm * 1000.0;
+  const dzM = targetDepthM - sourceDepthM;
+  const slantRangeM = Math.hypot(horizM, dzM);
+  const tlDb = transmissionLossDb(slantRangeM, frequencyKhz, spreading);
+  const n0 = wenzAmbientNoiseSpectralDb(frequencyKhz, seaState);
+  const nl = n0 + 10.0 * Math.log10(4000.0);
+  const noiseMinusDi = nl - directivityIndexDb;
+  const elDb = sourceLevelDb - 2.0 * tlDb + targetStrengthDb - shadowPenaltyDb;
+  const seDb = elDb - noiseMinusDi - detectionThresholdDb;
+
+  return {
+    province,
+    targetRangeKm: roundTo(targetRangeKm, 3),
+    targetDepthM: roundTo(targetDepthM, 2),
+    verdict,
+    minRayMissM: roundTo(bestMiss, 2),
+    closestRayClass: bestRay.rayClass,
+    closestLaunchAngleDeg: bestRay.launchAngleDeg,
+    arrivalTimeS: roundTo(bestArrival, 4),
+    slantRangeM: roundTo(slantRangeM, 2),
+    transmissionLossDb: roundTo(tlDb, 3),
+    signalExcessDb: roundTo(seDb, 3),
+    detected: verdict !== "ACOUSTIC_SHADOW_ZONE" && seDb >= 0.0,
+    maxSnellInvariantDrift: rt.maxSnellInvariantDrift,
+  };
+}
+
+export function compareOceanProvinces(
+  sourceDepthM = 980.0,
+  fanHalfAngleDeg = 13.0
+): ProvinceComparisonRow[] {
+  const provinces: OceanProvince[] = [
+    "PACIFIC_TEMPERATE",
+    "NORTH_ATLANTIC_DEEP",
+    "EQUATORIAL_TRENCH",
+    "POLAR_ARCTIC_DUCT",
+  ];
+  return provinces.map((province) => {
+    const ssp = computeSoundSpeedProfile({ province, maxDepthM: 4000, depthStepM: 100 });
+    const rt = traceAcousticRays({
+      province,
+      sourceDepthM,
+      maxDepthM: 4000,
+      maxRangeKm: 40,
+      fanHalfAngleDeg,
+      numRays: 13,
+      stepM: 100,
+    });
+    const munk = computeMunkBenchmark({ province, maxDepthM: 4000, depthStepM: 100 });
+    return {
+      province,
+      sofarAxisDepthM: ssp.sofarAxisDepthM,
+      sofarMinSpeedMs: ssp.sofarMinSpeedMs,
+      surfaceSpeedMs: ssp.surfaceSpeedMs,
+      sofarTrappedRatio: rt.sofarTrappedRatio,
+      shadowFraction: rt.shadowZone.shadowFraction,
+      shadowDetected: rt.shadowZone.detected,
+      maxSnellDrift: rt.maxSnellInvariantDrift,
+      munkRmsDeltaMs: munk.rmsDeltaMs,
+    };
+  });
+}

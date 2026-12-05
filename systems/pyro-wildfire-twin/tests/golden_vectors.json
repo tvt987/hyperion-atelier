@@ -1,0 +1,537 @@
+{
+  "schema_version": "1.0.0",
+  "engine": "Rothermel-1972-Albini-1976-Byram-1959-Anderson-1983",
+  "spread_vectors": [
+    {
+      "id": "fm1_default",
+      "request": {
+        "fuel_model_id": "FM1_SHORT_GRASS",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": false,
+        "rate_of_spread_m_min": 46.6536,
+        "rate_of_spread_km_h": 2.7992,
+        "backing_ros_m_min": 10.4457,
+        "flanking_ros_m_min": 22.0756,
+        "byram_intensity_kw_m": 780.87,
+        "flame_length_m": 1.659,
+        "spotting_distance_m": 132.05,
+        "length_to_breadth_ratio": 2.113,
+        "suppression_class": "DOZER_SEAT",
+        "final_area_uncontained_ha": 1744.78,
+        "final_area_contained_ha": 91.109,
+        "hectares_saved": 1653.67,
+        "containment_effectiveness_pct": 94.26,
+        "heat_per_unit_area_kj_m2": 1004.26,
+        "moisture_damping_eta_m": 0.5293,
+        "sha256_digest": "dda86b024e859a1843e156ba7614c62255e4193314cfc77e0c38a98bc1234913"
+      }
+    },
+    {
+      "id": "fm4_default",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": false,
+        "rate_of_spread_m_min": 40.7655,
+        "rate_of_spread_km_h": 2.4459,
+        "backing_ros_m_min": 9.1274,
+        "flanking_ros_m_min": 19.2894,
+        "byram_intensity_kw_m": 9389.44,
+        "flame_length_m": 5.209,
+        "spotting_distance_m": 339.76,
+        "length_to_breadth_ratio": 2.113,
+        "suppression_class": "EXTREME_CROWN",
+        "final_area_uncontained_ha": 1332.16,
+        "final_area_contained_ha": 527.248,
+        "hectares_saved": 804.913,
+        "containment_effectiveness_pct": 46.12,
+        "heat_per_unit_area_kj_m2": 13819.68,
+        "moisture_damping_eta_m": 0.5686,
+        "sha256_digest": "7362c3fdab6d3ecc0003a5eac4d5f5495e316486b44656603e46535d787e5b7a"
+      }
+    },
+    {
+      "id": "fm8_default",
+      "request": {
+        "fuel_model_id": "FM8_TIMBER_LITTER",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": false,
+        "rate_of_spread_m_min": 1.6531,
+        "rate_of_spread_km_h": 0.0992,
+        "backing_ros_m_min": 0.3701,
+        "flanking_ros_m_min": 0.7822,
+        "byram_intensity_kw_m": 187.82,
+        "flame_length_m": 0.861,
+        "spotting_distance_m": 76.84,
+        "length_to_breadth_ratio": 2.113,
+        "suppression_class": "DIRECT_HAND",
+        "final_area_uncontained_ha": 2.191,
+        "final_area_contained_ha": 2.191,
+        "hectares_saved": 0.0,
+        "containment_effectiveness_pct": 96.0,
+        "heat_per_unit_area_kj_m2": 6816.94,
+        "moisture_damping_eta_m": 0.6292,
+        "sha256_digest": "4c5d9cc7f90bce7761be4e26106a77282d7ed10ccb9e3d2ff54290c0a841376a"
+      }
+    },
+    {
+      "id": "fm12_default",
+      "request": {
+        "fuel_model_id": "FM12_SLASH",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": false,
+        "rate_of_spread_m_min": 12.682,
+        "rate_of_spread_km_h": 0.7609,
+        "backing_ros_m_min": 2.8395,
+        "flanking_ros_m_min": 6.0008,
+        "byram_intensity_kw_m": 4823.94,
+        "flame_length_m": 3.834,
+        "spotting_distance_m": 263.79,
+        "length_to_breadth_ratio": 2.113,
+        "suppression_class": "EXTREME_CROWN",
+        "final_area_uncontained_ha": 128.927,
+        "final_area_contained_ha": 57.279,
+        "hectares_saved": 71.648,
+        "containment_effectiveness_pct": 60.34,
+        "heat_per_unit_area_kj_m2": 22822.68,
+        "moisture_damping_eta_m": 0.5686,
+        "sha256_digest": "254d9d7e72fc6d882b0e8da51bb6ca6492ef99b75a2772ae062910339beb3530"
+      }
+    },
+    {
+      "id": "santa_ana_blowup",
+      "request": {
+        "fuel_model_id": "FM1_SHORT_GRASS",
+        "wind_speed_kmh": 52.0,
+        "wind_azimuth_deg": 215.0,
+        "slope_deg": 24.0,
+        "fuel_moisture_pct": 4.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 10.0,
+        "duration_minutes": 240,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 1150.0,
+        "retardant_coverage_level": 6
+      },
+      "expected": {
+        "extinguished": false,
+        "rate_of_spread_m_min": 128.7344,
+        "rate_of_spread_km_h": 7.7241,
+        "backing_ros_m_min": 2.7281,
+        "flanking_ros_m_min": 18.7405,
+        "byram_intensity_kw_m": 2337.06,
+        "flame_length_m": 2.747,
+        "spotting_distance_m": 518.12,
+        "length_to_breadth_ratio": 6.869,
+        "suppression_class": "LAT_VLAT_INDIRECT",
+        "final_area_uncontained_ha": 11381.575,
+        "final_area_contained_ha": 1060.042,
+        "hectares_saved": 10321.533,
+        "containment_effectiveness_pct": 72.82,
+        "heat_per_unit_area_kj_m2": 1089.25,
+        "moisture_damping_eta_m": 0.5741,
+        "sha256_digest": "040f76513b006319d5396ee46a425b06936cdec6af5ad1cb6586c9628711139a"
+      }
+    },
+    {
+      "id": "uncontained_chaparral",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 32.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 20.0,
+        "fuel_moisture_pct": 5.5,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 180,
+        "retardant_deployed": false,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": false,
+        "rate_of_spread_m_min": 67.8159,
+        "rate_of_spread_km_h": 4.069,
+        "backing_ros_m_min": 7.2114,
+        "flanking_ros_m_min": 22.1144,
+        "byram_intensity_kw_m": 16510.94,
+        "flame_length_m": 6.753,
+        "spotting_distance_m": 604.18,
+        "length_to_breadth_ratio": 3.067,
+        "suppression_class": "EXTREME_CROWN",
+        "final_area_uncontained_ha": 4671.089,
+        "final_area_contained_ha": 4671.089,
+        "hectares_saved": 0.0,
+        "containment_effectiveness_pct": 0.0,
+        "heat_per_unit_area_kj_m2": 14608.03,
+        "moisture_damping_eta_m": 0.601,
+        "sha256_digest": "77b34340eb94716a200407993ed698fc3a776abed23d21752ebae404ab8b86e8"
+      }
+    }
+  ],
+  "extinction_vectors": [
+    {
+      "id": "extinction_fm1_short_grass",
+      "request": {
+        "fuel_model_id": "FM1_SHORT_GRASS",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 12.5,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": true,
+        "moisture_damping_eta_m": 0.0,
+        "rate_of_spread_m_min": 0.0,
+        "byram_intensity_kw_m": 0.0,
+        "flame_length_m": 0.0,
+        "sha256_digest": "838dbb08336eb2436c0eaa7039521925b46e48da1a8c2649bcc453422cbeebb9"
+      }
+    },
+    {
+      "id": "extinction_fm4_chaparral",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 20.5,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": true,
+        "moisture_damping_eta_m": 0.0,
+        "rate_of_spread_m_min": 0.0,
+        "byram_intensity_kw_m": 0.0,
+        "flame_length_m": 0.0,
+        "sha256_digest": "5ac567e20aa210871bcf3835a718dc0ba4972e83b1aa73ff67ce5563b1300895"
+      }
+    },
+    {
+      "id": "extinction_fm8_timber_litter",
+      "request": {
+        "fuel_model_id": "FM8_TIMBER_LITTER",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 30.5,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": true,
+        "moisture_damping_eta_m": 0.0,
+        "rate_of_spread_m_min": 0.0,
+        "byram_intensity_kw_m": 0.0,
+        "flame_length_m": 0.0,
+        "sha256_digest": "90448033d8a28416f9f2c3c14b27caac3ea8145461901ec6288bcb770db7d825"
+      }
+    },
+    {
+      "id": "extinction_fm12_slash",
+      "request": {
+        "fuel_model_id": "FM12_SLASH",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 20.5,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "extinguished": true,
+        "moisture_damping_eta_m": 0.0,
+        "rate_of_spread_m_min": 0.0,
+        "byram_intensity_kw_m": 0.0,
+        "flame_length_m": 0.0,
+        "sha256_digest": "f54ca6643b826fa379391ead471a5dbba3b6b89954afca190d2f5096662d83e4"
+      }
+    }
+  ],
+  "elliptical_lb_vectors": [
+    {
+      "wind_speed_kmh": 0.0,
+      "expected_lb_ratio": 1.0,
+      "expected_ros_m_min": 1.8865,
+      "expected_sha256": "c39b82c3cdbefb14df88e1d6154aa308f673a831489a7af7301c803909854e5f"
+    },
+    {
+      "wind_speed_kmh": 12.0,
+      "expected_lb_ratio": 1.251,
+      "expected_ros_m_min": 14.6494,
+      "expected_sha256": "955f599fd6db20f908bd4602bae7885c7f172a081e2a2649ef8b555ffc5115cf"
+    },
+    {
+      "wind_speed_kmh": 24.0,
+      "expected_lb_ratio": 2.113,
+      "expected_ros_m_min": 36.0309,
+      "expected_sha256": "cdbf0a5ebd30aa74aabd32d524184135a6aa7c954327e4d707e74cf156c1c045"
+    },
+    {
+      "wind_speed_kmh": 40.0,
+      "expected_lb_ratio": 4.339,
+      "expected_ros_m_min": 72.4007,
+      "expected_sha256": "ada48d91df8a0aa6e4e86b1c8b3d26b33c8121c029c2ffb3f29906e838835c2f"
+    },
+    {
+      "wind_speed_kmh": 55.0,
+      "expected_lb_ratio": 7.622,
+      "expected_ros_m_min": 112.708,
+      "expected_sha256": "c09043dcae0208e7deaeb7afb646a016196e129746f6945537e526f5ae37115b"
+    },
+    {
+      "wind_speed_kmh": 80.0,
+      "expected_lb_ratio": 8.0,
+      "expected_ros_m_min": 190.5323,
+      "expected_sha256": "9b71bafb8f1246176a8454a8466b4be57ca168a2eb5b94b0f77cfaec4b901de0"
+    }
+  ],
+  "uncertainty_vectors": [
+    {
+      "id": "unc_fm4_chaparral_240m",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 240,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "p10_ros_m_min": 25.9025,
+        "p50_ros_m_min": 40.7655,
+        "p90_ros_m_min": 63.7821,
+        "p10_final_area_ha": 3930.872,
+        "p50_final_area_ha": 5328.641,
+        "p90_final_area_ha": 7495.275,
+        "p50_contained_area_ha": 1937.03,
+        "sha256_digest": "c8efcfef973181be99a4a763fb4b446675270b3aa47836daa735ecb67aa9f451"
+      }
+    },
+    {
+      "id": "unc_fm1_short_grass_120m",
+      "request": {
+        "fuel_model_id": "FM1_SHORT_GRASS",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "p10_ros_m_min": 22.7742,
+        "p50_ros_m_min": 46.6536,
+        "p90_ros_m_min": 85.459,
+        "p10_final_area_ha": 759.686,
+        "p50_final_area_ha": 1744.78,
+        "p90_final_area_ha": 3363.914,
+        "p50_contained_area_ha": 91.109,
+        "sha256_digest": "76f2640b02b7c33c26845c95cd18ce4d9cb4804044ca39bb8e839ebab90704c7"
+      }
+    },
+    {
+      "id": "unc_fm12_slash_180m",
+      "request": {
+        "fuel_model_id": "FM12_SLASH",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 180,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5
+      },
+      "expected": {
+        "p10_ros_m_min": 8.8237,
+        "p50_ros_m_min": 12.682,
+        "p90_ros_m_min": 18.2768,
+        "p10_final_area_ha": 256.582,
+        "p50_final_area_ha": 290.085,
+        "p90_final_area_ha": 346.188,
+        "p50_contained_area_ha": 102.044,
+        "sha256_digest": "d2c81c0d5087622b13b4aaa821d48e298920c81b5baf63b2dc0964f9e4a4361a"
+      }
+    }
+  ],
+  "dispatch_vectors": [
+    {
+      "id": "dispatch_balanced",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5,
+        "airtanker_base_distance_km": 48.0,
+        "strategy": "BALANCED"
+      },
+      "expected": {
+        "required_line_length_m": 492.26,
+        "deployed_line_length_m": 854.84,
+        "barrier_holding_probability_pct": 70.42,
+        "total_sorties": 2,
+        "total_retardant_liters": 45580,
+        "total_mission_cost_usd": 24900,
+        "containment_status": "MARGINAL_REINFORCE",
+        "sha256_digest": "045aab26ce72172588e9484b437dd3a3906a4b861251dcfc4af34ad53db2ccd9"
+      }
+    },
+    {
+      "id": "dispatch_vlat_heavy",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5,
+        "airtanker_base_distance_km": 48.0,
+        "strategy": "VLAT_HEAVY"
+      },
+      "expected": {
+        "required_line_length_m": 492.26,
+        "deployed_line_length_m": 582.14,
+        "barrier_holding_probability_pct": 67.14,
+        "total_sorties": 1,
+        "total_retardant_liters": 35580,
+        "total_mission_cost_usd": 18500,
+        "containment_status": "MARGINAL_REINFORCE",
+        "sha256_digest": "0c945e60d19cf49775e325b44db961a5bc2987c89fc8087994c6f99858c0b95b"
+      }
+    },
+    {
+      "id": "dispatch_rapid_attack",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5,
+        "airtanker_base_distance_km": 48.0,
+        "strategy": "RAPID_ATTACK"
+      },
+      "expected": {
+        "required_line_length_m": 492.26,
+        "deployed_line_length_m": 743.55,
+        "barrier_holding_probability_pct": 70.42,
+        "total_sorties": 4,
+        "total_retardant_liters": 26056,
+        "total_mission_cost_usd": 18600,
+        "containment_status": "MARGINAL_REINFORCE",
+        "sha256_digest": "7446a09bc4ac6e0966a1b3547f0aeeaa66906403cee86f2509dff9b229906050"
+      }
+    }
+  ],
+  "export_vectors": [
+    {
+      "id": "geojson_default_sierra",
+      "request": {
+        "fuel_model_id": "FM4_CHAPARRAL",
+        "wind_speed_kmh": 24.0,
+        "wind_azimuth_deg": 45.0,
+        "slope_deg": 16.0,
+        "fuel_moisture_pct": 7.0,
+        "ambient_temp_c": 34.0,
+        "relative_humidity_pct": 18.0,
+        "duration_minutes": 120,
+        "retardant_deployed": true,
+        "retardant_drop_distance_m": 680.0,
+        "retardant_coverage_level": 5,
+        "origin_lat": 38.742,
+        "origin_lon": -120.418,
+        "incident_name": "SIERRA-RIDGE-048"
+      },
+      "expected": {
+        "severity": "Extreme",
+        "urgency": "Immediate",
+        "evacuation_radius_m": 5299.6,
+        "feature_count": 5,
+        "sha256_digest": "62cc5e535be3e1cc23090e1996c1ebde8aa038c8721ae1a6bdc82d9d66311247"
+      }
+    }
+  ]
+}

@@ -548,8 +548,8 @@ def test_api_health_endpoint() -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
-    assert body["version"] == "3.0.0"
-    assert len(body["endpoints"]) == 5
+    assert body["version"] == "4.0.0"
+    assert len(body["endpoints"]) == 7
 
 
 def test_api_sound_speed_default_request() -> None:

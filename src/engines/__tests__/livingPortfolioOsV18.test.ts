@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FLAGSHIP_WORKS } from '../../data/atelierContent';
@@ -28,10 +28,10 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
   it('registers all 4 Wave 10 Crown Jewels with exact monorepo URLs, previews & 565 verified CI tests', () => {
     const byId = new Map(FLAGSHIP_WORKS.map((w) => [w.id, w]));
     const expectedWave10: Array<[string, string, number]> = [
-      ['nexus-gpu-raycluster', 'v3.0 · .NET 10', 146],
-      ['synapse-robotics-ik', 'v3.0 · FastAPI', 136],
+      ['nexus-gpu-raycluster', 'v4.0 · .NET 10', 231],
+      ['synapse-robotics-ik', 'v4.0 · FastAPI', 197],
       ['aegis-zero-trust-iam', 'v3.0 · .NET 10', 147],
-      ['helios-climate-grid', 'v3.0 · FastAPI', 136],
+      ['helios-climate-grid', 'v4.0 · FastAPI', 179],
     ];
 
     let sum = 0;
@@ -46,7 +46,7 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
       expect(getWorkWaveLabel(slug)).toBe('Wave 10 Crown Jewel');
       sum += ci;
     }
-    expect(sum).toBe(565);
+    expect(sum).toBe(754);
   });
 
   it('verifies all 15 monorepo systems exist under systems/<slug> and are wired into 30-job wave8-systems-ci.yml', () => {
@@ -220,5 +220,73 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
     expect(dotnet).toBe(37);
     expect(fastapi).toBe(27);
     expect(hub).toBe(2);
+  });
+
+  it('retires Lenis scroll-hijacking and removes external Google Fonts CDN (strict zero-CDN OWASP CSP)', () => {
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf-8'));
+    const appSrc = readFileSync(resolve(SRC_DIR, 'App.tsx'), 'utf-8');
+    const html = readFileSync(resolve(ROOT, 'index.html'), 'utf-8');
+    expect(pkg.version).toBe('19.0.0');
+    expect(pkg.dependencies?.lenis).toBeUndefined();
+    expect(appSrc).not.toContain("from 'lenis'");
+    expect(appSrc).not.toContain('new Lenis(');
+    expect(html).not.toContain('fonts.googleapis.com');
+    expect(html).not.toContain('fonts.gstatic.com');
+  });
+
+  it('enforces HeroShowcaseStage3D persistent WebGL2 monoliths with 3 custom GLSL shaders & lifecycle guards', () => {
+    const stageSrc = readFileSync(resolve(SRC_DIR, 'components/HeroShowcaseStage3D.tsx'), 'utf-8');
+    const showcaseSrc = readFileSync(resolve(SRC_DIR, 'components/HeroFlagshipShowcase.tsx'), 'utf-8');
+    expect(stageSrc).toContain('SHOWCASE_PRISM_FRAG');
+    expect(stageSrc).toContain('CONSTELLATION_ORB_FRAG');
+    expect(stageSrc).toContain('STARFIELD_LATTICE_FRAG');
+    expect(stageSrc).toContain('window.__TVT_STAGE_METRICS__');
+    expect(stageSrc).toContain('preserveDrawingBuffer: false');
+    expect(stageSrc).toContain('Math.min(0.05');
+    expect(stageSrc).toContain('visibilitychange');
+    expect(stageSrc).toContain('IntersectionObserver');
+    expect(stageSrc).toContain('scene.traverse');
+    expect(showcaseSrc).toContain("import('./HeroShowcaseStage3D')");
+    expect(showcaseSrc).toContain('data-testid="hero-mode-galaxy"');
+  });
+
+  it('verifies all 16 Wave 11 QA-verified AAA flagship upgrades (+540 net CI tests)', () => {
+    const byId = new Map(FLAGSHIP_WORKS.map((w) => [w.id, w]));
+    const wave11Verified: Array<[string, number]> = [
+      ['kinetix-proptech', 165],
+      ['aurelia-resort', 188],
+      ['vortex-cfd-aero', 158],
+      ['titan-bridge-fea', 160],
+      ['nexus-gpu-raycluster', 231],
+      ['synapse-robotics-ik', 197],
+      ['meridian-subsea-cable', 153],
+      ['maison-vera', 208],
+      ['kuro-omakase', 177],
+      ['pyro-wildfire-twin', 173],
+      ['meridian-logistics', 192],
+      ['lumina-medspa', 200],
+      ['pulse-pos-fnb', 193],
+      ['vanguard-fitness', 205],
+      ['echo-sonar-ocean', 192],
+      ['helios-climate-grid', 179],
+    ];
+    let total = 0;
+    for (const [slug, ci] of wave11Verified) {
+      expect(byId.get(slug)?.ciBadge).toBe(`${ci}/${ci} CI`);
+      total += ci;
+    }
+    expect(total).toBe(2971);
+  });
+
+  it('asserts all 67 ecosystem WebP previews exist on disk and are non-empty (> 10 kB)', () => {
+    const publicDir = resolve(ROOT, 'public');
+    for (const work of FLAGSHIP_WORKS) {
+      const fp = resolve(publicDir, work.previewImage);
+      expect(existsSync(fp), `Missing preview ${work.previewImage}`).toBe(true);
+      expect(statSync(fp).size, `Preview too small: ${work.previewImage}`).toBeGreaterThan(10_240);
+    }
+    const rootPreview = resolve(publicDir, 'previews/hyperion-atelier.webp');
+    expect(existsSync(rootPreview), 'Missing previews/hyperion-atelier.webp').toBe(true);
+    expect(statSync(rootPreview).size, 'hyperion-atelier.webp must be > 10 kB').toBeGreaterThan(10_240);
   });
 });

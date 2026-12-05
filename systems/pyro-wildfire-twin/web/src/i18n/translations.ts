@@ -1,40 +1,72 @@
-/** Complete EN / VI bilingual tactical dictionary for PyroTwin v3.0 (ZERO emojis). */
+/** Complete EN / VI bilingual tactical dictionary for PyroTwin v4.0 (ZERO emojis, concise VI labels). */
 
 export type Locale = "en" | "vi";
 
 export interface TranslationBundle {
   brandTitle: string;
-  brandSubtitle: string;
-  engineBadge: string;
+  brandTag: string;
+  incidentCode: string;
   liveTwinStatus: string;
   extinguishedStatus: string;
-  tab01: string;
-  tab02: string;
-  tab03: string;
-  tab04: string;
-  // Camera & 3D HUD
-  camOverview: string;
+  apiDeterministic: string;
+  apiLive: string;
+  // Overlay modes (top masthead)
+  overlayVisual: string;
+  overlayFlir: string;
+  overlayByram: string;
+  overlaySpotting: string;
+  // Collapsible drawer tabs (concise for zero VI truncation)
+  drawerPhysics: string;
+  drawerTankers: string;
+  drawerFuels: string;
+  drawerExport: string;
+  drawerClose: string;
+  railToggle: string;
+  // Terrain click modes
+  clickToolLabel: string;
+  toolRetardant: string;
+  toolIgnition: string;
+  toolWind: string;
+  clickHintRetardant: string;
+  clickHintIgnition: string;
+  clickHintWind: string;
+  toastRetardantDropped: string;
+  toastIgnitionMoved: string;
+  toastWindShifted: string;
+  // Camera & atmosphere presets
+  camHero: string;
+  camTanker: string;
   camRidge: string;
-  camThermal: string;
+  camFlir: string;
+  atmoLabel: string;
+  atmoDawn: string;
+  atmoNoon: string;
+  atmoSunset: string;
+  atmoNight: string;
   playSim: string;
   pauseSim: string;
   deployRetardant: string;
   recallRetardant: string;
   retardantActiveTag: string;
   retardantStandbyTag: string;
+  stageAriaLabel: string;
+  hudTelemetryLabel: string;
   webglFallbackTitle: string;
   webglFallbackSubtitle: string;
-  sceneCaption: string;
-  // KPI cards
+  // KPI labels
   kpiRos: string;
   kpiByram: string;
   kpiFlame: string;
   kpiSpotting: string;
   kpiSaved: string;
   kpiContainment: string;
-  // Controls panel
+  // Controls rail
   controlsTitle: string;
   fuelModelLabel: string;
+  fuelCatGrass: string;
+  fuelCatShrub: string;
+  fuelCatTimber: string;
+  fuelCatSlash: string;
   windSpeedLabel: string;
   windAzimuthLabel: string;
   slopeLabel: string;
@@ -47,22 +79,25 @@ export interface TranslationBundle {
   presetRedFlag: string;
   presetSantaAna: string;
   presetTimberPrescribed: string;
-  // Physics Tab
+  forecastScrubLabel: string;
+  uncertaintyRangeLabel: string;
+  // Physics drawer
   physicsHeader: string;
   physicsSub: string;
+  chartUncertaintyTitle: string;
+  chartUncertaintySub: string;
   chartRosTitle: string;
   chartRosSubtitle: string;
-  chartAreaTitle: string;
-  chartAreaSubtitle: string;
   legendUncontained: string;
   legendContained: string;
-  legendSavedBand: string;
+  legendP10P90: string;
   legendSlope0: string;
   legendSlope15: string;
   legendSlope30: string;
-  legendLivePoint: string;
   intermediatesTitle: string;
+  // Fuel comparator drawer
   fuelMatrixTitle: string;
+  fuelMatrixSub: string;
   colFuelModel: string;
   colLoad: string;
   colSav: string;
@@ -70,13 +105,16 @@ export interface TranslationBundle {
   colByram: string;
   colFlame: string;
   colClass: string;
-  // Tanker Tab
+  nwcgEnvelopeTitle: string;
+  // Tanker drawer
   tankerHeader: string;
   tankerSub: string;
   strategyLabel: string;
   stratBalanced: string;
   stratVlatHeavy: string;
   stratRapidAttack: string;
+  stratCompareTitle: string;
+  costPerHaLabel: string;
   requiredLine: string;
   deployedLine: string;
   fireArrivalEta: string;
@@ -89,10 +127,8 @@ export interface TranslationBundle {
   coverageReqVsApplied: string;
   fleetManifestTitle: string;
   colAircraft: string;
-  colRole: string;
   colSorties: string;
   colVolume: string;
-  colLinePerDrop: string;
   colTotalLine: string;
   colEta: string;
   colCost: string;
@@ -100,38 +136,34 @@ export interface TranslationBundle {
   statusHoldingHigh: string;
   statusMarginal: string;
   statusBreachLikely: string;
-  // Export Tab
+  // Export & ICS-209 drawer
   exportHeader: string;
   exportSub: string;
   incidentNameLabel: string;
   originCoordsLabel: string;
-  nwcgEnvelopeTitle: string;
   capAlertTitle: string;
   capSeverity: string;
   capUrgency: string;
   capEvacRadius: string;
   tacticalMapTitle: string;
-  tacticalMapSub: string;
-  payloadTitle: string;
   copyGeoJson: string;
   copiedGeoJson: string;
   downloadGeoJson: string;
   downloadCap: string;
+  printIcs209: string;
   shaParityLabel: string;
+  ics209Title: string;
+  ics209Subtitle: string;
   // Suppression classes
   supDirectHand: string;
   supDozerSeat: string;
   supLatVlat: string;
   supExtremeCrown: string;
-  // Footer
-  footerLeft: string;
-  footerRight: string;
+  // Telemetry & shortcuts
   loadingModule: string;
-  // Wave 9 VIP Pro Studio Shortcuts & Telemetry
   fpsLabel: string;
   shortcutsTitle: string;
-  shortcutsHint: string;
-  shortcutTabs: string;
+  shortcutDrawers: string;
   shortcutPlayPause: string;
   shortcutResetCam: string;
   shortcutLanguage: string;
@@ -142,256 +174,314 @@ export interface TranslationBundle {
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
   en: {
     brandTitle: "PYROTWIN",
-    brandSubtitle: "Rothermel Wildfire Physics & 3D Terrain Command",
-    engineBadge: "ROTHERMEL-1972 / V3.0",
+    brandTag: "SIERRA GIS COMMAND",
+    incidentCode: "SIERRA-RIDGE-048",
     liveTwinStatus: "ACTIVE FRONT",
     extinguishedStatus: "EXTINGUISHED",
-    tab01: "01 3D Terrain Twin",
-    tab02: "02 Rothermel Physics",
-    tab03: "03 Aerial Tanker Dispatch",
-    tab04: "04 Containment & Export",
-    camOverview: "OVERVIEW",
-    camRidge: "RIDGE",
-    camThermal: "THERMAL",
+    apiDeterministic: "DETERMINISTIC TWIN",
+    apiLive: "LIVE API",
+    overlayVisual: "Visual",
+    overlayFlir: "FLIR IR",
+    overlayByram: "Byram kW/m",
+    overlaySpotting: "Spotting",
+    drawerPhysics: "Rothermel",
+    drawerTankers: "Tankers",
+    drawerFuels: "4 Fuels",
+    drawerExport: "ICS-209",
+    drawerClose: "Close",
+    railToggle: "Controls",
+    clickToolLabel: "3D Canyon Click Tool",
+    toolRetardant: "Drop Line",
+    toolIgnition: "Ignition",
+    toolWind: "Wind Shift",
+    clickHintRetardant: "Click ridge: paint Phos-Chek line | Drag: orbit",
+    clickHintIgnition: "Click canyon: move ignition & sample slope",
+    clickHintWind: "Click terrain: steer downwind vector",
+    toastRetardantDropped: "Phos-Chek line painted at",
+    toastIgnitionMoved: "Ignition relocated | slope",
+    toastWindShifted: "Wind shifted to bearing",
+    camHero: "Hero",
+    camTanker: "VLAT",
+    camRidge: "Ridge",
+    camFlir: "Top-Down",
+    atmoLabel: "Atmosphere",
+    atmoDawn: "Dawn",
+    atmoNoon: "Noon",
+    atmoSunset: "Sunset",
+    atmoNight: "Night",
     playSim: "PLAY",
     pauseSim: "PAUSE",
-    deployRetardant: "DEPLOY PHOS-CHEK DROP",
-    recallRetardant: "RECALL RETARDANT LINE",
-    retardantActiveTag: "CYAN CORRIDOR ACTIVE",
-    retardantStandbyTag: "UNCONTAINED SPREAD",
+    deployRetardant: "DEPLOY PHOS-CHEK",
+    recallRetardant: "RECALL BARRIER",
+    retardantActiveTag: "PHOS-CHEK LINE ACTIVE",
+    retardantStandbyTag: "UNCONTAINED FRONT",
+    stageAriaLabel: "Sierra Nevada 3D Wildfire Canyon Theater",
+    hudTelemetryLabel: "Live Fireline Telemetry",
     webglFallbackTitle: "Topographic Vector Telemetry Mode",
-    webglFallbackSubtitle: "Hardware WebGL unavailable — rendering synchronized SVG canyon contour twin.",
-    sceneCaption: "Drag to orbit canyon topography | Scroll to zoom | Live vertex thermal shading",
-    kpiRos: "Rate of Spread",
-    kpiByram: "Byram Intensity",
-    kpiFlame: "Flame Length",
-    kpiSpotting: "Ember Spotting",
-    kpiSaved: "Hectares Saved",
-    kpiContainment: "Barrier Hold Eff.",
-    controlsTitle: "Tactical Environment Controls",
+    webglFallbackSubtitle: "WebGL unavailable — rendering synchronized canyon contour twin.",
+    kpiRos: "ROS",
+    kpiByram: "Byram",
+    kpiFlame: "Flame",
+    kpiSpotting: "Spotting",
+    kpiSaved: "Saved",
+    kpiContainment: "Hold Eff.",
+    controlsTitle: "Command Controls",
     fuelModelLabel: "Anderson Fuel Model",
+    fuelCatGrass: "Grass",
+    fuelCatShrub: "Shrub",
+    fuelCatTimber: "Timber",
+    fuelCatSlash: "Slash",
     windSpeedLabel: "20-ft Wind Speed",
-    windAzimuthLabel: "Wind Heading",
+    windAzimuthLabel: "Wind Azimuth",
     slopeLabel: "Canyon Slope",
-    moistureLabel: "Fine Fuel Moisture",
-    humidityLabel: "Relative Humidity",
-    durationLabel: "Spread Horizon",
-    dropDistanceLabel: "Retardant Standoff",
+    moistureLabel: "Fuel Moisture",
+    humidityLabel: "Rel. Humidity",
+    durationLabel: "Horizon",
+    dropDistanceLabel: "Drop Standoff",
     coverageLevelLabel: "Phos-Chek Level",
-    baseDistanceLabel: "Air Tanker Base Dist.",
-    presetRedFlag: "Red Flag Chaparral",
-    presetSantaAna: "Santa Ana Blowup",
-    presetTimberPrescribed: "Timber Understory",
-    physicsHeader: "Rothermel (1972) Surface Spread Decomposition",
-    physicsSub: "Exact Albini (1976) reaction velocity, wind-slope coupling, and Byram (1959) fireline intensity equations.",
-    chartRosTitle: "Rate of Spread vs Wind Speed Across Terrain Slopes",
-    chartRosSubtitle: "Rothermel nonlinear wind-slope coupling (m/min) at active moisture",
-    chartAreaTitle: "Burned Hectares vs Time: Uncontained vs Phos-Chek Drop",
-    chartAreaSubtitle: "Anderson elliptical area expansion with aerial barrier attenuation delta",
-    legendUncontained: "Uncontained Spread (ha)",
-    legendContained: "Phos-Chek Contained (ha)",
-    legendSavedBand: "Protected Area Saved",
-    legendSlope0: "0 deg Flat",
-    legendSlope15: "15 deg Foothill",
-    legendSlope30: "30 deg Steep Ridge",
-    legendLivePoint: "Active State",
-    intermediatesTitle: "Rothermel Intermediate State Vector",
-    fuelMatrixTitle: "Anderson (1982) 4-Model Comparative Matrix (Current Weather)",
-    colFuelModel: "Fuel Model",
-    colLoad: "Fuel Load",
-    colSav: "SAV Ratio",
-    colRos: "ROS (m/min)",
-    colByram: "Byram (kW/m)",
-    colFlame: "Flame (m)",
+    baseDistanceLabel: "Tanker Base Dist.",
+    presetRedFlag: "Red Flag",
+    presetSantaAna: "Santa Ana",
+    presetTimberPrescribed: "Timber",
+    forecastScrubLabel: "Forecast",
+    uncertaintyRangeLabel: "P10-P90",
+    physicsHeader: "Rothermel (1972) & Wind Uncertainty",
+    physicsSub: "Exact Albini (1976) spread + 10th-90th percentile gust envelopes (0-240 min).",
+    chartUncertaintyTitle: "0-240m Area Forecast (P10 / P50 / P90)",
+    chartUncertaintySub: "Wind uncertainty band vs Phos-Chek contained area (ha)",
+    chartRosTitle: "ROS vs Wind Across Slopes",
+    chartRosSubtitle: "Nonlinear wind-slope coupling (m/min)",
+    legendUncontained: "P50 Uncontained",
+    legendContained: "Phos-Chek Contained",
+    legendP10P90: "P10-P90 Band",
+    legendSlope0: "0 deg",
+    legendSlope15: "15 deg",
+    legendSlope30: "30 deg",
+    intermediatesTitle: "Rothermel State Vector",
+    fuelMatrixTitle: "4-Fuel-Model Comparator",
+    fuelMatrixSub: "Click any Anderson model to apply live to the 3D canyon.",
+    colFuelModel: "Model",
+    colLoad: "Load",
+    colSav: "SAV",
+    colRos: "ROS",
+    colByram: "Byram",
+    colFlame: "Flame",
     colClass: "NWCG Class",
-    tankerHeader: "Aerial Tanker Phos-Chek Containment Optimizer",
-    tankerSub: "VLAT DC-10, LAT BAe-146, SEAT AT-802F & CH-47D Helitanker corridor sizing at 0.407 L/m2 per level.",
-    strategyLabel: "Fleet Dispatch Doctrine",
-    stratBalanced: "Balanced Multi-Tier",
-    stratVlatHeavy: "VLAT DC-10 Heavy Wall",
-    stratRapidAttack: "Rapid Forward Attack",
-    requiredLine: "Required Anchor Line",
-    deployedLine: "Deployed Corridor",
-    fireArrivalEta: "Firefront Arrival ETA",
-    firstDropEta: "First Drop ETA",
-    arrivalMargin: "Intercept Margin",
+    nwcgEnvelopeTitle: "NWCG Hauling Chart",
+    tankerHeader: "Aerial Phos-Chek Dispatch Optimizer",
+    tankerSub: "SEAT / LAT / VLAT DC-10 cost-vs-hectares trade-off at 0.407 L/m2/level.",
+    strategyLabel: "Dispatch Doctrine",
+    stratBalanced: "Balanced",
+    stratVlatHeavy: "VLAT Wall",
+    stratRapidAttack: "Rapid Air",
+    stratCompareTitle: "3-Doctrine Cost vs Hold Matrix",
+    costPerHaLabel: "Cost / ha Saved",
+    requiredLine: "Req. Line",
+    deployedLine: "Deployed",
+    fireArrivalEta: "Fire ETA",
+    firstDropEta: "1st Drop",
+    arrivalMargin: "Margin",
     holdingProb: "Barrier Hold Prob.",
     spottingBreach: "Spotting Jump Risk",
-    totalRetardant: "Total Phos-Chek",
-    missionCost: "Est. Sortie Cost",
-    coverageReqVsApplied: "Coverage (Req / Applied)",
-    fleetManifestTitle: "Optimized Aerial Sortie Manifest",
+    totalRetardant: "Phos-Chek Vol.",
+    missionCost: "Sortie Cost",
+    coverageReqVsApplied: "Level Req/App",
+    fleetManifestTitle: "Active Sortie Manifest",
     colAircraft: "Aircraft",
-    colRole: "Tactical Role",
-    colSorties: "Sorties",
-    colVolume: "Retardant (L)",
-    colLinePerDrop: "Line / Drop",
-    colTotalLine: "Total Line",
-    colEta: "1st Drop ETA",
-    colCost: "Cost (USD)",
-    recommendationTitle: "Air Attack Tactical Advisory",
-    statusHoldingHigh: "HIGH CONTAINMENT MARGIN",
-    statusMarginal: "MARGINAL — REINFORCE FLANK",
-    statusBreachLikely: "BREACH LIKELY — FALL BACK",
-    exportHeader: "Containment Perimeter, CAP v1.2 & RFC 7946 GeoJSON Export",
-    exportSub: "Deterministic GIS incident package with byte-for-byte Python FastAPI SHA-256 verification.",
-    incidentNameLabel: "Incident Identifier",
-    originCoordsLabel: "Sierra Canyon Origin",
-    nwcgEnvelopeTitle: "NWCG Hauling Chart Suppression Envelope",
-    capAlertTitle: "CAP v1.2 Common Alerting Protocol Dispatch",
+    colSorties: "Qty",
+    colVolume: "Liters",
+    colTotalLine: "Line",
+    colEta: "ETA",
+    colCost: "USD",
+    recommendationTitle: "Air Attack Advisory",
+    statusHoldingHigh: "HOLDING HIGH",
+    statusMarginal: "MARGINAL",
+    statusBreachLikely: "BREACH LIKELY",
+    exportHeader: "GeoJSON, CAP v1.2 & NWCG ICS-209",
+    exportSub: "RFC 7946 fire perimeter & printable ICS-209 SitRep with Python=TS SHA-256.",
+    incidentNameLabel: "Incident ID",
+    originCoordsLabel: "Sierra Origin",
+    capAlertTitle: "CAP v1.2 Alert Package",
     capSeverity: "Severity",
     capUrgency: "Urgency",
-    capEvacRadius: "Downwind Evac Buffer",
-    tacticalMapTitle: "Topographic Vector Overlay (RFC 7946 Preview)",
-    tacticalMapSub: "Uncontained orange hull, contained sage hull, cyan Phos-Chek corridor & amber spotting zone.",
-    payloadTitle: "GeoJSON + CAP v1.2 Payload Inspector",
-    copyGeoJson: "COPY GEOJSON",
-    copiedGeoJson: "COPIED",
-    downloadGeoJson: "EXPORT .GEOJSON",
-    downloadCap: "EXPORT CAP JSON",
-    shaParityLabel: "Deterministic SHA-256 Digest (Python = TS)",
-    supDirectHand: "Direct Hand Crews (< 350 kW/m)",
-    supDozerSeat: "Dozers & SEAT Air Support (350-1700 kW/m)",
-    supLatVlat: "LAT / VLAT Indirect Retardant (1700-3500 kW/m)",
-    supExtremeCrown: "Extreme Crown & Spotting (> 3500 kW/m)",
-    footerLeft: "PyroTwin v3.0 — Rothermel (1972) + Byram (1959) + Phos-Chek LC95A Digital Twin",
-    footerRight: "Python 3.12 FastAPI + TypeScript 1:1 SHA-256 Parity | Zero Telemetry Leaks",
-    loadingModule: "Initializing tactical telemetry module...",
-    fpsLabel: "FRAME TELEMETRY",
-    shortcutsTitle: "Studio Shortcuts",
-    shortcutsHint: "Shortcuts",
-    shortcutTabs: "Switch Tactical Views",
-    shortcutPlayPause: "Play / Pause Fireline",
-    shortcutResetCam: "Reset 3D Camera",
+    capEvacRadius: "Evac Buffer",
+    tacticalMapTitle: "RFC 7946 Vector Footprint",
+    copyGeoJson: "Copy JSON",
+    copiedGeoJson: "Copied",
+    downloadGeoJson: "GeoJSON",
+    downloadCap: "CAP Alert",
+    printIcs209: "Print ICS-209 PDF",
+    shaParityLabel: "Cross-Runtime SHA-256 Parity (Py = TS)",
+    ics209Title: "NWCG ICS-209 INCIDENT STATUS SUMMARY",
+    ics209Subtitle: "PyroTwin v4.0 Deterministic Rothermel-Byram Operational SitRep",
+    supDirectHand: "Direct Hand (< 350 kW/m)",
+    supDozerSeat: "Dozer & SEAT (350-1700)",
+    supLatVlat: "LAT / VLAT (1700-3500)",
+    supExtremeCrown: "Extreme Crown (> 3500)",
+    loadingModule: "Initializing Sierra GIS Theater...",
+    fpsLabel: "FPS",
+    shortcutsTitle: "Command Shortcuts",
+    shortcutDrawers: "Toggle Analysis Drawers",
+    shortcutPlayPause: "Play / Pause Front",
+    shortcutResetCam: "Reset Hero Camera",
     shortcutLanguage: "Toggle EN / VI",
-    shortcutToggleLegend: "Toggle Legend",
+    shortcutToggleLegend: "Toggle Shortcuts",
     shortcutClose: "Close",
   },
   vi: {
     brandTitle: "PYROTWIN",
-    brandSubtitle: "Vật Lý Cháy Rừng Rothermel & Địa Hình 3D",
-    engineBadge: "ROTHERMEL-1972 / V3.0",
-    liveTwinStatus: "ĐÁM CHÁY ĐANG LAN",
-    extinguishedStatus: "ĐÃ DẬP TẮT",
-    tab01: "01 Mô Hình Địa Hình 3D",
-    tab02: "02 Vật Lý Rothermel",
-    tab03: "03 Điều Phối Máy Bay Chữa Cháy",
-    tab04: "04 Khống Chế & Xuất Dữ Liệu",
-    camOverview: "TOÀN CẢNH",
-    camRidge: "SỐNG NÚI",
-    camThermal: "NHIỆT ĐỘ",
+    brandTag: "CHỈ HUY CHÁY RỪNG GIS",
+    incidentCode: "SIERRA-RIDGE-048",
+    liveTwinStatus: "ĐANG LAN",
+    extinguishedStatus: "ĐÃ TẮT",
+    apiDeterministic: "BẢN SAO SỐ",
+    apiLive: "API TRỰC TIẾP",
+    overlayVisual: "Thực tế",
+    overlayFlir: "Nhiệt FLIR",
+    overlayByram: "Nhiệt Byram",
+    overlaySpotting: "Tàn lửa",
+    drawerPhysics: "Vật lý",
+    drawerTankers: "Máy bay",
+    drawerFuels: "4 Vật liệu",
+    drawerExport: "ICS-209",
+    drawerClose: "Đóng",
+    railToggle: "Điều khiển",
+    clickToolLabel: "Tương Tác Địa Hình 3D",
+    toolRetardant: "Cản lửa",
+    toolIgnition: "Tâm cháy",
+    toolWind: "Gió",
+    clickHintRetardant: "Nhấp sống núi: rải tuyến Phos-Chek | Kéo: xoay",
+    clickHintIgnition: "Nhấp địa hình: dời tâm cháy & đo độ dốc",
+    clickHintWind: "Nhấp địa hình: xoay hướng gió xuôi chiều",
+    toastRetardantDropped: "Đã rải tuyến Phos-Chek tại",
+    toastIgnitionMoved: "Đã dời điểm cháy | dốc",
+    toastWindShifted: "Đã xoay hướng gió về",
+    camHero: "Toàn cảnh",
+    camTanker: "DC-10",
+    camRidge: "Sống núi",
+    camFlir: "Vệ tinh",
+    atmoLabel: "Ánh sáng",
+    atmoDawn: "Sáng",
+    atmoNoon: "Trưa",
+    atmoSunset: "Chiều",
+    atmoNight: "Đêm",
     playSim: "CHẠY",
-    pauseSim: "TẠM DỪNG",
-    deployRetardant: "THẢ CHẤT CẢN LỬA PHOS-CHEK",
-    recallRetardant: "THU HỒI TUYẾN CẢN LỬA",
-    retardantActiveTag: "TUYẾN CẢN LỬA XANH ĐANG BẬT",
-    retardantStandbyTag: "LAN TỰ DO CHƯA KHỐNG CHẾ",
+    pauseSim: "DỪNG",
+    deployRetardant: "RẢI PHOS-CHEK",
+    recallRetardant: "THU HỒI TUYẾN",
+    retardantActiveTag: "TUYẾN PHOS-CHEK ĐANG BẬT",
+    retardantStandbyTag: "CHÁY LAN TỰ DO",
+    stageAriaLabel: "Sân khấu địa hình cháy rừng 3D Sierra Nevada",
+    hudTelemetryLabel: "Thông số tuyến lửa trực tiếp",
     webglFallbackTitle: "Chế Độ Vector Địa Hình Đồng Bộ",
-    webglFallbackSubtitle: "WebGL phần cứng không khả dụng — hiển thị bản đồ đường đồng mức SVG đồng bộ.",
-    sceneCaption: "Kéo chuột để xoay hẻm núi | Cuộn để thu phóng | Bản đồ nhiệt đỉnh trực tiếp",
-    kpiRos: "Tốc Độ Lan Lửa",
-    kpiByram: "Cường Độ Byram",
-    kpiFlame: "Chiều Cao Ngọn Lửa",
-    kpiSpotting: "Tầm Bay Tàn Lửa",
-    kpiSaved: "Diện Tích Bảo Vệ",
-    kpiContainment: "Hiệu Quả Chặn Lửa",
-    controlsTitle: "Bảng Điều Khiển Môi Trường Tác Chiến",
-    fuelModelLabel: "Mô Hình Nhiên Liệu Anderson",
+    webglFallbackSubtitle: "WebGL không khả dụng — hiển thị bản đồ đường đồng mức đồng bộ.",
+    kpiRos: "Tốc độ lan",
+    kpiByram: "Byram",
+    kpiFlame: "Ngọn lửa",
+    kpiSpotting: "Tàn lửa",
+    kpiSaved: "Bảo vệ",
+    kpiContainment: "Chặn lửa",
+    controlsTitle: "Điều Khiển Tác Chiến",
+    fuelModelLabel: "Nhiên Liệu Anderson",
+    fuelCatGrass: "Cỏ khô",
+    fuelCatShrub: "Bụi rậm",
+    fuelCatTimber: "Rừng kín",
+    fuelCatSlash: "Cành khô",
     windSpeedLabel: "Tốc Độ Gió 6m",
-    windAzimuthLabel: "Hướng Gió Thổi",
+    windAzimuthLabel: "Hướng Gió",
     slopeLabel: "Độ Dốc Hẻm Núi",
-    moistureLabel: "Độ Ẩm Vật Liệu Khô",
-    humidityLabel: "Độ Ẩm Không Khí",
-    durationLabel: "Thời Gian Mô Phỏng",
-    dropDistanceLabel: "Cự Ly Tuyến Cản Lửa",
-    coverageLevelLabel: "Cấp Phủ Phos-Chek",
-    baseDistanceLabel: "Cự Ly Căn Cứ Bay",
-    presetRedFlag: "Bụi Rậm Cấp Đỏ",
-    presetSantaAna: "Gió Lốc Santa Ana",
-    presetTimberPrescribed: "Thảm Lá Rừng Kín",
-    physicsHeader: "Phân Tích Vật Lý Lan Lửa Bề Mặt Rothermel (1972)",
-    physicsSub: "Vận tốc phản ứng Albini (1976), hệ số gió-dốc và cường độ tuyến lửa Byram (1959).",
-    chartRosTitle: "Tốc Độ Lan Lửa Theo Vận Tốc Gió & Độ Dốc Địa Hình",
-    chartRosSubtitle: "Đường cong phi tuyến gió-dốc Rothermel (m/phút) tại độ ẩm hiện tại",
-    chartAreaTitle: "Diện Tích Cháy (ha) Theo Thời Gian: Chưa Chặn vs Phos-Chek",
-    chartAreaSubtitle: "Mở rộng elip Anderson và vùng diện tích rừng được bảo vệ nhờ tuyến cản lửa",
-    legendUncontained: "Chưa Khống Chế (ha)",
-    legendContained: "Đã Thả Phos-Chek (ha)",
-    legendSavedBand: "Rừng Được Bảo Vệ",
-    legendSlope0: "0 độ Bằng phẳng",
-    legendSlope15: "15 độ Chân đồi",
-    legendSlope30: "30 độ Dốc đứng",
-    legendLivePoint: "Điểm Vận Hành",
-    intermediatesTitle: "Vector Tham Số Trung Gian Rothermel",
-    fuelMatrixTitle: "Ma Trận So Sánh 4 Mô Hình Nhiên Liệu Anderson (Thời Tiết Hiện Tại)",
-    colFuelModel: "Mô Hình Nhiên Liệu",
-    colLoad: "Tải Nhiên Liệu",
-    colSav: "Tỷ Số SAV",
-    colRos: "Tốc Độ (m/ph)",
-    colByram: "Byram (kW/m)",
-    colFlame: "Lửa (m)",
+    moistureLabel: "Độ Ẩm Nhiên Liệu",
+    humidityLabel: "Độ Ẩm KK",
+    durationLabel: "Khung Thời Gian",
+    dropDistanceLabel: "Cự Ly Rải Chặn",
+    coverageLevelLabel: "Cấp Phos-Chek",
+    baseDistanceLabel: "Cự Ly Sân Bay",
+    presetRedFlag: "Báo Đỏ",
+    presetSantaAna: "Santa Ana",
+    presetTimberPrescribed: "Rừng Kín",
+    forecastScrubLabel: "Dự báo",
+    uncertaintyRangeLabel: "P10-P90",
+    physicsHeader: "Vật Lý Rothermel & Bất Định Gió",
+    physicsSub: "Phương trình Albini (1976) & biên độ gió P10-P90 (0-240 phút).",
+    chartUncertaintyTitle: "Dự Báo Diện Tích 0-240p (P10/P50/P90)",
+    chartUncertaintySub: "Dải bất định gió so với diện tích đã chặn (ha)",
+    chartRosTitle: "Tốc Độ Lan Theo Gió & Độ Dốc",
+    chartRosSubtitle: "Liên kết phi tuyến gió-dốc (m/phút)",
+    legendUncontained: "P50 Tự do",
+    legendContained: "Chặn Phos-Chek",
+    legendP10P90: "Dải P10-P90",
+    legendSlope0: "0 độ",
+    legendSlope15: "15 độ",
+    legendSlope30: "30 độ",
+    intermediatesTitle: "Vector Trạng Thái Rothermel",
+    fuelMatrixTitle: "So Sánh 4 Mô Hình Nhiên Liệu",
+    fuelMatrixSub: "Nhấp mô hình bất kỳ để áp dụng ngay vào hẻm núi 3D.",
+    colFuelModel: "Mô hình",
+    colLoad: "Tải",
+    colSav: "SAV",
+    colRos: "ROS",
+    colByram: "Byram",
+    colFlame: "Lửa",
     colClass: "Cấp NWCG",
-    tankerHeader: "Tối Ưu Hóa Điều Phối Máy Bay Thả Chất Cản Lửa Phos-Chek",
-    tankerSub: "Điều phối đội bay VLAT DC-10, LAT BAe-146, SEAT AT-802F & trực thăng CH-47D theo chuẩn USFS.",
-    strategyLabel: "Học Thuyết Điều Phối Đội Bay",
-    stratBalanced: "Cân Bằng Đa Tầng",
-    stratVlatHeavy: "Tường Lửa VLAT DC-10",
-    stratRapidAttack: "Đánh Chặn Nhanh Tuyến Đầu",
-    requiredLine: "Chiều Dài Tuyến Yêu Cầu",
-    deployedLine: "Tuyến Đã Triển Khai",
-    fireArrivalEta: "Thời Gian Lửa Tới Tuyến",
-    firstDropEta: "ETA Lượt Thả Đầu",
-    arrivalMargin: "Biên Thời Gian Chặn",
+    nwcgEnvelopeTitle: "Khung Chế Ngự NWCG",
+    tankerHeader: "Tối Ưu Điều Phối Máy Bay Chữa Cháy",
+    tankerSub: "Cân bằng chi phí & ha cứu được cho SEAT / LAT / VLAT DC-10.",
+    strategyLabel: "Học Thuyết Tác Chiến",
+    stratBalanced: "Cân bằng",
+    stratVlatHeavy: "Tường VLAT",
+    stratRapidAttack: "Đánh nhanh",
+    stratCompareTitle: "So Sánh Chi Phí & Tỷ Lệ Chặn",
+    costPerHaLabel: "Chi phí / ha cứu",
+    requiredLine: "Tuyến cần",
+    deployedLine: "Đã rải",
+    fireArrivalEta: "Lửa tới",
+    firstDropEta: "Thả đầu",
+    arrivalMargin: "Biên an toàn",
     holdingProb: "Xác Suất Giữ Tuyến",
-    spottingBreach: "Rủi Ro Tàn Lửa Vượt Tuyến",
+    spottingBreach: "Rủi Ro Tàn Lửa Vượt",
     totalRetardant: "Tổng Phos-Chek",
-    missionCost: "Chi Phí Dự Kiến",
-    coverageReqVsApplied: "Cấp Phủ (Yêu Cầu / Áp Dụng)",
-    fleetManifestTitle: "Danh Mục Phi Vụ Điều Phối Tối Ưu",
-    colAircraft: "Tàu Bay",
-    colRole: "Vai Trò Tác Chiến",
-    colSorties: "Phi Vụ",
-    colVolume: "Dung Tích (L)",
-    colLinePerDrop: "Tuyến / Lượt",
-    colTotalLine: "Tổng Tuyến",
-    colEta: "ETA Lượt Đầu",
-    colCost: "Chi Phí (USD)",
-    recommendationTitle: "Khuyến Nghị Chỉ Huy Không Quân Chữa Cháy",
-    statusHoldingHigh: "GIỮ TUYẾN AN TOÀN CAO",
-    statusMarginal: "GIÁP RANH — TĂNG CƯỜNG CÁNH",
-    statusBreachLikely: "NGUY CƠ VỠ TUYẾN — LÙI CHỐT",
-    exportHeader: "Vành Đai Khống Chế, Cảnh Báo CAP v1.2 & Xuất GeoJSON RFC 7946",
-    exportSub: "Gói dữ liệu sự cố GIS đồng bộ 1:1 với Python FastAPI qua mã kiểm chứng SHA-256.",
-    incidentNameLabel: "Mã Định Danh Sự Cố",
-    originCoordsLabel: "Tọa Độ Tâm Cháy Sierra",
-    nwcgEnvelopeTitle: "Biểu Đồ Cấp Độ Khống Chế NWCG",
-    capAlertTitle: "Bản Tin Cảnh Báo Khẩn Cấp CAP v1.2",
-    capSeverity: "Mức Nghiêm Trọng",
-    capUrgency: "Độ Khẩn Cấp",
-    capEvacRadius: "Vành Đai Sơ Tán Xuôi Gió",
-    tacticalMapTitle: "Bản Đồ Vector Địa Hình (Xem Trước RFC 7946)",
-    tacticalMapSub: "Vùng cháy chưa chặn (cam), đã chặn (xanh lá), tuyến Phos-Chek (xanh lơ) và vùng tàn lửa.",
-    payloadTitle: "Trình Kiểm Tra Dữ Liệu GeoJSON & CAP v1.2",
-    copyGeoJson: "SAO CHÉP GEOJSON",
-    copiedGeoJson: "ĐÃ SAO CHÉP",
-    downloadGeoJson: "TẢI .GEOJSON",
-    downloadCap: "TẢI CAP JSON",
-    shaParityLabel: "Mã Kiểm Chứng SHA-256 (Python = TS)",
-    supDirectHand: "Lực Lượng Mặt Đất Trực Tiếp (< 350 kW/m)",
-    supDozerSeat: "Xe Ủi & Máy Bay SEAT (350-1700 kW/m)",
-    supLatVlat: "Chặn Gián Tiếp LAT / VLAT (1700-3500 kW/m)",
-    supExtremeCrown: "Cháy Tán Cực Đoan & Tàn Lửa (> 3500 kW/m)",
-    footerLeft: "PyroTwin v3.0 — Bản Sao Số Cháy Rừng Rothermel (1972) + Byram (1959) + Phos-Chek",
-    footerRight: "Đồng Bộ SHA-256 1:1 Python 3.12 FastAPI & TypeScript | Bảo Mật CSP Nghiêm Ngặt",
-    loadingModule: "Đang khởi tạo mô-đun đo đạc tác chiến...",
-    fpsLabel: "NHỊP KHUNG HÌNH",
-    shortcutsTitle: "Phím Tắt Studio",
-    shortcutsHint: "Phím tắt",
-    shortcutTabs: "Chuyển Thẻ Tác Chiến",
-    shortcutPlayPause: "Chạy / Tạm Dừng Đám Cháy",
-    shortcutResetCam: "Đặt Lại Góc Nhìn 3D",
-    shortcutLanguage: "Đổi Ngôn Ngữ EN / VI",
-    shortcutToggleLegend: "Ẩn / Hiện Bảng Phím",
+    missionCost: "Chi Phí Bay",
+    coverageReqVsApplied: "Cấp Cần/Dùng",
+    fleetManifestTitle: "Danh Mục Phi Vụ Điều Phối",
+    colAircraft: "Phi cơ",
+    colSorties: "Chuyến",
+    colVolume: "Lít",
+    colTotalLine: "Tuyến",
+    colEta: "ETA",
+    colCost: "USD",
+    recommendationTitle: "Khuyến Nghị Không Chiến",
+    statusHoldingHigh: "GIỮ TUYẾN TỐT",
+    statusMarginal: "CẦN TĂNG CƯỜNG",
+    statusBreachLikely: "NGUY CƠ VỠ TUYẾN",
+    exportHeader: "Xuất GeoJSON, CAP v1.2 & ICS-209",
+    exportSub: "Ranh giới cháy RFC 7946 & báo cáo ICS-209 chuẩn đối soát SHA-256.",
+    incidentNameLabel: "Mã Sự Cố",
+    originCoordsLabel: "Tọa Độ Sierra",
+    capAlertTitle: "Cảnh Báo CAP v1.2",
+    capSeverity: "Mức độ",
+    capUrgency: "Khẩn cấp",
+    capEvacRadius: "Vành đai sơ tán",
+    tacticalMapTitle: "Bản Đồ Vector RFC 7946",
+    copyGeoJson: "Sao chép",
+    copiedGeoJson: "Đã chép",
+    downloadGeoJson: "GeoJSON",
+    downloadCap: "CAP JSON",
+    printIcs209: "In Báo Cáo ICS-209",
+    shaParityLabel: "Mã Băm SHA-256 Đối Soát (Py = TS)",
+    ics209Title: "BÁO CÁO TÌNH HUỐNG CHÁY RỪNG NWCG ICS-209",
+    ics209Subtitle: "PyroTwin v4.0 Bản Sao Số Rothermel-Byram",
+    supDirectHand: "Trực tiếp (< 350 kW/m)",
+    supDozerSeat: "Ủi & SEAT (350-1700)",
+    supLatVlat: "LAT / VLAT (1700-3500)",
+    supExtremeCrown: "Cháy tán cực mạnh (> 3500)",
+    loadingModule: "Đang khởi tạo sân khấu GIS Sierra...",
+    fpsLabel: "FPS",
+    shortcutsTitle: "Phím Tắt Chỉ Huy",
+    shortcutDrawers: "Bật/tắt ngăn phân tích",
+    shortcutPlayPause: "Chạy / dừng tuyến lửa",
+    shortcutResetCam: "Đặt lại góc nhìn chuẩn",
+    shortcutLanguage: "Chuyển EN / VI",
+    shortcutToggleLegend: "Hiện/ẩn bảng phím tắt",
     shortcutClose: "Đóng",
   },
 };

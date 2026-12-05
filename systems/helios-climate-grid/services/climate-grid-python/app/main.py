@@ -1,4 +1,4 @@
-"""FastAPI application for Helios Climate Grid v3.0."""
+"""FastAPI application for Helios Climate Grid v4.0."""
 
 from __future__ import annotations
 
@@ -27,10 +27,11 @@ from app.physics import (
 
 app = FastAPI(
     title="Helios Climate Grid API",
-    version="3.0.0",
+    version="4.0.0",
     description=(
-        "Planetary atmospheric circulation, 10-day AI graph-ensemble skill, "
-        "Jensen Park (1983) offshore wind wake steering, and 24h multi-GW LFP BESS grid balancing."
+        "Planetary atmospheric circulation, Holland (1980) cyclone gradient winds, "
+        "10-day AI graph-ensemble skill, Jensen-Jimenez offshore wind wake steering, "
+        "and 24h multi-GW Hydro + LFP BESS renewable grid balancing."
     ),
 )
 
@@ -54,7 +55,7 @@ def get_health() -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="helios-climate-grid-python",
-        version="3.0.0",
+        version="4.0.0",
         betz_limit=round(BETZ_LIMIT, 6),
         earth_omega_rad_s=EARTH_OMEGA_RAD_S,
     )

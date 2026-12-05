@@ -1,0 +1,329 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  SierraCanyonEngine,
+  type SierraCanyonState,
+  type TacticalCameraPreset,
+  type TerrainClickPayload,
+  type TerrainClickTool,
+} from "../engines/sierraCanyonEngine";
+import type { ProjectedCalloutPin, TacticalOverlayMode, TvtStageMetrics } from "../graphics";
+import {
+  evaluateSpreadAtMinute,
+  type SpreadSimulationRequest,
+  type SpreadSimulationResponse,
+} from "../physics/rothermel";
+import type { TranslationBundle } from "../i18n/translations";
+
+export interface CanyonTheater3DProps {
+  params: SpreadSimulationRequest;
+  sim: SpreadSimulationResponse;
+  forecastMinute: number;
+  timeOfDayHours: number;
+  overlayMode: TacticalOverlayMode;
+  cameraPreset: TacticalCameraPreset;
+  clickTool: TerrainClickTool;
+  ignitionXZ: readonly [number, number];
+  retardantAnchorXZ: readonly [number, number] | null;
+  isPlaying: boolean;
+  cameraResetSignal: number;
+  lastActionToast: string | null;
+  t: TranslationBundle;
+  onTerrainClick: (hit: TerrainClickPayload) => void;
+  onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
+}
+
+/** Clean deterministic SVG fallback if hardware/software WebGL context fails to initialize. */
+function TopographicSvgFallback({
+  params,
+  sim,
+  t,
+}: {
+  params: SpreadSimulationRequest;
+  sim: SpreadSimulationResponse;
+  t: TranslationBundle;
+}) {
+  const scale = 150 / Math.max(sim.final_head_distance_uncontained_m, 900);
+  const rxU = Math.max(20, sim.final_head_distance_uncontained_m * scale * 0.55);
+  const ryU = Math.max(12, rxU / Math.max(sim.length_to_breadth_ratio, 1.0));
+  const rxC = Math.max(15, sim.final_head_distance_contained_m * scale * 0.55);
+  const ryC = Math.max(10, rxC / Math.max(sim.length_to_breadth_ratio, 1.0));
+  const dropPx = Math.min(185, params.retardant_drop_distance_m * scale);
+  const angleDeg = params.wind_azimuth_deg - 90;
+
+  return (
+    <div className="webgl-fallback-shell" role="img" aria-label={t.webglFallbackTitle}>
+      <svg viewBox="0 0 640 400" className="fallback-svg">
+        <rect width="640" height="400" fill="#0e1114" />
+        {[50, 100, 150, 200, 250].map((r) => (
+          <ellipse
+            key={r}
+            cx="320"
+            cy="210"
+            rx={r * 1.4}
+            ry={r * 0.72}
+            fill="none"
+            stroke="#22c55e"
+            strokeOpacity="0.18"
+            strokeWidth="1"
+            strokeDasharray="6 4"
+          />
+        ))}
+        <g transform={`translate(240, 220) rotate(${angleDeg})`}>
+          <ellipse cx={rxU * 0.65} cy={0} rx={rxU} ry={ryU} fill="#f97316" fillOpacity="0.22" stroke="#f97316" strokeWidth="2" strokeDasharray="6 4" />
+          <ellipse cx={rxC * 0.65} cy={0} rx={rxC} ry={ryC} fill="#fbbf24" fillOpacity="0.34" stroke="#fbbf24" strokeWidth="2" />
+          {params.retardant_deployed && (
+            <path d={`M ${dropPx - 14} ${-ryU * 1.15} Q ${dropPx + 14} 0 ${dropPx - 14} ${ryU * 1.15}`} fill="none" stroke="#ec4899" strokeWidth="6" strokeLinecap="round" />
+          )}
+          <circle cx="0" cy="0" r="5" fill="#fbbf24" stroke="#0e1114" strokeWidth="2" />
+        </g>
+        <text x="20" y="34" fill="#f1f5f9" fontSize="13" fontFamily="JetBrains Mono, monospace">
+          {t.webglFallbackTitle}
+        </text>
+        <text x="20" y="52" fill="#94a3b8" fontSize="11" fontFamily="Space Grotesk, sans-serif">
+          {t.webglFallbackSubtitle}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+export default function CanyonTheater3D({
+  params,
+  sim,
+  forecastMinute,
+  timeOfDayHours,
+  overlayMode,
+  cameraPreset,
+  clickTool,
+  ignitionXZ,
+  retardantAnchorXZ,
+  isPlaying,
+  cameraResetSignal,
+  lastActionToast,
+  t,
+  onTerrainClick,
+  onMetricsUpdate,
+}: CanyonTheater3DProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<SierraCanyonEngine | null>(null);
+  const onClickRef = useRef(onTerrainClick);
+  const onMetricsRef = useRef(onMetricsUpdate);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [hoverPins, setHoverPins] = useState<ProjectedCalloutPin[]>([]);
+  const [viewportDims, setViewportDims] = useState<[number, number]>([1180, 796]);
+
+  onClickRef.current = onTerrainClick;
+  onMetricsRef.current = onMetricsUpdate;
+
+  const liveSnapshot = evaluateSpreadAtMinute(sim, params, forecastMinute);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const initialState: SierraCanyonState = {
+      params,
+      sim,
+      forecastMinute,
+      timeOfDayHours,
+      overlayMode,
+      cameraPreset,
+      clickTool,
+      ignitionXZ,
+      retardantAnchorXZ,
+      isPlaying,
+    };
+
+    try {
+      const engine = new SierraCanyonEngine(el, initialState, {
+        onTerrainClick: (hit) => onClickRef.current(hit),
+        onHoverCallout: (pins) => setHoverPins(pins),
+        onMetrics: (m) => onMetricsRef.current?.(m),
+      });
+      engineRef.current = engine;
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        setViewportDims([Math.round(r.width), Math.round(r.height)]);
+      }
+    });
+    ro.observe(el);
+
+    return () => {
+      ro.disconnect();
+      engineRef.current?.dispose();
+      engineRef.current = null;
+    };
+    // Mount WebGL theater strictly ONCE so switching drawers/tools NEVER unmounts <canvas>
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    engineRef.current?.updateState({
+      params,
+      sim,
+      forecastMinute,
+      timeOfDayHours,
+      overlayMode,
+      cameraPreset,
+      clickTool,
+      ignitionXZ,
+      retardantAnchorXZ,
+      isPlaying,
+    });
+  }, [
+    params,
+    sim,
+    forecastMinute,
+    timeOfDayHours,
+    overlayMode,
+    cameraPreset,
+    clickTool,
+    ignitionXZ,
+    retardantAnchorXZ,
+    isPlaying,
+  ]);
+
+  useEffect(() => {
+    if (cameraResetSignal > 0) {
+      engineRef.current?.resetCamera();
+    }
+  }, [cameraResetSignal]);
+
+  const clickHintText =
+    clickTool === "retardant"
+      ? t.clickHintRetardant
+      : clickTool === "ignition"
+        ? t.clickHintIgnition
+        : t.clickHintWind;
+
+  return (
+    <section
+      className="theater-stage"
+      aria-label={t.stageAriaLabel}
+      data-testid="canyon-theater-stage"
+    >
+      {webglFailed ? (
+        <TopographicSvgFallback params={params} sim={sim} t={t} />
+      ) : (
+        <div
+          ref={containerRef}
+          className={`theater-canvas-host cursor-tool-${clickTool}`}
+        />
+      )}
+
+      {/* Top-Left Frosted Tactical Telemetry HUD (>= 7:1 ink contrast across all lighting modes) */}
+      <div className="hud-telemetry-strip" aria-label={t.hudTelemetryLabel}>
+        <div className="hud-metric">
+          <span className="hud-metric-lbl">{t.kpiRos}</span>
+          <strong className="hud-metric-val text-ember mono" data-testid="hud-ros">
+            {`${sim.rate_of_spread_m_min.toFixed(1)} m/min`}
+          </strong>
+        </div>
+        <div className="hud-divider" />
+        <div className="hud-metric">
+          <span className="hud-metric-lbl">{t.kpiByram}</span>
+          <strong className="hud-metric-val text-amber mono" data-testid="hud-byram">
+            {`${sim.byram_intensity_kw_m.toFixed(0)} kW/m`}
+          </strong>
+        </div>
+        <div className="hud-divider" />
+        <div className="hud-metric">
+          <span className="hud-metric-lbl">{t.kpiFlame}</span>
+          <strong className="hud-metric-val mono" data-testid="hud-flame">
+            {`${sim.flame_length_m.toFixed(2)} m`}
+          </strong>
+        </div>
+        <div className="hud-divider" />
+        <div className="hud-metric">
+          <span className="hud-metric-lbl">{t.kpiSaved}</span>
+          <strong className="hud-metric-val text-magenta mono" data-testid="hud-saved">
+            {`${liveSnapshot.hectaresSaved.toFixed(1)} ha`}
+          </strong>
+        </div>
+        <div className="hud-divider" />
+        <div className="hud-metric">
+          <span className="hud-metric-lbl">{t.kpiContainment}</span>
+          <strong className="hud-metric-val text-sage mono" data-testid="hud-hold">
+            {`${sim.containment_effectiveness_pct.toFixed(0)}%`}
+          </strong>
+        </div>
+      </div>
+
+      {/* Bottom-Left Compact Tactical Interaction Badge */}
+      <div className="hud-bottom-left">
+        <span className={`hud-pill ${params.retardant_deployed ? "hud-pill-magenta" : "hud-pill-ember"}`}>
+          {params.retardant_deployed ? t.retardantActiveTag : t.retardantStandbyTag}
+        </span>
+        <span className="hud-pill hud-pill-neutral">{clickHintText}</span>
+        {lastActionToast && (
+          <span className="hud-pill hud-pill-cyan" data-testid="terrain-action-toast">
+            {lastActionToast}
+          </span>
+        )}
+      </div>
+
+      {/* Zero-Inline-Style Vector Hover Callout Overlay (Anti-Label-Soup: hover-only) */}
+      {hoverPins.length > 0 && (
+        <svg
+          className="hud-callout-svg"
+          viewBox={`0 0 ${viewportDims[0]} ${viewportDims[1]}`}
+          aria-hidden="true"
+        >
+          {hoverPins.map((pin) => (
+            <g key={pin.id}>
+              <line
+                x1={pin.anchorX}
+                y1={pin.anchorY}
+                x2={pin.cardX}
+                y2={pin.cardY + pin.heightPx * 0.5}
+                stroke="#f97316"
+                strokeWidth="1.4"
+                strokeDasharray="3 3"
+              />
+              <circle cx={pin.anchorX} cy={pin.anchorY} r="4.5" fill="#fbbf24" stroke="#0b121c" strokeWidth="2" />
+              <rect
+                x={pin.cardX}
+                y={pin.cardY}
+                width={pin.widthPx + 36}
+                height={pin.heightPx}
+                rx="8"
+                fill="#0b121c"
+                fillOpacity="0.90"
+                stroke="#38bdf8"
+                strokeOpacity="0.55"
+                strokeWidth="1"
+              />
+              <text
+                x={pin.cardX + 10}
+                y={pin.cardY + 18}
+                fill="#f8fafc"
+                fontSize="11.5"
+                fontWeight="700"
+                fontFamily="Space Grotesk, sans-serif"
+              >
+                {pin.title}
+              </text>
+              {pin.subtitle && (
+                <text
+                  x={pin.cardX + 10}
+                  y={pin.cardY + 35}
+                  fill="#cbd5e1"
+                  fontSize="10"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {pin.subtitle}
+                </text>
+              )}
+            </g>
+          ))}
+        </svg>
+      )}
+    </section>
+  );
+}

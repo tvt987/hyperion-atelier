@@ -10,11 +10,30 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id: string) {
-          if (id.includes("node_modules/three")) {
+          const n = id.replace(/\\/g, "/");
+          if (n.includes("node_modules/three")) {
             return "vendor-three";
           }
-          if (id.includes("node_modules/react") || id.includes("node_modules/react-dom") || id.includes("node_modules/scheduler")) {
+          if (
+            n.includes("node_modules/react") ||
+            n.includes("node_modules/react-dom") ||
+            n.includes("node_modules/scheduler")
+          ) {
             return "vendor-react";
+          }
+          if (
+            n.includes("/src/graphics/") ||
+            n.includes("/src/engines/heliosSceneEngine") ||
+            n.includes("/src/components/HeliosClimateStage3D")
+          ) {
+            return "graphics-aaa";
+          }
+          if (
+            n.includes("/src/components/AnalyticsDrawer") ||
+            n.includes("/src/components/ForecastCharts") ||
+            n.includes("/src/components/ShortcutsModal")
+          ) {
+            return "workbench-deep";
           }
           return undefined;
         },

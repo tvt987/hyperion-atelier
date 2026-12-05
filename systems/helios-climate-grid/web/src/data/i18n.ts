@@ -4,6 +4,12 @@ export interface CopyBundle {
   brandTitle: string;
   brandSubtitle: string;
   editionBadge: string;
+  drawerTabs: {
+    ensemble: string;
+    wake: string;
+    dispatch: string;
+    export: string;
+  };
   tabs: {
     atmosphere: string;
     wake: string;
@@ -11,9 +17,42 @@ export interface CopyBundle {
     export: string;
   };
   camera: {
-    planet: string;
+    horizon: string;
     offshore: string;
     cyclone: string;
+    gridflow: string;
+  };
+  lighting: {
+    golden: string;
+    noon: string;
+    night: string;
+  };
+  presets: {
+    title: string;
+    nominal: string;
+    cat5: string;
+    retrograde: string;
+    staggered: string;
+  };
+  hud: {
+    jetCore: string;
+    cycloneVmax: string;
+    rossbyPhase: string;
+    parkOutput: string;
+    yawGain: string;
+    bessSoc: string;
+    orbitalPickHint: string;
+    offshorePickHint: string;
+    inspectorBtn: string;
+    hideControls: string;
+    showControls: string;
+  };
+  dock: {
+    mode24h: string;
+    mode10d: string;
+    wakeDiff: string;
+    wakeDiffActive: string;
+    dayPrefix: string;
   };
   actions: {
     play: string;
@@ -24,6 +63,7 @@ export interface CopyBundle {
     close: string;
     downloadGeojson: string;
     downloadNetcdf: string;
+    printBrief: string;
     copyJson: string;
     copied: string;
     syncBackend: string;
@@ -38,6 +78,7 @@ export interface CopyBundle {
     coriolisParam: string;
     rossbyPhase: string;
     cyclonePeak: string;
+    hollandPeak: string;
     day5RmseDrop: string;
     arrayOutput: string;
     wakeLoss: string;
@@ -47,6 +88,7 @@ export interface CopyBundle {
     avoidedCo2: string;
     bessCycles: string;
     freqMargin: string;
+    bessBalance: string;
   };
   controls: {
     atmosphereTitle: string;
@@ -72,6 +114,7 @@ export interface CopyBundle {
     dispatchTitle: string;
     windCapacity: string;
     solarCapacity: string;
+    hydroCapacity: string;
     bessPower: string;
     bessEnergy: string;
     peakDemand: string;
@@ -89,17 +132,27 @@ export interface CopyBundle {
     nwpBaselineLabel: string;
     skillThresholdLabel: string;
     leadDayAxis: string;
+    hollandTitle: string;
+    hollandSubtitle: string;
+    hollandWindLegend: string;
+    hollandPressureLegend: string;
     dispatchChartTitle: string;
     dispatchChartSubtitle: string;
     windLegend: string;
     solarLegend: string;
+    hydroLegend: string;
     bessLegend: string;
     firmingLegend: string;
     demandLegend: string;
     socLegend: string;
+    strategyCompareTitle: string;
+    stratBaseline: string;
+    stratYaw: string;
+    stratStaggered: string;
   };
   tables: {
     turbineMatrixTitle: string;
+    turbineSelectedHint: string;
     turbineId: string;
     rowCol: string;
     yaw: string;
@@ -116,6 +169,7 @@ export interface CopyBundle {
     reducedMotionNote: string;
     betzEnforced: string;
     betzNominal: string;
+    bessPass: string;
     hemisphereNorth: string;
     hemisphereSouth: string;
     regimes: Record<string, string>;
@@ -131,127 +185,181 @@ export interface CopyBundle {
 export const COPY: Record<Locale, CopyBundle> = {
   en: {
     brandTitle: "HELIOS CLIMATE GRID",
-    brandSubtitle: "Planetary Atmospheric Circulation, Offshore Wake Steering & Renewable Dispatch Twin",
-    editionBadge: "v3.0 OBSERVATORY",
+    brandSubtitle: "ISS Orbital Limb, North Sea Offshore Wake & 24h Renewable Dispatch Twin",
+    editionBadge: "v4.0 COMMAND",
+    drawerTabs: {
+      ensemble: "Ensemble",
+      wake: "Wake",
+      dispatch: "Grid 24h",
+      export: "Export",
+    },
     tabs: {
-      atmosphere: "01 3D Planetary Jetstream",
-      wake: "02 Offshore Wake Physics",
-      dispatch: "03 24h Renewable Dispatch",
-      export: "04 Forecast & GeoJSON Export",
+      atmosphere: "Ensemble",
+      wake: "Wake",
+      dispatch: "Grid 24h",
+      export: "Export",
     },
     camera: {
-      planet: "PLANET",
-      offshore: "OFFSHORE ARRAY",
-      cyclone: "CYCLONE",
+      horizon: "ISS Horizon",
+      offshore: "North Sea",
+      cyclone: "Cyclone",
+      gridflow: "Grid Flow",
+    },
+    lighting: {
+      golden: "Golden",
+      noon: "Noon",
+      night: "Night",
+    },
+    presets: {
+      title: "Mission Scenarios",
+      nominal: "North Sea",
+      cat5: "Cat-5 Eye",
+      retrograde: "Retrograde",
+      staggered: "Staggered",
+    },
+    hud: {
+      jetCore: "Jet",
+      cycloneVmax: "Holland Vmax",
+      rossbyPhase: "Rossby cx",
+      parkOutput: "Park",
+      yawGain: "Yaw Gain",
+      bessSoc: "BESS SoC",
+      orbitalPickHint: "Click Cyclone or North Sea Hub",
+      offshorePickHint: "Click any WTG or HVDC Hub",
+      inspectorBtn: "Analytics",
+      hideControls: "Hide",
+      showControls: "Controls",
+    },
+    dock: {
+      mode24h: "24h Grid",
+      mode10d: "10d Skill",
+      wakeDiff: "A/B Wake",
+      wakeDiffActive: "A/B WAKE DIFF",
+      dayPrefix: "D",
     },
     actions: {
-      play: "Resume",
+      play: "Play",
       pause: "Pause",
       reset: "Reset",
       shortcuts: "Keys",
       langToggle: "VI",
       close: "Close",
-      downloadGeojson: "Download GeoJSON",
-      downloadNetcdf: "Download CF-1.10 NetCDF JSON",
+      downloadGeojson: "GeoJSON",
+      downloadNetcdf: "NetCDF JSON",
+      printBrief: "A4 Print Brief",
       copyJson: "Copy Bundle",
       copied: "Copied",
-      syncBackend: "Verify API",
-      localTwinMode: "LOCAL TWIN 1:1",
-      liveApiMode: "FASTAPI VERIFIED",
+      syncBackend: "Verify Live API",
+      localTwinMode: "DETERMINISTIC TWIN",
+      liveApiMode: "LIVE API",
     },
     kpi: {
-      geostrophicJet: "Geostrophic Jet Core",
-      aiSkillHorizon: "AI Ensemble Skill (ACC >= 0.60)",
-      yawSteeringGain: "Yaw Wake-Steering AEP Gain",
-      renewableShare: "24h Clean Grid Share",
-      coriolisParam: "Coriolis Parameter f",
-      rossbyPhase: "Rossby Phase Velocity",
-      cyclonePeak: "Cyclone Eye Peak Wind",
-      day5RmseDrop: "Day-5 Z500 RMSE Drop",
-      arrayOutput: "Offshore Array Output",
-      wakeLoss: "Array Wake Deficit Loss",
-      aepGain: "Annual Energy Gain",
-      betzStatus: "Betz Limit Envelope",
-      curtailmentRate: "Curtailment Rate",
-      avoidedCo2: "Avoided CO2 (24h)",
-      bessCycles: "LFP BESS Daily Cycles",
-      freqMargin: "Max Freq Deviation",
+      geostrophicJet: "Jet Core",
+      aiSkillHorizon: "AI Skill",
+      yawSteeringGain: "Yaw AEP",
+      renewableShare: "Clean Grid",
+      coriolisParam: "Coriolis f",
+      rossbyPhase: "Rossby cx",
+      cyclonePeak: "Cyclone Wind",
+      hollandPeak: "Holland Vmax",
+      day5RmseDrop: "D5 RMSE Drop",
+      arrayOutput: "Array Output",
+      wakeLoss: "Wake Loss",
+      aepGain: "AEP Gain",
+      betzStatus: "Betz Envelope",
+      curtailmentRate: "Curtailment",
+      avoidedCo2: "Avoided CO2",
+      bessCycles: "BESS Cycles",
+      freqMargin: "Max Freq Dev",
+      bessBalance: "BESS Error",
     },
     controls: {
-      atmosphereTitle: "Synoptic Atmosphere & Rossby Controls",
+      atmosphereTitle: "Synoptic & Rossby",
       latitude: "Latitude (deg)",
-      pressureGradient: "250 hPa Gradient (hPa / 100km)",
-      altitude: "Jet Altitude (km)",
-      rossbyWave: "Rossby Wavenumber m",
-      jetBaseSpeed: "Zonal Background Flow U (m/s)",
-      cyclonePressure: "Cyclone Central Pressure (hPa)",
-      ensembleMembers: "Graph-Ensemble Members",
-      wakeTitle: "Jensen Park (1983) Offshore Wind Array",
-      freestreamWind: "Freestream Hub Wind v0 (m/s)",
-      streamwiseSpacing: "Streamwise Spacing (D)",
-      wakeDecay: "Marine Wake Decay k",
-      thrustCoeff: "Thrust Coefficient Ct",
-      powerCoeff: "Power Coefficient Cp",
-      yawAngle: "Upstream Yaw Steering (deg)",
-      windDirection: "Wind Inflow Angle (deg)",
-      layoutAligned: "Aligned Grid",
-      layoutStaggered: "Staggered Offset",
-      yawSteeringOn: "Yaw Steering ACTIVE",
-      yawSteeringOff: "Yaw Steering OFF",
-      dispatchTitle: "24h Multi-GW Wind + Solar + LFP BESS",
-      windCapacity: "Offshore Wind Fleet (GW)",
-      solarCapacity: "Utility Solar PV (GW)",
-      bessPower: "LFP BESS Inverter Power (GW)",
-      bessEnergy: "LFP BESS Storage Energy (GWh)",
-      peakDemand: "System Peak Load (GW)",
-      cloudCover: "Synoptic Cloud Cover (%)",
-      applyWakeGain: "Coupled Wake-Steering Boost (%)",
-      exportTitle: "CF-1.10 NetCDF Metadata & RFC 7946 GeoJSON",
-      scenarioName: "Scenario Identifier",
-      originLat: "Offshore Hub Latitude (deg)",
-      originLon: "Offshore Hub Longitude (deg)",
+      pressureGradient: "250 hPa Grad",
+      altitude: "Jet Alt (km)",
+      rossbyWave: "Rossby Wave m",
+      jetBaseSpeed: "Zonal Flow U",
+      cyclonePressure: "Cyclone hPa",
+      ensembleMembers: "AI Members",
+      wakeTitle: "North Sea Wind",
+      freestreamWind: "Wind v0 (m/s)",
+      streamwiseSpacing: "Row Space (D)",
+      wakeDecay: "Wake Decay k",
+      thrustCoeff: "Thrust Ct",
+      powerCoeff: "Power Cp",
+      yawAngle: "Yaw Steer (deg)",
+      windDirection: "Wind Dir (deg)",
+      layoutAligned: "Aligned",
+      layoutStaggered: "Staggered",
+      yawSteeringOn: "Yaw ON",
+      yawSteeringOff: "Yaw OFF",
+      dispatchTitle: "24h Wind + Solar + Hydro + BESS",
+      windCapacity: "Offshore Wind (GW)",
+      solarCapacity: "Solar PV (GW)",
+      hydroCapacity: "Hydro Reserve (GW)",
+      bessPower: "BESS Power (GW)",
+      bessEnergy: "BESS Energy (GWh)",
+      peakDemand: "Peak Load (GW)",
+      cloudCover: "Cloud Cover (%)",
+      applyWakeGain: "Wake Boost (%)",
+      exportTitle: "CF-1.10 NetCDF & RFC 7946 GeoJSON",
+      scenarioName: "Scenario ID",
+      originLat: "Hub Lat (deg)",
+      originLon: "Hub Lon (deg)",
     },
     charts: {
-      accTitle: "10-Day Ensemble Weather Skill (Z500 ACC)",
-      accSubtitle: "AI Graph-Ensemble vs Physics NWP anomaly correlation decay",
-      aiEnsembleLabel: "AI Graph-Ensemble",
+      accTitle: "10-Day Z500 Ensemble Skill (ACC)",
+      accSubtitle: "AI Graph-Ensemble spread vs Physics NWP",
+      aiEnsembleLabel: "AI Ensemble",
       nwpBaselineLabel: "Physics NWP",
-      skillThresholdLabel: "Skillful Threshold (0.60)",
-      leadDayAxis: "Forecast Lead Time (Days 1-10)",
-      dispatchChartTitle: "24-Hour Renewable Grid Load Stack (GW)",
-      dispatchChartSubtitle: "Offshore Wind, Solar PV, LFP BESS discharge, firming & SoC ribbon",
-      windLegend: "Offshore Wind",
-      solarLegend: "Solar PV",
-      bessLegend: "LFP BESS",
-      firmingLegend: "Firming Reserve",
-      demandLegend: "Grid Demand",
-      socLegend: "BESS SoC %",
+      skillThresholdLabel: "Skill 0.60",
+      leadDayAxis: "Forecast Lead (Days 1-10)",
+      hollandTitle: "Holland (1980) Radial Cyclone V(r)",
+      hollandSubtitle: "Axisymmetric gradient wind & sea-level pressure",
+      hollandWindLegend: "Gradient V(r) m/s",
+      hollandPressureLegend: "Pressure P(r) hPa",
+      dispatchChartTitle: "24-Hour Renewable Dispatch Stack (GW)",
+      dispatchChartSubtitle: "Wind, Solar, Hydro, BESS discharge & SoC ribbon",
+      windLegend: "Wind",
+      solarLegend: "Solar",
+      hydroLegend: "Hydro",
+      bessLegend: "BESS",
+      firmingLegend: "Firming",
+      demandLegend: "Demand",
+      socLegend: "SoC %",
+      strategyCompareTitle: "3-Strategy Yaw & Layout Comparator",
+      stratBaseline: "Aligned 0 deg",
+      stratYaw: "Yaw Steered",
+      stratStaggered: "Staggered",
     },
     tables: {
-      turbineMatrixTitle: "Per-Turbine Jensen Wake & Yaw Telemetry",
-      turbineId: "Turbine",
-      rowCol: "Grid",
+      turbineMatrixTitle: "20-Turbine North Sea Array (Click Cell)",
+      turbineSelectedHint: "Selected Turbine Telemetry",
+      turbineId: "WTG",
+      rowCol: "Row/Col",
       yaw: "Yaw",
       inflow: "Inflow",
       deficit: "Deficit",
-      power: "Output",
-      deflection: "Wake Shift",
-      netcdfHeaderTitle: "CF-1.10 NetCDF-4 Metadata Descriptor",
-      geojsonPreviewTitle: "RFC 7946 GeoJSON Dispatch FeatureCollection",
+      power: "Power",
+      deflection: "Shift",
+      netcdfHeaderTitle: "CF-1.10 NetCDF-4 Metadata",
+      geojsonPreviewTitle: "RFC 7946 GeoJSON FeatureCollection",
     },
     status: {
       webglFallbackTitle: "Atmospheric Vector Observatory Fallback",
-      webglFallbackDesc: "WebGL hardware acceleration unavailable; displaying live analytical telemetry diagram.",
-      reducedMotionNote: "Reduced Motion Active",
-      betzEnforced: "BETZ CAP ENFORCED (16/27)",
-      betzNominal: "SUB-BETZ PHYSICAL",
-      hemisphereNorth: "Northern (Right Deflection)",
-      hemisphereSouth: "Southern (Left Deflection)",
+      webglFallbackDesc: "WebGL hardware acceleration unavailable; live analytical telemetry remains active.",
+      reducedMotionNote: "Reduced Motion",
+      betzEnforced: "BETZ CAPPED (16/27)",
+      betzNominal: "SUB-BETZ OK",
+      bessPass: "CONSERVED < 1e-3 MWh",
+      hemisphereNorth: "North (Right)",
+      hemisphereSouth: "South (Left)",
       regimes: {
-        BLOCKING_OMEGA: "Omega Blocking Ridge",
-        RETROGRADING_TROUGH: "Retrograding Rossby Trough",
-        ZONAL_JET_SURGE: "Zonal Jetstream Surge",
-        PROGRESSIVE_ROSSBY: "Progressive Rossby Wave",
+        BLOCKING_OMEGA: "Omega Block",
+        RETROGRADING_TROUGH: "Retrograde",
+        ZONAL_JET_SURGE: "Jet Surge",
+        PROGRESSIVE_ROSSBY: "Progressive",
       },
       grades: {
         OPTIMAL_TIER_1: "TIER-1 OPTIMAL",
@@ -260,158 +368,212 @@ export const COPY: Record<Locale, CopyBundle> = {
       },
     },
     shortcutsModal: {
-      title: "Observatory Keyboard Shortcuts",
-      subtitle: "Single-key navigation across 3D camera, physics solver, and bilingual HUD",
+      title: "Mission Command Shortcuts",
+      subtitle: "Single-key access to cameras, lighting, drawers, and physics playback",
       items: [
-        { key: "1 - 4", desc: "Switch across the 4 observatory modules" },
-        { key: "Space", desc: "Pause or resume live 3D atmospheric & turbine animation" },
-        { key: "R", desc: "Reset camera preset and restore calibrated baseline physics" },
-        { key: "L", desc: "Toggle English / Vietnamese interface immediately" },
-        { key: "?", desc: "Open or close this keyboard shortcuts legend" },
-        { key: "Esc", desc: "Dismiss active modal overlay" },
+        { key: "1 - 4", desc: "Switch cameras: ISS Horizon, North Sea Park, Cyclone, Grid Flow" },
+        { key: "Space", desc: "Pause or resume live 3D orbital & offshore wind animation" },
+        { key: "D", desc: "Toggle A/B unsteered vs yaw-steered 3D wake comparison" },
+        { key: "R", desc: "Reset orbit camera and restore calibrated baseline parameters" },
+        { key: "L", desc: "Switch between English and Vietnamese immediately" },
+        { key: "? / Esc", desc: "Toggle shortcuts help or close active drawer modal" },
       ],
     },
   },
   vi: {
     brandTitle: "HELIOS CLIMATE GRID",
-    brandSubtitle: "Mô phỏng Hoàn lưu Khí quyển 3D, Hiệu ứng Đuôi Gió Ngoài khơi & Cân bằng Lưới Tái tạo",
-    editionBadge: "v3.0 ĐÀI QUAN TRẮC",
+    brandSubtitle: "Đường Chân Trời ISS, Đuôi Gió Biển Bắc & Điều Độ Lưới 24h",
+    editionBadge: "v4.0 CHỈ HUY",
+    drawerTabs: {
+      ensemble: "Tổ Hợp",
+      wake: "Đuôi Gió",
+      dispatch: "Lưới 24h",
+      export: "Xuất Dữ",
+    },
     tabs: {
-      atmosphere: "01 Dòng Tia Hành Tinh 3D",
-      wake: "02 Vật Lý Đuôi Gió Ngoài Khơi",
-      dispatch: "03 Điều Độ Lưới Tái Tạo 24h",
-      export: "04 Xuất Dự Báo & GeoJSON",
+      atmosphere: "Tổ Hợp",
+      wake: "Đuôi Gió",
+      dispatch: "Lưới 24h",
+      export: "Xuất Dữ",
     },
     camera: {
-      planet: "HÀNH TINH",
-      offshore: "TRANG TRẠI GIÓ",
-      cyclone: "TÂM BÃO",
+      horizon: "Quỹ Đạo ISS",
+      offshore: "Biển Bắc",
+      cyclone: "Tâm Bão",
+      gridflow: "Lưới HVDC",
+    },
+    lighting: {
+      golden: "Hoàng Hôn",
+      noon: "Ban Trưa",
+      night: "Ban Đêm",
+    },
+    presets: {
+      title: "Kịch Bản Vận Hành",
+      nominal: "Biển Bắc",
+      cat5: "Siêu Bão",
+      retrograde: "Nghịch Pha",
+      staggered: "Lưới So Le",
+    },
+    hud: {
+      jetCore: "Dòng Tia",
+      cycloneVmax: "Gió Holland",
+      rossbyPhase: "Pha Rossby",
+      parkOutput: "Công Suất",
+      yawGain: "Lợi Yaw",
+      bessSoc: "Pin BESS",
+      orbitalPickHint: "Chạm Tâm Bão hoặc Biển Bắc",
+      offshorePickHint: "Chạm Tuabin hoặc Trạm HVDC",
+      inspectorBtn: "Phân Tích",
+      hideControls: "Ẩn",
+      showControls: "Điều Khiển",
+    },
+    dock: {
+      mode24h: "Lưới 24h",
+      mode10d: "Dự Báo 10d",
+      wakeDiff: "So Sánh A/B",
+      wakeDiffActive: "ĐỐI CHIẾU ĐUÔI GIÓ",
+      dayPrefix: "N",
     },
     actions: {
-      play: "Tiếp tục",
-      pause: "Tạm dừng",
-      reset: "Đặt lại",
-      shortcuts: "Phím tắt",
+      play: "Chạy",
+      pause: "Dừng",
+      reset: "Đặt Lại",
+      shortcuts: "Phím",
       langToggle: "EN",
       close: "Đóng",
-      downloadGeojson: "Tải xuống GeoJSON",
-      downloadNetcdf: "Tải Metadata NetCDF CF-1.10",
-      copyJson: "Sao chép Gói dữ liệu",
-      copied: "Đã sao chép",
-      syncBackend: "Kiểm chứng API",
-      localTwinMode: "BẢN SAO 1:1 NỘI BỘ",
-      liveApiMode: "FASTAPI ĐÃ XÁC THỰC",
+      downloadGeojson: "GeoJSON",
+      downloadNetcdf: "NetCDF JSON",
+      printBrief: "In Báo Cáo A4",
+      copyJson: "Sao Chép",
+      copied: "Đã Chép",
+      syncBackend: "Kiểm Chứng API",
+      localTwinMode: "BẢN SAO 1:1",
+      liveApiMode: "API TRỰC TIẾP",
     },
     kpi: {
-      geostrophicJet: "Vận tốc Dòng tia Địa chuyển",
-      aiSkillHorizon: "Tầm dự báo AI (ACC >= 0.60)",
-      yawSteeringGain: "Tăng trưởng AEP Điều hướng Yaw",
-      renewableShare: "Tỷ lệ Năng lượng Sạch 24h",
-      coriolisParam: "Tham số Coriolis f",
-      rossbyPhase: "Vận tốc Pha Sóng Rossby",
-      cyclonePeak: "Gió cực đại Tâm bão",
-      day5RmseDrop: "Giảm RMSE Z500 Ngày 5",
-      arrayOutput: "Công suất Trang trại Gió",
-      wakeLoss: "Tổn thất Đuôi gió Jensen",
-      aepGain: "Sản lượng Năm Tăng thêm",
-      betzStatus: "Giới hạn Vật lý Betz",
-      curtailmentRate: "Tỷ lệ Cắt giảm Công suất",
-      avoidedCo2: "CO2 Cắt giảm (24h)",
-      bessCycles: "Chu kỳ Pin LFP BESS/ngày",
-      freqMargin: "Độ lệch Tần số Cực đại",
+      geostrophicJet: "Dòng Tia",
+      aiSkillHorizon: "Tầm AI",
+      yawSteeringGain: "Lợi Yaw",
+      renewableShare: "Lưới Sạch",
+      coriolisParam: "Coriolis f",
+      rossbyPhase: "Pha Rossby",
+      cyclonePeak: "Gió Bão",
+      hollandPeak: "Gió Holland",
+      day5RmseDrop: "Giảm RMSE N5",
+      arrayOutput: "Công Suất",
+      wakeLoss: "Tổn Thất",
+      aepGain: "Tăng AEP",
+      betzStatus: "Giới Hạn Betz",
+      curtailmentRate: "Cắt Giảm",
+      avoidedCo2: "Giảm CO2",
+      bessCycles: "Chu Kỳ Pin",
+      freqMargin: "Lệch Tần Số",
+      bessBalance: "Sai Số BESS",
     },
     controls: {
-      atmosphereTitle: "Điều khiển Khí quyển & Sóng Rossby",
-      latitude: "Vĩ độ (độ)",
-      pressureGradient: "Gradient Áp suất 250 hPa (hPa/100km)",
-      altitude: "Độ cao Dòng tia (km)",
-      rossbyWave: "Số sóng Rossby m",
-      jetBaseSpeed: "Dòng chảy Nền Vĩ tuyến U (m/s)",
-      cyclonePressure: "Áp suất Tâm bão (hPa)",
-      ensembleMembers: "Số thành viên Tổ hợp AI",
-      wakeTitle: "Mô hình Đuôi gió Jensen Park (1983)",
-      freestreamWind: "Vận tốc Gió Tự do v0 (m/s)",
-      streamwiseSpacing: "Khoảng cách Dọc chiều gió (D)",
-      wakeDecay: "Hệ số Suy hao Đuôi gió Biển k",
-      thrustCoeff: "Hệ số Lực đẩy Ct",
-      powerCoeff: "Hệ số Công suất Cp",
-      yawAngle: "Góc Xoay Yaw Điều hướng (độ)",
-      windDirection: "Góc Hướng Gió vào (độ)",
-      layoutAligned: "Lưới Thẳng hàng",
-      layoutStaggered: "Lưới So le",
-      yawSteeringOn: "Điều hướng Yaw ĐANG BẬT",
-      yawSteeringOff: "Điều hướng Yaw TẮT",
-      dispatchTitle: "Điều độ 24h Gió + Mặt trời + Pin LFP",
-      windCapacity: "Công suất Điện gió Ngoài khơi (GW)",
-      solarCapacity: "Công suất Điện Mặt trời (GW)",
-      bessPower: "Công suất Inverter LFP BESS (GW)",
-      bessEnergy: "Dung lượng Lưu trữ LFP BESS (GWh)",
-      peakDemand: "Phụ tải Đỉnh Hệ thống (GW)",
-      cloudCover: "Độ phủ Mây Synoptic (%)",
-      applyWakeGain: "Tăng cường Điều hướng Yaw (%)",
-      exportTitle: "Metadata NetCDF CF-1.10 & GeoJSON RFC 7946",
-      scenarioName: "Mã Kịch bản Dự báo",
-      originLat: "Vĩ độ Trạm Ngoài khơi (độ)",
-      originLon: "Kinh độ Trạm Ngoài khơi (độ)",
+      atmosphereTitle: "Khí Quyển Rossby",
+      latitude: "Vĩ Độ (độ)",
+      pressureGradient: "Gradient 250 hPa",
+      altitude: "Độ Cao Tia (km)",
+      rossbyWave: "Số Sóng m",
+      jetBaseSpeed: "Dòng Nền U",
+      cyclonePressure: "Áp Suất Bão",
+      ensembleMembers: "Tổ Hợp AI",
+      wakeTitle: "Điện Gió Biển Bắc",
+      freestreamWind: "Gió v0 (m/s)",
+      streamwiseSpacing: "Khoảng Cách (D)",
+      wakeDecay: "Suy Hao k",
+      thrustCoeff: "Lực Đẩy Ct",
+      powerCoeff: "Hệ Số Cp",
+      yawAngle: "Góc Yaw (độ)",
+      windDirection: "Hướng Gió (độ)",
+      layoutAligned: "Thẳng Hàng",
+      layoutStaggered: "So Le",
+      yawSteeringOn: "Bật Yaw",
+      yawSteeringOff: "Tắt Yaw",
+      dispatchTitle: "Điều Độ 24h Gió + PV + Thủy + Pin",
+      windCapacity: "Gió Ngoài Khơi (GW)",
+      solarCapacity: "Mặt Trời PV (GW)",
+      hydroCapacity: "Thủy Điện (GW)",
+      bessPower: "Inverter Pin (GW)",
+      bessEnergy: "Dung Lượng (GWh)",
+      peakDemand: "Tải Đỉnh (GW)",
+      cloudCover: "Độ Mây (%)",
+      applyWakeGain: "Tăng Yaw (%)",
+      exportTitle: "NetCDF CF-1.10 & GeoJSON RFC 7946",
+      scenarioName: "Mã Kịch Bản",
+      originLat: "Vĩ Độ Trạm",
+      originLon: "Kinh Độ Trạm",
     },
     charts: {
-      accTitle: "Độ chính xác Tổ hợp 10 Ngày (Z500 ACC)",
-      accSubtitle: "So sánh suy giảm tương quan dị thường AI Graph-Ensemble vs NWP vật lý",
-      aiEnsembleLabel: "AI Graph-Ensemble",
-      nwpBaselineLabel: "NWP Vật lý",
-      skillThresholdLabel: "Ngưỡng Hữu ích (0.60)",
-      leadDayAxis: "Hạn Dự báo (Ngày 1-10)",
-      dispatchChartTitle: "Biểu đồ Phụ tải Lưới Tái tạo 24 Giờ (GW)",
-      dispatchChartSubtitle: "Điện gió ngoài khơi, Mặt trời, xả Pin LFP BESS, dự phòng & SoC",
-      windLegend: "Gió Ngoài khơi",
-      solarLegend: "Mặt trời PV",
-      bessLegend: "Xả LFP BESS",
-      firmingLegend: "Nguồn Dự phòng",
-      demandLegend: "Phụ tải Lưới",
-      socLegend: "Mức Pin SoC %",
+      accTitle: "Độ Chính Xác Tổ Hợp 10 Ngày (ACC)",
+      accSubtitle: "Biên độ AI Graph-Ensemble so với NWP vật lý",
+      aiEnsembleLabel: "AI Tổ Hợp",
+      nwpBaselineLabel: "NWP Vật Lý",
+      skillThresholdLabel: "Ngưỡng 0.60",
+      leadDayAxis: "Hạn Dự Báo (Ngày 1-10)",
+      hollandTitle: "Mặt Cắt Gió Bão Holland (1980) V(r)",
+      hollandSubtitle: "Vận tốc gió gradient & áp suất xuyên tâm",
+      hollandWindLegend: "Gió V(r) m/s",
+      hollandPressureLegend: "Áp suất P(r) hPa",
+      dispatchChartTitle: "Phụ Tải Lưới Tái Tạo 24 Giờ (GW)",
+      dispatchChartSubtitle: "Gió, Mặt trời, Thủy điện, Pin BESS & đường SoC",
+      windLegend: "Gió",
+      solarLegend: "PV",
+      hydroLegend: "Thủy",
+      bessLegend: "Pin",
+      firmingLegend: "Dự Phòng",
+      demandLegend: "Phụ Tải",
+      socLegend: "SoC %",
+      strategyCompareTitle: "So Sánh 3 Chiến Lược Điều Hướng",
+      stratBaseline: "Thẳng 0 độ",
+      stratYaw: "Xoay Yaw",
+      stratStaggered: "So Le",
     },
     tables: {
-      turbineMatrixTitle: "Thông số Đuôi gió Jensen & Xoay Yaw Từng Tuabin",
-      turbineId: "Tuabin",
-      rowCol: "Vị trí",
-      yaw: "Góc Yaw",
-      inflow: "Gió vào",
-      deficit: "Suy giảm",
-      power: "Công suất",
-      deflection: "Lệch đuôi",
-      netcdfHeaderTitle: "Mô tả Metadata NetCDF-4 Chuẩn CF-1.10",
-      geojsonPreviewTitle: "Tập Dữ liệu Điều độ GeoJSON Chuẩn RFC 7946",
+      turbineMatrixTitle: "Ma Trận 20 Tuabin Biển Bắc (Chọn Ô)",
+      turbineSelectedHint: "Thông Số Tuabin Đang Chọn",
+      turbineId: "Mã",
+      rowCol: "Hàng/Cột",
+      yaw: "Yaw",
+      inflow: "Gió Vào",
+      deficit: "Suy Hao",
+      power: "Công Suất",
+      deflection: "Lệch",
+      netcdfHeaderTitle: "Metadata NetCDF-4 CF-1.10",
+      geojsonPreviewTitle: "Tập Dữ Liệu GeoJSON RFC 7946",
     },
     status: {
-      webglFallbackTitle: "Chế độ Dự phòng Vector Quan trắc Khí quyển",
-      webglFallbackDesc: "Trình duyệt không bật WebGL phần cứng; hiển thị sơ đồ phân tích trực quan.",
-      reducedMotionNote: "Giảm Chuyển động",
+      webglFallbackTitle: "Chế Độ Dự Phòng Quan Trắc Vector",
+      webglFallbackDesc: "Không có WebGL phần cứng; hệ thống phân tích toán học vẫn hoạt động.",
+      reducedMotionNote: "Giảm Chuyển Động",
       betzEnforced: "GIỚI HẠN BETZ (16/27)",
-      betzNominal: "TRONG NGƯỠNG BETZ",
-      hemisphereNorth: "Bắc Bán cầu (Lệch Phải)",
-      hemisphereSouth: "Nam Bán cầu (Lệch Trái)",
+      betzNominal: "ĐẠT CHUẨN BETZ",
+      bessPass: "BẢO TOÀN < 1e-3 MWh",
+      hemisphereNorth: "Bắc (Phải)",
+      hemisphereSouth: "Nam (Trái)",
       regimes: {
-        BLOCKING_OMEGA: "Áp cao Chặn Omega",
-        RETROGRADING_TROUGH: "Rãnh Rossby Ngược pha",
-        ZONAL_JET_SURGE: "Xung Dòng tia Vĩ tuyến",
-        PROGRESSIVE_ROSSBY: "Sóng Rossby Thuận pha",
+        BLOCKING_OMEGA: "Chặn Omega",
+        RETROGRADING_TROUGH: "Nghịch Pha",
+        ZONAL_JET_SURGE: "Xung Dòng Tia",
+        PROGRESSIVE_ROSSBY: "Thuận Pha",
       },
       grades: {
         OPTIMAL_TIER_1: "TỐI ƯU CẤP 1",
-        STABLE_NOMINAL: "ỔN ĐỊNH ĐỊNH MỨC",
-        RESERVE_WATCH: "CẢNH BÁO DỰ PHÒNG",
+        STABLE_NOMINAL: "ỔN ĐỊNH",
+        RESERVE_WATCH: "CẢNH BÁO",
       },
     },
     shortcutsModal: {
-      title: "Phím tắt Đài Quan trắc",
-      subtitle: "Điều hướng nhanh giữa camera 3D, mô hình vật lý và giao diện song ngữ",
+      title: "Phím Tắt Đài Chỉ Huy",
+      subtitle: "Điều khiển nhanh góc nhìn 3D, ánh sáng, phân tích và mô phỏng",
       items: [
-        { key: "1 - 4", desc: "Chuyển đổi giữa 4 phân hệ quan trắc và điều độ" },
-        { key: "Space", desc: "Tạm dừng hoặc tiếp tục mô phỏng khí quyển và tuabin 3D" },
-        { key: "R", desc: "Đặt lại góc nhìn camera và thông số vật lý chuẩn" },
-        { key: "L", desc: "Chuyển đổi nhanh giữa giao diện Tiếng Anh và Tiếng Việt" },
-        { key: "?", desc: "Mở hoặc đóng bảng hướng dẫn phím tắt này" },
-        { key: "Esc", desc: "Đóng cửa sổ hộp thoại đang mở" },
+        { key: "1 - 4", desc: "Chuyển góc nhìn: Quỹ đạo ISS, Biển Bắc, Tâm bão, Lưới HVDC" },
+        { key: "Space", desc: "Tạm dừng hoặc chạy tiếp mô phỏng khí quyển & tuabin 3D" },
+        { key: "D", desc: "Bật / tắt lớp đối chiếu A/B đuôi gió xoay Yaw" },
+        { key: "R", desc: "Đặt lại góc nhìn camera và khôi phục thông số chuẩn" },
+        { key: "L", desc: "Chuyển đổi tức thì giữa Tiếng Anh và Tiếng Việt" },
+        { key: "? / Esc", desc: "Mở bảng phím tắt hoặc đóng hộp thoại đang mở" },
       ],
     },
   },

@@ -4,25 +4,30 @@ import { describe, expect, it } from "vitest";
 
 const SRC_ROOT = resolve(__dirname, "../..");
 
-describe("Wave 9 VIP Pro Ultra & 60 FPS Smoothness Guards (PyroTwin)", () => {
-  const sceneTsx = readFileSync(join(SRC_ROOT, "components", "TerrainScene3D.tsx"), "utf-8");
+describe("Wave 9 + Wave 11 60 FPS Smoothness & SwiftShader Parity Guards (PyroTwin)", () => {
+  const runtimeTs = readFileSync(join(SRC_ROOT, "graphics", "studioStageRuntime.ts"), "utf-8");
+  const engineTs = readFileSync(join(SRC_ROOT, "engines", "sierraCanyonEngine.ts"), "utf-8");
   const appTsx = readFileSync(join(SRC_ROOT, "App.tsx"), "utf-8");
   const css = readFileSync(join(SRC_ROOT, "styles", "terrain-dark.css"), "utf-8");
 
-  it("pauses rAF on document.visibilitychange and IntersectionObserver with clamped dt", () => {
-    expect(sceneTsx).toContain("visibilitychange");
-    expect(sceneTsx).toContain("document.hidden");
-    expect(sceneTsx).toContain("IntersectionObserver");
-    expect(sceneTsx).toContain("threshold: 0.05");
-    expect(sceneTsx).toContain("Math.min(rawDeltaMs / 1000, 0.05)");
+  it("pauses rAF on document.visibilitychange and IntersectionObserver with clamped dt <= 0.05s", () => {
+    expect(runtimeTs).toContain("visibilitychange");
+    expect(runtimeTs).toContain("document.hidden");
+    expect(runtimeTs).toContain("IntersectionObserver");
+    expect(runtimeTs).toContain("threshold: 0.05");
+    expect(runtimeTs).toContain("clampDeltaTime(rawDtSec, 0.05)");
   });
 
-  it("uses frame-rate independent exponential camera lerp and complete scene.traverse dispose", () => {
-    expect(sceneTsx).toContain("Math.exp(");
-    expect(sceneTsx).toContain("scene.traverse(");
-    expect(sceneTsx).toContain("renderer.dispose()");
-    expect(sceneTsx).toContain("fps-telemetry-pill");
-    expect(sceneTsx).toContain("prefers-reduced-motion: reduce");
+  it("enforces renderer.setSize(w, h, false), 512px PCFShadowMap SW / 2048px GPU, exponential damping & full dispose", () => {
+    expect(runtimeTs).toContain("this.renderer.setSize(width, height, false)");
+    expect(runtimeTs).toContain("shadowMapSize: 512");
+    expect(runtimeTs).toContain("THREE.PCFShadowMap");
+    expect(runtimeTs).toContain("THREE.PCFSoftShadowMap");
+    expect(runtimeTs).toContain("this.scene.traverse(");
+    expect(runtimeTs).toContain("this.renderer.dispose()");
+    expect(runtimeTs).toContain("__TVT_STAGE_METRICS__");
+    expect(engineTs).toContain("dampFactor(");
+    expect(appTsx).toContain("fps-telemetry-pill");
   });
 
   it("enforces CSS reduced-motion, overscroll-behavior, content-visibility and studio easing", () => {
@@ -32,7 +37,7 @@ describe("Wave 9 VIP Pro Ultra & 60 FPS Smoothness Guards (PyroTwin)", () => {
     expect(css).toContain("cubic-bezier(0.22, 1, 0.36, 1)");
   });
 
-  it("registers VIP Pro studio keyboard shortcuts ignoring form inputs", () => {
+  it("registers studio keyboard shortcuts ignoring form inputs", () => {
     expect(appTsx).toContain('window.addEventListener("keydown"');
     expect(appTsx).toContain('target.tagName === "INPUT"');
     expect(appTsx).toContain('event.code === "Space"');

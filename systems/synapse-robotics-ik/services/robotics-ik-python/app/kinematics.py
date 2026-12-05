@@ -957,8 +957,8 @@ def _quad_bezier(
 def plan_trajectory(
     start_position: list[float] | tuple[float, float, float],
     goal_position: list[float] | tuple[float, float, float],
-    start_euler_deg: list[float] | tuple[float, float, float] = (180.0, 0.0, 0.0),
-    goal_euler_deg: list[float] | tuple[float, float, float] = (180.0, 0.0, 0.0),
+    start_euler_deg: list[float] | tuple[float, float, float] = (180.0, 0.0, -24.0),
+    goal_euler_deg: list[float] | tuple[float, float, float] = (180.0, 0.0, 24.0),
     obstacle_center: list[float] | tuple[float, float, float] = (0.36, 0.0, 0.42),
     obstacle_radius_m: float = 0.11,
     safety_margin_m: float = 0.04,
@@ -969,6 +969,7 @@ def plan_trajectory(
     solver_mode: SolverMode = "dls",
     damping: float = 0.045,
     seed_joints_deg: list[float] | tuple[float, ...] | None = None,
+    ambient_temp_c: float = AMBIENT_TEMP_C,
 ) -> dict[str, Any]:
     """Plan a cubic or quintic minimum-jerk 3D trajectory avoiding a spherical obstacle."""
     p0 = (float(start_position[0]), float(start_position[1]), float(start_position[2]))
@@ -1072,15 +1073,17 @@ def plan_trajectory(
             }
         )
 
-    # Finite-difference joint velocities, accelerations, and torque profiles
+    # Finite-difference joint velocities, accelerations, jerks, and torque/thermal profiles
     dt = dur / (n - 1)
     peak_vel_deg_s = 0.0
+    peak_jerk_deg_s3 = 0.0
     peak_torque_nm = 0.0
+    peak_winding_temp_c = float(ambient_temp_c)
+    total_energy_j = 0.0
     min_clearance_m = 999.0
     min_manip = 999.0
 
     for k in range(n):
-        q_curr = raw_waypoints[k]["joints_deg"]
         if k == 0 or k == n - 1:
             vel = [0.0] * 6
         else:
@@ -1103,13 +1106,28 @@ def plan_trajectory(
             raw_waypoints[k]["joints_deg"],
             payload_kg=payload_kg,
             joint_velocities_deg_s=raw_waypoints[k]["joint_velocities_deg_s"],
-            joint_accelerations_deg_s2=acc,
+            joint_accelerations_deg_s2=raw_waypoints[k]["joint_accelerations_deg_s2"],
+            ambient_temp_c=ambient_temp_c,
         )
         torques = [jr["total_torque_nm"] for jr in dyn["joints"]]
+        temps = [jr["winding_temp_c"] for jr in dyn["joints"]]
         raw_waypoints[k]["joint_torques_nm"] = torques
+        raw_waypoints[k]["joint_winding_temps_c"] = temps
         peak_torque_nm = max(peak_torque_nm, dyn["peak_torque_nm"])
+        peak_winding_temp_c = max(peak_winding_temp_c, max(temps))
+        total_energy_j += dyn["total_electrical_power_w"] * dt
         min_clearance_m = min(min_clearance_m, raw_waypoints[k]["clearance_m"])
         min_manip = min(min_manip, raw_waypoints[k]["yoshikawa_w"])
+
+    for k in range(n):
+        if k == 0 or k == n - 1:
+            jerk = [0.0] * 6
+        else:
+            a_prev = raw_waypoints[k - 1]["joint_accelerations_deg_s2"]
+            a_next = raw_waypoints[k + 1]["joint_accelerations_deg_s2"]
+            jerk = [round((a_next[j] - a_prev[j]) / (2.0 * dt), 2) for j in range(6)]
+        raw_waypoints[k]["joint_jerks_deg_s3"] = jerk
+        peak_jerk_deg_s3 = max(peak_jerk_deg_s3, max(abs(jv) for jv in jerk))
 
     return {
         "profile": profile,
@@ -1121,9 +1139,217 @@ def plan_trajectory(
         "min_clearance_m": round(min_clearance_m, 4),
         "path_length_m": round(path_length_m, 4),
         "peak_joint_velocity_deg_s": round(peak_vel_deg_s, 3),
+        "peak_joint_jerk_deg_s3": round(peak_jerk_deg_s3, 2),
         "peak_torque_nm": round(peak_torque_nm, 3),
+        "peak_winding_temp_c": round(peak_winding_temp_c, 2),
+        "total_energy_j": round(total_energy_j, 2),
         "min_manipulability": round(min_manip, 6),
         "waypoints": raw_waypoints,
+    }
+
+
+def compare_ik_solvers(
+    target_position: list[float] | tuple[float, float, float],
+    target_euler_deg: list[float] | tuple[float, float, float] = (180.0, 0.0, 0.0),
+    seed_joints_deg: list[float] | tuple[float, ...] | None = None,
+    damping: float = 0.045,
+    orientation_weight: float = 0.35,
+    max_iterations: int = 90,
+) -> dict[str, Any]:
+    """Compare DLS Levenberg-Marquardt vs FABRIK+DLS Hybrid solvers on identical target pose."""
+    dls = solve_inverse_kinematics(
+        target_position=target_position,
+        target_euler_deg=target_euler_deg,
+        seed_joints_deg=seed_joints_deg,
+        solver_mode="dls",
+        damping=damping,
+        orientation_weight=orientation_weight,
+        max_iterations=max_iterations,
+    )
+    fabrik = solve_inverse_kinematics(
+        target_position=target_position,
+        target_euler_deg=target_euler_deg,
+        seed_joints_deg=seed_joints_deg,
+        solver_mode="fabrik_hybrid",
+        damping=damping,
+        orientation_weight=orientation_weight,
+        max_iterations=max_iterations,
+    )
+    joint_deltas = [round(fabrik["joints_deg"][i] - dls["joints_deg"][i], 4) for i in range(6)]
+    max_joint_delta = round(max(abs(d) for d in joint_deltas), 4)
+    residual_delta = round(fabrik["position_error_mm"] - dls["position_error_mm"], 4)
+    iter_delta = int(fabrik["iterations"]) - int(dls["iterations"])
+    cond_delta = round(
+        fabrik["manipulability"]["condition_number"] - dls["manipulability"]["condition_number"],
+        3,
+    )
+    yosh_delta = round(
+        fabrik["manipulability"]["yoshikawa_w"] - dls["manipulability"]["yoshikawa_w"],
+        6,
+    )
+
+    recommended: SolverMode = "dls"
+    if fabrik["converged"] and not dls["converged"]:
+        recommended = "fabrik_hybrid"
+    elif dls["converged"] and not fabrik["converged"]:
+        recommended = "dls"
+    elif abs(residual_delta) > 0.05:
+        recommended = "fabrik_hybrid" if residual_delta < 0 else "dls"
+    elif abs(yosh_delta) > 0.0005:
+        recommended = "fabrik_hybrid" if yosh_delta > 0 else "dls"
+    elif iter_delta < 0:
+        recommended = "fabrik_hybrid"
+
+    return {
+        "dls": dls,
+        "fabrik_hybrid": fabrik,
+        "residual_delta_mm": residual_delta,
+        "iteration_delta": iter_delta,
+        "condition_number_delta": cond_delta,
+        "yoshikawa_delta": yosh_delta,
+        "max_joint_delta_deg": max_joint_delta,
+        "joint_deltas_deg": joint_deltas,
+        "recommended_solver": recommended,
+    }
+
+
+DEFAULT_OPTIMIZER_DURATIONS_S: tuple[float, ...] = (1.2, 1.6, 2.0, 2.5, 3.2, 4.0, 5.0, 6.0)
+
+
+def optimize_cycle_safety_margin(
+    start_position: list[float] | tuple[float, float, float],
+    goal_position: list[float] | tuple[float, float, float],
+    obstacle_center: list[float] | tuple[float, float, float],
+    obstacle_radius_m: float = 0.10,
+    safety_margin_m: float = 0.04,
+    payload_kg: float = 2.5,
+    ambient_temp_c: float = AMBIENT_TEMP_C,
+    profile: TrajectoryProfile = "quintic",
+    solver_mode: SolverMode = "dls",
+    damping: float = 0.045,
+    max_util_limit_pct: float = 85.0,
+    max_winding_temp_c: float = 90.0,
+    min_clearance_mm: float = 20.0,
+    candidate_durations_s: list[float] | tuple[float, ...] = DEFAULT_OPTIMIZER_DURATIONS_S,
+) -> dict[str, Any]:
+    """Sweep candidate cycle durations to identify minimum safe cycle time satisfying torque,
+    Class-F winding temperature, velocity, and SDF obstacle clearance limits."""
+    clamped_payload = clamp(float(payload_kg), 0.5, 12.0)
+    # Solve geometric 21-sample IK path ONCE (duration-invariant spatial poses -> 8x speedup!)
+    base_plan = plan_trajectory(
+        start_position=start_position,
+        goal_position=goal_position,
+        obstacle_center=obstacle_center,
+        obstacle_radius_m=obstacle_radius_m,
+        safety_margin_m=safety_margin_m,
+        duration_s=float(candidate_durations_s[0] if candidate_durations_s else 2.0),
+        samples=21,
+        profile=profile,
+        payload_kg=clamped_payload,
+        solver_mode=solver_mode,
+        damping=damping,
+        ambient_temp_c=ambient_temp_c,
+    )
+    base_wps = base_plan["waypoints"]
+    n = len(base_wps)
+    clr_mm = round(base_plan["min_clearance_m"] * 1000.0, 2)
+    candidates: list[dict[str, Any]] = []
+
+    for dur in candidate_durations_s:
+        dt = max(0.4, float(dur)) / max(1, n - 1)
+        vels: list[list[float]] = [[0.0] * 6 for _ in range(n)]
+        peak_vel_deg_s = 0.0
+        for k in range(1, n - 1):
+            q_prev = base_wps[k - 1]["joints_deg"]
+            q_next = base_wps[k + 1]["joints_deg"]
+            vel = [round((q_next[j] - q_prev[j]) / (2.0 * dt), 3) for j in range(6)]
+            vels[k] = vel
+            peak_vel_deg_s = max(peak_vel_deg_s, max(abs(v) for v in vel))
+
+        peak_torque_nm = 0.0
+        max_util = 0.0
+        peak_winding_temp_c = float(ambient_temp_c)
+        total_energy_j = 0.0
+
+        for k in range(n):
+            if 0 < k < n - 1:
+                v_prev = vels[k - 1]
+                v_next = vels[k + 1]
+                acc = [round((v_next[j] - v_prev[j]) / (2.0 * dt), 3) for j in range(6)]
+            else:
+                acc = [0.0] * 6
+
+            dyn = compute_joint_dynamics(
+                base_wps[k]["joints_deg"],
+                payload_kg=clamped_payload,
+                joint_velocities_deg_s=vels[k],
+                joint_accelerations_deg_s2=acc,
+                ambient_temp_c=ambient_temp_c,
+            )
+            peak_torque_nm = max(peak_torque_nm, dyn["peak_torque_nm"])
+            total_energy_j += dyn["total_electrical_power_w"] * dt
+            for j in range(6):
+                u = (abs(dyn["joints"][j]["total_torque_nm"]) / COBOT_JOINTS[j].peak_torque_nm) * 100.0
+                if u > max_util:
+                    max_util = u
+                if dyn["joints"][j]["winding_temp_c"] > peak_winding_temp_c:
+                    peak_winding_temp_c = dyn["joints"][j]["winding_temp_c"]
+
+        feasible = bool(
+            base_plan["collision_free"]
+            and clr_mm >= min_clearance_mm
+            and max_util <= max_util_limit_pct
+            and peak_winding_temp_c <= max_winding_temp_c
+            and peak_vel_deg_s <= 180.0
+        )
+
+        util_headroom = clamp((max_util_limit_pct - max_util) / max(max_util_limit_pct, 1.0), 0.0, 1.0)
+        thermal_headroom = clamp(
+            (max_winding_temp_c - peak_winding_temp_c) / max(max_winding_temp_c - ambient_temp_c, 1.0),
+            0.0,
+            1.0,
+        )
+        vel_headroom = clamp((180.0 - peak_vel_deg_s) / 180.0, 0.0, 1.0)
+        clr_headroom = clamp(clr_mm / max(min_clearance_mm * 2.0, 1.0), 0.0, 1.0)
+        score = round(
+            (util_headroom * 0.35 + thermal_headroom * 0.25 + vel_headroom * 0.20 + clr_headroom * 0.20) * 100.0,
+            2,
+        )
+
+        candidates.append(
+            {
+                "duration_s": round(float(dur), 2),
+                "peak_torque_nm": round(peak_torque_nm, 3),
+                "max_utilization_pct": round(max_util, 2),
+                "peak_winding_temp_c": round(peak_winding_temp_c, 2),
+                "peak_joint_velocity_deg_s": round(peak_vel_deg_s, 3),
+                "min_clearance_mm": clr_mm,
+                "total_energy_j": round(total_energy_j, 2),
+                "collision_free": base_plan["collision_free"],
+                "feasible": feasible,
+                "safety_margin_score": score,
+            }
+        )
+
+    feasible_list = sorted([c for c in candidates if c["feasible"]], key=lambda c: c["duration_s"])
+    chosen = (
+        feasible_list[0]
+        if feasible_list
+        else sorted(candidates, key=lambda c: c["safety_margin_score"], reverse=True)[0]
+    )
+
+    return {
+        "payload_kg": round(clamped_payload, 2),
+        "max_util_limit_pct": round(float(max_util_limit_pct), 1),
+        "max_winding_temp_c": round(float(max_winding_temp_c), 1),
+        "min_clearance_mm": round(float(min_clearance_mm), 1),
+        "optimal_duration_s": chosen["duration_s"],
+        "optimal_peak_torque_nm": chosen["peak_torque_nm"],
+        "optimal_max_util_pct": chosen["max_utilization_pct"],
+        "optimal_peak_temp_c": chosen["peak_winding_temp_c"],
+        "optimal_min_clearance_mm": chosen["min_clearance_mm"],
+        "all_constraints_satisfied": len(feasible_list) > 0,
+        "candidates": candidates,
     }
 
 
@@ -1244,9 +1470,98 @@ def export_urdf_and_ros2(
         for spec in COBOT_JOINTS
     ]
 
+    yaml_lines = [
+        f"# ROS 2 MoveIt2 Configuration & Joint Limits ({safe_name})",
+        f"robot_name: {safe_name}",
+        "ros2_distro: jazzy",
+        "kinematics:",
+        "  manipulator:",
+        "    kinematics_solver: kdl_kinematics_plugin/KDLKinematicsPlugin",
+        "    kinematics_solver_search_resolution: 0.005",
+        "    kinematics_solver_timeout: 0.05",
+        "    position_only_ik: false",
+        f"    payload_kg: {round(payload_kg, 3):.3f}",
+        "joint_limits:",
+    ]
+    for spec in COBOT_JOINTS:
+        yaml_lines.extend(
+            [
+                f"  {spec.ros_name}:",
+                "    has_position_limits: true",
+                f"    min_position: {round(spec.min_deg * DEG_TO_RAD, 5)}",
+                f"    max_position: {round(spec.max_deg * DEG_TO_RAD, 5)}",
+                "    has_velocity_limits: true",
+                f"    max_velocity: {round(spec.max_vel_deg_s * DEG_TO_RAD, 4)}",
+                "    has_acceleration_limits: true",
+                "    max_acceleration: 4.5",
+                "    has_effort_limits: true",
+                f"    max_effort: {spec.peak_torque_nm:.1f}",
+            ]
+        )
+    traj_dur = float(trajectory["duration_s"]) if trajectory else 0.0
+    traj_free = bool(trajectory["collision_free"]) if trajectory else True
+    traj_clr = float(trajectory["min_clearance_m"]) if trajectory else 0.0
+    traj_torque = float(trajectory["peak_torque_nm"]) if trajectory else float(dyn["peak_torque_nm"])
+    yaml_lines.extend(
+        [
+            "trajectory_summary:",
+            f"  waypoints_count: {len(points)}",
+            f"  duration_s: {traj_dur:.3f}",
+            f"  collision_free: {'true' if traj_free else 'false'}",
+            f"  min_clearance_m: {traj_clr:.4f}",
+            f"  peak_torque_nm: {traj_torque:.3f}",
+        ]
+    )
+    ros2_moveit_yaml = "\n".join(yaml_lines)
+
+    peak_temp_c = max(j["winding_temp_c"] for j in dyn["joints"])
+    ee_pos_str = ", ".join(f"{c:.4f}" for c in fk["end_effector_position"])
+    ee_eul_str = ", ".join(f"{a:.1f}" for a in fk["end_effector_euler_deg"])
+    report_lines = [
+        f"# ISO-Class-4 Workcell Commissioning Certificate — {safe_name}",
+        "",
+        "## 1. Executive Certification Summary",
+        f"- **Kinematic Chain**: 6-DOF Articulated Industrial Cobot (Max Reach: {MAX_REACH_M:.3f} m)",
+        f"- **Active TCP Pose**: [{ee_pos_str}] m | ZYX [{ee_eul_str}] deg",
+        f"- **Payload & Power**: {payload_kg:.2f} kg | Total Servo Electrical Power: {dyn['total_electrical_power_w']:.1f} W",
+        f"- **Yoshikawa Manipulability**: w = {dyn['manipulability']['yoshikawa_w']:.5f} | Cond k = {dyn['manipulability']['condition_number']:.2f} | Status: {dyn['manipulability']['singularity_status'].upper()}",
+        f"- **Peak Joint Torque / Thermal**: {dyn['peak_torque_nm']:.2f} N.m ({dyn['max_utilization_pct']:.1f}% peak) | Max Winding Temp: {peak_temp_c:.1f} C / 110.0 C Class-F",
+    ]
+    if trajectory:
+        report_lines.append(
+            f"- **Minimum-Jerk Trajectory**: {trajectory['profile'].upper()} | {trajectory['duration_s']:.2f} s | Arc {trajectory['path_length_m']:.3f} m | Min Clearance {trajectory['min_clearance_m'] * 1000.0:.1f} mm ({'PASS' if trajectory['collision_free'] else 'INTRUSION'})"
+        )
+    report_lines.extend(
+        [
+            "",
+            "## 2. Standard Denavit-Hartenberg Parameter Table",
+            "| Joint | ROS 2 Joint | a_i (m) | d_i (m) | alpha_i (deg) | Peak Limit (N.m) | Mass (kg) |",
+            "|---|---|---:|---:|---:|---:|---:|",
+        ]
+    )
+    for row in dh_table:
+        report_lines.append(
+            f"| {row['joint']} | {row['ros_name']} | {row['a_m']:.3f} | {row['d_m']:.3f} | {row['alpha_deg']:.1f} | {row['peak_torque_nm']:.1f} | {row['link_mass_kg']:.2f} |"
+        )
+    report_lines.extend(
+        [
+            "",
+            "## 3. Joint Servo Torque & Class-F Thermal Audit",
+            "| Joint | Angle (deg) | Total Torque (N.m) | Peak Util (%) | Current (A) | Winding Temp (C) | State |",
+            "|---|---:|---:|---:|---:|---:|---|",
+        ]
+    )
+    for j in dyn["joints"]:
+        report_lines.append(
+            f"| J{j['joint_index']} | {j['angle_deg']:.2f} | {j['total_torque_nm']:.2f} | {j['utilization_pct']:.1f}% | {j['motor_current_a']:.2f} | {j['winding_temp_c']:.1f} | {j['status'].upper()} |"
+        )
+    commissioning_report_md = "\n".join(report_lines)
+
     return {
         "robot_name": safe_name,
         "urdf_xml": urdf_xml,
         "ros2_moveit_trajectory": ros2_moveit,
+        "ros2_moveit_yaml": ros2_moveit_yaml,
+        "commissioning_report_md": commissioning_report_md,
         "dh_table": dh_table,
     }

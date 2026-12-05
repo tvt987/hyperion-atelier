@@ -38,7 +38,7 @@ app.MapGet("/api/v1/health", () =>
     var response = new HealthResponse(
         "nexus-gpu-raycluster-fabric-sim",
         "healthy",
-        "3.0.0",
+        "4.0.0",
         ".NET 10",
         DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
         FabricSimEngine.InterconnectSpecs.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(),
@@ -78,6 +78,39 @@ app.MapPost("/api/v1/straggler-ettr", (StragglerEttrRequest request) =>
     }
 
     return Results.Ok(FabricSimEngine.SimulateStragglerEttr(request));
+});
+
+app.MapPost("/api/v1/policy-ab", (PolicyAbRequest request) =>
+{
+    var error = FabricSimEngine.ValidatePolicyAb(request);
+    if (error is not null)
+    {
+        return Results.BadRequest(error);
+    }
+
+    return Results.Ok(FabricSimEngine.SimulatePolicyAbComparison(request));
+});
+
+app.MapPost("/api/v1/finops-frontier", (FinOpsFrontierRequest request) =>
+{
+    var error = FabricSimEngine.ValidateFinOpsFrontier(request);
+    if (error is not null)
+    {
+        return Results.BadRequest(error);
+    }
+
+    return Results.Ok(FabricSimEngine.SimulateFinOpsFrontier(request));
+});
+
+app.MapPost("/api/v1/step-replay", (StepReplayRequest request) =>
+{
+    var error = ClusterTopologyEngine.ValidateStepReplay(request);
+    if (error is not null)
+    {
+        return Results.BadRequest(error);
+    }
+
+    return Results.Ok(ClusterTopologyEngine.EvaluateStepReplay(request));
 });
 
 app.MapPost("/api/v1/export-nccl", (ExportNcclRequest request) =>

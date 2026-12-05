@@ -28,7 +28,7 @@ public sealed class ApiEndpointTests : IClassFixture<WebApplicationFactory<Progr
         var payload = await resp.Content.ReadFromJsonAsync<HealthResponse>();
         Assert.NotNull(payload);
         Assert.Equal("healthy", payload.Status);
-        Assert.Equal("3.0.0", payload.Version);
+        Assert.Equal("4.0.0", payload.Version);
         Assert.Equal(".NET 10", payload.Runtime);
         Assert.Equal(4, payload.SupportedInterconnects.Count);
         Assert.Equal(2, payload.SupportedNvlinkDomains.Count);
@@ -163,8 +163,103 @@ public sealed class ApiEndpointTests : IClassFixture<WebApplicationFactory<Progr
         Assert.Contains("#!/usr/bin/env bash", payload.SlurmSbatchScript, StringComparison.Ordinal);
 
         using var doc = JsonDocument.Parse(payload.TopologyManifestJson);
-        Assert.Equal("nexus.gpu.raycluster/v3.0", doc.RootElement.GetProperty("schema").GetString());
+        Assert.Equal("nexus.gpu.raycluster/v4.0", doc.RootElement.GetProperty("schema").GetString());
         Assert.Equal(512, doc.RootElement.GetProperty("gpuCount").GetInt32());
+        Assert.Contains("apiVersion: batch.volcano.sh/v1alpha1", payload.VolcanoJobYaml, StringComparison.Ordinal);
+        Assert.DoesNotContain(";", payload.VolcanoJobYaml, StringComparison.Ordinal);
+        Assert.Contains("NEXUS GPU RAYCLUSTER v4.0", payload.AuditReportMarkdown, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(512, 45.0, "ASYNC_IN_MEMORY", 3.85)]
+    [InlineData(2048, 65.0, "SYNC_NFS_STORAGE", 2.45)]
+    public async Task PolicyAbEndpointReturnsPositiveEttrAndBudgetSavings(
+        int gpus, double severity, string ckptMode, double rateUsd)
+    {
+        using var resp = await _client.PostAsJsonAsync("/api/v1/policy-ab",
+            new PolicyAbRequest(gpus, 850.0, severity, 0.8, 4500.0, 30.0, ckptMode, rateUsd, 54.0));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var payload = await resp.Content.ReadFromJsonAsync<PolicyAbResponse>();
+        Assert.NotNull(payload);
+        Assert.True(payload.EttrDeltaPct > 15.0);
+        Assert.True(payload.SavedGpuHoursPerDay > 0);
+        Assert.True(payload.SavedUsdPerDay > 0);
+        Assert.True(payload.RecoverySpeedupRatio > 1.5);
+    }
+
+    [Fact]
+    public async Task PolicyAbEndpointRejectsInvalidGpuRateWith400()
+    {
+        using var resp = await _client.PostAsJsonAsync("/api/v1/policy-ab",
+            new PolicyAbRequest(GpuHourlyRateUsd: 99.0));
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(70.0, 4, 2, 16, 1, 1.0, true)]
+    [InlineData(405.0, 8, 8, 8, 1, 1.0, true)]
+    [InlineData(1000.0, 8, 8, 8, 2, 0.125, true)]
+    public async Task FinOpsFrontierEndpointComputesCostPerMillionAndParetoFrontier(
+        double paramsB, int tp, int pp, int dp, int cp, double moeRatio, bool fp8)
+    {
+        using var resp = await _client.PostAsJsonAsync("/api/v1/finops-frontier",
+            new FinOpsFrontierRequest(
+                ModelParamsBillions: paramsB,
+                TensorParallel: tp,
+                PipelineParallel: pp,
+                DataParallel: dp,
+                ContextParallel: cp,
+                MoeActiveRatio: moeRatio,
+                Fp8Enabled: fp8));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var payload = await resp.Content.ReadFromJsonAsync<FinOpsFrontierResponse>();
+        Assert.NotNull(payload);
+        Assert.Equal(tp * pp * dp * cp, payload.TotalGpus);
+        Assert.True(payload.CostPerMillionTokensUsd > 0);
+        Assert.Equal(8, payload.FrontierPoints.Count);
+        Assert.Contains(payload.FrontierPoints, p => p.IsParetoOptimal);
+    }
+
+    [Fact]
+    public async Task FinOpsFrontierEndpointRejectsInvalidTargetTokensWith400()
+    {
+        using var resp = await _client.PostAsJsonAsync("/api/v1/finops-frontier",
+            new FinOpsFrontierRequest(TargetTokensTrillions: 500.0));
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(42, 0, false)]
+    [InlineData(42, 250, false)]
+    [InlineData(42, 780, true)]
+    [InlineData(1337, 500, true)]
+    public async Task StepReplayEndpointReturns72BladesAnd4RacksDeterministically(
+        int seed, int step, bool failover)
+    {
+        using var resp = await _client.PostAsJsonAsync("/api/v1/step-replay",
+            new StepReplayRequest(Seed: seed, Step: step, AutoFailoverEnabled: failover));
+
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var payload = await resp.Content.ReadFromJsonAsync<StepReplaySnapshot>();
+        Assert.NotNull(payload);
+        Assert.Equal(72, payload.Blades.Count);
+        Assert.Equal(4, payload.Racks.Count);
+        Assert.Equal(4, payload.OpticLinks.Count);
+        Assert.Equal(5, payload.Events.Count);
+        Assert.True(payload.EffectiveStepTimeMs >= payload.BarrierStallMs);
+    }
+
+    [Theory]
+    [InlineData(-1, 100)]
+    [InlineData(1500, 100)]
+    [InlineData(200, 5)]
+    public async Task StepReplayEndpointRejectsOutOfRangeStepOrCkptWith400(int step, int ckptSteps)
+    {
+        using var resp = await _client.PostAsJsonAsync("/api/v1/step-replay",
+            new StepReplayRequest(Step: step, CheckpointIntervalSteps: ckptSteps));
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
 
     [Fact]

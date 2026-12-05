@@ -1,0 +1,411 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { StudioStageRuntime, type ProjectedCalloutPin } from '../graphics';
+import {
+  HeliosSceneEngine,
+  type CameraPreset,
+  type HeliosSceneSyncState,
+  type LightingPreset,
+  type PickHitResult,
+} from '../engines/heliosSceneEngine';
+import type {
+  AtmosphereParams,
+  AtmosphereResult,
+  GridBalanceResult,
+  WakeArrayParams,
+  WakeArrayResult,
+} from '../engine/climatePhysics';
+import type { CopyBundle } from '../data/i18n';
+
+export interface HeliosClimateStage3DProps {
+  cameraPreset: CameraPreset;
+  lightingPreset: LightingPreset;
+  dispatchHour: number;
+  forecastDay: number;
+  showWakeDiff: boolean;
+  isPlaying: boolean;
+  resetToken: number;
+  selectedTurbineId: string | null;
+  selectedOrbitalTarget: 'cyclone' | 'north-sea-hub' | null;
+  drawerOpen: boolean;
+  atmosphereParams: AtmosphereParams;
+  atmosphereResult: AtmosphereResult;
+  wakeParams: WakeArrayParams;
+  wakeResult: WakeArrayResult;
+  gridResult: GridBalanceResult;
+  copy: CopyBundle;
+  onPickHit: (hit: PickHitResult) => void;
+  onHoverChange?: (id: string | null) => void;
+}
+
+export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
+  const {
+    cameraPreset,
+    lightingPreset,
+    dispatchHour,
+    forecastDay,
+    showWakeDiff,
+    isPlaying,
+    resetToken,
+    selectedTurbineId,
+    selectedOrbitalTarget,
+    drawerOpen,
+    atmosphereParams,
+    atmosphereResult,
+    wakeParams,
+    wakeResult,
+    gridResult,
+    copy,
+    onPickHit,
+    onHoverChange,
+  } = props;
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const fpsNodeRef = useRef<HTMLSpanElement | null>(null);
+  const engineRef = useRef<HeliosSceneEngine | null>(null);
+  const runtimeRef = useRef<StudioStageRuntime | null>(null);
+  const hoveredIdRef = useRef<string | null>(null);
+  const lastPinSigRef = useRef<string>('');
+  const onPickRef = useRef(onPickHit);
+  const onHoverRef = useRef(onHoverChange);
+  onPickRef.current = onPickHit;
+  onHoverRef.current = onHoverChange;
+
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
+
+  // Latest sync state ref for initialization
+  const latestStateRef = useRef<HeliosSceneSyncState>({
+    cameraPreset,
+    lightingPreset,
+    dispatchHour,
+    forecastDay,
+    showWakeDiff,
+    isPlaying,
+    selectedTurbineId,
+    hoveredTargetId: null,
+    selectedOrbitalTarget,
+    drawerOpen,
+    atmosphereParams,
+    atmosphereResult,
+    wakeParams,
+    wakeResult,
+    gridResult,
+  });
+  latestStateRef.current = {
+    cameraPreset,
+    lightingPreset,
+    dispatchHour,
+    forecastDay,
+    showWakeDiff,
+    isPlaying,
+    selectedTurbineId,
+    hoveredTargetId: hoveredIdRef.current,
+    selectedOrbitalTarget,
+    drawerOpen,
+    atmosphereParams,
+    atmosphereResult,
+    wakeParams,
+    wakeResult,
+    gridResult,
+  };
+
+  // Mount ONCE and keep WebGL context persistently alive across all mode/drawer switches!
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let runtime: StudioStageRuntime | null = null;
+    let engine: HeliosSceneEngine | null = null;
+    let lastHudUpdateMs = 0;
+    let lastHoverCheckMs = 0;
+
+    try {
+      const scene = new THREE.Scene();
+      const rect = container.getBoundingClientRect();
+      const aspect = Math.max(0.5, (rect.width || 1180) / Math.max(1, rect.height || 720));
+      const camera = new THREE.PerspectiveCamera(40, aspect, 0.25, 1100);
+
+      runtime = new StudioStageRuntime({
+        container,
+        scene,
+        camera,
+        hasRaycast: true,
+        enablePostBloomOnHighGpu: false,
+        swiftshaderMinFrameIntervalMs: 100,
+        swiftshaderMaxDpr: 1.0,
+        antialias: true,
+      });
+
+      engine = new HeliosSceneEngine(runtime);
+      engine.syncState(latestStateRef.current);
+
+      runtimeRef.current = runtime;
+      engineRef.current = engine;
+
+      // Render 1 synchronous initial frame so metrics & first paint are instant
+      runtime.renderSingleFrame(0.016);
+
+      runtime.start((dt, elapsedSec, scratch) => {
+        if (!engine || !runtime) return;
+        engine.updateFrame(dt, elapsedSec, scratch);
+
+        const now = performance.now();
+        if (now - lastHudUpdateMs >= 450) {
+          lastHudUpdateMs = now;
+          if (fpsNodeRef.current) {
+            const fps = Math.round(runtime.getFpsRolling());
+            const workMs = runtime.getFrameWorkMs().toFixed(1);
+            const tierTag = runtime.renderTier === 'high-gpu' ? 'GPU' : 'SW';
+            fpsNodeRef.current.textContent = `${fps} FPS | ${workMs} ms | ${tierTag}`;
+          }
+
+          const cRect = container.getBoundingClientRect();
+          const pins = engine.projectCallouts(cRect.width || 960, cRect.height || 640);
+          const pinSig = pins
+            .map((p) => `${p.id}:${Math.round(p.cardX)}:${Math.round(p.cardY)}:${p.title}`)
+            .join('|');
+          if (pinSig !== lastPinSigRef.current) {
+            lastPinSigRef.current = pinSig;
+            setCalloutPins(pins);
+          }
+        }
+      });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    // Pointer orbit, wheel zoom & raycast click-vs-drag interaction
+    let isDragging = false;
+    let downX = 0;
+    let downY = 0;
+    let prevX = 0;
+    let prevY = 0;
+    let movedDist = 0;
+
+    const getNdc = (ev: PointerEvent | MouseEvent): [number, number] | null => {
+      const r = container.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return null;
+      const nx = ((ev.clientX - r.left) / r.width) * 2 - 1;
+      const ny = -((ev.clientY - r.top) / r.height) * 2 + 1;
+      return [nx, ny];
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0) return;
+      isDragging = true;
+      downX = ev.clientX;
+      downY = ev.clientY;
+      prevX = ev.clientX;
+      prevY = ev.clientY;
+      movedDist = 0;
+      container.setPointerCapture?.(ev.pointerId);
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!engine || !runtime) return;
+      if (isDragging) {
+        const dx = ev.clientX - prevX;
+        const dy = ev.clientY - prevY;
+        movedDist += Math.hypot(dx, dy);
+        prevX = ev.clientX;
+        prevY = ev.clientY;
+        engine.applyOrbitDrag(dx, dy);
+        return;
+      }
+
+      const now = performance.now();
+      if (now - lastHoverCheckMs < 75) return;
+      lastHoverCheckMs = now;
+
+      const ndc = getNdc(ev);
+      if (!ndc) return;
+      const hit = engine.pickAtNdc(ndc[0], ndc[1], runtime.scratch);
+      const nextId = hit ? hit.id : null;
+      if (nextId !== hoveredIdRef.current) {
+        hoveredIdRef.current = nextId;
+        container.style.cursor = nextId ? 'pointer' : 'grab';
+        onHoverRef.current?.(nextId);
+        latestStateRef.current.hoveredTargetId = nextId;
+        const cRect = container.getBoundingClientRect();
+        setCalloutPins(engine.projectCallouts(cRect.width || 960, cRect.height || 640));
+      }
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      if (!isDragging) return;
+      isDragging = false;
+      container.releasePointerCapture?.(ev.pointerId);
+      const totalMove = Math.max(movedDist, Math.hypot(ev.clientX - downX, ev.clientY - downY));
+      if (totalMove < 6 && engine && runtime) {
+        const ndc = getNdc(ev);
+        if (ndc) {
+          const hit = engine.pickAtNdc(ndc[0], ndc[1], runtime.scratch);
+          if (hit) {
+            onPickRef.current(hit);
+          }
+        }
+      }
+    };
+
+    const onWheel = (ev: WheelEvent) => {
+      if (!engine) return;
+      ev.preventDefault();
+      engine.applyZoom(ev.deltaY);
+    };
+
+    container.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('pointermove', onPointerMove);
+    container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerUp);
+    container.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      container.removeEventListener('pointerdown', onPointerDown);
+      container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerUp);
+      container.removeEventListener('wheel', onWheel);
+      engine?.dispose();
+      runtime?.dispose();
+      engineRef.current = null;
+      runtimeRef.current = null;
+    };
+  }, []);
+
+  // Sync reactive simulation/camera/lighting state into mounted 3D engine (zero unmount!)
+  useEffect(() => {
+    const engine = engineRef.current;
+    const runtime = runtimeRef.current;
+    if (!engine || !runtime) return;
+    engine.syncState(latestStateRef.current);
+    // Flush one crisp frame immediately on state mutation so Playwright pixel deltas are instantaneous
+    runtime.renderSingleFrame(0.016);
+    const r = containerRef.current?.getBoundingClientRect();
+    if (r) {
+      setCalloutPins(engine.projectCallouts(r.width || 960, r.height || 640));
+    }
+  }, [
+    cameraPreset,
+    lightingPreset,
+    dispatchHour,
+    forecastDay,
+    showWakeDiff,
+    isPlaying,
+    selectedTurbineId,
+    selectedOrbitalTarget,
+    drawerOpen,
+    atmosphereParams,
+    atmosphereResult,
+    wakeParams,
+    wakeResult,
+    gridResult,
+  ]);
+
+  // Reset user orbit angles cleanly when Reset is triggered
+  useEffect(() => {
+    if (resetToken > 0) {
+      engineRef.current?.resetOrbit();
+      runtimeRef.current?.renderSingleFrame(0.016);
+    }
+  }, [resetToken]);
+
+  const isOrbital = cameraPreset === 'horizon' || cameraPreset === 'cyclone';
+  const cameraLabel = copy.camera[cameraPreset];
+  const lightingLabel = copy.lighting[lightingPreset];
+  const activeHourPt = gridResult.hourly[Math.max(0, Math.min(23, dispatchHour))];
+
+  return (
+    <div className="stage-theater-wrap" data-testid="helios-3d-theater">
+      {webglFailed ? (
+        <div className="webgl-fallback-box">
+          <h3>{copy.status.webglFallbackTitle}</h3>
+          <p>{copy.status.webglFallbackDesc}</p>
+        </div>
+      ) : (
+        <div ref={containerRef} className="stage-canvas-host" aria-label="Helios 3D Climate & Wind Theater" />
+      )}
+
+      {/* Top-Left Minimal Frosted Stage Context & Lighting Pill */}
+      <div className="stage-hud-top-left" data-testid="stage-context-pill">
+        <span className="hud-live-dot" aria-hidden="true" />
+        <span className="hud-context-camera">{cameraLabel}</span>
+        <span className="hud-sep">|</span>
+        <span className="hud-context-light">{lightingLabel}</span>
+        {showWakeDiff && !isOrbital && (
+          <>
+            <span className="hud-sep">|</span>
+            <span className="hud-context-diff">{copy.dock.wakeDiffActive}</span>
+          </>
+        )}
+      </div>
+
+      {/* Top-Right Real CPU Frame Timing Pill (ref-updated, zero continuous React setState in rAF) */}
+      <div className="stage-hud-top-right" data-testid="stage-fps-pill">
+        <span ref={fpsNodeRef} className="hud-mono-readout">
+          60 FPS | 1.8 ms
+        </span>
+      </div>
+
+      {/* Hover / Selected Non-Overlapping Precision Callout Pins */}
+      {calloutPins.length > 0 && (
+        <div className="stage-callouts-layer" aria-hidden="true">
+          {calloutPins.map((pin) => (
+            <div
+              key={pin.id}
+              className={`stage-callout-card stage-callout-${pin.role}`}
+              style={{
+                transform: `translate3d(${Math.round(pin.cardX)}px, ${Math.round(pin.cardY)}px, 0)`,
+                width: `${pin.widthPx}px`,
+              }}
+            >
+              <div className="callout-head">
+                <span className="callout-title">{pin.title}</span>
+                {pin.badge && <span className="callout-badge">{pin.badge}</span>}
+              </div>
+              {pin.subtitle && <div className="callout-sub">{pin.subtitle}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Bottom-Left Compact Telemetry Strip (Zero Overlap, >= 7:1 Frosted Ink) */}
+      <div className="stage-hud-bottom-left" data-testid="stage-telemetry-strip">
+        {isOrbital ? (
+          <>
+            <span className="hud-chip">
+              <i className="hud-dot hud-dot-cyan" />
+              {copy.hud.jetCore}: <strong>{atmosphereResult.geostrophicWindMs.toFixed(1)} m/s</strong>
+            </span>
+            <span className="hud-chip">
+              <i className="hud-dot hud-dot-coral" />
+              {copy.hud.cycloneVmax}: <strong>{atmosphereResult.hollandPeakWindMs.toFixed(1)} m/s</strong>
+            </span>
+            <span className="hud-chip">
+              <i className="hud-dot hud-dot-gold" />
+              {copy.hud.rossbyPhase}: <strong>{atmosphereResult.rossbyPhaseSpeedMs.toFixed(1)} m/s</strong>
+            </span>
+            <span className="hud-chip hud-hint-chip">{copy.hud.orbitalPickHint}</span>
+          </>
+        ) : (
+          <>
+            <span className="hud-chip">
+              <i className="hud-dot hud-dot-teal" />
+              {copy.hud.parkOutput}: <strong>{wakeResult.totalPowerMw.toFixed(1)} MW</strong>
+            </span>
+            <span className="hud-chip">
+              <i className="hud-dot hud-dot-gold" />
+              {copy.hud.yawGain}: <strong>+{wakeResult.yawSteeringAepGainPct.toFixed(2)}%</strong>
+            </span>
+            <span className="hud-chip">
+              <i className="hud-dot hud-dot-cyan" />
+              {copy.hud.bessSoc}: <strong>{activeHourPt ? activeHourPt.socPct.toFixed(1) : '45.0'}%</strong>
+            </span>
+            <span className="hud-chip hud-hint-chip">{copy.hud.offshorePickHint}</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

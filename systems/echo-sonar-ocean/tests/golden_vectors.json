@@ -1,0 +1,141 @@
+{
+  "version": "4.0.0",
+  "mackenzie_1981": [
+    { "temp_c": 0.0, "salinity_psu": 35.0, "depth_m": 0.0, "expected_c_ms": 1448.96 },
+    { "temp_c": 20.0, "salinity_psu": 35.0, "depth_m": 0.0, "expected_c_ms": 1521.4632 },
+    { "temp_c": 20.0, "salinity_psu": 35.0, "depth_m": 1000.0, "expected_c_ms": 1537.916422 },
+    { "temp_c": 2.0, "salinity_psu": 35.0, "depth_m": 4000.0, "expected_c_ms": 1525.72036 },
+    { "temp_c": -1.2, "salinity_psu": 32.4, "depth_m": 0.0, "expected_c_ms": 1439.858032 },
+    { "temp_c": 1.5, "salinity_psu": 34.68, "depth_m": 6000.0, "expected_c_ms": 1558.902778 }
+  ],
+  "munk_1974_canonical": [
+    { "depth_m": 0.0, "expected_c_ms": 1548.521015, "expected_grad_s_inv": -0.1086631 },
+    { "depth_m": 650.0, "expected_c_ms": 1507.940606, "expected_grad_s_inv": -0.02922401 },
+    { "depth_m": 1300.0, "expected_c_ms": 1500.0, "expected_grad_s_inv": 0.0 },
+    { "depth_m": 2600.0, "expected_c_ms": 1512.551132, "expected_grad_s_inv": 0.01470595 },
+    { "depth_m": 4000.0, "expected_c_ms": 1535.039376, "expected_grad_s_inv": 0.01674061 }
+  ],
+  "munk_pacific_benchmark": {
+    "rms_delta_ms": 16.7768,
+    "max_abs_delta_ms": 24.0694
+  },
+  "provinces": {
+    "PACIFIC_TEMPERATE": {
+      "sofar_axis_depth_m": 1023.0,
+      "sofar_min_speed_ms": 1478.9042,
+      "surface_speed_ms": 1526.589,
+      "bottom_speed_ms": 1523.5823
+    },
+    "NORTH_ATLANTIC_DEEP": {
+      "sofar_axis_depth_m": 1204.0,
+      "sofar_min_speed_ms": 1486.3938,
+      "surface_speed_ms": 1524.1917,
+      "bottom_speed_ms": 1526.5398
+    },
+    "EQUATORIAL_TRENCH": {
+      "sofar_axis_depth_m": 941.0,
+      "sofar_min_speed_ms": 1475.3755,
+      "surface_speed_ms": 1541.9983,
+      "bottom_speed_ms": 1523.1156
+    },
+    "POLAR_ARCTIC_DUCT": {
+      "sofar_axis_depth_m": 0.0,
+      "sofar_min_speed_ms": 1439.858,
+      "surface_speed_ms": 1439.858,
+      "bottom_speed_ms": 1514.879
+    }
+  },
+  "rk4_snell_sofar": {
+    "province": "PACIFIC_TEMPERATE",
+    "source_depth_m": 950.0,
+    "max_range_km": 40.0,
+    "fan_half_angle_deg": 14.0,
+    "num_rays": 15,
+    "sofar_trapped_count": 13,
+    "bottom_bounce_count": 2,
+    "max_snell_invariant_drift_ceiling": 0.0001,
+    "center_ray_travel_time_s": 27.0469,
+    "ray0_end_depth_m": 3272.66
+  },
+  "equatorial_shadow": {
+    "province": "EQUATORIAL_TRENCH",
+    "source_depth_m": 170.0,
+    "fan_half_angle_deg": 6.0,
+    "num_rays": 9,
+    "detected": true,
+    "shadow_fraction": 0.6391,
+    "start_range_km": 2.0,
+    "end_range_km": 32.0
+  },
+  "thorp_1967": [
+    { "frequency_khz": 12.0, "expected_alpha_db_km": 1.644773 },
+    { "frequency_khz": 50.0, "expected_alpha_db_km": 17.467123 },
+    { "frequency_khz": 120.0, "expected_alpha_db_km": 38.321641 },
+    { "frequency_khz": 250.0, "expected_alpha_db_km": 58.59179 },
+    { "frequency_khz": 400.0, "expected_alpha_db_km": 87.01367 }
+  ],
+  "active_sonar_and_mbes": {
+    "frequency_khz": 120.0,
+    "auv_altitude_m": 120.0,
+    "swath_angle_deg": 120.0,
+    "absorption_db_per_km": 38.3216,
+    "ambient_noise_level_db": 63.267,
+    "transmission_loss_db": 78.556,
+    "snr_db": 13.621,
+    "signal_excess_db": 1.621,
+    "max_detection_range_m": 615.41,
+    "swath_width_m": 415.69,
+    "outer_grazing_angle_deg": 30.0,
+    "max_ping_rate_hz": 2.732,
+    "area_coverage_rate_km2_hr": 2.3944,
+    "endurance_hours": 38.1,
+    "propulsion_power_w": 920.0
+  },
+  "beacon_detection": {
+    "sofar_hit": {
+      "province": "PACIFIC_TEMPERATE",
+      "source_depth_m": 1020.0,
+      "target_range_km": 18.0,
+      "target_depth_m": 1020.0,
+      "fan_half_angle_deg": 12.0,
+      "num_rays": 15,
+      "frequency_khz": 12.0,
+      "verdict": "SOFAR_DUCT_HIT",
+      "min_ray_miss_m": 6.65,
+      "closest_ray_class": "SOFAR_DUCTED",
+      "arrival_time_s": 12.1712,
+      "transmission_loss_db": 96.138,
+      "signal_excess_db": -40.056
+    },
+    "sofar_hit_lf": {
+      "province": "PACIFIC_TEMPERATE",
+      "source_depth_m": 1020.0,
+      "target_range_km": 18.0,
+      "target_depth_m": 1020.0,
+      "fan_half_angle_deg": 12.0,
+      "num_rays": 15,
+      "frequency_khz": 1.5,
+      "verdict": "SOFAR_DUCT_HIT",
+      "min_ray_miss_m": 6.65,
+      "closest_ray_class": "SOFAR_DUCTED",
+      "arrival_time_s": 12.1712,
+      "transmission_loss_db": 68.402,
+      "signal_excess_db": 0.068,
+      "detected": true
+    },
+    "shadow_zone": {
+      "province": "EQUATORIAL_TRENCH",
+      "source_depth_m": 170.0,
+      "target_range_km": 14.0,
+      "target_depth_m": 300.0,
+      "fan_half_angle_deg": 6.0,
+      "num_rays": 9,
+      "frequency_khz": 12.0,
+      "verdict": "ACOUSTIC_SHADOW_ZONE",
+      "min_ray_miss_m": 2639.91,
+      "arrival_time_s": 9.4017,
+      "transmission_loss_db": 105.951,
+      "signal_excess_db": -77.681
+    }
+  }
+}

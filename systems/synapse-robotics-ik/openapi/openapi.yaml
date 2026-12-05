@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Synapse Robotics IK API
-  version: 3.0.0
+  version: 4.0.0
   description: >-
     6-DOF Articulated Cobot Denavit-Hartenberg Forward Kinematics,
     Damped Least-Squares (Levenberg-Marquardt) & FABRIK Hybrid Inverse Kinematics,
@@ -33,7 +33,7 @@ paths:
                     example: synapse-robotics-ik
                   version:
                     type: string
-                    example: 3.0.0
+                    example: 4.0.0
                   dof:
                     type: integer
                     example: 6
@@ -121,11 +121,43 @@ paths:
               $ref: "#/components/schemas/ExportUrdfRequest"
       responses:
         "200":
-          description: URDF XML model, ROS 2 MoveIt2 trajectory JSON, and DH table
+          description: URDF XML model, ROS 2 MoveIt2 trajectory JSON, MoveIt2 YAML, commissioning report, and DH table
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExportUrdfResponse"
+        "422":
+          description: Request validation error
+
+  /api/v1/compare-solvers:
+    post:
+      summary: Run A/B solver comparison between DLS Levenberg-Marquardt and FABRIK+DLS Hybrid
+      operationId: compareSolvers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Side-by-side DLS vs FABRIK+DLS joint solutions, residuals, condition numbers, and recommended solver
+        "422":
+          description: Request validation error
+
+  /api/v1/optimize-cycle:
+    post:
+      summary: Sweep candidate cycle durations against payload torque, Class-F thermal, and SDF clearance margins
+      operationId: optimizeCycle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Optimal safe cycle duration and Pareto sweep candidates
         "422":
           description: Request validation error
 

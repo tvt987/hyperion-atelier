@@ -116,18 +116,18 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     }
   });
 
-  it('verifies all 64 full-stack systems (Wave 1–10, 100% v3.0–v7.0) plus TVT Studio v16.0 & TVT Tools v7.0', () => {
+  it('verifies all 64 full-stack systems (Wave 1–11, 100% v3.0–v8.0) plus TVT Studio v17.0 & TVT Tools v8.0', () => {
     const studio = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio');
     const tools = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-tools');
-    expect(studio?.version).toBe('v16.0 · Supabase RLS');
+    expect(studio?.version).toBe('v17.0 · Supabase RLS');
     expect(studio?.ciBadge).toMatch(/^\d+\/\d+ CI$/);
-    expect(tools?.version).toBe('v7.0 · 36 Engines');
+    expect(tools?.version).toBe('v8.0 · 36 Engines');
     expect(tools?.ciBadge).toBe('408/408 CI');
 
     const systems = FLAGSHIP_WORKS.filter((w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools');
     expect(systems).toHaveLength(64);
     for (const s of systems) {
-      expect(s.version).toMatch(/^v[3-7]\.0 · /);
+      expect(s.version).toMatch(/^v[3-8]\.0 · /);
     }
 
     const dotnetRepos = systems.filter((w) => w.version.includes('.NET 10'));
@@ -155,24 +155,24 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(totalShowcaseTests).toBeGreaterThanOrEqual(10280);
   });
 
-  it('verifies all 21 Wave 8 Frontier systems (10 standalone + 11 monorepo, 2,653 Wave 9 CI tests)', () => {
+  it('verifies all 21 Wave 8 Frontier systems (10 standalone + 11 monorepo, 2,861 Wave 11 CI tests)', () => {
     const byId = new Map(FLAGSHIP_WORKS.map((w) => [w.id, w]));
     const expectedWave8: Array<[string, string, number, boolean]> = [
       ['kestrel-hft-matching', 'v3.0 · .NET 10', 123, false],
-      ['vortex-cfd-aero', 'v3.0 · FastAPI', 116, false],
+      ['vortex-cfd-aero', 'v4.0 · FastAPI', 158, false],
       ['vaultmesh-fhe-compute', 'v3.0 · .NET 10', 116, false],
       ['hydra-pg-sharding', 'v3.0 · .NET 10', 128, false],
       ['lumina-raytrace-pbr', 'v3.0 · FastAPI', 110, false],
       ['quanta-qec-surface', 'v3.0 · FastAPI', 119, false],
       ['nomad-bgp-anycast', 'v3.0 · .NET 10', 110, false],
       ['aegis-wasm-sandbox', 'v3.0 · .NET 10', 135, false],
-      ['pyro-wildfire-twin', 'v3.0 · FastAPI', 127, true],
-      ['meridian-subsea-cable', 'v3.0 · .NET 10', 132, false],
+      ['pyro-wildfire-twin', 'v4.0 · FastAPI', 173, true],
+      ['meridian-subsea-cable', 'v4.0 · .NET 10', 153, false],
       ['cortex-neuro-bci', 'v3.0 · FastAPI', 118, true],
       ['stratos-drone-swarm', 'v3.0 · FastAPI', 123, true],
-      ['titan-bridge-fea', 'v3.0 · .NET 10', 130, false],
+      ['titan-bridge-fea', 'v4.0 · .NET 10', 160, false],
       ['chrono-consensus-bft', 'v3.0 · .NET 10', 139, true],
-      ['echo-sonar-ocean', 'v3.0 · FastAPI', 123, true],
+      ['echo-sonar-ocean', 'v4.0 · FastAPI', 192, true],
       ['prism-color-cinema', 'v3.0 · FastAPI', 139, true],
       ['ledger-sepa-iso', 'v3.0 · .NET 10', 130, true],
       ['aurora-fusion-tokamak', 'v3.0 · FastAPI', 137, true],
@@ -195,7 +195,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
       );
       wave8Tests += tests;
     }
-    expect(wave8Tests).toBe(2653);
+    expect(wave8Tests).toBe(2861);
   });
 
   it('verifies all 26/26 Master Interactive flagship upgrades across Waves 1–5 (20 Three.js 3D + 6 GPU Canvas/WebGL2)', () => {
@@ -223,8 +223,8 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(byId.get('aegispulse')?.ciBadge).toBe('225/225 CI');
     expect(byId.get('aegispulse')?.highlightMetric).toBe('.NET 10 1.26ms · Chaos Scissors · Jepsen DST');
 
-    expect(byId.get('maison-vera')?.version).toBe('v7.0 · .NET 10');
-    expect(byId.get('maison-vera')?.ciBadge).toBe('187/187 CI');
+    expect(byId.get('maison-vera')?.version).toBe('v8.0 · .NET 10');
+    expect(byId.get('maison-vera')?.ciBadge).toBe('208/208 CI');
 
     expect(byId.get('fleetpulse-gis')?.version).toBe('v4.0 · .NET 10');
     expect(byId.get('fleetpulse-gis')?.ciBadge).toBe('186/186 CI');
@@ -259,41 +259,41 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(byId.get('atelier-canvas')?.highlightMetric).toBe('WebGL2 GLSL Shaders · 3D Z-Stack · WCAG AAA');
 
     // Wave 4 Master Interactive 3D Flagships
-    expect(byId.get('meridian-logistics')?.version).toBe('v5.0 · .NET 10');
-    expect(byId.get('meridian-logistics')?.ciBadge).toBe('183/183 CI');
+    expect(byId.get('meridian-logistics')?.version).toBe('v6.0 · .NET 10');
+    expect(byId.get('meridian-logistics')?.ciBadge).toBe('192/192 CI');
     expect(byId.get('meridian-logistics')?.highlightMetric).toBe('3D STS Port · SOLAS Heel/GM · Auto-Trim');
 
-    expect(byId.get('kinetix-proptech')?.version).toBe('v5.0 · .NET 10');
-    expect(byId.get('kinetix-proptech')?.ciBadge).toBe('157/157 CI');
+    expect(byId.get('kinetix-proptech')?.version).toBe('v6.0 · .NET 10');
+    expect(byId.get('kinetix-proptech')?.ciBadge).toBe('165/165 CI');
     expect(byId.get('kinetix-proptech')?.highlightMetric).toBe('3D Saigon Tower · Metro Train · X-Ray BIM');
 
-    expect(byId.get('aurelia-resort')?.version).toBe('v5.0 · .NET 10');
-    expect(byId.get('aurelia-resort')?.ciBadge).toBe('172/172 CI');
+    expect(byId.get('aurelia-resort')?.version).toBe('v6.0 · .NET 10');
+    expect(byId.get('aurelia-resort')?.ciBadge).toBe('188/188 CI');
     expect(byId.get('aurelia-resort')?.highlightMetric).toBe('3D Phu Quoc Cove · Sunset Shader · 409 Lock');
 
-    expect(byId.get('pulse-pos-fnb')?.version).toBe('v5.0 · .NET 10');
-    expect(byId.get('pulse-pos-fnb')?.ciBadge).toBe('172/172 CI');
+    expect(byId.get('pulse-pos-fnb')?.version).toBe('v6.0 · .NET 10');
+    expect(byId.get('pulse-pos-fnb')?.ciBadge).toBe('193/193 CI');
     expect(byId.get('pulse-pos-fnb')?.highlightMetric).toBe('3D Roastery Floor · Flying KDS Arcs · Barista POV');
 
     expect(byId.get('zenith-wealth-fintech')?.version).toBe('v5.0 · FastAPI');
     expect(byId.get('zenith-wealth-fintech')?.ciBadge).toBe('160/160 CI');
     expect(byId.get('zenith-wealth-fintech')?.highlightMetric).toBe('3D Swiss Frontier · GFC Deformer · 3D MC Fan');
 
-    expect(byId.get('kuro-omakase')?.version).toBe('v4.0 · .NET 10');
-    expect(byId.get('kuro-omakase')?.ciBadge).toBe('159/159 CI');
+    expect(byId.get('kuro-omakase')?.version).toBe('v5.0 · .NET 10');
+    expect(byId.get('kuro-omakase')?.ciBadge).toBe('177/177 CI');
     expect(byId.get('kuro-omakase')?.highlightMetric).toBe('3D Hinoki 14-Seat · Binchōtan Embers · Seat #7 POV');
 
     // Wave 5 Final Master Interactive 3D Flagships
-    expect(byId.get('lumina-medspa')?.version).toBe('v5.0 · .NET 10');
-    expect(byId.get('lumina-medspa')?.ciBadge).toBe('184/184 CI');
+    expect(byId.get('lumina-medspa')?.version).toBe('v6.0 · .NET 10');
+    expect(byId.get('lumina-medspa')?.ciBadge).toBe('200/200 CI');
     expect(byId.get('lumina-medspa')?.highlightMetric).toBe('3D Facial Laser · Dermal X-Ray · Cryo -18°C');
 
     expect(byId.get('coda-hr-payroll')?.version).toBe('v5.0 · .NET 10');
     expect(byId.get('coda-hr-payroll')?.ciBadge).toBe('192/192 CI');
     expect(byId.get('coda-hr-payroll')?.highlightMetric).toBe('3D Payroll Globe · 48M ESOP · Law 109/2025');
 
-    expect(byId.get('vanguard-fitness')?.version).toBe('v4.0 · .NET 10');
-    expect(byId.get('vanguard-fitness')?.ciBadge).toBe('171/171 CI');
+    expect(byId.get('vanguard-fitness')?.version).toBe('v5.0 · .NET 10');
+    expect(byId.get('vanguard-fitness')?.ciBadge).toBe('205/205 CI');
     expect(byId.get('vanguard-fitness')?.highlightMetric).toBe('3D Bio-Athlete · VO2/Lactate · Auto-Deload');
 
     expect(byId.get('veritas-legal-firm')?.version).toBe('v4.0 · FastAPI');
@@ -361,7 +361,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(fastapiBench).toHaveLength(3);
     expect(VERIFIED_API_BENCHMARKS.filter((b) => b.p50Ms < 2.0)).toHaveLength(7);
 
-    expect(PORTFOLIO_AUDIT_SUMMARY.versionBadge).toBe('v18.0');
+    expect(PORTFOLIO_AUDIT_SUMMARY.versionBadge).toBe('v19.0');
     expect(PORTFOLIO_AUDIT_SUMMARY.smoothnessProofEn).toBe('67/67 60 FPS Smooth');
     expect(PORTFOLIO_AUDIT_SUMMARY.zeroWebglLeaksEn).toBe('0 WebGL Leaks');
     expect(PORTFOLIO_AUDIT_SUMMARY.openApiDockerValid).toBe('64/64 OpenAPI & Docker');
@@ -371,7 +371,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary).toBe(
       `${PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests`
     );
-    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('36 Pro Tools v7.0');
+    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('36 Pro Tools v8.0');
 
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
     const combinedTelemetry = [
@@ -401,13 +401,13 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(portfolioAns.id).toBe('live-flagships');
     expect(portfolioAns.title).toContain('67 Live Production Web Apps');
     expect(portfolioAns.title).toContain('64/64 Systems');
-    expect(portfolioAns.metrics.some((m) => m.includes('36 Free Pro Tools v7.0'))).toBe(true);
+    expect(portfolioAns.metrics.some((m) => m.includes('36 Free Pro Tools v8.0'))).toBe(true);
     expect(portfolioAns.metrics.some((m) => m.includes(`${coreCiStr} Live CI Tests`))).toBe(true);
 
     const report = analyzeJdFit(SAMPLE_SENIOR_JD);
     expect(report.tailoredPitch).toContain('67 live web apps');
     expect(report.tailoredPitch).toContain('64/64 full-stack .NET 10 & FastAPI systems');
-    expect(report.tailoredPitch).toContain('36 Free Pro Tools v7.0');
+    expect(report.tailoredPitch).toContain('36 Free Pro Tools v8.0');
     expect(report.tailoredPitch).toContain(`${coreCiStr} live CI tests`);
   });
 

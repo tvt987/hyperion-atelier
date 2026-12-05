@@ -363,7 +363,7 @@ def test_grid_balance_invalid_soc_bounds_rejected() -> None:
 
 def test_export_forecast_netcdf_cf110_and_geojson_structure() -> None:
     res = export_forecast(ExportForecastRequest())
-    assert res.schema_version == "3.0.0"
+    assert res.schema_version == "4.0.0"
     assert res.netcdf_metadata["conventions"] == "CF-1.10"
     assert res.netcdf_metadata["dimensions"]["time"] == 24
     assert res.netcdf_metadata["dimensions"]["lead_day"] == 10

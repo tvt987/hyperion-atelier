@@ -1,10 +1,10 @@
-/* Precision Robotics Ceramic Daylight Design System — Synapse Robotics v3.0 */
+/* Synapse Robotics v4.0 — Archetype A2 Persistent ISO-4 Cleanroom CAD/CAE Studio */
 
 :root {
   --bg-ceramic: #f7f8fa;
   --bg-surface: #ffffff;
   --bg-well: #f1f5f9;
-  --bg-well-hover: #e6edf5;
+  --bg-well-hover: #e2e8f0;
   --border-grid: #dce3ec;
   --border-strong: #c4d0df;
 
@@ -25,14 +25,31 @@
   --singularity-crimson: #dc2626;
   --singularity-crimson-soft: #fef2f2;
 
+  --hud-glass-bg: rgba(11, 22, 40, 0.86);
+  --hud-glass-border: rgba(148, 163, 184, 0.28);
+  --hud-ink: #f8fafc;
+
   --font-sans: 'Inter', 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.03);
   --ease-pro: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-night {
+  --bg-ceramic: #080f1d;
+  --bg-surface: #0f192b;
+  --bg-well: #16233a;
+  --bg-well-hover: #1f3150;
+  --border-grid: #243656;
+  --border-strong: #354c73;
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --servo-cobalt-soft: rgba(37, 99, 235, 0.26);
+}
+
+.theme-night .cad-badge {
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.36);
 }
 
 *,
@@ -50,948 +67,1602 @@ body {
   overflow-x: clip;
   overscroll-behavior: contain;
   background-color: var(--bg-ceramic);
-  background-image:
-    linear-gradient(to right, rgba(220, 227, 236, 0.45) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(220, 227, 236, 0.45) 1px, transparent 1px);
-  background-size: 28px 28px;
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 
-.rob-shell {
+.cad-workbench-root {
   width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 12px 18px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  min-height: 100vh;
+  height: 100vh;
+  max-width: 100vw;
+  overflow-x: clip;
+  display: grid;
+  grid-template-rows: 50px minmax(548px, 1fr) 226px;
+  background: var(--bg-ceramic);
+  color: var(--ink-primary);
 }
 
-/* Header Masthead */
-.rob-header {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  padding: 12px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.rob-header-top {
+/* ------------------------------------------------------------------------- */
+/* 1. Top Precision CAD/CAE Workcell Toolbar (50px)                          */
+/* ------------------------------------------------------------------------- */
+.cad-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-grid);
+  min-width: 0;
+  z-index: 20;
 }
 
-.rob-brand {
+.cad-brand-cluster {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.rob-logo-mark {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: 10px;
+.cad-logo-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
   background: linear-gradient(135deg, var(--servo-cobalt) 0%, #1e40af 100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--servo-cobalt-dark);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
-}
-
-.rob-title-group {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.rob-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.rob-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink-primary);
-}
-
-.rob-badge {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--servo-cobalt-soft);
-  color: var(--servo-cobalt-dark);
-  border: 1px solid rgba(37, 99, 235, 0.24);
-}
-
-.rob-subtitle {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  color: var(--ink-secondary);
-}
-
-.rob-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.rob-live-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--bg-well);
-  border: 1px solid var(--border-grid);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ink-primary);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rob-live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--lidar-emerald);
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.2);
   flex-shrink: 0;
 }
 
-.rob-live-dot.warn {
-  background: var(--torque-orange);
-  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.22);
-}
-
-.rob-live-dot.crit {
-  background: var(--singularity-crimson);
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.24);
-}
-
-.shortcut-trigger {
-  display: inline-flex;
+.cad-brand-text {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
+  gap: 7px;
+}
+
+.cad-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.cad-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--servo-cobalt-soft);
+  color: var(--servo-cobalt);
+  border: 1px solid rgba(37, 99, 235, 0.28);
+  white-space: nowrap;
+}
+
+.cad-preset-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cad-preset-pill {
   border: 1px solid var(--border-grid);
-  background: var(--bg-surface);
+  background: var(--bg-well);
   color: var(--ink-secondary);
-  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 180ms var(--ease-pro), border-color 180ms var(--ease-pro), color 180ms var(--ease-pro);
 }
 
-.shortcut-trigger kbd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--bg-well);
-  border: 1px solid var(--border-strong);
-  color: var(--ink-primary);
-}
-
-.shortcut-trigger:hover,
-.shortcut-trigger.active {
-  background: var(--servo-cobalt-soft);
+.cad-preset-pill:hover {
   border-color: var(--servo-cobalt);
-  color: var(--servo-cobalt-dark);
-}
-
-.rob-lang-toggle {
-  display: inline-flex;
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--bg-well);
-}
-
-.rob-lang-btn {
-  border: none;
-  background: transparent;
-  padding: 5px 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-secondary);
-  cursor: pointer;
-  transition: background-color 180ms var(--ease-pro), color 180ms var(--ease-pro);
-}
-
-.rob-lang-btn.active {
-  background: var(--servo-cobalt);
-  color: #ffffff;
-}
-
-.rob-subbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-grid);
-}
-
-.rob-tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.rob-tab-btn {
-  border: 1px solid var(--border-grid);
-  background: var(--bg-well);
-  color: var(--ink-secondary);
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 200ms var(--ease-pro), border-color 200ms var(--ease-pro), color 200ms var(--ease-pro), transform 180ms var(--ease-pro);
-}
-
-.rob-tab-btn:hover {
-  background: var(--bg-well-hover);
   color: var(--ink-primary);
 }
 
-.rob-tab-btn.active {
+.cad-preset-pill.active {
   background: var(--servo-cobalt);
   border-color: var(--servo-cobalt-dark);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22);
 }
 
-.rob-preset-row {
+.cad-topbar-right {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
-.rob-preset-label {
-  font-size: 11.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-muted);
-}
-
-.rob-preset-btn {
+.cad-cam-group {
+  display: inline-flex;
   border: 1px solid var(--border-grid);
-  background: var(--bg-surface);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-well);
+}
+
+.cad-cam-btn {
+  border: none;
+  border-right: 1px solid var(--border-grid);
+  background: transparent;
   color: var(--ink-secondary);
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
+}
+
+.cad-cam-btn:last-child {
+  border-right: none;
+}
+
+.cad-cam-btn.active {
+  background: var(--servo-cobalt);
+  color: #ffffff;
+}
+
+.cad-lighting-btn {
+  border: 1px solid var(--border-grid);
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 180ms var(--ease-pro), border-color 180ms var(--ease-pro), color 180ms var(--ease-pro);
-}
-
-.rob-preset-btn:hover {
-  border-color: var(--servo-cobalt);
-  color: var(--servo-cobalt-dark);
-}
-
-.rob-preset-btn.active {
-  background: var(--servo-cobalt-soft);
-  border-color: var(--servo-cobalt);
-  color: var(--servo-cobalt-dark);
-}
-
-/* Primary KPI Strip */
-.rob-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.rob-kpi-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-grid);
-  border-top: 3px solid var(--kpi-accent, var(--servo-cobalt));
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.rob-kpi-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-muted);
-}
-
-.rob-kpi-value {
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ink-primary);
-  letter-spacing: -0.02em;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  transition: background-color 180ms var(--ease-pro), border-color 180ms var(--ease-pro);
 }
 
-.rob-kpi-meta {
-  font-size: 11.5px;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.cad-lighting-btn.night {
+  background: #eff6ff;
+  color: #0f172a;
+  border-color: #93c5fd;
 }
 
-/* Main Workspace Layout */
-.rob-main-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.rob-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  padding: 14px 16px;
-  min-width: 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 420px;
-}
-
-.rob-viewport-card {
-  content-visibility: visible;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.rob-viewport-toolbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.rob-card-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink-primary);
-  letter-spacing: -0.01em;
-}
-
-.rob-card-sub {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.rob-btn-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.stage-telemetry-pill {
+.cad-api-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--bg-well);
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
   border: 1px solid var(--border-grid);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--bg-well);
   color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.telemetry-dot {
+.cad-live-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--lidar-emerald);
 }
 
-.telemetry-dot.paused {
+.cad-live-dot.warn {
   background: var(--torque-orange);
 }
 
-.rob-tool-btn {
+.cad-live-dot.crit {
+  background: var(--singularity-crimson);
+}
+
+.cad-shortcut-btn {
   border: 1px solid var(--border-grid);
-  background: var(--bg-surface);
-  color: var(--ink-secondary);
-  padding: 5px 9px;
-  border-radius: var(--radius-sm);
+  background: var(--bg-well);
+  color: var(--ink-primary);
+  padding: 3px 7px;
+  border-radius: 6px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   cursor: pointer;
-  transition: background-color 180ms var(--ease-pro), border-color 180ms var(--ease-pro), color 180ms var(--ease-pro);
 }
 
-.rob-tool-btn:hover {
+.cad-lang-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-grid);
+  border-radius: 6px;
+  overflow: hidden;
   background: var(--bg-well);
-  color: var(--ink-primary);
 }
 
-.rob-tool-btn.active,
-.rob-tool-btn.primary {
+.cad-lang-toggle button {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cad-lang-toggle button.active {
   background: var(--servo-cobalt);
-  border-color: var(--servo-cobalt-dark);
   color: #ffffff;
 }
 
-.rob-tool-btn.emerald.active {
-  background: var(--lidar-emerald);
-  border-color: #047857;
-  color: #ffffff;
-}
-
-.rob-waypoint-strip {
+/* ------------------------------------------------------------------------- */
+/* 2. Persistent 3-Column CAD Stage (Left Tree | >=62% 3D Canvas | Right)    */
+/* ------------------------------------------------------------------------- */
+.cad-stage-grid {
   display: flex;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cad-left-tree {
+  width: 214px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cad-right-inspector {
+  width: 292px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cad-rail-collapsed {
+  width: 34px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 6px 10px;
+  padding-top: 8px;
+  gap: 12px;
+}
+
+.cad-rail-collapsed.right {
+  border-right: none;
+  border-left: 1px solid var(--border-grid);
+}
+
+.cad-rail-toggle-btn,
+.cad-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--border-grid);
   background: var(--bg-well);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-md);
-}
-
-.rob-canvas-stage {
-  position: relative;
-  width: 100%;
-  height: 440px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-grid);
-  background: linear-gradient(180deg, #f3f6fb 0%, #eaeff6 100%);
-  overflow: hidden;
-}
-
-.rob-canvas-mount {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.rob-hud-top-left {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  pointer-events: none;
-  max-width: calc(100% - 20px);
-}
-
-.rob-hud-pill {
+  color: var(--ink-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--border-grid);
-  font-family: var(--font-mono);
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cad-rail-vertical-label {
+  writing-mode: vertical-rl;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.cad-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-grid);
+  flex-shrink: 0;
+}
+
+.cad-panel-title {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.cad-tree-scroll,
+.cad-inspector-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  content-visibility: auto;
+}
+
+.cad-tree-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cad-tree-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cad-tree-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.cad-mini-action-btn {
+  border: 1px solid var(--border-grid);
+  background: var(--bg-well);
+  color: var(--servo-cobalt);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cad-tree-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cad-tree-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border-grid);
+  background: var(--bg-well);
   color: var(--ink-primary);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
-  width: fit-content;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: 6px;
+  padding: 5px 7px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 150ms var(--ease-pro), background-color 150ms var(--ease-pro);
 }
 
-.rob-hud-pill.status-nominal {
-  border-color: rgba(5, 150, 105, 0.45);
-  color: #065f46;
+.cad-tree-item.selected {
+  border-color: var(--servo-cobalt);
+  background: var(--servo-cobalt-soft);
 }
 
-.rob-hud-pill.status-caution {
-  border-color: rgba(234, 88, 12, 0.48);
-  color: #9a3412;
-}
-
-.rob-hud-pill.status-critical {
-  border-color: rgba(220, 38, 38, 0.55);
-  color: #991b1b;
-}
-
-.rob-hud-bottom {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
+.cad-tree-item-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  pointer-events: none;
-}
-
-.rob-legend-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--border-grid);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-}
-
-.rob-swatch {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.rob-swatch-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-/* Control Sidebar */
-.rob-control-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.rob-control-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.rob-control-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-}
-
-.rob-control-val {
   font-family: var(--font-mono);
-  color: var(--servo-cobalt-dark);
+  font-size: 11px;
   font-weight: 700;
 }
 
-.rob-range {
+.cad-tree-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.cad-mini-bar {
   width: 100%;
-  accent-color: var(--servo-cobalt);
-  cursor: pointer;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(100, 116, 139, 0.22);
+  overflow: hidden;
 }
 
-.rob-segmented {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+.cad-mini-bar-fill {
+  height: 100%;
+  border-radius: 99px;
 }
 
-.rob-seg-btn {
+.cad-tree-tcp-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px dashed rgba(5, 150, 105, 0.45);
+  background: rgba(5, 150, 105, 0.08);
+}
+
+.cad-tree-tcp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lidar-emerald);
+  flex-shrink: 0;
+}
+
+.cad-tree-tcp-info {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.cad-tree-wp-btn {
+  width: 100%;
+  text-align: left;
   border: 1px solid var(--border-grid);
-  background: var(--bg-well);
-  color: var(--ink-secondary);
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  font-weight: 600;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border-radius: 6px;
+  padding: 4px 7px;
   cursor: pointer;
-  transition: background-color 180ms var(--ease-pro), border-color 180ms var(--ease-pro), color 180ms var(--ease-pro);
-}
-
-.rob-seg-btn.active {
-  background: var(--servo-cobalt);
-  border-color: var(--servo-cobalt-dark);
-  color: #ffffff;
-}
-
-.rob-joint-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.rob-joint-cell {
-  background: var(--bg-well);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-sm);
-  padding: 6px 8px;
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
-.rob-joint-id {
+.cad-tree-wp-btn.active {
+  border-color: var(--lidar-emerald);
+  background: rgba(5, 150, 105, 0.12);
+}
+
+.cad-tree-wp-name {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cad-tree-wp-xyz {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 9.5px;
   color: var(--ink-muted);
 }
 
-.rob-joint-deg {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-primary);
-}
-
-/* Analytical Tabs Layout */
-.rob-analytics-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.rob-full-span {
-  grid-column: 1 / -1;
-}
-
-.rob-svg-chart {
+.cad-tree-obs-btn {
   width: 100%;
-  height: auto;
-  display: block;
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-md);
-  background: #fbfcfe;
+  text-align: left;
+  border: 1px solid rgba(234, 88, 12, 0.45);
+  background: rgba(234, 88, 12, 0.08);
+  color: var(--ink-primary);
+  border-radius: 6px;
+  padding: 6px 7px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.rob-chart-legend {
+.cad-tree-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.cad-tree-pill.safe {
+  background: rgba(5, 150, 105, 0.18);
+  color: #059669;
+}
+
+.cad-tree-pill.danger {
+  background: rgba(220, 38, 38, 0.2);
+  color: #dc2626;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 3. Persistent 3D Cleanroom Viewport Stage (>=62% x >=540px at 1440x900)   */
+/* ------------------------------------------------------------------------- */
+.cad-viewport-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 540px;
+  overflow: hidden;
+  background: #e8eef6;
+}
+
+.cad-webgl-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cad-webgl-canvas-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cad-hud-top-left {
+  position: absolute;
+  top: 10px;
+  left: 10px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   flex-wrap: wrap;
-  margin-top: 8px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-secondary);
+  pointer-events: none;
+  z-index: 6;
 }
 
-.rob-status-banner {
+.stage-telemetry-pill,
+.cad-hud-status,
+.cad-hud-time-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--hud-glass-bg);
+  border: 1px solid var(--hud-glass-border);
+  color: var(--hud-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.telemetry-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.telemetry-dot.paused {
+  background: #f59e0b;
+}
+
+.cad-hud-status.status-caution {
+  border-color: rgba(251, 146, 60, 0.7);
+  color: #fed7aa;
+}
+
+.cad-hud-status.status-critical {
+  border-color: rgba(248, 113, 113, 0.8);
+  color: #fecaca;
+}
+
+.cad-hud-top-right {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  z-index: 6;
+}
+
+.cad-hud-pill-btn {
+  border: 1px solid var(--hud-glass-border);
+  background: var(--hud-glass-bg);
+  color: var(--hud-ink);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro);
+}
+
+.cad-hud-pill-btn.active {
+  background: rgba(37, 99, 235, 0.92);
+  border-color: #93c5fd;
+}
+
+.cad-hud-pill-btn.active-thermal {
+  background: rgba(234, 88, 12, 0.94);
+  border-color: #fdba74;
+}
+
+.cad-hud-pill-btn.active-diff {
+  background: rgba(217, 119, 6, 0.94);
+  border-color: #fde047;
+}
+
+.cad-hud-bottom-left {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--hud-glass-bg);
+  border: 1px solid var(--hud-glass-border);
+  backdrop-filter: blur(8px);
+  z-index: 6;
+}
+
+.cad-hud-mode-btn {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cad-hud-mode-btn.active {
+  background: var(--servo-cobalt);
+  color: #ffffff;
+}
+
+.cad-hud-bottom-right {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--hud-glass-bg);
+  border: 1px solid var(--hud-glass-border);
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.cad-callout-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 164px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(11, 22, 40, 0.92);
+  border: 1px solid #38bdf8;
+  color: #f8fafc;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.cad-callout-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-grid);
-  background: var(--lidar-emerald-soft);
-  color: #065f46;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.rob-status-banner.danger {
-  background: var(--singularity-crimson-soft);
-  border-color: rgba(220, 38, 38, 0.35);
-  color: #991b1b;
-}
-
-.rob-slider-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-/* Tables & Matrices */
-.rob-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.rob-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.rob-table th,
-.rob-table td {
-  text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border-grid);
-  white-space: nowrap;
-}
-
-.rob-table th {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-muted);
-  background: var(--bg-well);
-}
-
-.rob-table td.mono {
-  font-family: var(--font-mono);
-  font-weight: 600;
-}
-
-.rob-pill {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-family: var(--font-mono);
+  gap: 8px;
   font-size: 11px;
   font-weight: 700;
 }
 
-.rob-pill.nominal {
-  background: var(--lidar-emerald-soft);
-  color: #065f46;
-}
-
-.rob-pill.elevated,
-.rob-pill.caution {
-  background: var(--torque-orange-soft);
-  color: #9a3412;
-}
-
-.rob-pill.overload,
-.rob-pill.critical {
-  background: var(--singularity-crimson-soft);
-  color: #991b1b;
-}
-
-.rob-thermal-row {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 96px;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.rob-bar-track {
-  height: 10px;
-  border-radius: 999px;
-  background: var(--bg-well);
-  border: 1px solid var(--border-grid);
-  overflow: hidden;
-}
-
-.rob-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 260ms var(--ease-pro);
-}
-
-.rob-matrix-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.rob-matrix-cell {
-  background: var(--bg-well);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-sm);
-  padding: 6px 8px;
-  text-align: right;
+.cad-callout-badge {
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-primary);
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #2563eb;
 }
 
-/* Code Export Panel */
-.rob-code-pre {
-  margin: 10px 0 0;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: #0f172a;
-  color: #e2e8f0;
+.cad-callout-sub {
+  margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
-  max-height: 400px;
-  overflow: auto;
-  border: 1px solid #1e293b;
+  font-size: 10px;
+  color: #94a3b8;
 }
 
-.rob-input {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--ink-primary);
-  background: var(--bg-surface);
-  min-width: 0;
-  width: 220px;
-  max-width: 100%;
-}
-
-/* Shortcuts Modal */
-.rob-modal-backdrop {
-  position: fixed;
+.cad-ruler-overlay {
+  position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.42);
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.cad-fallback-wrap {
+  position: absolute;
+  inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  z-index: 60;
+  background: #0f172a;
+  color: #f8fafc;
 }
 
-.rob-modal {
+.cad-fallback-svg {
   width: 100%;
-  max-width: 480px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.18);
-  padding: 18px 20px;
+  height: 100%;
+  max-height: 480px;
 }
 
-.rob-shortcut-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
+/* ------------------------------------------------------------------------- */
+/* 4. Right CAD/CAE Inspector Controls, A/B Diff, Optimizer & Export         */
+/* ------------------------------------------------------------------------- */
+.cad-inspector-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border-grid);
+  background: var(--bg-well);
+  flex-shrink: 0;
+}
+
+.cad-insp-tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  padding: 7px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cad-insp-tab.active {
+  color: var(--servo-cobalt);
+  border-bottom-color: var(--servo-cobalt);
+  background: var(--bg-surface);
+}
+
+.cad-insp-stack {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.rob-shortcut-item {
+.cad-insp-block {
+  border: 1px solid var(--border-grid);
+  background: var(--bg-well);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cad-insp-block-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 10px;
-  background: var(--bg-well);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
 }
 
-.rob-shortcut-item kbd {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
+.cad-insp-label {
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 2px 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+}
+
+.cad-insp-sub {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.cad-chip-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cad-chip-btn.active,
+.cad-chip-btn.primary {
+  background: var(--servo-cobalt);
+  border-color: var(--servo-cobalt-dark);
+  color: #ffffff;
+}
+
+.cad-chip-btn.active-diff {
+  background: #d97706;
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+.cad-chip-btn.active-thermal {
+  background: #ea580c;
+  border-color: #c2410c;
+  color: #ffffff;
+}
+
+.cad-ab-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.cad-ab-row {
+  display: grid;
+  grid-template-columns: 1.25fr 0.85fr 0.9fr;
+  padding: 3px 5px;
   border-radius: 4px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  color: var(--servo-cobalt-dark);
 }
 
-.rob-footer {
+.cad-ab-row.head {
+  background: transparent;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-size: 9.5px;
+}
+
+.cad-ab-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.cad-rec-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(5, 150, 105, 0.16);
+  color: #059669;
+  font-weight: 700;
+}
+
+.cad-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.cad-seg-btn {
+  border: 1px solid var(--border-grid);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cad-seg-btn.active {
+  background: var(--servo-cobalt);
+  border-color: var(--servo-cobalt-dark);
+  color: #ffffff;
+}
+
+.cad-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+}
+
+.cad-slider-field span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--ink-secondary);
+}
+
+.cad-slider-field strong {
+  font-family: var(--font-mono);
+  color: var(--ink-primary);
+  flex-shrink: 0;
+}
+
+.cad-slider-field input[type='range'] {
+  width: 100%;
+  accent-color: var(--servo-cobalt);
+  margin: 0;
+}
+
+.cad-slider-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cad-opt-highlight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--lidar-emerald);
+}
+
+.cad-opt-highlight > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.cad-opt-lbl {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.cad-opt-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  color: var(--lidar-emerald);
+}
+
+.cad-opt-meta {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-secondary);
+}
+
+.cad-apply-opt-btn {
+  border: none;
+  background: var(--lidar-emerald);
+  color: #ffffff;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cad-mini-svg {
+  width: 100%;
+  height: auto;
+  background: var(--bg-surface);
+  border-radius: 6px;
+  border: 1px solid var(--border-grid);
+}
+
+.cad-opt-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cad-opt-trow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.cad-opt-trow.head {
+  background: transparent;
+  font-weight: 700;
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.cad-opt-trow.optimal {
+  border-color: var(--lidar-emerald);
+  background: rgba(5, 150, 105, 0.14);
+  font-weight: 700;
+}
+
+.cad-opt-trow.infeasible {
+  opacity: 0.65;
+  color: var(--singularity-crimson);
+}
+
+.cad-power-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+
+.cad-thermal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cad-thermal-item {
+  display: grid;
+  grid-template-columns: 24px 1fr 92px;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.cad-bar-track {
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(100, 116, 139, 0.22);
+  overflow: hidden;
+}
+
+.cad-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+}
+
+.cad-mono-val {
+  text-align: right;
+}
+
+.cad-spectrum-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  height: 82px;
+  align-items: end;
+}
+
+.cad-spectrum-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.cad-spectrum-track {
+  flex: 1;
+  width: 100%;
+  background: var(--bg-surface);
+  border-radius: 4px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  border: 1px solid var(--border-grid);
+}
+
+.cad-spectrum-fill {
+  width: 100%;
+  border-radius: 3px;
+}
+
+.cad-spectrum-lbl,
+.cad-spectrum-num {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ink-muted);
+}
+
+.cad-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.cad-matrix-cell {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-grid);
+  border-radius: 4px;
+  padding: 4px 2px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.cad-text-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cad-text-field input {
+  width: 155px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.cad-export-subtabs,
+.cad-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cad-code-preview {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: #0b1220;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.cad-dh-wrap {
+  overflow-x: auto;
+}
+
+.cad-dh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.cad-dh-table th,
+.cad-dh-table td {
+  padding: 4px;
+  border-bottom: 1px solid var(--border-grid);
+  text-align: right;
+}
+
+.cad-dh-table th:first-child,
+.cad-dh-table td:first-child {
+  text-align: left;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 5. Bottom Trajectory Playback Scrubber & 6-Axis Oscilloscope Dock         */
+/* ------------------------------------------------------------------------- */
+.cad-bottom-dock {
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.cad-transport-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 4px 0;
-  font-size: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border-grid);
+  background: var(--bg-well);
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.cad-transport-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.cad-transport-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cad-transport-btn.primary {
+  background: var(--servo-cobalt);
+  border-color: var(--servo-cobalt-dark);
+  color: #ffffff;
+}
+
+.cad-segmented-mini {
+  display: inline-flex;
+  border: 1px solid var(--border-grid);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.cad-segmented-mini button {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  padding: 4px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cad-segmented-mini button.active {
+  background: var(--servo-cobalt);
+  color: #ffffff;
+}
+
+.cad-scrubber-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 140px;
+}
+
+.cad-scrubber-time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ink-primary);
+}
+
+.cad-scrubber-range {
+  flex: 1;
+  accent-color: var(--lidar-emerald);
+  margin: 0;
+}
+
+.cad-channel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.cad-channel-btn {
+  border: 1px solid var(--border-grid);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cad-channel-btn.active {
+  background: var(--servo-cobalt);
+  border-color: var(--servo-cobalt-dark);
+  color: #ffffff;
+}
+
+.cad-scope-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: 8px;
+  padding: 6px 10px;
+  min-height: 0;
+}
+
+.cad-scope-canvas-wrap {
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-well);
+  border: 1px solid var(--border-grid);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.cad-scope-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.cad-scope-grid {
+  stroke: var(--border-grid);
+  stroke-width: 1;
+}
+
+.cad-scope-grid-v {
+  stroke: var(--border-grid);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+}
+
+.cad-scope-axis {
+  font-size: 9.5px;
+  font-family: monospace;
+  fill: var(--ink-muted);
+}
+
+.cad-scope-readout-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cad-scope-kpi-pair {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-grid);
+}
+
+.cad-scope-joint-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cad-scope-joint-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border-grid);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.cad-scope-joint-pill.selected {
+  border-color: var(--servo-cobalt);
+  background: var(--servo-cobalt-soft);
+}
+
+.cad-swatch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cad-scope-jid {
+  font-weight: 700;
+}
+
+.cad-scope-jval {
+  margin-left: auto;
+  color: var(--ink-secondary);
+}
+
+/* Shortcuts Modal */
+.cad-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 16px;
+}
+
+.cad-modal {
+  width: 100%;
+  max-width: 440px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-grid);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.cad-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cad-modal-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.cad-modal-head p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
   color: var(--ink-muted);
 }
 
-.rob-loading-box {
-  padding: 36px;
-  text-align: center;
+.cad-shortcut-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cad-shortcut-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg-well);
+  font-size: 12px;
+}
+
+.cad-shortcut-list kbd {
   font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-grid);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
 }
 
-/* Responsive Breakpoints (Zero Horizontal Overflow down to 390px) */
+.cad-loading-stage,
+.cad-loading-rail,
+.cad-loading-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+  background: var(--bg-well);
+}
+
+.cad-loading-stage {
+  flex: 1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 6. Responsive Mobile Layout (390x844 — Zero Horizontal Overflow!)         */
+/* ------------------------------------------------------------------------- */
 @media (max-width: 1120px) {
-  .rob-kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .cad-workbench-root {
+    height: auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
   }
-  .rob-main-grid {
-    grid-template-columns: minmax(0, 1fr);
+
+  .cad-topbar {
+    height: auto;
+    padding: 8px 10px;
+    flex-wrap: wrap;
   }
-  .rob-analytics-grid {
-    grid-template-columns: minmax(0, 1fr);
+
+  .cad-preset-bar,
+  .cad-topbar-right {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .cad-stage-grid {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .cad-viewport-stage {
+    order: 1;
+    width: 100%;
+    height: 410px;
+    min-height: 360px;
+  }
+
+  .cad-right-inspector {
+    order: 2;
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--border-grid);
+  }
+
+  .cad-left-tree {
+    order: 3;
+    width: 100%;
+    border-right: none;
+    border-top: 1px solid var(--border-grid);
+  }
+
+  .cad-rail-collapsed {
+    width: 100%;
+    flex-direction: row;
+    padding: 6px 10px;
+    border-right: none;
+    border-left: none;
+    border-bottom: 1px solid var(--border-grid);
+  }
+
+  .cad-rail-vertical-label {
+    writing-mode: horizontal-tb;
+  }
+
+  .cad-transport-bar {
+    flex-wrap: wrap;
+  }
+
+  .cad-transport-left,
+  .cad-channel-tabs {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .cad-scope-body {
+    grid-template-columns: 1fr;
+  }
+
+  .cad-scope-canvas-wrap {
+    height: 150px;
+  }
+
+  .cad-hud-bottom-right {
+    display: none;
   }
 }
 
-@media (max-width: 700px) {
-  .rob-shell {
-    padding: 8px 10px 22px;
+@media (max-width: 480px) {
+  .cad-badge {
+    display: none;
   }
-  .rob-header {
-    padding: 10px 12px;
+
+  .cad-viewport-stage {
+    height: 340px;
+    min-height: 320px;
   }
-  .rob-title {
-    font-size: 16px;
+
+  .cad-hud-top-right {
+    top: auto;
+    bottom: 46px;
+    left: 8px;
+    right: 8px;
   }
-  .rob-live-strip {
-    font-size: 10.5px;
-    white-space: normal;
+
+  .cad-hud-bottom-left {
+    left: 8px;
+    right: 8px;
+    justify-content: space-between;
   }
-  .rob-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .rob-slider-grid-3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rob-canvas-stage {
-    height: 350px;
-  }
-  .rob-tab-btn {
-    font-size: 11.5px;
-    padding: 6px 9px;
+
+  .cad-hud-mode-btn {
+    padding: 4px 5px;
+    font-size: 9.5px;
   }
 }
 
@@ -999,9 +1670,9 @@ body {
   *,
   *::before,
   *::after {
-    animation-duration: 0.001ms !important;
+    animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }

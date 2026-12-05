@@ -443,7 +443,7 @@ describe("CF-1.10 NetCDF Metadata, RFC 7946 GeoJSON Export & Bilingual Parity", 
       DEFAULT_WAKE_PARAMS,
       DEFAULT_GRID_PARAMS
     );
-    expect(bundle.schemaVersion).toBe("3.0.0");
+    expect(bundle.schemaVersion).toBe("4.0.0");
     expect(bundle.netcdfMetadata.conventions).toBe("CF-1.10");
     expect(bundle.geojson.type).toBe("FeatureCollection");
     expect(bundle.geojson.features).toHaveLength(23);

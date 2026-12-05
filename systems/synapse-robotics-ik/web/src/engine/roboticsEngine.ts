@@ -267,7 +267,9 @@ export interface TrajectoryWaypoint {
   jointPositions: Vec3[];
   jointVelocitiesDegS: Vec6;
   jointAccelerationsDegS2: Vec6;
+  jointJerksDegS3: Vec6;
   jointTorquesNm: Vec6;
+  jointWindingTempsC: Vec6;
   positionErrorMm: number;
   yoshikawaW: number;
   singularityStatus: SingularityStatus;
@@ -289,6 +291,7 @@ export interface PlanTrajectoryOptions {
   solverMode: SolverMode;
   damping: number;
   seedJointsDeg?: Vec6;
+  ambientTempC?: number;
 }
 
 export interface PlanTrajectoryResult {
@@ -301,15 +304,76 @@ export interface PlanTrajectoryResult {
   minClearanceM: number;
   pathLengthM: number;
   peakJointVelocityDegS: number;
+  peakJointJerkDegS3: number;
   peakTorqueNm: number;
+  peakWindingTempC: number;
+  totalEnergyJ: number;
   minManipulability: number;
   waypoints: TrajectoryWaypoint[];
+}
+
+export interface SolverComparisonResult {
+  dls: SolveIKResult;
+  fabrikHybrid: SolveIKResult;
+  residualDeltaMm: number;
+  iterationDelta: number;
+  conditionNumberDelta: number;
+  yoshikawaDelta: number;
+  maxJointDeltaDeg: number;
+  jointDeltasDeg: Vec6;
+  recommendedSolver: SolverMode;
+}
+
+export interface CycleOptimizationCandidate {
+  durationS: number;
+  peakTorqueNm: number;
+  maxUtilizationPct: number;
+  peakWindingTempC: number;
+  peakJointVelocityDegS: number;
+  minClearanceMm: number;
+  totalEnergyJ: number;
+  collisionFree: boolean;
+  feasible: boolean;
+  safetyMarginScore: number;
+}
+
+export interface OptimizeCycleOptions {
+  startPosition: Vec3;
+  goalPosition: Vec3;
+  obstacleCenter: Vec3;
+  obstacleRadiusM: number;
+  safetyMarginM: number;
+  payloadKg: number;
+  ambientTempC?: number;
+  profile?: TrajectoryProfile;
+  solverMode?: SolverMode;
+  damping?: number;
+  maxUtilLimitPct?: number;
+  maxWindingTempC?: number;
+  minClearanceMm?: number;
+  candidateDurationsS?: readonly number[];
+}
+
+export interface OptimizeCycleResult {
+  payloadKg: number;
+  maxUtilLimitPct: number;
+  maxWindingTempC: number;
+  minClearanceMm: number;
+  optimalDurationS: number;
+  optimalPeakTorqueNm: number;
+  optimalMaxUtilPct: number;
+  optimalPeakTempC: number;
+  optimalMinClearanceMm: number;
+  allConstraintsSatisfied: boolean;
+  candidates: CycleOptimizationCandidate[];
 }
 
 export interface UrdfRos2ExportBundle {
   robotName: string;
   urdfXml: string;
   ros2MoveitJson: string;
+  ros2MoveitYaml: string;
+  commissioningReportMd: string;
   dhTable: Array<{
     joint: string;
     rosName: string;
@@ -346,16 +410,20 @@ export interface RoboticsPreset {
   input: RoboticsScenarioInput;
 }
 
+export type WaypointId = 'wp_pick' | 'wp_lift' | 'wp_inspect' | 'wp_vault' | 'wp_align' | 'wp_place';
+
 export interface SelectableWaypoint {
-  id: 'wp_pick' | 'wp_inspect' | 'wp_vault' | 'wp_place';
+  id: WaypointId;
   position: Vec3;
   eulerDeg: Vec3;
 }
 
 export const SELECTABLE_WAYPOINTS: readonly SelectableWaypoint[] = [
   { id: 'wp_pick', position: [0.44, -0.28, 0.34], eulerDeg: [180, 0, -24] },
+  { id: 'wp_lift', position: [0.44, -0.22, 0.50], eulerDeg: [180, 4, -18] },
   { id: 'wp_inspect', position: [0.48, 0.0, 0.56], eulerDeg: [180, 10, 0] },
   { id: 'wp_vault', position: [0.36, 0.14, 0.64], eulerDeg: [175, -8, 18] },
+  { id: 'wp_align', position: [0.46, 0.22, 0.48], eulerDeg: [180, 4, 20] },
   { id: 'wp_place', position: [0.44, 0.28, 0.38], eulerDeg: [180, 0, 24] },
 ];
 
@@ -1324,6 +1392,7 @@ export function planTrajectory(options: PlanTrajectoryOptions): PlanTrajectoryRe
     solverMode,
     damping,
     seedJointsDeg = DEFAULT_HOME_JOINTS_DEG,
+    ambientTempC = AMBIENT_TEMP_C,
   } = options;
 
   const rSafe = obstacleRadiusM + safetyMarginM;
@@ -1418,7 +1487,9 @@ export function planTrajectory(options: PlanTrajectoryOptions): PlanTrajectoryRe
       jointPositions: ik.jointPositions,
       jointVelocitiesDegS: [0, 0, 0, 0, 0, 0],
       jointAccelerationsDegS2: [0, 0, 0, 0, 0, 0],
+      jointJerksDegS3: [0, 0, 0, 0, 0, 0],
       jointTorquesNm: [0, 0, 0, 0, 0, 0],
+      jointWindingTempsC: [ambientTempC, ambientTempC, ambientTempC, ambientTempC, ambientTempC, ambientTempC],
       positionErrorMm: ik.positionErrorMm,
       yoshikawaW: ik.manipulability.yoshikawaW,
       singularityStatus: ik.manipulability.singularityStatus,
@@ -1428,7 +1499,10 @@ export function planTrajectory(options: PlanTrajectoryOptions): PlanTrajectoryRe
 
   const dt = dur / (n - 1);
   let peakVelDegS = 0;
+  let peakJerkDegS3 = 0;
   let peakTorqueNm = 0;
+  let peakWindingTempC = ambientTempC;
+  let totalEnergyJ = 0;
   let minClearanceM = 999;
   let minManip = 999;
 
@@ -1457,12 +1531,30 @@ export function planTrajectory(options: PlanTrajectoryOptions): PlanTrajectoryRe
       waypoints[k].jointsDeg,
       payloadKg,
       waypoints[k].jointVelocitiesDegS,
-      waypoints[k].jointAccelerationsDegS2
+      waypoints[k].jointAccelerationsDegS2,
+      ambientTempC
     );
     waypoints[k].jointTorquesNm = dyn.joints.map((j) => j.totalTorqueNm) as Vec6;
+    waypoints[k].jointWindingTempsC = dyn.joints.map((j) => j.windingTempC) as Vec6;
     peakTorqueNm = Math.max(peakTorqueNm, dyn.peakTorqueNm);
+    for (const j of dyn.joints) {
+      if (j.windingTempC > peakWindingTempC) peakWindingTempC = j.windingTempC;
+    }
+    totalEnergyJ += dyn.totalElectricalPowerW * dt;
     minClearanceM = Math.min(minClearanceM, waypoints[k].clearanceM);
     minManip = Math.min(minManip, waypoints[k].yoshikawaW);
+  }
+
+  for (let k = 0; k < n; k++) {
+    if (k > 0 && k < n - 1) {
+      const aPrev = waypoints[k - 1].jointAccelerationsDegS2;
+      const aNext = waypoints[k + 1].jointAccelerationsDegS2;
+      const jerk = Array.from({ length: 6 }, (_, j) =>
+        roundTo((aNext[j] - aPrev[j]) / (2 * dt), 2)
+      ) as Vec6;
+      waypoints[k].jointJerksDegS3 = jerk;
+      for (const jv of jerk) peakJerkDegS3 = Math.max(peakJerkDegS3, Math.abs(jv));
+    }
   }
 
   return {
@@ -1475,9 +1567,204 @@ export function planTrajectory(options: PlanTrajectoryOptions): PlanTrajectoryRe
     minClearanceM: roundTo(minClearanceM, 4),
     pathLengthM: roundTo(pathLengthM, 4),
     peakJointVelocityDegS: roundTo(peakVelDegS, 3),
+    peakJointJerkDegS3: roundTo(peakJerkDegS3, 2),
     peakTorqueNm: roundTo(peakTorqueNm, 3),
+    peakWindingTempC: roundTo(peakWindingTempC, 2),
+    totalEnergyJ: roundTo(totalEnergyJ, 2),
     minManipulability: roundTo(minManip, 6),
     waypoints,
+  };
+}
+
+export function compareIkSolvers(options: Omit<SolveIKOptions, 'solverMode'>): SolverComparisonResult {
+  const dls = solveInverseKinematics({ ...options, solverMode: 'dls' });
+  const fabrikHybrid = solveInverseKinematics({ ...options, solverMode: 'fabrik_hybrid' });
+  const jointDeltasDeg = Array.from({ length: 6 }, (_, i) =>
+    roundTo(fabrikHybrid.jointsDeg[i] - dls.jointsDeg[i], 4)
+  ) as Vec6;
+  const maxJointDeltaDeg = roundTo(
+    Math.max(...jointDeltasDeg.map((d) => Math.abs(d))),
+    4
+  );
+  const residualDeltaMm = roundTo(fabrikHybrid.positionErrorMm - dls.positionErrorMm, 4);
+  const iterationDelta = fabrikHybrid.iterations - dls.iterations;
+  const conditionNumberDelta = roundTo(
+    fabrikHybrid.manipulability.conditionNumber - dls.manipulability.conditionNumber,
+    3
+  );
+  const yoshikawaDelta = roundTo(
+    fabrikHybrid.manipulability.yoshikawaW - dls.manipulability.yoshikawaW,
+    6
+  );
+
+  let recommendedSolver: SolverMode = 'dls';
+  if (fabrikHybrid.converged && !dls.converged) {
+    recommendedSolver = 'fabrik_hybrid';
+  } else if (dls.converged && !fabrikHybrid.converged) {
+    recommendedSolver = 'dls';
+  } else if (Math.abs(residualDeltaMm) > 0.05) {
+    recommendedSolver = residualDeltaMm < 0 ? 'fabrik_hybrid' : 'dls';
+  } else if (Math.abs(yoshikawaDelta) > 0.0005) {
+    recommendedSolver = yoshikawaDelta > 0 ? 'fabrik_hybrid' : 'dls';
+  } else if (iterationDelta < 0) {
+    recommendedSolver = 'fabrik_hybrid';
+  }
+
+  return {
+    dls,
+    fabrikHybrid,
+    residualDeltaMm,
+    iterationDelta,
+    conditionNumberDelta,
+    yoshikawaDelta,
+    maxJointDeltaDeg,
+    jointDeltasDeg,
+    recommendedSolver,
+  };
+}
+
+export const DEFAULT_OPTIMIZER_DURATIONS_S: readonly number[] = [
+  1.2, 1.6, 2.0, 2.5, 3.2, 4.0, 5.0, 6.0,
+];
+
+export function optimizeCycleSafetyMargin(options: OptimizeCycleOptions): OptimizeCycleResult {
+  const {
+    startPosition,
+    goalPosition,
+    obstacleCenter,
+    obstacleRadiusM,
+    safetyMarginM,
+    payloadKg,
+    ambientTempC = AMBIENT_TEMP_C,
+    profile = 'quintic',
+    solverMode = 'dls',
+    damping = 0.045,
+    maxUtilLimitPct = 85,
+    maxWindingTempC = 90,
+    minClearanceMm = 20,
+    candidateDurationsS = DEFAULT_OPTIMIZER_DURATIONS_S,
+  } = options;
+
+  const clampedPayload = clamp(payloadKg, 0.5, 12.0);
+  // Solve geometric 21-sample IK path ONCE (spatial joint angles & clearance are invariant to durationS -> 8x speedup!)
+  const basePlan = planTrajectory({
+    startPosition,
+    goalPosition,
+    obstacleCenter,
+    obstacleRadiusM,
+    safetyMarginM,
+    durationS: candidateDurationsS[0] ?? 2.0,
+    samples: 21,
+    profile,
+    payloadKg: clampedPayload,
+    solverMode,
+    damping,
+    ambientTempC,
+  });
+  const baseWps = basePlan.waypoints;
+  const n = baseWps.length;
+  const clrMm = roundTo(basePlan.minClearanceM * 1000, 2);
+  const candidates: CycleOptimizationCandidate[] = [];
+
+  for (const dur of candidateDurationsS) {
+    const dt = Math.max(0.4, dur) / Math.max(1, n - 1);
+    const vels: Vec6[] = Array.from({ length: n }, () => [0, 0, 0, 0, 0, 0]);
+    let peakVelDegS = 0;
+
+    for (let k = 1; k < n - 1; k++) {
+      const qPrev = baseWps[k - 1].jointsDeg;
+      const qNext = baseWps[k + 1].jointsDeg;
+      const vel = Array.from({ length: 6 }, (_, j) =>
+        roundTo((qNext[j] - qPrev[j]) / (2 * dt), 3)
+      ) as Vec6;
+      vels[k] = vel;
+      for (const v of vel) peakVelDegS = Math.max(peakVelDegS, Math.abs(v));
+    }
+
+    let peakTorqueNm = 0;
+    let maxUtilPct = 0;
+    let peakWindingTempC = ambientTempC;
+    let totalEnergyJ = 0;
+
+    for (let k = 0; k < n; k++) {
+      let acc: Vec6 = [0, 0, 0, 0, 0, 0];
+      if (k > 0 && k < n - 1) {
+        const vPrev = vels[k - 1];
+        const vNext = vels[k + 1];
+        acc = Array.from({ length: 6 }, (_, j) =>
+          roundTo((vNext[j] - vPrev[j]) / (2 * dt), 3)
+        ) as Vec6;
+      }
+      const dyn = computeJointDynamics(
+        baseWps[k].jointsDeg,
+        clampedPayload,
+        vels[k],
+        acc,
+        ambientTempC
+      );
+      peakTorqueNm = Math.max(peakTorqueNm, dyn.peakTorqueNm);
+      totalEnergyJ += dyn.totalElectricalPowerW * dt;
+      for (let j = 0; j < 6; j++) {
+        const u = (Math.abs(dyn.joints[j].totalTorqueNm) / COBOT_JOINTS[j].peakTorqueNm) * 100;
+        if (u > maxUtilPct) maxUtilPct = u;
+        if (dyn.joints[j].windingTempC > peakWindingTempC) {
+          peakWindingTempC = dyn.joints[j].windingTempC;
+        }
+      }
+    }
+
+    const feasible =
+      basePlan.collisionFree &&
+      clrMm >= minClearanceMm &&
+      maxUtilPct <= maxUtilLimitPct &&
+      peakWindingTempC <= maxWindingTempC &&
+      peakVelDegS <= 180;
+
+    const utilHeadroom = clamp((maxUtilLimitPct - maxUtilPct) / Math.max(maxUtilLimitPct, 1), 0, 1);
+    const thermalHeadroom = clamp(
+      (maxWindingTempC - peakWindingTempC) / Math.max(maxWindingTempC - ambientTempC, 1),
+      0,
+      1
+    );
+    const velHeadroom = clamp((180 - peakVelDegS) / 180, 0, 1);
+    const clrHeadroom = clamp(clrMm / Math.max(minClearanceMm * 2, 1), 0, 1);
+    const safetyMarginScore = roundTo(
+      (utilHeadroom * 0.35 + thermalHeadroom * 0.25 + velHeadroom * 0.2 + clrHeadroom * 0.2) * 100,
+      2
+    );
+
+    candidates.push({
+      durationS: roundTo(dur, 2),
+      peakTorqueNm: roundTo(peakTorqueNm, 3),
+      maxUtilizationPct: roundTo(maxUtilPct, 2),
+      peakWindingTempC: roundTo(peakWindingTempC, 2),
+      peakJointVelocityDegS: roundTo(peakVelDegS, 3),
+      minClearanceMm: clrMm,
+      totalEnergyJ: roundTo(totalEnergyJ, 2),
+      collisionFree: basePlan.collisionFree,
+      feasible,
+      safetyMarginScore,
+    });
+  }
+
+  const feasibleList = candidates.filter((c) => c.feasible).sort((a, b) => a.durationS - b.durationS);
+  const chosen =
+    feasibleList.length > 0
+      ? feasibleList[0]
+      : [...candidates].sort((a, b) => b.safetyMarginScore - a.safetyMarginScore)[0];
+
+  return {
+    payloadKg: roundTo(clampedPayload, 2),
+    maxUtilLimitPct: roundTo(maxUtilLimitPct, 1),
+    maxWindingTempC: roundTo(maxWindingTempC, 1),
+    minClearanceMm: roundTo(minClearanceMm, 1),
+    optimalDurationS: chosen.durationS,
+    optimalPeakTorqueNm: chosen.peakTorqueNm,
+    optimalMaxUtilPct: chosen.maxUtilizationPct,
+    optimalPeakTempC: chosen.peakWindingTempC,
+    optimalMinClearanceMm: chosen.minClearanceMm,
+    allConstraintsSatisfied: feasibleList.length > 0,
+    candidates,
   };
 }
 
@@ -1576,19 +1863,92 @@ export function exportUrdfAndRos2(
     },
   };
 
+  const yamlLines: string[] = [
+    `# ROS 2 MoveIt2 Configuration & Joint Limits (${safeName})`,
+    `robot_name: ${safeName}`,
+    'ros2_distro: jazzy',
+    'kinematics:',
+    '  manipulator:',
+    '    kinematics_solver: kdl_kinematics_plugin/KDLKinematicsPlugin',
+    '    kinematics_solver_search_resolution: 0.005',
+    '    kinematics_solver_timeout: 0.05',
+    '    position_only_ik: false',
+    `    payload_kg: ${roundTo(payloadKg, 3).toFixed(3)}`,
+    'joint_limits:',
+  ];
+  for (const spec of COBOT_JOINTS) {
+    yamlLines.push(
+      `  ${spec.rosName}:`,
+      '    has_position_limits: true',
+      `    min_position: ${roundTo(spec.minDeg * DEG_TO_RAD, 5)}`,
+      `    max_position: ${roundTo(spec.maxDeg * DEG_TO_RAD, 5)}`,
+      '    has_velocity_limits: true',
+      `    max_velocity: ${roundTo(spec.maxVelDegS * DEG_TO_RAD, 4)}`,
+      '    has_acceleration_limits: true',
+      '    max_acceleration: 4.5',
+      '    has_effort_limits: true',
+      `    max_effort: ${spec.peakTorqueNm.toFixed(1)}`
+    );
+  }
+  yamlLines.push(
+    'trajectory_summary:',
+    `  waypoints_count: ${points.length}`,
+    `  duration_s: ${(trajectory ? trajectory.durationS : 0).toFixed(3)}`,
+    `  collision_free: ${trajectory ? trajectory.collisionFree : true}`,
+    `  min_clearance_m: ${(trajectory ? trajectory.minClearanceM : 0).toFixed(4)}`,
+    `  peak_torque_nm: ${(trajectory ? trajectory.peakTorqueNm : dyn.peakTorqueNm).toFixed(3)}`
+  );
+
+  const dhRows = COBOT_JOINTS.map((s) => ({
+    joint: s.id,
+    rosName: s.rosName,
+    aM: s.aM,
+    dM: s.dM,
+    alphaDeg: roundTo(s.alphaRad * RAD_TO_DEG, 1),
+    limitDeg: [s.minDeg, s.maxDeg] as [number, number],
+    peakTorqueNm: s.peakTorqueNm,
+    linkMassKg: s.linkMassKg,
+  }));
+
+  const peakTempC = Math.max(...dyn.joints.map((j) => j.windingTempC));
+  const reportLines: string[] = [
+    `# ISO-Class-4 Workcell Commissioning Certificate — ${safeName}`,
+    '',
+    '## 1. Executive Certification Summary',
+    `- **Kinematic Chain**: 6-DOF Articulated Industrial Cobot (Max Reach: ${MAX_REACH_M.toFixed(3)} m)`,
+    `- **Active TCP Pose**: [${fk.endEffectorPosition.map((c) => c.toFixed(4)).join(', ')}] m | ZYX [${fk.endEffectorEulerDeg.map((a) => a.toFixed(1)).join(', ')}] deg`,
+    `- **Payload & Power**: ${payloadKg.toFixed(2)} kg | Total Servo Electrical Power: ${dyn.totalElectricalPowerW.toFixed(1)} W`,
+    `- **Yoshikawa Manipulability**: w = ${dyn.manipulability.yoshikawaW.toFixed(5)} | Cond k = ${dyn.manipulability.conditionNumber.toFixed(2)} | Status: ${dyn.manipulability.singularityStatus.toUpperCase()}`,
+    `- **Peak Joint Torque / Thermal**: ${dyn.peakTorqueNm.toFixed(2)} N.m (${dyn.maxUtilizationPct.toFixed(1)}% peak) | Max Winding Temp: ${peakTempC.toFixed(1)} C / 110.0 C Class-F`,
+    ...(trajectory
+      ? [
+          `- **Minimum-Jerk Trajectory**: ${trajectory.profile.toUpperCase()} | ${trajectory.durationS.toFixed(2)} s | Arc ${trajectory.pathLengthM.toFixed(3)} m | Min Clearance ${(trajectory.minClearanceM * 1000).toFixed(1)} mm (${trajectory.collisionFree ? 'PASS' : 'INTRUSION'})`,
+        ]
+      : []),
+    '',
+    '## 2. Standard Denavit-Hartenberg Parameter Table',
+    '| Joint | ROS 2 Joint | a_i (m) | d_i (m) | alpha_i (deg) | Peak Limit (N.m) | Mass (kg) |',
+    '|---|---|---:|---:|---:|---:|---:|',
+    ...dhRows.map(
+      (r) =>
+        `| ${r.joint} | ${r.rosName} | ${r.aM.toFixed(3)} | ${r.dM.toFixed(3)} | ${r.alphaDeg.toFixed(1)} | ${r.peakTorqueNm.toFixed(1)} | ${r.linkMassKg.toFixed(2)} |`
+    ),
+    '',
+    '## 3. Joint Servo Torque & Class-F Thermal Audit',
+    '| Joint | Angle (deg) | Total Torque (N.m) | Peak Util (%) | Current (A) | Winding Temp (C) | State |',
+    '|---|---:|---:|---:|---:|---:|---|',
+    ...dyn.joints.map(
+      (j) =>
+        `| ${j.id} | ${j.angleDeg.toFixed(2)} | ${j.totalTorqueNm.toFixed(2)} | ${j.utilizationPct.toFixed(1)}% | ${j.motorCurrentA.toFixed(2)} | ${j.windingTempC.toFixed(1)} | ${j.status.toUpperCase()} |`
+    ),
+  ];
+
   return {
     robotName: safeName,
     urdfXml: lines.join('\n'),
     ros2MoveitJson: JSON.stringify(moveitObj, null, 2),
-    dhTable: COBOT_JOINTS.map((s) => ({
-      joint: s.id,
-      rosName: s.rosName,
-      aM: s.aM,
-      dM: s.dM,
-      alphaDeg: roundTo(s.alphaRad * RAD_TO_DEG, 1),
-      limitDeg: [s.minDeg, s.maxDeg],
-      peakTorqueNm: s.peakTorqueNm,
-      linkMassKg: s.linkMassKg,
-    })),
+    ros2MoveitYaml: yamlLines.join('\n'),
+    commissioningReportMd: reportLines.join('\n'),
+    dhTable: dhRows,
   };
 }

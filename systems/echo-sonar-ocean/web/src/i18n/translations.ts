@@ -1,6 +1,6 @@
 /**
- * Full EN / VI bilingual dictionary for Echo Sonar v3.0.
- * Zero emojis anywhere in UI text.
+ * Concise, zero-truncation EN / VI bilingual dictionary for Echo Sonar v4.0.
+ * Zero UI emojis or dingbats anywhere.
  */
 
 export type Language = "en" | "vi";
@@ -9,20 +9,22 @@ export interface TranslationBundle {
   brandTitle: string;
   brandSubtitle: string;
   badgeVersion: string;
-  telemetryDepthLabel: string;
-  telemetrySofarLabel: string;
-  telemetryFreqLabel: string;
-  telemetryEngineLabel: string;
-  tabs: {
-    swath3d: string;
-    sofarRays: string;
-    sonarBudget: string;
-    missionExport: string;
+  runtimeDeterministic: string;
+  runtimeLive: string;
+  masthead: {
+    depth: string;
+    sofar: string;
+    swath: string;
+    signalExcess: string;
+    modePelagic: string;
+    modeBackscatter: string;
   };
   cameras: {
     trench: string;
     auvChase: string;
-    topDown: string;
+    chimney: string;
+    sofarProfile: string;
+    reset: string;
     pause: string;
     resume: string;
   };
@@ -31,7 +33,13 @@ export interface TranslationBundle {
     MID_ATLANTIC_RIDGE: string;
     SUBMARINE_CANYON: string;
   };
-  provinces: {
+  provincesShort: {
+    PACIFIC_TEMPERATE: string;
+    NORTH_ATLANTIC_DEEP: string;
+    EQUATORIAL_TRENCH: string;
+    POLAR_ARCTIC_DUCT: string;
+  };
+  provincesFull: {
     PACIFIC_TEMPERATE: string;
     NORTH_ATLANTIC_DEEP: string;
     EQUATORIAL_TRENCH: string;
@@ -41,116 +49,133 @@ export interface TranslationBundle {
     SPHERICAL: string;
     DUCTED: string;
   };
-  tab1: {
-    viewportTitle: string;
-    viewportSubtitle: string;
+  rail: {
+    missionControl: string;
+    collapseRail: string;
+    expandRail: string;
+    siteLabel: string;
+    provinceLabel: string;
+    clickModeLabel: string;
+    modeBeacon: string;
+    modeSource: string;
+    modeInspect: string;
+    overlaysLabel: string;
+    ovSwath: string;
+    ovContours: string;
+    ovSofar: string;
+    ovShadow: string;
+    auvParamsLabel: string;
+    altitude: string;
+    swathAngle: string;
+    frequency: string;
+    speed: string;
+    beaconTitle: string;
+    presetHit: string;
+    presetShadow: string;
+    verdictHit: string;
+    verdictDirect: string;
+    verdictShadow: string;
+    missLabel: string;
+    arrivalLabel: string;
+  };
+  stage: {
+    ariaLabel: string;
+    clickHintBeacon: string;
+    clickHintSource: string;
+    clickHintInspect: string;
     legendTrench: string;
-    legendSeamount: string;
+    legendVent: string;
     legendSwath: string;
     legendSofar: string;
-    controlsTitle: string;
-    siteLabel: string;
-    altitudeLabel: string;
-    swathAngleLabel: string;
-    frequencyLabel: string;
-    auvSpeedLabel: string;
-    kpiSwathWidth: string;
-    kpiResolution: string;
-    kpiPingRate: string;
-    kpiCoverageRate: string;
-    profileTitle: string;
-    profileSubtitle: string;
-    nadirTag: string;
-    outerTag: string;
+    legendBeacon: string;
     fallbackTitle: string;
     fallbackNote: string;
   };
-  tab2: {
-    controlsTitle: string;
-    provinceLabel: string;
-    sourceDepthLabel: string;
-    fanAngleLabel: string;
-    maxRangeLabel: string;
-    surfaceTempLabel: string;
-    mixedLayerLabel: string;
-    presetSofarAxis: string;
-    presetShadowZone: string;
-    sspChartTitle: string;
-    sspChartSubtitle: string;
-    rayChartTitle: string;
-    rayChartSubtitle: string;
-    kpiSofarDepth: string;
+  dock: {
+    surveyScrubber: string;
+    coverage: string;
+    pingRate: string;
+    endurance: string;
+    printReport: string;
+    openWorkbench: string;
+    closeWorkbench: string;
+  };
+  drawer: {
+    tabSofar: string;
+    tabBudget: string;
+    tabProvinces: string;
+    tabExport: string;
+    close: string;
+    sofarTitle: string;
+    sofarSubtitle: string;
+    munkToggle: string;
+    munkRmsLabel: string;
+    sourceDepth: string;
+    fanAngle: string;
+    maxRange: string;
+    surfaceTemp: string;
+    mixedLayer: string;
+    snapSofar: string;
+    triggerShadow: string;
+    kpiSofarAxis: string;
     kpiMinSpeed: string;
-    kpiTrappedRatio: string;
-    kpiShadowZone: string;
+    kpiTrapped: string;
     kpiSnellDrift: string;
+    sspChartTitle: string;
+    rayChartTitle: string;
     shadowDetected: string;
     shadowClear: string;
-    raySofar: string;
-    raySurface: string;
-    rayConvergence: string;
-    rayBottom: string;
-    axisSoundSpeed: string;
-    axisDepth: string;
-    axisRange: string;
-  };
-  tab3: {
-    equationTitle: string;
-    equationSubtitle: string;
-    controlsTitle: string;
-    frequencyLabel: string;
-    sourceLevelLabel: string;
-    targetStrengthLabel: string;
-    seaStateLabel: string;
-    directivityLabel: string;
-    thresholdLabel: string;
-    targetRangeLabel: string;
-    spreadingLabel: string;
+    budgetTitle: string;
+    budgetSubtitle: string;
     statusDetected: string;
     statusLost: string;
-    kpiAbsorption: string;
+    sourceLevel: string;
+    targetStrength: string;
+    targetRange: string;
+    seaState: string;
+    directivity: string;
+    threshold: string;
+    spreadingMode: string;
+    kpiThorp: string;
     kpiMaxRange: string;
     kpiSnr: string;
-    kpiSignalExcess: string;
+    kpiSe: string;
     snrChartTitle: string;
-    snrChartSubtitle: string;
     freqChartTitle: string;
-    freqChartSubtitle: string;
-    axisRangeM: string;
-    axisSnrDb: string;
-    axisFreqKhz: string;
-    axisAbsDbKm: string;
-    thresholdLine: string;
-  };
-  tab4: {
-    plannerTitle: string;
-    plannerSubtitle: string;
-    gridSizeLabel: string;
-    extentLabel: string;
-    overlapLabel: string;
-    batteryLabel: string;
-    kpiEndurance: string;
-    kpiMaxArea: string;
-    kpiRelief: string;
-    kpiSoundings: string;
-    mapTitle: string;
-    mapSubtitle: string;
+    provincesTitle: string;
+    provincesSubtitle: string;
+    colProvince: string;
+    colAxis: string;
+    colMinC: string;
+    colTrapped: string;
+    colShadow: string;
+    colMunkRms: string;
+    activeTag: string;
+    applyBtn: string;
     exportTitle: string;
-    btnDownloadGeotiffJson: string;
-    btnDownloadXyz: string;
-    btnDownloadGeojson: string;
-    btnCopyJson: string;
-    copiedNotice: string;
-    geotiffTab: string;
-    xyzTab: string;
-    trackLinesLabel: string;
-    crsLabel: string;
-    pixelSizeLabel: string;
-    datumLabel: string;
+    exportSubtitle: string;
+    crossTrackTitle: string;
+    rasterTitle: string;
+    gridSize: string;
+    extent: string;
+    overlap: string;
+    battery: string;
+    btnXyz: string;
+    btnGeojson: string;
+    btnGeotiff: string;
+    btnPdf: string;
+    btnCopy: string;
+    copied: string;
   };
-  footer: {
-    physicsNote: string;
-    securityNote: string;
+  report: {
+    title: string;
+    subtitle: string;
+    secSite: string;
+    secSofar: string;
+    secBudget: string;
+    secBeacon: string;
+    closePrint: string;
+    triggerPrint: string;
   };
   shortcuts: {
     fpsLabel: string;
@@ -159,6 +184,7 @@ export interface TranslationBundle {
     playPause: string;
     resetCam: string;
     language: string;
+    lighting: string;
     toggleLegend: string;
     close: string;
   };
@@ -167,322 +193,369 @@ export interface TranslationBundle {
 export const TRANSLATIONS: Record<Language, TranslationBundle> = {
   en: {
     brandTitle: "ECHO SONAR",
-    brandSubtitle: "Deep-Sea Multibeam Bathymetry, SOFAR Waveguide & AUV Survey Twin",
-    badgeVersion: "v3.0 ACOUSTICS TWIN",
-    telemetryDepthLabel: "TRENCH DEPTH",
-    telemetrySofarLabel: "SOFAR AXIS",
-    telemetryFreqLabel: "MBES CARRIER",
-    telemetryEngineLabel: "MACKENZIE + RK4",
-    tabs: {
-      swath3d: "01 3D Bathymetric Swath",
-      sofarRays: "02 SOFAR Acoustic Rays",
-      sonarBudget: "03 Sonar Budget & SNR",
-      missionExport: "04 AUV Mission & Export",
+    brandSubtitle: "Abyssal SOFAR Ray-Tracing & Multibeam Hydrography Theater",
+    badgeVersion: "v4.0 A3",
+    runtimeDeterministic: "DETERMINISTIC TWIN",
+    runtimeLive: "LIVE API",
+    masthead: {
+      depth: "DEPTH",
+      sofar: "SOFAR",
+      swath: "SWATH",
+      signalExcess: "SE",
+      modePelagic: "Pelagic",
+      modeBackscatter: "Backscatter",
     },
     cameras: {
-      trench: "TRENCH",
-      auvChase: "AUV CHASE",
-      topDown: "TOP-DOWN",
-      pause: "PAUSE SCAN",
-      resume: "RESUME SCAN",
+      trench: "Trench",
+      auvChase: "AUV Chase",
+      chimney: "Chimney",
+      sofarProfile: "SOFAR Side",
+      reset: "Reset",
+      pause: "Pause",
+      resume: "Scan",
     },
     sites: {
-      MARIANA_HYDROTHERMAL: "Mariana Trench & Hydrothermal Seamount",
+      MARIANA_HYDROTHERMAL: "Mariana Trench & Black Smokers",
       MID_ATLANTIC_RIDGE: "Mid-Atlantic Axial Rift Ridge",
-      SUBMARINE_CANYON: "Abyssal Turbidity Submarine Canyon",
+      SUBMARINE_CANYON: "Abyssal Turbidity Canyon",
     },
-    provinces: {
-      PACIFIC_TEMPERATE: "Pacific Temperate (SOFAR ~1,000m)",
+    provincesShort: {
+      PACIFIC_TEMPERATE: "Pacific",
+      NORTH_ATLANTIC_DEEP: "N. Atlantic",
+      EQUATORIAL_TRENCH: "Equatorial",
+      POLAR_ARCTIC_DUCT: "Arctic",
+    },
+    provincesFull: {
+      PACIFIC_TEMPERATE: "Pacific Temperate (SOFAR ~1,023m)",
       NORTH_ATLANTIC_DEEP: "North Atlantic Deep (Med Outflow)",
       EQUATORIAL_TRENCH: "Equatorial Trench (Sharp Thermocline)",
       POLAR_ARCTIC_DUCT: "Polar Arctic (Surface Half-Channel)",
     },
     spreading: {
       SPHERICAL: "Spherical 20 log10(r)",
-      DUCTED: "Ducted Cylindrical Transition",
+      DUCTED: "Ducted Cylindrical",
     },
-    tab1: {
-      viewportTitle: "3D Abyssal Bathymetry & Live Multibeam AUV Swath",
-      viewportSubtitle:
-        "Drag to orbit, scroll to zoom. Hovering AUV projects live cyan MBES fan across trench/seamount with pelagic SOFAR rays overhead.",
-      legendTrench: "Abyssal Trench",
-      legendSeamount: "Hydrothermal Ridge",
-      legendSwath: "MBES Swath Fan",
-      legendSofar: "SOFAR Acoustic Rays",
-      controlsTitle: "AUV Multibeam Parameters",
-      siteLabel: "Bathymetric Survey Site",
-      altitudeLabel: "AUV Altitude Above Seabed",
-      swathAngleLabel: "Multibeam Swath Sector",
-      frequencyLabel: "Carrier Frequency (Thorp)",
-      auvSpeedLabel: "AUV Surge Velocity",
-      kpiSwathWidth: "SWATH WIDTH",
-      kpiResolution: "NADIR / OUTER FOOTPRINT",
-      kpiPingRate: "MAX PING RATE",
-      kpiCoverageRate: "AREA COVERAGE RATE",
-      profileTitle: "Cross-Track Multibeam Bathymetry & Backscatter",
-      profileSubtitle: "33 sampled beams across active AUV fan showing trench plunge and ridge crest",
-      nadirTag: "NADIR",
-      outerTag: "OUTER BEAM",
-      fallbackTitle: "2D Bathymetric Contour Fallback",
-      fallbackNote: "WebGL context unavailable; displaying high-contrast bathymetric cross-section.",
+    rail: {
+      missionControl: "Mission Control",
+      collapseRail: "Hide Rail",
+      expandRail: "Controls",
+      siteLabel: "Bathymetric Site",
+      provinceLabel: "Ocean Province",
+      clickModeLabel: "3D Click Placement",
+      modeBeacon: "Beacon",
+      modeSource: "Source",
+      modeInspect: "Inspect",
+      overlaysLabel: "Acoustic Layers",
+      ovSwath: "MBES Swath",
+      ovContours: "Contours",
+      ovSofar: "SOFAR Rays",
+      ovShadow: "Shadow Mask",
+      auvParamsLabel: "AUV & MBES Rig",
+      altitude: "Altitude H",
+      swathAngle: "Swath Sector",
+      frequency: "Carrier Freq",
+      speed: "Surge Speed",
+      beaconTitle: "Beacon Verdict",
+      presetHit: "SOFAR Hit",
+      presetShadow: "Shadow",
+      verdictHit: "SOFAR DUCT HIT",
+      verdictDirect: "RAY BOUNCE HIT",
+      verdictShadow: "SHADOW ZONE",
+      missLabel: "Ray Miss",
+      arrivalLabel: "Arrival",
     },
-    tab2: {
-      controlsTitle: "Oceanographic SSP & Ray-Tracer Controls",
-      provinceLabel: "Oceanographic Province",
-      sourceDepthLabel: "Acoustic Source Depth",
-      fanAngleLabel: "Launch Fan Half-Angle",
-      maxRangeLabel: "Horizontal Propagation Range",
-      surfaceTempLabel: "Surface Temperature Override",
-      mixedLayerLabel: "Mixed Layer Depth",
-      presetSofarAxis: "Snap to SOFAR Axis",
-      presetShadowZone: "Trigger Shadow Zone",
-      sspChartTitle: "Mackenzie (1981) Sound Speed Profile c(z)",
-      sspChartSubtitle: "Thermocline velocity drop vs abyssal hydrostatic pressure recovery",
-      rayChartTitle: "Snell's Law RK4 Acoustic Ray Cross-Section",
-      rayChartSubtitle: "Waveguide ducting, convergence arcs, bottom reflections & acoustic shadow",
-      kpiSofarDepth: "SOFAR AXIS DEPTH",
-      kpiMinSpeed: "MINIMUM SPEED",
-      kpiTrappedRatio: "SOFAR TRAPPED",
-      kpiShadowZone: "SHADOW ZONE",
-      kpiSnellDrift: "SNELL MAX DRIFT",
-      shadowDetected: "SHADOW DETECTED",
-      shadowClear: "NO SHADOW GAP",
-      raySofar: "SOFAR Ducted",
-      raySurface: "Surface Duct",
-      rayConvergence: "Convergence Zone",
-      rayBottom: "Bottom Bounce",
-      axisSoundSpeed: "Sound Speed (m/s)",
-      axisDepth: "Depth (m)",
-      axisRange: "Range (km)",
+    stage: {
+      ariaLabel: "3D Mariana Abyssal Trench, Multibeam AUV Swath and SOFAR Ray Theater",
+      clickHintBeacon: "Click seabed or water column to deploy Target Beacon",
+      clickHintSource: "Click water column to relocate SOFAR acoustic source",
+      clickHintInspect: "Click AUV, Black Smoker, Glider, Ship, or Beacon to inspect",
+      legendTrench: "Abyssal Basalt",
+      legendVent: "Black Smoker 380C",
+      legendSwath: "128-Beam MBES",
+      legendSofar: "SOFAR RK4 Rays",
+      legendBeacon: "Target Beacon",
+      fallbackTitle: "2D Bathymetric Cross-Section Fallback",
+      fallbackNote: "WebGL unavailable; showing analytical bathymetry profile.",
     },
-    tab3: {
-      equationTitle: "Active Monostatic Sonar Equation (Urick)",
-      equationSubtitle:
-        "SL - 2*TL(r, f) + TS - (NL - DI) >= DT with Thorp (1967) absorption & Wenz ambient noise",
-      controlsTitle: "Sonar Link Budget Parameters",
-      frequencyLabel: "Sonar Carrier Frequency",
-      sourceLevelLabel: "Source Level (SL)",
-      targetStrengthLabel: "Target Strength (TS)",
-      seaStateLabel: "Beaufort Sea State",
-      directivityLabel: "Array Directivity Index (DI)",
-      thresholdLabel: "Detection Threshold (DT)",
-      targetRangeLabel: "Target Slant Range",
-      spreadingLabel: "Geometric Spreading Law",
-      statusDetected: "TARGET DETECTED (SE >= 0 dB)",
-      statusLost: "BELOW THRESHOLD (SE < 0 dB)",
-      kpiAbsorption: "THORP ABSORPTION",
-      kpiMaxRange: "MAX DETECTION RANGE",
-      kpiSnr: "RECEIVED SNR",
-      kpiSignalExcess: "SIGNAL EXCESS",
-      snrChartTitle: "Detection SNR vs Slant Range",
-      snrChartSubtitle: "Two-way spherical/ducted loss + Thorp attenuation against detection threshold",
-      freqChartTitle: "Thorp Absorption & Max Range (12-400 kHz)",
-      freqChartSubtitle: "High-frequency resolution gain vs exponential seawater attenuation penalty",
-      axisRangeM: "Range (m)",
-      axisSnrDb: "SNR (dB)",
-      axisFreqKhz: "Frequency (kHz)",
-      axisAbsDbKm: "Absorption (dB/km)",
-      thresholdLine: "Detection Threshold DT",
+    dock: {
+      surveyScrubber: "Survey Leg",
+      coverage: "Coverage",
+      pingRate: "Ping",
+      endurance: "Battery",
+      printReport: "A4 PDF",
+      openWorkbench: "Physics Lab",
+      closeWorkbench: "Close Lab",
     },
-    tab4: {
-      plannerTitle: "AUV Survey Corridor & Hydrographic Export",
-      plannerSubtitle: "Lawnmower line planner, cubic-drag endurance & GeoTIFF/XYZ bathymetry deliverables",
-      gridSizeLabel: "Bathymetric Grid Resolution",
-      extentLabel: "Survey Corridor Extent",
-      overlapLabel: "Adjacent Swath Overlap",
-      batteryLabel: "AUV Lithium Battery Pack",
-      kpiEndurance: "AUV ENDURANCE",
-      kpiMaxArea: "MAX SURVEY AREA",
-      kpiRelief: "VERTICAL RELIEF",
-      kpiSoundings: "GRID SOUNDINGS",
-      mapTitle: "Bathymetric Elevation Raster & AUV Lawnmower Track",
-      mapSubtitle: "WGS84 gridded depth contours with overlapping swath survey legs",
-      exportTitle: "Hydrographic Data Deliverables",
-      btnDownloadGeotiffJson: "Download GeoTIFF JSON",
-      btnDownloadXyz: "Download ASCII XYZ",
-      btnDownloadGeojson: "Download Track GeoJSON",
-      btnCopyJson: "Copy JSON",
-      copiedNotice: "Copied GeoTIFF payload to clipboard",
-      geotiffTab: "GeoTIFF Metadata JSON",
-      xyzTab: "ASCII XYZ Soundings",
-      trackLinesLabel: "SURVEY LEGS",
-      crsLabel: "CRS",
-      pixelSizeLabel: "PIXEL SIZE",
-      datumLabel: "VERTICAL DATUM",
+    drawer: {
+      tabSofar: "SOFAR",
+      tabBudget: "Budget",
+      tabProvinces: "4 Provs",
+      tabExport: "Export",
+      close: "Close",
+      sofarTitle: "Mackenzie (1981) + Munk (1974) SSP & RK4 Rays",
+      sofarSubtitle: "Live Snell waveguide refraction & target beacon intercept",
+      munkToggle: "Munk Benchmark Overlay",
+      munkRmsLabel: "Munk RMS",
+      sourceDepth: "Source Depth",
+      fanAngle: "Launch Fan",
+      maxRange: "Max Range",
+      surfaceTemp: "Surface Temp",
+      mixedLayer: "Mixed Layer",
+      snapSofar: "Snap SOFAR",
+      triggerShadow: "Shadow Preset",
+      kpiSofarAxis: "SOFAR AXIS",
+      kpiMinSpeed: "MIN SPEED",
+      kpiTrapped: "TRAPPED",
+      kpiSnellDrift: "SNELL DRIFT",
+      sspChartTitle: "Sound Speed Profile c(z) vs Munk",
+      rayChartTitle: "RK4 Snell Ray Cross-Section",
+      shadowDetected: "SHADOW ZONE",
+      shadowClear: "CLEAR",
+      budgetTitle: "Urick Active Sonar Equation & Thorp (1967)",
+      budgetSubtitle: "SE = SL - 2*TL(r,f) + TS - (NL - DI) - DT",
+      statusDetected: "DETECTED (SE >= 0)",
+      statusLost: "BELOW DT (SE < 0)",
+      sourceLevel: "Source Level SL",
+      targetStrength: "Target Strength TS",
+      targetRange: "Slant Range",
+      seaState: "Sea State",
+      directivity: "Directivity DI",
+      threshold: "Threshold DT",
+      spreadingMode: "Spreading Law",
+      kpiThorp: "THORP ALPHA",
+      kpiMaxRange: "MAX RANGE",
+      kpiSnr: "SNR",
+      kpiSe: "SIGNAL EXCESS",
+      snrChartTitle: "SNR vs Slant Range",
+      freqChartTitle: "Thorp Attenuation & Range (12-400 kHz)",
+      provincesTitle: "4-Ocean-Province SOFAR Comparator",
+      provincesSubtitle: "Click any province to live-retrace the 3D pelagic waveguide",
+      colProvince: "Province",
+      colAxis: "Axis",
+      colMinC: "Min c",
+      colTrapped: "Trapped",
+      colShadow: "Shadow",
+      colMunkRms: "Munk RMS",
+      activeTag: "ACTIVE",
+      applyBtn: "Load",
+      exportTitle: "AUV Swath Profile & Hydrographic Deliverables",
+      exportSubtitle: "Cross-track bathymetry, lawnmower grid, XYZ, GeoJSON & A4 PDF",
+      crossTrackTitle: "33-Beam Cross-Track Seabed Profile",
+      rasterTitle: "WGS84 Elevation Raster & Lawnmower Legs",
+      gridSize: "Grid Res",
+      extent: "Corridor",
+      overlap: "Overlap",
+      battery: "Battery",
+      btnXyz: "XYZ CSV",
+      btnGeojson: "GeoJSON",
+      btnGeotiff: "GeoTIFF",
+      btnPdf: "A4 PDF",
+      btnCopy: "Copy JSON",
+      copied: "Copied",
     },
-    footer: {
-      physicsNote: "Physics: Mackenzie (1981) SSP | Snell RK4 | Thorp (1967) | Urick MBES",
-      securityNote: "Zero-eval strict OWASP CSP | 100% client-side twin parity with FastAPI v3.0",
+    report: {
+      title: "ECHO SONAR v4.0 — HYDROGRAPHIC SURVEY REPORT",
+      subtitle: "Mackenzie (1981) | Munk (1974) | RK4 Snell SOFAR | Thorp (1967) | MBES",
+      secSite: "1. Bathymetric Site & AUV Multibeam Configuration",
+      secSofar: "2. Sound Speed Profile & SOFAR Waveguide Summary",
+      secBudget: "3. Active Monostatic Sonar Link Budget (Urick)",
+      secBeacon: "4. Deployed Target Beacon Acoustic Verdict",
+      closePrint: "Close",
+      triggerPrint: "Print / Save PDF",
     },
     shortcuts: {
       fpsLabel: "FRAME TELEMETRY",
       title: "Studio Shortcuts",
-      tabs: "Switch Acoustic Views",
-      playPause: "Play / Pause AUV Scan",
+      tabs: "Open Lab Drawer (1-4)",
+      playPause: "Play / Pause AUV Survey",
       resetCam: "Reset 3D Camera",
       language: "Toggle EN / VI",
-      toggleLegend: "Toggle Legend",
+      lighting: "Toggle Pelagic / Backscatter",
+      toggleLegend: "Toggle Shortcuts",
       close: "Close",
     },
   },
   vi: {
     brandTitle: "ECHO SONAR",
-    brandSubtitle: "Mô Phỏng Đa Tia Đo Sâu 3D, Kênh Âm SOFAR & Khảo Sát AUV Biển Sâu",
-    badgeVersion: "v3.0 BẢN SAO THỦY ÂM",
-    telemetryDepthLabel: "ĐỘ SÂU RÃNH VỰC",
-    telemetrySofarLabel: "TRỤC KÊNH SOFAR",
-    telemetryFreqLabel: "TẦN SỐ MBES",
-    telemetryEngineLabel: "MACKENZIE + RK4",
-    tabs: {
-      swath3d: "01 Quét Đa Tia 3D",
-      sofarRays: "02 Tia Âm SOFAR",
-      sonarBudget: "03 Ngân Sách Sonar & SNR",
-      missionExport: "04 Nhiệm Vụ AUV & Xuất File",
+    brandSubtitle: "Mô Phỏng Kênh Âm SOFAR & Khảo Sát Đa Tia Biển Sâu",
+    badgeVersion: "v4.0 A3",
+    runtimeDeterministic: "BẢN SAO TẤT ĐỊNH",
+    runtimeLive: "API TRỰC TIẾP",
+    masthead: {
+      depth: "ĐỘ SÂU",
+      sofar: "SOFAR",
+      swath: "DẢI QUÉT",
+      signalExcess: "DƯ SE",
+      modePelagic: "Biển Sâu",
+      modeBackscatter: "Tán Xạ",
     },
     cameras: {
-      trench: "RÃNH VỰC",
-      auvChase: "THEO AUV",
-      topDown: "NHÌN THẲNG",
-      pause: "TẠM DỪNG QUÉT",
-      resume: "TIẾP TỤC QUÉT",
+      trench: "Vực Sâu",
+      auvChase: "Theo AUV",
+      chimney: "Ống Khói",
+      sofarProfile: "Mặt Cắt",
+      reset: "Đặt Lại",
+      pause: "Tạm Dừng",
+      resume: "Quét",
     },
     sites: {
-      MARIANA_HYDROTHERMAL: "Vực Mariana & Núi Lửa Thủy Nhiệt",
+      MARIANA_HYDROTHERMAL: "Vực Mariana & Ống Khói Đen",
       MID_ATLANTIC_RIDGE: "Sống Núi Giữa Đại Tây Dương",
-      SUBMARINE_CANYON: "Hẻm Núi Ngầm Dòng Đục Biển Sâu",
+      SUBMARINE_CANYON: "Hẻm Núi Ngầm Biển Sâu",
     },
-    provinces: {
-      PACIFIC_TEMPERATE: "Thái Bình Dương Ôn Đới (SOFAR ~1.000m)",
-      NORTH_ATLANTIC_DEEP: "Bắc Đại Tây Dương Sâu (Nước Địa Trung Hải)",
+    provincesShort: {
+      PACIFIC_TEMPERATE: "T.B. Dương",
+      NORTH_ATLANTIC_DEEP: "B. Đại Tây",
+      EQUATORIAL_TRENCH: "Xích Đạo",
+      POLAR_ARCTIC_DUCT: "Bắc Cực",
+    },
+    provincesFull: {
+      PACIFIC_TEMPERATE: "Thái Bình Dương Ôn Đới (SOFAR ~1.023m)",
+      NORTH_ATLANTIC_DEEP: "Bắc Đại Tây Dương Sâu (Địa Trung Hải)",
       EQUATORIAL_TRENCH: "Vực Xích Đạo (Lớp Nhiệt Dốc Mạnh)",
       POLAR_ARCTIC_DUCT: "Bắc Cực Lạnh (Kênh Dẫn Mặt Nước)",
     },
     spreading: {
       SPHERICAL: "Lan Truyền Cầu 20 log10(r)",
-      DUCTED: "Chuyển Tiếp Ống Trụ Kênh Âm",
+      DUCTED: "Kênh Ống Trụ Dẫn Sóng",
     },
-    tab1: {
-      viewportTitle: "Địa Hình Đáy Biển 3D & Dải Quét Đa Tia AUV Trực Tiếp",
-      viewportSubtitle:
-        "Kéo chuột để xoay, cuộn để thu phóng. AUV bay lượn chiếu chùm tia sonar xanh ngọc quét đáy vực cùng các tia SOFAR uốn cong phía trên.",
-      legendTrench: "Vực Thẳm Sâu",
-      legendSeamount: "Đỉnh Thủy Nhiệt",
-      legendSwath: "Chùm Quét MBES",
-      legendSofar: "Tia Âm SOFAR",
-      controlsTitle: "Thông Số Sonar Đa Tia AUV",
-      siteLabel: "Khu Vực Khảo Sát Địa Hình",
-      altitudeLabel: "Độ Cao AUV Cách Đáy Biển",
-      swathAngleLabel: "Góc Mở Dải Quét Đa Tia",
-      frequencyLabel: "Tần Số Sóng Mang (Thorp)",
-      auvSpeedLabel: "Vận Tốc Hành Trình AUV",
-      kpiSwathWidth: "BỀ RỘNG DẢI QUÉT",
-      kpiResolution: "ĐỘ PHÂN GIẢI TÂM / BIÊN",
-      kpiPingRate: "TẦN SUẤT PING TỐI ĐA",
-      kpiCoverageRate: "TỐC ĐỘ PHỦ DIỆN TÍCH",
-      profileTitle: "Mặt Cắt Ngang Độ Sâu Đa Tia & Tán Xạ Ngược",
-      profileSubtitle: "33 tia mẫu ngang qua chùm quét AUV hiển thị vực sâu và đỉnh núi ngầm",
-      nadirTag: "CHÍNH TÂM",
-      outerTag: "TIA BIÊN NGOÀI",
-      fallbackTitle: "Chế Độ Dự Phòng Mặt Cắt Độ Sâu 2D",
-      fallbackNote: "Không khởi tạo được WebGL; hiển thị mặt cắt địa hình độ tương phản cao.",
+    rail: {
+      missionControl: "Điều Khiển",
+      collapseRail: "Ẩn Cột",
+      expandRail: "Điều Khiển",
+      siteLabel: "Khu Vực Địa Hình",
+      provinceLabel: "Vùng Hải Dương",
+      clickModeLabel: "Chạm 3D Triển Khai",
+      modeBeacon: "Phao Đích",
+      modeSource: "Nguồn Âm",
+      modeInspect: "Xem 3D",
+      overlaysLabel: "Lớp Hiển Thị 3D",
+      ovSwath: "Quét MBES",
+      ovContours: "Đồng Mức",
+      ovSofar: "Tia SOFAR",
+      ovShadow: "Bóng Âm",
+      auvParamsLabel: "Cấu Hình AUV",
+      altitude: "Độ Cao H",
+      swathAngle: "Góc Quét",
+      frequency: "Tần Số",
+      speed: "Vận Tốc",
+      beaconTitle: "Phao Đích",
+      presetHit: "Trúng SOFAR",
+      presetShadow: "Bóng Âm",
+      verdictHit: "TRÚNG KÊNH SOFAR",
+      verdictDirect: "TRÚNG TIA PHẢN XẠ",
+      verdictShadow: "VÙNG BÓNG ÂM",
+      missLabel: "Độ Lệch",
+      arrivalLabel: "Truyền Âm",
     },
-    tab2: {
-      controlsTitle: "Điều Khiển Vận Tốc Âm SSP & Dò Tia Snell",
-      provinceLabel: "Vùng Hải Dương Học",
-      sourceDepthLabel: "Độ Sâu Nguồn Phát Âm",
-      fanAngleLabel: "Nửa Góc Quét Chùm Tia",
-      maxRangeLabel: "Cự Ly Lan Truyền Ngang",
-      surfaceTempLabel: "Nhiệt Độ Mặt Nước Tùy Chỉnh",
-      mixedLayerLabel: "Độ Dày Lớp Xáo Trộn Mặt",
-      presetSofarAxis: "Đặt Tại Trục SOFAR",
-      presetShadowZone: "Kích Hoạt Vùng Bóng Âm",
-      sspChartTitle: "Biểu Đồ Vận Tốc Âm Mackenzie (1981) c(z)",
-      sspChartSubtitle: "Giảm vận tốc qua lớp nhiệt dốc và tăng trở lại theo áp suất thủy tĩnh",
-      rayChartTitle: "Mặt Cắt Uốn Cong Tia Âm Snell RK4",
-      rayChartSubtitle: "Dẫn sóng kênh SOFAR, cung hội tụ, phản xạ đáy và vùng bóng âm",
-      kpiSofarDepth: "ĐỘ SÂU TRỤC SOFAR",
-      kpiMinSpeed: "VẬN TỐC CỰC TIỂU",
-      kpiTrappedRatio: "TỶ LỆ BẪY SOFAR",
-      kpiShadowZone: "VÙNG BÓNG ÂM",
-      kpiSnellDrift: "SAI SỐ BẤT BIẾN SNELL",
-      shadowDetected: "CÓ VÙNG BÓNG ÂM",
-      shadowClear: "KHÔNG CÓ VÙNG BÓNG",
-      raySofar: "Dẫn Kênh SOFAR",
-      raySurface: "Kênh Mặt Nước",
-      rayConvergence: "Vùng Hội Tụ",
-      rayBottom: "Phản Xạ Đáy",
-      axisSoundSpeed: "Vận tốc âm (m/s)",
-      axisDepth: "Độ sâu (m)",
-      axisRange: "Cự ly (km)",
+    stage: {
+      ariaLabel: "Không gian 3D Vực Mariana, Quét Đa Tia AUV và Kênh Âm SOFAR",
+      clickHintBeacon: "Nhấp đáy biển hoặc cột nước để thả Phao Đích Thủy Âm",
+      clickHintSource: "Nhấp cột nước để dời độ sâu Nguồn Phát SOFAR",
+      clickHintInspect: "Nhấp AUV, Ống Khói Đen, Tàu Lượn hoặc Phao để xem chi tiết",
+      legendTrench: "Đáy Bazan",
+      legendVent: "Ống Khói 380C",
+      legendSwath: "Quét 128 Tia",
+      legendSofar: "Tia RK4 SOFAR",
+      legendBeacon: "Phao Đích",
+      fallbackTitle: "Mặt Cắt Địa Hình 2D Dự Phòng",
+      fallbackNote: "WebGL không khả dụng; hiển thị mặt cắt độ sâu phân tích.",
     },
-    tab3: {
-      equationTitle: "Phương Trình Sonar Chủ Động (Urick)",
-      equationSubtitle:
-        "SL - 2*TL(r, f) + TS - (NL - DI) >= DT với hấp thụ Thorp (1967) & nhiễu Wenz",
-      controlsTitle: "Tham Số Ngân Sách Tuyến Sonar",
-      frequencyLabel: "Tần Số Sóng Mang Sonar",
-      sourceLevelLabel: "Mức Nguồn Phát (SL)",
-      targetStrengthLabel: "Cường Độ Mục Tiêu (TS)",
-      seaStateLabel: "Cấp Sóng Biển Beaufort",
-      directivityLabel: "Chỉ Số Định Hướng Mảng (DI)",
-      thresholdLabel: "Ngưỡng Phát Hiện (DT)",
-      targetRangeLabel: "Cự Ly Xiên Đến Mục Tiêu",
-      spreadingLabel: "Quy Luật Lan Truyền Hình Học",
-      statusDetected: "PHÁT HIỆN MỤC TIÊU (SE >= 0 dB)",
-      statusLost: "DƯỚI NGƯỠNG PHÁT HIỆN (SE < 0 dB)",
-      kpiAbsorption: "HẤP THỤ THORP",
-      kpiMaxRange: "TẦM PHÁT HIỆN TỐI ĐA",
-      kpiSnr: "TỶ SỐ TÍN HIỆU / NHIỄU",
-      kpiSignalExcess: "DƯ TÍN HIỆU (SE)",
-      snrChartTitle: "SNR Phát Hiện Theo Cự Ly Xiên",
-      snrChartSubtitle: "Suy hao hai chiều + hấp thụ Thorp so với ngưỡng phát hiện DT",
+    dock: {
+      surveyScrubber: "Tiến Độ",
+      coverage: "Độ Phủ",
+      pingRate: "Nhịp Ping",
+      endurance: "Pin AUV",
+      printReport: "Báo Cáo",
+      openWorkbench: "Phân Tích",
+      closeWorkbench: "Đóng",
+    },
+    drawer: {
+      tabSofar: "SOFAR",
+      tabBudget: "Sonar",
+      tabProvinces: "4 Vùng",
+      tabExport: "Xuất",
+      close: "Đóng",
+      sofarTitle: "Hồ Sơ Mackenzie (1981) + Munk (1974) & Tia RK4",
+      sofarSubtitle: "Khúc xạ Snell trực tiếp & kiểm tra đánh chặn phao đích",
+      munkToggle: "Chồng Đường Chuẩn Munk",
+      munkRmsLabel: "Lệch Munk",
+      sourceDepth: "Độ Sâu Nguồn",
+      fanAngle: "Góc Chùm Tia",
+      maxRange: "Tầm Ngang",
+      surfaceTemp: "Nhiệt Mặt",
+      mixedLayer: "Lớp Xáo Trộn",
+      snapSofar: "Trục SOFAR",
+      triggerShadow: "Mẫu Bóng Âm",
+      kpiSofarAxis: "TRỤC SOFAR",
+      kpiMinSpeed: "TỐC ĐỘ MIN",
+      kpiTrapped: "BẪY KÊNH",
+      kpiSnellDrift: "SAI SỐ SNELL",
+      sspChartTitle: "Vận Tốc Âm c(z) So Với Munk",
+      rayChartTitle: "Mặt Cắt Tia Âm Snell RK4",
+      shadowDetected: "VÙNG BÓNG ÂM",
+      shadowClear: "THÔNG SUỐT",
+      budgetTitle: "Phương Trình Sonar Urick & Hấp Thụ Thorp",
+      budgetSubtitle: "SE = SL - 2*TL(r,f) + TS - (NL - DI) - DT",
+      statusDetected: "PHÁT HIỆN (SE >= 0)",
+      statusLost: "DƯỚI NGƯỠNG (SE < 0)",
+      sourceLevel: "Nguồn Phát SL",
+      targetStrength: "Mục Tiêu TS",
+      targetRange: "Cự Ly Xiên",
+      seaState: "Cấp Sóng",
+      directivity: "Định Hướng DI",
+      threshold: "Ngưỡng DT",
+      spreadingMode: "Lan Truyền",
+      kpiThorp: "THORP ALPHA",
+      kpiMaxRange: "TẦM TỐI ĐA",
+      kpiSnr: "TỶ SỐ SNR",
+      kpiSe: "DƯ TÍN HIỆU",
+      snrChartTitle: "SNR Theo Cự Ly Xiên",
       freqChartTitle: "Hấp Thụ Thorp & Tầm Xa (12-400 kHz)",
-      freqChartSubtitle: "Đánh đổi giữa độ phân giải cao và suy hao tần số cao trong nước biển",
-      axisRangeM: "Cự ly (m)",
-      axisSnrDb: "SNR (dB)",
-      axisFreqKhz: "Tần số (kHz)",
-      axisAbsDbKm: "Hấp thụ (dB/km)",
-      thresholdLine: "Ngưỡng Phát Hiện DT",
+      provincesTitle: "So Sánh 4 Vùng Hải Dương Học",
+      provincesSubtitle: "Nhấp chọn vùng để dò lại toàn bộ chùm tia SOFAR 3D",
+      colProvince: "Vùng Biển",
+      colAxis: "Trục",
+      colMinC: "c Min",
+      colTrapped: "Bẫy Tia",
+      colShadow: "Bóng Âm",
+      colMunkRms: "RMS Munk",
+      activeTag: "ĐANG CHỌN",
+      applyBtn: "Nạp",
+      exportTitle: "Mặt Cắt AUV & Xuất Dữ Liệu Thủy Văn",
+      exportSubtitle: "Mặt cắt 33 tia, lưới WGS84, XYZ, GeoJSON & Báo Cáo A4",
+      crossTrackTitle: "Mặt Cắt Ngang 33 Tia Đáy Biển",
+      rasterTitle: "Lưới Độ Sâu WGS84 & Tuyến Quét",
+      gridSize: "Lưới Độ Sâu",
+      extent: "Ô Khảo Sát",
+      overlap: "Chồng Lấn",
+      battery: "Pin AUV",
+      btnXyz: "XYZ CSV",
+      btnGeojson: "GeoJSON",
+      btnGeotiff: "GeoTIFF",
+      btnPdf: "In A4",
+      btnCopy: "Sao Chép",
+      copied: "Đã Chép",
     },
-    tab4: {
-      plannerTitle: "Hành Lang Khảo Sát AUV & Xuất Dữ Liệu Thủy Văn",
-      plannerSubtitle:
-        "Hoạch định tuyến quét song song, thời lượng pin lực cản bậc ba & xuất GeoTIFF/XYZ",
-      gridSizeLabel: "Độ Phân Giải Lưới Độ Sâu",
-      extentLabel: "Kích Thước Ô Khảo Sát",
-      overlapLabel: "Tỷ Lệ Chồng Lấn Dải Quét",
-      batteryLabel: "Dung Lượng Pin Lithium AUV",
-      kpiEndurance: "THỜI LƯỢNG AUV",
-      kpiMaxArea: "DIỆN TÍCH TỐI ĐA",
-      kpiRelief: "CHÊNH CAO ĐỊA HÌNH",
-      kpiSoundings: "TỔNG ĐIỂM ĐO SÂU",
-      mapTitle: "Lưới Cao Độ Địa Hình Đáy & Tuyến Quét AUV",
-      mapSubtitle: "Đường đồng mức độ sâu hệ WGS84 kèm tuyến quét song song chồng lấn",
-      exportTitle: "Gói Dữ Liệu Thủy Văn Xuất Ra",
-      btnDownloadGeotiffJson: "Tải GeoTIFF JSON",
-      btnDownloadXyz: "Tải Điểm Mây XYZ",
-      btnDownloadGeojson: "Tải Tuyến GeoJSON",
-      btnCopyJson: "Sao Chép JSON",
-      copiedNotice: "Đã sao chép dữ liệu GeoTIFF JSON",
-      geotiffTab: "Metadata GeoTIFF JSON",
-      xyzTab: "Bảng Điểm ASCII XYZ",
-      trackLinesLabel: "SỐ TUYẾN QUÉT",
-      crsLabel: "HỆ TỌA ĐỘ",
-      pixelSizeLabel: "KÍCH THƯỚC PIXEL",
-      datumLabel: "CHUẨN ĐỘ CAO",
-    },
-    footer: {
-      physicsNote: "Vật lý: Mackenzie (1981) SSP | Snell RK4 | Thorp (1967) | Urick MBES",
-      securityNote: "Chính sách OWASP CSP nghiêm ngặt (0 unsafe-eval) | Đồng bộ 1:1 với FastAPI v3.0",
+    report: {
+      title: "ECHO SONAR v4.0 — BÁO CÁO KHẢO SÁT THỦY VĂN BIỂN SÂU",
+      subtitle: "Mackenzie (1981) | Munk (1974) | Snell RK4 SOFAR | Thorp (1967) | MBES",
+      secSite: "1. Khu Vực Địa Hình & Cấu Hình Quét Đa Tia AUV",
+      secSofar: "2. Hồ Sơ Vận Tốc Âm & Kênh Dẫn Sóng SOFAR",
+      secBudget: "3. Ngân Sách Tuyến Sonar Chủ Động (Urick)",
+      secBeacon: "4. Kết Quả Đánh Giá Phao Đích Thủy Âm",
+      closePrint: "Đóng",
+      triggerPrint: "In / Lưu PDF",
     },
     shortcuts: {
       fpsLabel: "NHỊP KHUNG HÌNH",
       title: "Phím Tắt Studio",
-      tabs: "Chuyển Thẻ Thủy Âm",
-      playPause: "Chạy / Tạm Dừng Quét AUV",
+      tabs: "Mở Ngăn Phân Tích (1-4)",
+      playPause: "Chạy / Dừng Quét AUV",
       resetCam: "Đặt Lại Góc Nhìn 3D",
       language: "Đổi Ngôn Ngữ EN / VI",
-      toggleLegend: "Ẩn / Hiện Bảng Phím",
+      lighting: "Đổi Biển Sâu / Tán Xạ",
+      toggleLegend: "Ẩn / Hiện Phím Tắt",
       close: "Đóng",
     },
   },

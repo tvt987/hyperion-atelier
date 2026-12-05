@@ -191,3 +191,27 @@ class HealthResponse(BaseModel):
     version: str
     engine: str
     fuel_models_loaded: int
+
+
+class UncertaintyBandPoint(BaseModel):
+    minute: int
+    p10_head_m: float
+    p50_head_m: float
+    p90_head_m: float
+    p10_area_ha: float
+    p50_area_ha: float
+    p90_area_ha: float
+    p50_contained_area_ha: float
+
+
+class ForecastUncertaintyResponse(BaseModel):
+    fuel_model_id: FuelModelId
+    p10_ros_m_min: float
+    p50_ros_m_min: float
+    p90_ros_m_min: float
+    p10_final_area_ha: float
+    p50_final_area_ha: float
+    p90_final_area_ha: float
+    p50_contained_area_ha: float
+    bands: list[UncertaintyBandPoint]
+    sha256_digest: str

@@ -1,4 +1,4 @@
-"""Pydantic v2 request and response schemas for Helios Climate Grid API."""
+"""Pydantic v2 request and response schemas for Helios Climate Grid API v4.0."""
 
 from __future__ import annotations
 
@@ -35,6 +35,13 @@ class EnsembleDaySkill(BaseModel):
     nwp_crps_m: float
     ai_crps_m: float
     acc_gain: float
+    ai_spread_m: float = 0.0
+
+
+class HollandRadialPoint(BaseModel):
+    radius_km: float
+    wind_ms: float
+    pressure_hpa: float
 
 
 class AtmosphereResponse(BaseModel):
@@ -59,6 +66,9 @@ class AtmosphereResponse(BaseModel):
     cyclone_peak_wind_kmh: float
     cyclone_rmw_km: float
     cyclone_category: str
+    holland_b: float
+    holland_peak_wind_ms: float
+    cyclone_radial_profile: list[HollandRadialPoint]
     ensemble_skill: list[EnsembleDaySkill]
     nwp_skillful_days: float
     ai_skillful_days: float
@@ -128,6 +138,7 @@ class WakeArrayResponse(BaseModel):
 class GridBalanceRequest(BaseModel):
     wind_capacity_gw: float = Field(default=6.4, ge=0.5, le=40.0)
     solar_capacity_gw: float = Field(default=4.8, ge=0.0, le=40.0)
+    hydro_capacity_gw: float = Field(default=0.0, ge=0.0, le=20.0)
     bess_power_gw: float = Field(default=2.5, ge=0.1, le=20.0)
     bess_energy_gwh: float = Field(default=10.0, ge=0.5, le=100.0)
     initial_soc_pct: float = Field(default=45.0, ge=10.0, le=95.0)
@@ -153,11 +164,16 @@ class HourlyDispatchPoint(BaseModel):
     demand_gw: float
     offshore_wind_gw: float
     solar_pv_gw: float
+    hydro_gw: float = 0.0
     bess_charge_gw: float
     bess_discharge_gw: float
     curtailment_gw: float
     residual_firming_gw: float
     soc_pct: float
+    soc_mwh: float
+    bess_charge_mwh: float
+    bess_discharge_mwh: float
+    bess_conservation_error_mwh: float
     grid_frequency_hz: float
 
 
@@ -166,6 +182,7 @@ class GridBalanceResponse(BaseModel):
     total_demand_gwh: float
     total_wind_gwh: float
     total_solar_gwh: float
+    total_hydro_gwh: float = 0.0
     total_bess_charged_gwh: float
     total_bess_discharged_gwh: float
     total_curtailment_gwh: float
@@ -175,6 +192,7 @@ class GridBalanceResponse(BaseModel):
     bess_cycles: float
     avoided_co2_kt: float
     end_soc_pct: float
+    max_bess_conservation_error_mwh: float
     max_frequency_deviation_mhz: float
     grid_stability_grade: Literal["OPTIMAL_TIER_1", "STABLE_NOMINAL", "RESERVE_WATCH"]
 

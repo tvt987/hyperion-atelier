@@ -4,21 +4,38 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: '/synapse-robotics-ik/',
   plugins: [react()],
+  server: {
+    proxy: {
+      '/api/v1': {
+        target: 'http://127.0.0.1:8062',
+        changeOrigin: true,
+      },
+    },
+  },
   build: {
     target: 'es2022',
     sourcemap: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) {
+          if (id.includes('node_modules/three') || id.includes('node_modules\\three')) {
             return 'three-vendor';
           }
           if (
             id.includes('node_modules/react') ||
+            id.includes('node_modules\\react') ||
             id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/scheduler')
+            id.includes('node_modules\\react-dom') ||
+            id.includes('node_modules/scheduler') ||
+            id.includes('node_modules\\scheduler')
           ) {
             return 'react-vendor';
+          }
+          if (id.includes('/src/graphics/') || id.includes('\\src\\graphics\\')) {
+            return 'graphics-aaa';
+          }
+          if (id.includes('/src/components/') || id.includes('\\src\\components\\')) {
+            return 'workbench-deep';
           }
           if (id.includes('/src/i18n/') || id.includes('\\src\\i18n\\')) {
             return 'i18n-dict';

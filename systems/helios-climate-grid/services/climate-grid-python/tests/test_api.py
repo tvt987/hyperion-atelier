@@ -19,7 +19,7 @@ def test_health_endpoint_ok() -> None:
     data = resp.json()
     assert data["status"] == "ok"
     assert data["service"] == "helios-climate-grid-python"
-    assert data["version"] == "3.0.0"
+    assert data["version"] == "4.0.0"
     assert abs(data["betz_limit"] - 16.0 / 27.0) < 1e-5
     assert abs(data["earth_omega_rad_s"] - 7.2921159e-5) < 1e-10
 

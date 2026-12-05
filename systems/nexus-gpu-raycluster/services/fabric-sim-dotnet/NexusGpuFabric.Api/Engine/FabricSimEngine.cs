@@ -21,7 +21,8 @@ public sealed record NvlinkDomainSpec(
     double IntraLatencyUs,
     double Bf16PeakTflops,
     double HbmCapacityGb,
-    double RackPowerKw
+    double RackPowerKw,
+    double DefaultGpuHourlyUsd
 );
 
 public static class FabricSimEngine
@@ -42,9 +43,30 @@ public static class FabricSimEngine
     public static readonly IReadOnlyDictionary<string, NvlinkDomainSpec> NvlinkDomainSpecs =
         new Dictionary<string, NvlinkDomainSpec>(StringComparer.OrdinalIgnoreCase)
         {
-            ["NVLINK5_NVL72"] = new("NVLINK5_NVL72", 72, 1800.0, 900.0, 0.38, 2500.0, 192.0, 120.0),
-            ["NVLINK4_HGX8"] = new("NVLINK4_HGX8", 8, 900.0, 450.0, 0.65, 989.0, 80.0, 10.2)
+            ["NVLINK5_NVL72"] = new("NVLINK5_NVL72", 72, 1800.0, 900.0, 0.38, 2500.0, 192.0, 120.0, 3.85),
+            ["NVLINK4_HGX8"] = new("NVLINK4_HGX8", 8, 900.0, 450.0, 0.65, 989.0, 80.0, 10.2, 2.45)
         };
+
+    private sealed record FrontierCandidateSpec(
+        string Id,
+        string Label,
+        string Interconnect,
+        string NvlinkDomain,
+        bool Fp8Enabled,
+        bool AutoFailoverEnabled
+    );
+
+    private static readonly FrontierCandidateSpec[] FrontierCandidates =
+    [
+        new("NVL72_XDR_FP8_DRAIN", "NVL72 + IB-XDR + FP8 + AutoDrain", "IB_XDR_800", "NVLINK5_NVL72", true, true),
+        new("NVL72_XDR_BF16_DRAIN", "NVL72 + IB-XDR + BF16 + AutoDrain", "IB_XDR_800", "NVLINK5_NVL72", false, true),
+        new("NVL72_XDR_BF16_STATIC", "NVL72 + IB-XDR + BF16 + Static", "IB_XDR_800", "NVLINK5_NVL72", false, false),
+        new("NVL72_NDR_FP8_DRAIN", "NVL72 + IB-NDR + FP8 + AutoDrain", "IB_NDR_400", "NVLINK5_NVL72", true, true),
+        new("NVL72_ROCE800_FP8_DRAIN", "NVL72 + RoCEv2-800 + FP8 + AutoDrain", "ROCEV2_800", "NVLINK5_NVL72", true, true),
+        new("HGX8_NDR_FP8_DRAIN", "HGX8 + IB-NDR + FP8 + AutoDrain", "IB_NDR_400", "NVLINK4_HGX8", true, true),
+        new("HGX8_ROCE400_BF16_DRAIN", "HGX8 + RoCEv2-400 + BF16 + AutoDrain", "ROCEV2_400", "NVLINK4_HGX8", false, true),
+        new("HGX8_ROCE400_BF16_STATIC", "HGX8 + RoCEv2-400 + BF16 + Static", "ROCEV2_400", "NVLINK4_HGX8", false, false)
+    ];
 
     public static ValidationErrorResponse? ValidateAllReduce(AllReduceRequest req)
     {
@@ -98,10 +120,20 @@ public static class FabricSimEngine
             return new("INVALID_DP", "DataParallel must be between 1 and 2048.", nameof(req.DataParallel));
         }
 
-        long totalGpus = (long)req.TensorParallel * req.PipelineParallel * req.DataParallel;
+        if (req.ContextParallel < 1 || req.ContextParallel > 16)
+        {
+            return new("INVALID_CP", "ContextParallel must be between 1 and 16.", nameof(req.ContextParallel));
+        }
+
+        if (double.IsNaN(req.MoeActiveRatio) || req.MoeActiveRatio < 0.05 || req.MoeActiveRatio > 1.0)
+        {
+            return new("INVALID_MOE_RATIO", "MoeActiveRatio must be between 0.05 and 1.0.", nameof(req.MoeActiveRatio));
+        }
+
+        long totalGpus = (long)req.TensorParallel * req.PipelineParallel * req.DataParallel * req.ContextParallel;
         if (totalGpus < 1 || totalGpus > 32768)
         {
-            return new("INVALID_CLUSTER_SCALE", "Total GPUs (TP * PP * DP) must be between 1 and 32768.", "TotalGpus");
+            return new("INVALID_CLUSTER_SCALE", "Total GPUs (TP * PP * DP * CP) must be between 1 and 32768.", "TotalGpus");
         }
 
         if (req.MicroBatchCount < 1 || req.MicroBatchCount > 1024)
@@ -173,6 +205,50 @@ public static class FabricSimEngine
         return null;
     }
 
+    public static ValidationErrorResponse? ValidatePolicyAb(PolicyAbRequest req)
+    {
+        var baseErr = ValidateStragglerEttr(new StragglerEttrRequest(
+            req.GpuCount, req.BaseStepTimeMs, req.StragglerSeverityPct,
+            req.OpticalFlapRatePerHour, req.MtbfHoursPerGpu, req.CheckpointIntervalMin,
+            req.CheckpointMode, true));
+        if (baseErr is not null)
+        {
+            return baseErr;
+        }
+
+        if (double.IsNaN(req.GpuHourlyRateUsd) || req.GpuHourlyRateUsd < 0.25 || req.GpuHourlyRateUsd > 25.0)
+        {
+            return new("INVALID_GPU_RATE", "GpuHourlyRateUsd must be between 0.25 and 25.0.", nameof(req.GpuHourlyRateUsd));
+        }
+
+        return null;
+    }
+
+    public static ValidationErrorResponse? ValidateFinOpsFrontier(FinOpsFrontierRequest req)
+    {
+        var parErr = ValidateParallelism(new ParallelismMfuRequest(
+            req.ModelParamsBillions, req.TensorParallel, req.PipelineParallel, req.DataParallel,
+            req.MicroBatchCount, req.SeqLength, req.GlobalBatchTokensM,
+            req.Interconnect, req.NvlinkDomain, req.RailOptimized, req.Fp8Enabled, req.OverlapCommEnabled,
+            req.ContextParallel, req.MoeActiveRatio));
+        if (parErr is not null)
+        {
+            return parErr;
+        }
+
+        if (double.IsNaN(req.TargetTokensTrillions) || req.TargetTokensTrillions < 0.1 || req.TargetTokensTrillions > 200.0)
+        {
+            return new("INVALID_TARGET_TOKENS", "TargetTokensTrillions must be between 0.1 and 200.", nameof(req.TargetTokensTrillions));
+        }
+
+        if (double.IsNaN(req.GpuHourlyRateUsd) || req.GpuHourlyRateUsd < 0.25 || req.GpuHourlyRateUsd > 25.0)
+        {
+            return new("INVALID_GPU_RATE", "GpuHourlyRateUsd must be between 0.25 and 25.0.", nameof(req.GpuHourlyRateUsd));
+        }
+
+        return null;
+    }
+
     public static ValidationErrorResponse? ValidateExportNccl(ExportNcclRequest req)
     {
         if (req.GpuCount < 2 || req.GpuCount > 32768)
@@ -180,9 +256,9 @@ public static class FabricSimEngine
             return new("INVALID_GPU_COUNT", "GpuCount must be between 2 and 32768.", nameof(req.GpuCount));
         }
 
-        if (req.TensorParallel < 1 || req.PipelineParallel < 1 || req.DataParallel < 1)
+        if (req.TensorParallel < 1 || req.PipelineParallel < 1 || req.DataParallel < 1 || req.ContextParallel < 1)
         {
-            return new("INVALID_PARALLELISM", "TP, PP, and DP must each be >= 1.", "Parallelism");
+            return new("INVALID_PARALLELISM", "TP, PP, DP, and CP must each be >= 1.", "Parallelism");
         }
 
         if (!InterconnectSpecs.ContainsKey(req.Interconnect))
@@ -232,8 +308,10 @@ public static class FabricSimEngine
                 gpus,
                 Round(pt.RingTotalLatencyMs, 4),
                 Round(pt.TreeTotalLatencyMs, 4),
+                Round(pt.HierarchicalTotalLatencyMs, 4),
                 Round(pt.RingBusBwGbs, 2),
                 Round(pt.TreeBusBwGbs, 2),
+                Round(pt.HierarchicalBusBwGbs, 2),
                 pt.RecommendedAlgorithm));
         }
 
@@ -257,7 +335,13 @@ public static class FabricSimEngine
             Round(single.TreeTotalLatencyMs, 4),
             Round(single.TreeAlgoBwGbs, 2),
             Round(single.TreeBusBwGbs, 2),
+            Round(single.HierarchicalLatencyTermMs, 4),
+            Round(single.HierarchicalBandwidthTermMs, 4),
+            Round(single.HierarchicalTotalLatencyMs, 4),
+            Round(single.HierarchicalAlgoBwGbs, 2),
+            Round(single.HierarchicalBusBwGbs, 2),
             single.RecommendedAlgorithm,
+            single.OptimalWithNvlsAlgorithm,
             Round(single.SpeedupPct, 2),
             curve);
     }
@@ -275,7 +359,13 @@ public static class FabricSimEngine
         double TreeTotalLatencyMs,
         double TreeAlgoBwGbs,
         double TreeBusBwGbs,
+        double HierarchicalLatencyTermMs,
+        double HierarchicalBandwidthTermMs,
+        double HierarchicalTotalLatencyMs,
+        double HierarchicalAlgoBwGbs,
+        double HierarchicalBusBwGbs,
         string RecommendedAlgorithm,
+        string OptimalWithNvlsAlgorithm,
         double SpeedupPct
     );
 
@@ -302,11 +392,14 @@ public static class FabricSimEngine
         double msgGb = messageSizeMb / 1024.0;
         double ringFactor = 2.0 * (gpuCount - 1.0) / gpuCount;
         double nvEffGbs = nv.UnidirectionalGbs * 0.92;
+        double nvlsGain = nv.DomainSize == 72 ? 1.18 : 1.02;
 
         double ringLatencyTermMs;
         double ringBandwidthTermMs;
         double treeLatencyTermMs;
         double treeBandwidthTermMs;
+        double hierarchicalLatencyTermMs;
+        double hierarchicalBandwidthTermMs;
 
         if (effectiveDomainCount == 1)
         {
@@ -318,6 +411,9 @@ public static class FabricSimEngine
             double treeLocalDepth = Math.Ceiling(Math.Log2(Math.Max(2, localGroupSize)));
             treeLatencyTermMs = (2.0 * treeLocalDepth * nv.IntraLatencyUs * 1.15) / 1000.0;
             treeBandwidthTermMs = intraBwMs * 1.04;
+
+            hierarchicalLatencyTermMs = (2.0 * nv.IntraLatencyUs * (nv.DomainSize == 72 ? 2.4 : 3.2)) / 1000.0;
+            hierarchicalBandwidthTermMs = (intraBwMs / nvlsGain) * 0.92;
         }
         else
         {
@@ -330,17 +426,25 @@ public static class FabricSimEngine
 
             treeLatencyTermMs = (2.0 * interTreeDepth * effAlphaInterUs * 1.18 + 2.0 * localDepth * nv.IntraLatencyUs) / 1000.0;
             treeBandwidthTermMs = ((interFactor * msgGb / (effInterGbs * 0.96)) + (msgGb / nvEffGbs) * 0.52) * 1000.0;
+
+            double sharpInterBoost = ic.IsRoce ? 1.01 : 1.12;
+            hierarchicalLatencyTermMs = (2.0 * interTreeDepth * effAlphaInterUs * 1.04 + 2.0 * nv.IntraLatencyUs * (nv.DomainSize == 72 ? 2.1 : 3.0)) / 1000.0;
+            hierarchicalBandwidthTermMs = ((interFactor * msgGb / (effInterGbs * sharpInterBoost)) + (msgGb / (nvEffGbs * nvlsGain)) * 0.36) * 1000.0;
         }
 
         double ringTotalMs = Math.Max(0.0001, ringLatencyTermMs + ringBandwidthTermMs);
         double treeTotalMs = Math.Max(0.0001, treeLatencyTermMs + treeBandwidthTermMs);
+        double hierTotalMs = Math.Max(0.0001, hierarchicalLatencyTermMs + hierarchicalBandwidthTermMs);
 
         double ringAlgoBw = msgGb / (ringTotalMs / 1000.0);
         double ringBusBw = ringFactor * ringAlgoBw;
         double treeAlgoBw = msgGb / (treeTotalMs / 1000.0);
         double treeBusBw = ringFactor * treeAlgoBw;
+        double hierAlgoBw = msgGb / (hierTotalMs / 1000.0);
+        double hierBusBw = ringFactor * hierAlgoBw;
 
         string winner = treeTotalMs < ringTotalMs ? "DOUBLE_BINARY_TREE" : "RING";
+        string optNvls = (hierTotalMs < ringTotalMs && hierTotalMs < treeTotalMs) ? "HIERARCHICAL_NVLS" : winner;
         double slower = Math.Max(ringTotalMs, treeTotalMs);
         double faster = Math.Min(ringTotalMs, treeTotalMs);
         double speedupPct = ((slower - faster) / slower) * 100.0;
@@ -358,7 +462,13 @@ public static class FabricSimEngine
             treeTotalMs,
             treeAlgoBw,
             treeBusBw,
+            hierarchicalLatencyTermMs,
+            hierarchicalBandwidthTermMs,
+            hierTotalMs,
+            hierAlgoBw,
+            hierBusBw,
             winner,
+            optNvls,
             speedupPct);
     }
 
@@ -367,59 +477,69 @@ public static class FabricSimEngine
         var ic = InterconnectSpecs[req.Interconnect];
         var nv = NvlinkDomainSpecs[req.NvlinkDomain];
 
-        int totalGpus = req.TensorParallel * req.PipelineParallel * req.DataParallel;
+        int tp = Math.Max(1, req.TensorParallel);
+        int pp = Math.Max(1, req.PipelineParallel);
+        int dp = Math.Max(1, req.DataParallel);
+        int cp = Math.Max(1, req.ContextParallel);
+        double moeActiveRatio = Math.Clamp(req.MoeActiveRatio, 0.05, 1.0);
+        int totalGpus = tp * pp * dp * cp;
+        double activeParamsBillions = req.ModelParamsBillions * moeActiveRatio;
         double gpuPeakTflops = nv.Bf16PeakTflops * (req.Fp8Enabled ? 1.65 : 1.0);
 
-        double flopsPerStep = 6.0 * req.ModelParamsBillions * 1e9 * (req.GlobalBatchTokensM * 1e6) * (1.0 + 0.000012 * req.SeqLength);
+        double flopsPerStep = 6.0 * activeParamsBillions * 1e9 * (req.GlobalBatchTokensM * 1e6) * (1.0 + 0.000012 * req.SeqLength);
         double idealComputeMs = (flopsPerStep / (totalGpus * gpuPeakTflops * 1e12)) * 1000.0;
         double kernelComputeMs = idealComputeMs / 0.78;
 
-        double ppBubbleRatio = req.PipelineParallel > 1
-            ? (req.PipelineParallel - 1.0) / (req.PipelineParallel - 1.0 + req.MicroBatchCount * 1.5)
+        double ppBubbleRatio = pp > 1
+            ? (pp - 1.0) / (pp - 1.0 + req.MicroBatchCount * 1.5)
             : 0.0;
         double ppBubbleMs = kernelComputeMs * ppBubbleRatio;
 
         double congestionFactor = Math.Max(0.25, 1.0 - ic.BaseCongestionOverhead);
         double effInterGbs = Math.Max(4.0, ic.RailBandwidthGbs * congestionFactor * (req.RailOptimized ? 1.0 : 0.78));
 
-        bool tpCrossesNvlink = req.TensorParallel > nv.DomainSize;
+        bool tpCrossesNvlink = tp > nv.DomainSize;
         double tpBwGbs = tpCrossesNvlink ? effInterGbs * 0.90 : nv.UnidirectionalGbs * 0.88;
-        double tpVolumeGb = req.ModelParamsBillions * 0.042 * (req.SeqLength / 8192.0) * (req.Fp8Enabled ? 0.55 : 1.0);
-        double tpRawCommMs = req.TensorParallel > 1
-            ? ((2.0 * (req.TensorParallel - 1.0) / req.TensorParallel) * tpVolumeGb / tpBwGbs) * 1000.0
+        double tpVolumeGb = activeParamsBillions * 0.042 * (req.SeqLength / 8192.0) * (req.Fp8Enabled ? 0.55 : 1.0);
+        double tpRawCommMs = tp > 1
+            ? ((2.0 * (tp - 1.0) / tp) * tpVolumeGb / tpBwGbs) * 1000.0
             : 0.0;
         double tpExposedCommMs = tpRawCommMs * (req.OverlapCommEnabled ? 0.55 : 1.0);
 
-        double ppP2pMs = req.PipelineParallel > 1
-            ? ((req.ModelParamsBillions * 0.006 * (req.SeqLength / 8192.0) * (req.Fp8Enabled ? 0.55 : 1.0)) / effInterGbs) * 1000.0 * (req.OverlapCommEnabled ? 0.35 : 1.0)
+        double ppP2pMs = pp > 1
+            ? ((activeParamsBillions * 0.006 * (req.SeqLength / 8192.0) * (req.Fp8Enabled ? 0.55 : 1.0)) / effInterGbs) * 1000.0 * (req.OverlapCommEnabled ? 0.35 : 1.0)
             : 0.0;
 
         double dpExposedCommMs = 0.0;
-        if (req.DataParallel > 1)
+        if (dp > 1)
         {
-            double dpPayloadGb = (2.0 * req.ModelParamsBillions) / (req.TensorParallel * req.PipelineParallel);
+            double dpPayloadGb = (2.0 * req.ModelParamsBillions) / (tp * pp);
             double dpPayloadMb = Math.Max(1.0, dpPayloadGb * 1024.0);
-            var dpAllReduce = ComputeAllReducePoint(
-                req.DataParallel,
-                dpPayloadMb,
-                ic,
-                nv,
-                req.RailOptimized,
-                0.03);
+            var dpAllReduce = ComputeAllReducePoint(dp, dpPayloadMb, ic, nv, req.RailOptimized, 0.03);
             double dpRawCommMs = Math.Min(dpAllReduce.RingTotalLatencyMs, dpAllReduce.TreeTotalLatencyMs);
             dpExposedCommMs = dpRawCommMs * (req.OverlapCommEnabled ? 0.28 : 1.0);
         }
 
-        double stepTimeMs = kernelComputeMs + ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs;
+        double cpExposedCommMs = 0.0;
+        if (cp > 1)
+        {
+            bool cpWithinNvlink = tp * cp <= nv.DomainSize;
+            double cpBwGbs = cpWithinNvlink ? nv.UnidirectionalGbs * 0.85 : effInterGbs * 0.90;
+            double cpKvGb = activeParamsBillions * 0.011 * (req.SeqLength / 8192.0) * (req.Fp8Enabled ? 0.55 : 1.0);
+            double cpRawMs = ((2.0 * (cp - 1.0) / cp) * cpKvGb / cpBwGbs) * 1000.0;
+            cpExposedCommMs = cpRawMs * (req.OverlapCommEnabled ? 0.32 : 1.0);
+        }
+
+        double stepTimeMs = kernelComputeMs + ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs + cpExposedCommMs;
         double achievedTflops = (flopsPerStep / (stepTimeMs / 1000.0)) / (totalGpus * 1e12);
         double mfuPct = Math.Clamp((achievedTflops / gpuPeakTflops) * 100.0, 1.0, 95.0);
         double tokensPerSec = (req.GlobalBatchTokensM * 1e6) / (stepTimeMs / 1000.0);
-        double commOverheadPct = ((ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs) / stepTimeMs) * 100.0;
+        double commOverheadPct = ((ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs + cpExposedCommMs) / stepTimeMs) * 100.0;
 
-        double paramsPerRankB = req.ModelParamsBillions / (req.TensorParallel * req.PipelineParallel);
+        double paramsPerRankB = req.ModelParamsBillions / (tp * pp);
         double weightsAndGradsGb = paramsPerRankB * (req.Fp8Enabled ? 3.0 : 4.0);
-        double optimizerShardedGb = (paramsPerRankB * 12.0) / Math.Max(1, req.DataParallel);
-        double activationsGb = Math.Max(4.0, (req.SeqLength / 8192.0) * (req.ModelParamsBillions / 40.0) / Math.Max(1, req.TensorParallel));
+        double optimizerShardedGb = (paramsPerRankB * 12.0) / Math.Max(1, dp * cp);
+        double activationsGb = Math.Max(4.0, (req.SeqLength / 8192.0) * (req.ModelParamsBillions / 40.0) / Math.Max(1, tp * cp));
         double vramPerGpuGb = weightsAndGradsGb + optimizerShardedGb + activationsGb;
         bool vramFitsHbm = vramPerGpuGb <= nv.HbmCapacityGb;
 
@@ -448,9 +568,11 @@ public static class FabricSimEngine
         return new ParallelismMfuResponse(
             totalGpus,
             Round(req.ModelParamsBillions, 2),
-            req.TensorParallel,
-            req.PipelineParallel,
-            req.DataParallel,
+            Round(activeParamsBillions, 2),
+            tp,
+            pp,
+            dp,
+            cp,
             Round(gpuPeakTflops, 1),
             Round(achievedTflops, 1),
             Round(mfuPct, 2),
@@ -462,6 +584,7 @@ public static class FabricSimEngine
             Round(tpExposedCommMs, 2),
             Round(ppP2pMs, 2),
             Round(dpExposedCommMs, 2),
+            Round(cpExposedCommMs, 2),
             Round(commOverheadPct, 2),
             tpCrossesNvlink,
             Round(vramPerGpuGb, 2),
@@ -549,6 +672,149 @@ public static class FabricSimEngine
             req.AutoFailoverEnabled,
             healthTier,
             curve);
+    }
+
+    public static PolicyAbResponse SimulatePolicyAbComparison(PolicyAbRequest req)
+    {
+        var staticBarrier = SimulateStragglerEttr(new StragglerEttrRequest(
+            req.GpuCount, req.BaseStepTimeMs, req.StragglerSeverityPct, req.OpticalFlapRatePerHour,
+            req.MtbfHoursPerGpu, req.CheckpointIntervalMin, req.CheckpointMode, false));
+
+        var autoFailover = SimulateStragglerEttr(new StragglerEttrRequest(
+            req.GpuCount, req.BaseStepTimeMs, req.StragglerSeverityPct, req.OpticalFlapRatePerHour,
+            req.MtbfHoursPerGpu, req.CheckpointIntervalMin, req.CheckpointMode, true));
+
+        double ettrDelta = Round(autoFailover.GoodputEttrPct - staticBarrier.GoodputEttrPct, 2);
+        double safeMfu = Math.Clamp(req.NominalMfuPct, 1.0, 95.0);
+        double effMfuStatic = Round(safeMfu * (staticBarrier.GoodputEttrPct / 100.0), 2);
+        double effMfuFailover = Round(safeMfu * (autoFailover.GoodputEttrPct / 100.0), 2);
+        double mfuDelta = Round(effMfuFailover - effMfuStatic, 2);
+        double savedGpuHrsDay = Round(req.GpuCount * 24.0 * Math.Max(0.0, ettrDelta / 100.0), 1);
+        double savedUsdDay = Round(savedGpuHrsDay * Math.Max(0.1, req.GpuHourlyRateUsd), 2);
+        double recoverySpeedup = Round(staticBarrier.RecoveryDowntimeMin / Math.Max(0.1, autoFailover.RecoveryDowntimeMin), 2);
+
+        return new PolicyAbResponse(
+            staticBarrier,
+            autoFailover,
+            ettrDelta,
+            effMfuStatic,
+            effMfuFailover,
+            mfuDelta,
+            savedGpuHrsDay,
+            savedUsdDay,
+            recoverySpeedup);
+    }
+
+    public static FinOpsFrontierResponse SimulateFinOpsFrontier(FinOpsFrontierRequest req)
+    {
+        var nv = NvlinkDomainSpecs[req.NvlinkDomain];
+        double safeRate = Math.Clamp(req.GpuHourlyRateUsd, 0.25, 25.0);
+        double safePowerRate = Math.Clamp(req.PowerCostPerKwhUsd, 0.01, 0.6);
+        double safePue = Math.Clamp(req.Pue, 1.02, 2.0);
+        double safeTargetT = Math.Clamp(req.TargetTokensTrillions, 0.1, 200.0);
+
+        var par = SimulateParallelismMfu(new ParallelismMfuRequest(
+            req.ModelParamsBillions, req.TensorParallel, req.PipelineParallel, req.DataParallel,
+            req.MicroBatchCount, req.SeqLength, req.GlobalBatchTokensM,
+            req.Interconnect, req.NvlinkDomain, req.RailOptimized, req.Fp8Enabled, req.OverlapCommEnabled,
+            req.ContextParallel, req.MoeActiveRatio));
+
+        var ettr = SimulateStragglerEttr(new StragglerEttrRequest(
+            Math.Max(8, par.TotalGpus), Math.Max(10.0, par.StepTimeMs),
+            req.StragglerSeverityPct, req.OpticalFlapRatePerHour, req.MtbfHoursPerGpu,
+            req.CheckpointIntervalMin, req.CheckpointMode, req.AutoFailoverEnabled));
+
+        double effectiveTokensPerSec = Math.Max(1.0, par.TokensPerSec * (ettr.GoodputEttrPct / 100.0));
+        double clusterHourlyComputeUsd = par.TotalGpus * safeRate;
+        double clusterPowerKw = ((double)par.TotalGpus / nv.DomainSize) * nv.RackPowerKw * safePue;
+        double clusterHourlyPowerUsd = clusterPowerKw * safePowerRate;
+        double clusterHourlyTotalUsd = clusterHourlyComputeUsd + clusterHourlyPowerUsd;
+        double effectiveHourlyUsdPerGpu = clusterHourlyTotalUsd / Math.Max(1, par.TotalGpus);
+
+        double costPerMillionTokensUsd = ((clusterHourlyTotalUsd / 3600.0) / effectiveTokensPerSec) * 1_000_000.0;
+        double idealCostPerMillionTokensUsd = ((clusterHourlyTotalUsd / 3600.0) / Math.Max(1.0, par.TokensPerSec)) * 1_000_000.0;
+
+        double stragglerWastePct = Math.Clamp(100.0 - ettr.GoodputEttrPct, 0.0, 95.0);
+        double stragglerWasteUsdPerHour = clusterHourlyTotalUsd * (stragglerWastePct / 100.0);
+        double stragglerWasteUsdPerDay = stragglerWasteUsdPerHour * 24.0;
+        double totalRunHours = (safeTargetT * 1e12) / effectiveTokensPerSec / 3600.0;
+        double totalRunDays = totalRunHours / 24.0;
+        double totalRunCostUsd = totalRunHours * clusterHourlyTotalUsd;
+
+        var rawPoints = new List<FinOpsFrontierPoint>(FrontierCandidates.Length);
+        foreach (var cand in FrontierCandidates)
+        {
+            var cNv = NvlinkDomainSpecs[cand.NvlinkDomain];
+            double cRate = string.Equals(cand.NvlinkDomain, req.NvlinkDomain, StringComparison.OrdinalIgnoreCase)
+                ? safeRate
+                : cNv.DefaultGpuHourlyUsd;
+
+            var cPar = SimulateParallelismMfu(new ParallelismMfuRequest(
+                req.ModelParamsBillions, req.TensorParallel, req.PipelineParallel, req.DataParallel,
+                req.MicroBatchCount, req.SeqLength, req.GlobalBatchTokensM,
+                cand.Interconnect, cand.NvlinkDomain, req.RailOptimized, cand.Fp8Enabled, req.OverlapCommEnabled,
+                req.ContextParallel, req.MoeActiveRatio));
+
+            var cEttr = SimulateStragglerEttr(new StragglerEttrRequest(
+                Math.Max(8, cPar.TotalGpus), Math.Max(10.0, cPar.StepTimeMs),
+                req.StragglerSeverityPct, req.OpticalFlapRatePerHour, req.MtbfHoursPerGpu,
+                req.CheckpointIntervalMin, req.CheckpointMode, cand.AutoFailoverEnabled));
+
+            double cEffTok = Math.Max(1.0, cPar.TokensPerSec * (cEttr.GoodputEttrPct / 100.0));
+            double cPowerKw = ((double)cPar.TotalGpus / cNv.DomainSize) * cNv.RackPowerKw * safePue;
+            double cHourly = cPar.TotalGpus * cRate + cPowerKw * safePowerRate;
+            double cCostPerM = ((cHourly / 3600.0) / cEffTok) * 1_000_000.0;
+
+            rawPoints.Add(new FinOpsFrontierPoint(
+                cand.Id,
+                cand.Label,
+                cand.Interconnect,
+                cand.NvlinkDomain,
+                cand.Fp8Enabled,
+                cand.AutoFailoverEnabled,
+                Round(cCostPerM, 4),
+                Round(cEffTok, 1),
+                cEttr.GoodputEttrPct,
+                cPar.MfuPct,
+                Round(cHourly, 2),
+                cPar.VramFitsHbm,
+                false));
+        }
+
+        var frontierPoints = new List<FinOpsFrontierPoint>(rawPoints.Count);
+        foreach (var pt in rawPoints)
+        {
+            bool dominated = rawPoints.Any(other =>
+                !string.Equals(other.Id, pt.Id, StringComparison.Ordinal) &&
+                other.VramFitsHbm &&
+                other.CostPerMillionTokensUsd <= pt.CostPerMillionTokensUsd &&
+                other.EffectiveTokensPerSec >= pt.EffectiveTokensPerSec &&
+                (other.CostPerMillionTokensUsd < pt.CostPerMillionTokensUsd ||
+                 other.EffectiveTokensPerSec > pt.EffectiveTokensPerSec));
+
+            frontierPoints.Add(pt with { IsParetoOptimal = pt.VramFitsHbm && !dominated });
+        }
+
+        return new FinOpsFrontierResponse(
+            par.TotalGpus,
+            Round(effectiveTokensPerSec, 1),
+            Round(clusterPowerKw, 2),
+            Round(clusterHourlyComputeUsd, 2),
+            Round(clusterHourlyPowerUsd, 2),
+            Round(clusterHourlyTotalUsd, 2),
+            Round(effectiveHourlyUsdPerGpu, 3),
+            Round(costPerMillionTokensUsd, 4),
+            Round(idealCostPerMillionTokensUsd, 4),
+            Round(stragglerWastePct, 2),
+            Round(stragglerWasteUsdPerHour, 2),
+            Round(stragglerWasteUsdPerDay, 2),
+            Round(totalRunHours, 1),
+            Round(totalRunDays, 2),
+            Round(totalRunCostUsd, 2),
+            ettr.GoodputEttrPct,
+            par.MfuPct,
+            par.VramFitsHbm,
+            frontierPoints);
     }
 
     private sealed record EttrCoreMetrics(
@@ -652,6 +918,8 @@ public static class FabricSimEngine
         var ic = InterconnectSpecs[req.Interconnect];
         var nv = NvlinkDomainSpecs[req.NvlinkDomain];
         string safeName = SanitizeClusterName(req.ClusterName);
+        int cp = Math.Max(1, req.ContextParallel);
+        string k8sName = safeName.ToLowerInvariant().Replace('_', '-');
 
         var sim = SimulateAllReduce(new AllReduceRequest(
             req.GpuCount,
@@ -667,12 +935,12 @@ public static class FabricSimEngine
         bool isAsync = string.Equals(req.CheckpointMode, "ASYNC_IN_MEMORY", StringComparison.OrdinalIgnoreCase);
 
         var envSb = new StringBuilder();
-        envSb.AppendLine("# Nexus GPU RayCluster v3.0 — Production NCCL 2.21+ Fabric Profile");
+        envSb.AppendLine("# Nexus GPU RayCluster v4.0 — Production NCCL 2.23+ Fabric Profile");
         envSb.AppendLine(FormattableString.Invariant($"# Cluster: {safeName} | GPUs: {req.GpuCount} | Fabric: {ic.Id} | Domain: {nv.Id}"));
         envSb.AppendLine(FormattableString.Invariant($"export NCCL_ALGO={ncclAlgo}"));
         envSb.AppendLine("export NCCL_PROTO=Simple");
         envSb.AppendLine(FormattableString.Invariant($"export NCCL_NVLS_ENABLE={(nv.DomainSize == 72 ? 1 : 0)}"));
-        envSb.AppendLine(FormattableString.Invariant($"export NCCL_IB_DISABLE=0"));
+        envSb.AppendLine("export NCCL_IB_DISABLE=0");
         envSb.AppendLine(FormattableString.Invariant($"export NCCL_IB_GID_INDEX={(ic.IsRoce ? 3 : 0)}"));
         envSb.AppendLine(FormattableString.Invariant($"export NCCL_IB_TC={(ic.IsRoce ? 106 : 0)}"));
         envSb.AppendLine(FormattableString.Invariant($"export NCCL_IB_SL={(ic.IsRoce ? 3 : 0)}"));
@@ -705,24 +973,61 @@ public static class FabricSimEngine
         slurmSb.AppendLine(FormattableString.Invariant($"    --tensor-model-parallel-size={req.TensorParallel} \\"));
         slurmSb.AppendLine(FormattableString.Invariant($"    --pipeline-model-parallel-size={req.PipelineParallel} \\"));
         slurmSb.AppendLine(FormattableString.Invariant($"    --data-parallel-size={req.DataParallel} \\"));
+        slurmSb.AppendLine(FormattableString.Invariant($"    --context-parallel-size={cp} \\"));
         slurmSb.AppendLine(FormattableString.Invariant($"    --checkpoint-backend={(isAsync ? "async-dram-nvme" : "sync-nfs")} \\"));
         slurmSb.AppendLine(FormattableString.Invariant($"    --straggler-auto-drain={(req.AutoFailoverEnabled ? "true" : "false")}"));
 
+        var volcanoSb = new StringBuilder();
+        volcanoSb.AppendLine("apiVersion: batch.volcano.sh/v1alpha1");
+        volcanoSb.AppendLine("kind: Job");
+        volcanoSb.AppendLine("metadata:");
+        volcanoSb.AppendLine(FormattableString.Invariant($"  name: {k8sName}"));
+        volcanoSb.AppendLine("  namespace: nexus-superpod-training");
+        volcanoSb.AppendLine("  labels:");
+        volcanoSb.AppendLine("    app.kubernetes.io/managed-by: nexus-gpu-raycluster-v4");
+        volcanoSb.AppendLine(FormattableString.Invariant($"    nexus.ai/nvlink-domain: {nv.Id.ToLowerInvariant().Replace('_', '-')}"));
+        volcanoSb.AppendLine(FormattableString.Invariant($"    nexus.ai/rdma-fabric: {ic.Id.ToLowerInvariant().Replace('_', '-')}"));
+        volcanoSb.AppendLine("spec:");
+        volcanoSb.AppendLine(FormattableString.Invariant($"  minAvailable: {nodeCount}"));
+        volcanoSb.AppendLine("  schedulerName: volcano");
+        volcanoSb.AppendLine("  queue: superpod-priority");
+        volcanoSb.AppendLine("  policies:");
+        volcanoSb.AppendLine("    - event: PodEvicted");
+        volcanoSb.AppendLine(FormattableString.Invariant($"      action: {(req.AutoFailoverEnabled ? "RestartTask" : "RestartJob")}"));
+        volcanoSb.AppendLine("    - event: TaskCompleted");
+        volcanoSb.AppendLine("      action: CompleteJob");
+        volcanoSb.AppendLine("  tasks:");
+        volcanoSb.AppendLine("    - name: megatron-worker");
+        volcanoSb.AppendLine(FormattableString.Invariant($"      replicas: {nodeCount}"));
+        volcanoSb.AppendLine("      template:");
+        volcanoSb.AppendLine("        spec:");
+        volcanoSb.AppendLine(FormattableString.Invariant($"          restartPolicy: {(req.AutoFailoverEnabled ? "OnFailure" : "Never")}"));
+        volcanoSb.AppendLine("          containers:");
+        volcanoSb.AppendLine("            - name: trainer");
+        volcanoSb.AppendLine("              image: nvcr.io/nvidia/pytorch:25.02-py3");
+        volcanoSb.AppendLine("              resources:");
+        volcanoSb.AppendLine("                limits:");
+        volcanoSb.AppendLine(FormattableString.Invariant($"                  nvidia.com/gpu: \"{gpusPerNode}\""));
+        volcanoSb.AppendLine("                  rdma/rdma_shared_device_a: \"1\"");
+
+        double projectedBusBw = sim.RecommendedAlgorithm == "DOUBLE_BINARY_TREE" ? sim.TreeBusBwGbs : sim.RingBusBwGbs;
         var manifestObj = new
         {
-            schema = "nexus.gpu.raycluster/v3.0",
+            schema = "nexus.gpu.raycluster/v4.0",
             clusterName = safeName,
             gpuCount = req.GpuCount,
             nodeCount,
             gpusPerNode,
-            parallelism = new { tp = req.TensorParallel, pp = req.PipelineParallel, dp = req.DataParallel },
+            parallelism = new { tp = req.TensorParallel, pp = req.PipelineParallel, dp = req.DataParallel, cp },
             fabric = new
             {
                 interconnect = ic.Id,
                 nvlinkDomain = nv.Id,
                 railOptimized = req.RailOptimized,
                 recommendedCollective = sim.RecommendedAlgorithm,
-                projectedBusBwGbs = sim.RecommendedAlgorithm == "DOUBLE_BINARY_TREE" ? sim.TreeBusBwGbs : sim.RingBusBwGbs
+                optimalWithNvls = sim.OptimalWithNvlsAlgorithm,
+                projectedBusBwGbs = projectedBusBw,
+                hierarchicalBusBwGbs = sim.HierarchicalBusBwGbs
             },
             resilience = new
             {
@@ -733,16 +1038,27 @@ public static class FabricSimEngine
 
         string manifestJson = JsonSerializer.Serialize(manifestObj, IndentedJsonOptions);
 
+        var auditSb = new StringBuilder();
+        auditSb.AppendLine("# NEXUS GPU RAYCLUSTER v4.0 — SUPERPOD ARCHITECTURE AUDIT REPORT");
+        auditSb.AppendLine();
+        auditSb.AppendLine(FormattableString.Invariant($"- **Cluster Identifier:** `{safeName}`"));
+        auditSb.AppendLine(FormattableString.Invariant($"- **Topology Scale:** {req.GpuCount} GPUs ({nodeCount} nodes x {gpusPerNode} GPUs/node)"));
+        auditSb.AppendLine(FormattableString.Invariant($"- **Parallelism Mesh:** TP={req.TensorParallel} x PP={req.PipelineParallel} x DP={req.DataParallel} x CP={cp}"));
+        auditSb.AppendLine(FormattableString.Invariant($"- **Recommended Collective:** {sim.RecommendedAlgorithm} (NVLS Optimal: {sim.OptimalWithNvlsAlgorithm})"));
+        auditSb.AppendLine(FormattableString.Invariant($"- **Projected AllReduce BusBW:** {projectedBusBw:F2} GB/s (NVLS Hierarchical: {sim.HierarchicalBusBwGbs:F2} GB/s)"));
+
         return new ExportNcclResponse(
             safeName,
             sim.RecommendedAlgorithm,
             envSb.ToString(),
             slurmSb.ToString(),
+            volcanoSb.ToString(),
             manifestJson,
+            auditSb.ToString(),
             nodeCount,
             gpusPerNode);
     }
 
-    private static double Round(double value, int digits) =>
+    internal static double Round(double value, int digits) =>
         Math.Round(value, digits, MidpointRounding.AwayFromZero);
 }

@@ -1,9 +1,10 @@
 openapi: "3.1.0"
 info:
-  title: "Echo Sonar v3.0 — Deep-Sea Acoustics & Multibeam AUV API"
-  version: "3.0.0"
+  title: "Echo Sonar v4.0 — Deep-Sea Acoustics & Multibeam AUV API"
+  version: "4.0.0"
   description: >
-    Deterministic underwater acoustics, SOFAR acoustic ray-tracing, Thorp (1967)
+    Deterministic underwater acoustics, Mackenzie (1981) + canonical Munk (1974) SSP,
+    SOFAR acoustic ray-tracing, target beacon hit/shadow evaluator, Thorp (1967)
     active sonar budget, and multibeam AUV bathymetric swath survey API.
   license:
     name: "MIT"

@@ -2,35 +2,79 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import {
   exportNcclManifest,
   simulateAllReduce,
+  simulateFinOpsFrontier,
   simulateParallelismMfu,
-  simulateStragglerEttr,
+  simulatePolicyAbComparison,
   type AllReduceRequest,
+  type ExtendedCollectiveAlgo,
+  type FinOpsFrontierRequest,
   type ParallelismMfuRequest,
   type StragglerEttrRequest,
 } from "./engine/fabricEngine";
+import {
+  buildNcclFlamegraph,
+  DEFAULT_STRAGGLER_BLADE_ID,
+  evaluateCollectiveForReplay,
+  evaluateStepReplay,
+  type BladeFaultType,
+} from "./engine/clusterTopologyEngine";
+import { probeBackendMode, type ApiRuntimeMode } from "./engine/apiClient";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
-import type { CameraPreset, CollectiveVisualMode } from "./components/SuperPodFabric3D";
+import type {
+  CameraPreset,
+  HallLightingMode,
+  PickedHardwareTarget,
+} from "./components/SuperPodFabric3D";
+import type { InspectorTabId } from "./components/NocInspectorDrawer";
 
 const SuperPodFabric3D = lazy(() => import("./components/SuperPodFabric3D"));
-const AllReduceLabTab = lazy(() => import("./components/AllReduceLabTab"));
-const ParallelismEttrTab = lazy(() => import("./components/ParallelismEttrTab"));
-const NcclExportTab = lazy(() => import("./components/NcclExportTab"));
+const TopologyHierarchyRail = lazy(() => import("./components/TopologyHierarchyRail"));
+const NcclFlamegraphDock = lazy(() => import("./components/NcclFlamegraphDock"));
+const NocInspectorDrawer = lazy(() => import("./components/NocInspectorDrawer"));
 
-type TabId = "superpod" | "allreduce" | "parallelism" | "export";
-const TAB_ORDER: readonly TabId[] = ["superpod", "allreduce", "parallelism", "export"];
+const INSPECTOR_TABS: readonly InspectorTabId[] = [
+  "chaos",
+  "collectives",
+  "policy",
+  "finops",
+  "export",
+];
+const LIGHTING_CYCLE: readonly HallLightingMode[] = ["CRYO_OPS", "THERMAL_IR", "SERVICE_BAY"];
 
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
-  const [activeTab, setActiveTab] = useState<TabId>("superpod");
+  const [apiMode, setApiMode] = useState<ApiRuntimeMode>("DETERMINISTIC_TWIN");
   const [showShortcuts, setShowShortcuts] = useState(false);
 
-  // 3D Viewport controls
+  // Persistent NOC War-Room Dock State (3D Canvas NEVER unmounts!)
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [rightWide, setRightWide] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTabId>("chaos");
+
+  // 3D Stage & Inspection State
   const [isPlaying, setIsPlaying] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("SUPERPOD");
   const [resetSignal, setResetSignal] = useState(0);
-  const [collectiveMode, setCollectiveMode] = useState<CollectiveVisualMode>("AUTO");
+  const [lightingMode, setLightingMode] = useState<HallLightingMode>("CRYO_OPS");
+  const [cutawayEnabled, setCutawayEnabled] = useState(false);
+  const [activeAlgo, setActiveAlgo] = useState<ExtendedCollectiveAlgo>("RING");
 
-  // Shared Fabric Simulation State
+  // 72-Blade / Optical Link Selection & Chaos State
+  const [selectedBladeId, setSelectedBladeId] = useState<string | null>(DEFAULT_STRAGGLER_BLADE_ID);
+  const [selectedRackIndex, setSelectedRackIndex] = useState<number | null>(2);
+  const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
+  const [injectedFaults, setInjectedFaults] = useState<Record<string, BladeFaultType>>({
+    [DEFAULT_STRAGGLER_BLADE_ID]: "THERMAL_THROTTLE_89C",
+  });
+  const [injectedLinkFlaps, setInjectedLinkFlaps] = useState<Record<string, boolean>>({});
+
+  // Deterministic Training-Step Seed Replay Scrubber (Step 0..1000)
+  const [replaySeed, setReplaySeed] = useState(42);
+  const [replayStep, setReplayStep] = useState(215);
+  const [stepAutoPlay, setStepAutoPlay] = useState(false);
+
+  // Distributed Fabric, 4D Parallelism, Policy A/B, & FinOps Simulation State
   const [allReduceReq, setAllReduceReq] = useState<AllReduceRequest>({
     gpuCount: 512,
     messageSizeMb: 256,
@@ -45,13 +89,15 @@ export default function App() {
     tensorParallel: 8,
     pipelineParallel: 8,
     dataParallel: 8,
+    contextParallel: 1,
+    moeActiveRatio: 1.0,
     microBatchCount: 64,
     seqLength: 8192,
     globalBatchTokensM: 16,
     interconnect: "IB_XDR_800",
     nvlinkDomain: "NVLINK5_NVL72",
     railOptimized: true,
-    fp8Enabled: false,
+    fp8Enabled: true,
     overlapCommEnabled: true,
   });
 
@@ -66,11 +112,37 @@ export default function App() {
     autoFailoverEnabled: false,
   });
 
+  const [finOpsParams, setFinOpsParams] = useState({
+    targetTokensTrillions: 15.0,
+    gpuHourlyRateUsd: 3.85,
+    powerCostPerKwhUsd: 0.095,
+    pue: 1.12,
+  });
+
   const [clusterName, setClusterName] = useState("nexus-nvl72-superpod");
+
+  // Safe Zero-Error Live API Probe (activates ONLY under explicit ?api=live)
+  useEffect(() => {
+    let active = true;
+    void probeBackendMode().then((res) => {
+      if (active) setApiMode(res.mode);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Optional step scrubber auto-replay timer
+  useEffect(() => {
+    if (!stepAutoPlay) return;
+    const id = window.setInterval(() => {
+      setReplayStep((prev) => (prev >= 1000 ? 0 : prev + 10));
+    }, 600);
+    return () => window.clearInterval(id);
+  }, [stepAutoPlay]);
 
   const t = TRANSLATIONS[lang];
 
-  const allReduceRes = useMemo(() => simulateAllReduce(allReduceReq), [allReduceReq]);
   const parRes = useMemo(
     () =>
       simulateParallelismMfu({
@@ -81,7 +153,119 @@ export default function App() {
       }),
     [parReq, allReduceReq.interconnect, allReduceReq.nvlinkDomain, allReduceReq.railOptimized]
   );
-  const ettrRes = useMemo(() => simulateStragglerEttr(ettrReq), [ettrReq]);
+
+  const replaySnap = useMemo(
+    () =>
+      evaluateStepReplay({
+        seed: replaySeed,
+        step: replayStep,
+        baseStepTimeMs: Math.max(120, parRes.stepTimeMs),
+        checkpointIntervalSteps: 100,
+        autoFailoverEnabled: ettrReq.autoFailoverEnabled,
+        collectiveAlgo: activeAlgo,
+        interconnect: allReduceReq.interconnect,
+        nvlinkDomain: allReduceReq.nvlinkDomain,
+        injectedFaults,
+        injectedLinkFlaps,
+      }),
+    [
+      replaySeed,
+      replayStep,
+      parRes.stepTimeMs,
+      ettrReq.autoFailoverEnabled,
+      activeAlgo,
+      allReduceReq.interconnect,
+      allReduceReq.nvlinkDomain,
+      injectedFaults,
+      injectedLinkFlaps,
+    ]
+  );
+
+  const allReduceRes = useMemo(
+    () =>
+      replaySnap.activeFlapLinkCount > 0
+        ? evaluateCollectiveForReplay(
+            allReduceReq.gpuCount,
+            allReduceReq.messageSizeMb,
+            allReduceReq.interconnect,
+            allReduceReq.nvlinkDomain,
+            allReduceReq.railOptimized,
+            allReduceReq.ecnCongestionRatio,
+            replaySnap.activeFlapLinkCount
+          )
+        : simulateAllReduce(allReduceReq),
+    [allReduceReq, replaySnap.activeFlapLinkCount]
+  );
+
+  const effectiveSeverity = Math.max(
+    ettrReq.stragglerSeverityPct,
+    replaySnap.effectiveStragglerSeverityPct
+  );
+  const effectiveFlapRate = Math.max(
+    ettrReq.opticalFlapRatePerHour,
+    replaySnap.effectiveFlapRatePerHour
+  );
+
+  const policyAbRes = useMemo(
+    () =>
+      simulatePolicyAbComparison({
+        ...ettrReq,
+        stragglerSeverityPct: effectiveSeverity,
+        opticalFlapRatePerHour: effectiveFlapRate,
+        gpuHourlyRateUsd: finOpsParams.gpuHourlyRateUsd,
+        nominalMfuPct: parRes.mfuPct,
+      }),
+    [ettrReq, effectiveSeverity, effectiveFlapRate, finOpsParams.gpuHourlyRateUsd, parRes.mfuPct]
+  );
+
+  const activeEttr = ettrReq.autoFailoverEnabled
+    ? policyAbRes.autoFailover
+    : policyAbRes.staticBarrier;
+
+  const finOpsReq: FinOpsFrontierRequest = useMemo(
+    () => ({
+      modelParamsBillions: parReq.modelParamsBillions,
+      tensorParallel: parReq.tensorParallel,
+      pipelineParallel: parReq.pipelineParallel,
+      dataParallel: parReq.dataParallel,
+      contextParallel: parReq.contextParallel ?? 1,
+      moeActiveRatio: parReq.moeActiveRatio ?? 1.0,
+      microBatchCount: parReq.microBatchCount,
+      seqLength: parReq.seqLength,
+      globalBatchTokensM: parReq.globalBatchTokensM,
+      targetTokensTrillions: finOpsParams.targetTokensTrillions,
+      gpuHourlyRateUsd: finOpsParams.gpuHourlyRateUsd,
+      powerCostPerKwhUsd: finOpsParams.powerCostPerKwhUsd,
+      pue: finOpsParams.pue,
+      interconnect: allReduceReq.interconnect,
+      nvlinkDomain: allReduceReq.nvlinkDomain,
+      railOptimized: allReduceReq.railOptimized,
+      fp8Enabled: parReq.fp8Enabled,
+      overlapCommEnabled: parReq.overlapCommEnabled,
+      stragglerSeverityPct: effectiveSeverity,
+      opticalFlapRatePerHour: effectiveFlapRate,
+      mtbfHoursPerGpu: ettrReq.mtbfHoursPerGpu,
+      checkpointIntervalMin: ettrReq.checkpointIntervalMin,
+      checkpointMode: ettrReq.checkpointMode,
+      autoFailoverEnabled: ettrReq.autoFailoverEnabled,
+    }),
+    [parReq, finOpsParams, allReduceReq, effectiveSeverity, effectiveFlapRate, ettrReq]
+  );
+
+  const finOpsRes = useMemo(() => simulateFinOpsFrontier(finOpsReq), [finOpsReq]);
+
+  const flameSpans = useMemo(
+    () =>
+      buildNcclFlamegraph(
+        allReduceRes,
+        parRes,
+        replaySnap,
+        activeAlgo,
+        ettrReq.autoFailoverEnabled
+      ),
+    [allReduceRes, parRes, replaySnap, activeAlgo, ettrReq.autoFailoverEnabled]
+  );
+
   const manifestRes = useMemo(
     () =>
       exportNcclManifest({
@@ -90,6 +274,7 @@ export default function App() {
         tensorParallel: parReq.tensorParallel,
         pipelineParallel: parReq.pipelineParallel,
         dataParallel: parReq.dataParallel,
+        contextParallel: parReq.contextParallel ?? 1,
         interconnect: allReduceReq.interconnect,
         nvlinkDomain: allReduceReq.nvlinkDomain,
         railOptimized: allReduceReq.railOptimized,
@@ -100,19 +285,42 @@ export default function App() {
     [clusterName, allReduceReq, parReq, ettrReq]
   );
 
-  const patchAllReduce = useCallback((patch: Partial<AllReduceRequest>) => {
-    setAllReduceReq((prev) => ({ ...prev, ...patch }));
+  const handlePickHardware = useCallback((target: PickedHardwareTarget) => {
+    setInspectorTab("chaos");
+    if (target.kind === "blade") {
+      setSelectedBladeId(target.id);
+      setSelectedRackIndex(target.rackIndex ?? null);
+      setSelectedLinkId(null);
+    } else if (target.kind === "link") {
+      setSelectedLinkId(target.id);
+    } else if (target.kind === "rack") {
+      setSelectedRackIndex(target.rackIndex ?? null);
+    }
   }, []);
 
-  const patchPar = useCallback((patch: Partial<ParallelismMfuRequest>) => {
-    setParReq((prev) => ({ ...prev, ...patch }));
+  const handleInjectBladeFault = useCallback((bladeId: string, fault: BladeFaultType) => {
+    setInjectedFaults((prev) => {
+      const next = { ...prev };
+      if (fault === "NONE") {
+        delete next[bladeId];
+      } else {
+        next[bladeId] = fault;
+      }
+      return next;
+    });
   }, []);
 
-  const patchEttr = useCallback((patch: Partial<StragglerEttrRequest>) => {
-    setEttrReq((prev) => ({ ...prev, ...patch }));
+  const handleToggleLinkFlap = useCallback((linkId: string) => {
+    setInjectedLinkFlaps((prev) => ({ ...prev, [linkId]: !prev[linkId] }));
   }, []);
 
-  // VIP Pro Studio Keyboard Shortcuts (1-4, Space, R, L, ?, Esc) — editable-input guarded
+  const handleResetAllFaults = useCallback(() => {
+    setInjectedFaults({});
+    setInjectedLinkFlaps({});
+    setReplayStep(60);
+  }, []);
+
+  // NOC War-Room Keyboard Shortcuts (1-5, Space, C, T, R, L, ?, Esc) — input-guarded
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -125,43 +333,46 @@ export default function App() {
       ) {
         return;
       }
-
-      if (e.metaKey || e.ctrlKey || e.altKey) {
-        return;
-      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === "Escape") {
         setShowShortcuts(false);
         return;
       }
-
       if (e.key === "?") {
         e.preventDefault();
-        setShowShortcuts((prev) => !prev);
+        setShowShortcuts((p) => !p);
         return;
       }
-
-      if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
-        const idx = Number(e.key) - 1;
-        setActiveTab(TAB_ORDER[idx]);
+      if (e.key >= "1" && e.key <= "5") {
+        setInspectorTab(INSPECTOR_TABS[Number(e.key) - 1]);
+        setRightCollapsed(false);
         return;
       }
-
       if (e.code === "Space") {
         e.preventDefault();
-        setIsPlaying((prev) => !prev);
+        setIsPlaying((p) => !p);
         return;
       }
-
       const lower = e.key.toLowerCase();
+      if (lower === "c" || e.key === "c") {
+        setCutawayEnabled((p) => !p);
+        return;
+      }
+      if (lower === "t" || e.key === "t") {
+        setLightingMode((prev) => {
+          const idx = LIGHTING_CYCLE.indexOf(prev);
+          return LIGHTING_CYCLE[(idx + 1) % LIGHTING_CYCLE.length];
+        });
+        return;
+      }
       if (lower === "r" || e.key === "r") {
         setCameraPreset("SUPERPOD");
         setResetSignal((n) => n + 1);
         return;
       }
-
       if (lower === "l" || e.key === "l") {
-        setLang((prev) => (prev === "en" ? "vi" : "en"));
+        setLang((p) => (p === "en" ? "vi" : "en"));
       }
     };
 
@@ -169,12 +380,27 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const activeBusBw =
+    activeAlgo === "HIERARCHICAL_NVLS"
+      ? allReduceRes.hierarchicalBusBwGbs
+      : activeAlgo === "DOUBLE_BINARY_TREE"
+        ? allReduceRes.treeBusBwGbs
+        : allReduceRes.ringBusBwGbs;
+
+  const activeLatency =
+    activeAlgo === "HIERARCHICAL_NVLS"
+      ? allReduceRes.hierarchicalTotalLatencyMs
+      : activeAlgo === "DOUBLE_BINARY_TREE"
+        ? allReduceRes.treeTotalLatencyMs
+        : allReduceRes.ringTotalLatencyMs;
+
   return (
-    <div className="nexus-shell">
-      <header className="nexus-header">
+    <div className="noc-warroom-shell">
+      {/* Compact 52px Top Cluster Command & Telemetry KPI Strip */}
+      <header className="noc-topbar">
         <div className="brand-group">
           <div className="brand-emblem" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <rect x="3" y="3" width="6" height="18" rx="1.5" fill="#F59E0B" />
               <rect x="15" y="3" width="6" height="18" rx="1.5" fill="#06B6D4" />
               <path d="M9 8H15M9 16H15" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
@@ -184,18 +410,53 @@ export default function App() {
             <div className="brand-title-row">
               <h1 className="brand-title">{t.brandTitle}</h1>
               <span className="version-pill">{t.versionTag}</span>
+              <span className={`api-pill ${apiMode === "LIVE_API" ? "live" : "twin"}`}>
+                {apiMode === "LIVE_API" ? t.header.liveApiMode : t.header.twinMode}
+              </span>
             </div>
-            <p className="brand-subtitle">{t.brandSubtitle}</p>
+          </div>
+        </div>
+
+        {/* Inline NOC Live KPI Strip */}
+        <div className="topbar-kpis" aria-label="Cluster Live KPIs">
+          <div className="top-kpi">
+            <span>{t.header.kpiBusBw}</span>
+            <strong className="val-copper">{activeBusBw.toFixed(1)} GB/s</strong>
+          </div>
+          <div className="top-kpi">
+            <span>{t.header.kpiStepLat}</span>
+            <strong className="val-cyan">{activeLatency.toFixed(2)} ms</strong>
+          </div>
+          <div className="top-kpi">
+            <span>{t.header.kpiEttr}</span>
+            <strong className={activeEttr.goodputEttrPct >= 80 ? "val-emerald" : "val-crimson"}>
+              {activeEttr.goodputEttrPct.toFixed(1)}%
+            </strong>
+          </div>
+          <div className="top-kpi">
+            <span>{t.header.kpiMfu}</span>
+            <strong className="val-emerald">{parRes.mfuPct.toFixed(1)}%</strong>
+          </div>
+          <div className="top-kpi">
+            <span>{t.header.kpiCostPerM}</span>
+            <strong className="val-copper">${finOpsRes.costPerMillionTokensUsd.toFixed(3)}</strong>
           </div>
         </div>
 
         <div className="header-actions">
-          <span
+          <button
+            type="button"
             className={`status-badge ${ettrReq.autoFailoverEnabled ? "protected" : "alert"}`}
+            onClick={() =>
+              setEttrReq((prev) => ({
+                ...prev,
+                autoFailoverEnabled: !prev.autoFailoverEnabled,
+              }))
+            }
           >
             <span className="status-dot" />
             {ettrReq.autoFailoverEnabled ? t.header.failoverProtected : t.header.stragglerAlert}
-          </span>
+          </button>
           <button
             type="button"
             className="btn-ghost"
@@ -213,24 +474,41 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="tab-rail" role="tablist" aria-label="Workspace navigation">
-        {TAB_ORDER.map((tabId) => (
-          <button
-            key={tabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tabId}
-            className={`tab-btn ${activeTab === tabId ? "active" : ""}`}
-            onClick={() => setActiveTab(tabId)}
-          >
-            {t.tabs[tabId]}
-          </button>
-        ))}
-      </nav>
+      {/* Main Persistent NOC War-Room 3-Column Topology Workbench */}
+      <main
+        className={`noc-workbench-grid ${leftCollapsed ? "left-min" : ""} ${
+          rightCollapsed ? "right-min" : ""
+        }`}
+      >
+        <Suspense fallback={<aside className="noc-left-rail" />}>
+          <TopologyHierarchyRail
+            t={t}
+            collapsed={leftCollapsed}
+            onToggleCollapse={() => setLeftCollapsed((p) => !p)}
+            replay={replaySnap}
+            selectedBladeId={selectedBladeId}
+            selectedRackIndex={selectedRackIndex}
+            selectedLinkId={selectedLinkId}
+            onSelectBlade={(bladeId, rackIndex) => {
+              setSelectedBladeId(bladeId);
+              setSelectedRackIndex(rackIndex);
+              setSelectedLinkId(null);
+              setInspectorTab("chaos");
+            }}
+            onSelectRack={(rackIndex) => {
+              setSelectedRackIndex(rackIndex);
+              setSelectedLinkId(null);
+            }}
+            onSelectLink={(linkId) => {
+              setSelectedLinkId(linkId);
+              setInspectorTab("chaos");
+            }}
+          />
+        </Suspense>
 
-      <main>
-        <Suspense fallback={<div className="tab-loader">Loading NVL72 SuperPOD Module...</div>}>
-          {activeTab === "superpod" && (
+        {/* Center Column: Persistent Live 3D SuperPOD Stage + Bottom NCCL Flamegraph & Step Scrubber */}
+        <div className="noc-center-column">
+          <Suspense fallback={<div className="noc-stage-card stage-skeleton">Loading NVL72 SuperPOD 3D Hall...</div>}>
             <SuperPodFabric3D
               t={t}
               isPlaying={isPlaying}
@@ -241,60 +519,93 @@ export default function App() {
                 setResetSignal((n) => n + 1);
               }}
               resetSignal={resetSignal}
-              collectiveMode={collectiveMode}
-              onCollectiveModeChange={setCollectiveMode}
-              interconnect={allReduceReq.interconnect}
-              onInterconnectChange={(ic) => patchAllReduce({ interconnect: ic })}
+              lightingMode={lightingMode}
+              onLightingModeChange={setLightingMode}
+              cutawayEnabled={cutawayEnabled}
+              onToggleCutaway={() => {
+                setCutawayEnabled((prev) => {
+                  const next = !prev;
+                  setCameraPreset(next ? "BLADE-MACRO" : "SUPERPOD");
+                  setResetSignal((n) => n + 1);
+                  return next;
+                });
+              }}
+              activeAlgo={activeAlgo}
               autoFailoverEnabled={ettrReq.autoFailoverEnabled}
-              onToggleAutoFailover={() =>
-                patchEttr({ autoFailoverEnabled: !ettrReq.autoFailoverEnabled })
-              }
-              stragglerSeverityPct={ettrReq.stragglerSeverityPct}
-              onStragglerSeverityChange={(val) => patchEttr({ stragglerSeverityPct: val })}
-              allReduce={allReduceRes}
-              parallelism={parRes}
-              ettr={ettrRes}
+              selectedBladeId={selectedBladeId}
+              selectedRackIndex={selectedRackIndex}
+              selectedLinkId={selectedLinkId}
+              replay={replaySnap}
+              onPickHardware={handlePickHardware}
             />
-          )}
+          </Suspense>
 
-          {activeTab === "allreduce" && (
-            <AllReduceLabTab
+          <Suspense fallback={<div className="noc-flamegraph-dock" />}>
+            <NcclFlamegraphDock
               t={t}
-              req={allReduceReq}
-              result={allReduceRes}
-              onChange={patchAllReduce}
+              spans={flameSpans}
+              replay={replaySnap}
+              activeAlgo={activeAlgo}
+              onSelectAlgo={setActiveAlgo}
+              seed={replaySeed}
+              onSeedChange={setReplaySeed}
+              step={replayStep}
+              onStepChange={setReplayStep}
+              stepAutoPlay={stepAutoPlay}
+              onToggleStepPlay={() => setStepAutoPlay((p) => !p)}
+              selectedRackIndex={selectedRackIndex}
+              onSelectRack={setSelectedRackIndex}
             />
-          )}
+          </Suspense>
+        </div>
 
-          {activeTab === "parallelism" && (
-            <ParallelismEttrTab
-              t={t}
-              parReq={parReq}
-              parRes={parRes}
-              onParChange={patchPar}
-              ettrReq={ettrReq}
-              ettrRes={ettrRes}
-              onEttrChange={patchEttr}
-            />
-          )}
-
-          {activeTab === "export" && (
-            <NcclExportTab
-              t={t}
-              clusterName={clusterName}
-              onClusterNameChange={setClusterName}
-              nvlinkDomain={allReduceReq.nvlinkDomain}
-              checkpointMode={ettrReq.checkpointMode}
-              manifest={manifestRes}
-            />
-          )}
+        {/* Right Collapsible Deep Inspector Drawer (Chaos / NCCL / Policy A/B / FinOps / Export) */}
+        <Suspense fallback={<aside className="noc-right-rail" />}>
+          <NocInspectorDrawer
+            t={t}
+            collapsed={rightCollapsed}
+            onToggleCollapse={() => setRightCollapsed((p) => !p)}
+            wideMode={rightWide}
+            onToggleWideMode={() => setRightWide((p) => !p)}
+            activeTab={inspectorTab}
+            onTabChange={setInspectorTab}
+            replay={replaySnap}
+            selectedBladeId={selectedBladeId}
+            selectedLinkId={selectedLinkId}
+            onInjectBladeFault={handleInjectBladeFault}
+            onToggleLinkFlap={handleToggleLinkFlap}
+            onResetAllFaults={handleResetAllFaults}
+            onFocusBladeMacro={() => {
+              setCameraPreset("BLADE-MACRO");
+              setResetSignal((n) => n + 1);
+            }}
+            activeAlgo={activeAlgo}
+            onSelectAlgo={setActiveAlgo}
+            allReduceReq={allReduceReq}
+            allReduceRes={allReduceRes}
+            onAllReduceChange={(patch) => setAllReduceReq((prev) => ({ ...prev, ...patch }))}
+            parReq={parReq}
+            parRes={parRes}
+            onParChange={(patch) => setParReq((prev) => ({ ...prev, ...patch }))}
+            ettrReq={ettrReq}
+            policyAbRes={policyAbRes}
+            onEttrChange={(patch) => setEttrReq((prev) => ({ ...prev, ...patch }))}
+            finOpsReq={finOpsReq}
+            finOpsRes={finOpsRes}
+            onFinOpsChange={(patch) =>
+              setFinOpsParams((prev) => ({
+                targetTokensTrillions: patch.targetTokensTrillions ?? prev.targetTokensTrillions,
+                gpuHourlyRateUsd: patch.gpuHourlyRateUsd ?? prev.gpuHourlyRateUsd,
+                powerCostPerKwhUsd: patch.powerCostPerKwhUsd ?? prev.powerCostPerKwhUsd,
+                pue: patch.pue ?? prev.pue,
+              }))
+            }
+            clusterName={clusterName}
+            onClusterNameChange={setClusterName}
+            manifest={manifestRes}
+          />
         </Suspense>
       </main>
-
-      <footer className="nexus-footer">
-        <span>{t.footer.left}</span>
-        <span>{t.footer.right}</span>
-      </footer>
 
       {showShortcuts && (
         <div
@@ -305,8 +616,8 @@ export default function App() {
           onClick={() => setShowShortcuts(false)}
         >
           <div className="shortcut-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="compare-head">
-              <h2 className="panel-title">{t.shortcuts.title}</h2>
+            <div className="control-row-head">
+              <h2 className="insp-title">{t.shortcuts.title}</h2>
               <button
                 type="button"
                 className="btn-ghost"
@@ -316,30 +627,14 @@ export default function App() {
               </button>
             </div>
             <div className="shortcut-list">
-              <div className="shortcut-row">
-                <span>{t.shortcuts.tabsDesc}</span>
-                <span className="kbd-chip">1 - 4</span>
-              </div>
-              <div className="shortcut-row">
-                <span>{t.shortcuts.spaceDesc}</span>
-                <span className="kbd-chip">Space</span>
-              </div>
-              <div className="shortcut-row">
-                <span>{t.shortcuts.resetDesc}</span>
-                <span className="kbd-chip">R</span>
-              </div>
-              <div className="shortcut-row">
-                <span>{t.shortcuts.langDesc}</span>
-                <span className="kbd-chip">L</span>
-              </div>
-              <div className="shortcut-row">
-                <span>{t.shortcuts.legendDesc}</span>
-                <span className="kbd-chip">?</span>
-              </div>
-              <div className="shortcut-row">
-                <span>{t.shortcuts.escDesc}</span>
-                <span className="kbd-chip">Esc</span>
-              </div>
+              <div className="shortcut-row"><span>{t.shortcuts.panelsDesc}</span><span className="kbd-chip">1 - 5</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.spaceDesc}</span><span className="kbd-chip">Space</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.cutawayDesc}</span><span className="kbd-chip">C</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.thermalDesc}</span><span className="kbd-chip">T</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.resetDesc}</span><span className="kbd-chip">R</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.langDesc}</span><span className="kbd-chip">L</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.legendDesc}</span><span className="kbd-chip">?</span></div>
+              <div className="shortcut-row"><span>{t.shortcuts.escDesc}</span><span className="kbd-chip">Esc</span></div>
             </div>
           </div>
         </div>

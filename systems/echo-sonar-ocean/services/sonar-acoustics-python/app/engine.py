@@ -12,11 +12,17 @@ from .models import (
     AuvSwathRequest,
     AuvSwathResponse,
     BathymetryStats,
+    BeaconEvalRequest,
+    BeaconEvalResponse,
+    BeaconVerdict,
     BeamSounding,
     ExportBathymetryRequest,
     ExportBathymetryResponse,
     FrequencyTradeoffPoint,
     GeoTiffMetadata,
+    MunkBenchmarkRequest,
+    MunkBenchmarkResponse,
+    MunkSample,
     OceanProvince,
     RayClass,
     RayPoint,
@@ -919,4 +925,180 @@ def export_bathymetry_bundle(req: ExportBathymetryRequest) -> ExportBathymetryRe
         survey_track=waypoints,
         xyz_preview_lines=xyz_preview,
         xyz_total_points=len(flat_depths),
+    )
+
+
+def munk_sound_speed(
+    depth_m: float,
+    c_axis_ms: float = 1500.0,
+    z_axis_m: float = 1300.0,
+    scale_depth_m: float = 1300.0,
+    epsilon: float = 0.00737,
+) -> float:
+    """Canonical Munk (1974) analytical deep-ocean sound speed profile (m/s)."""
+    z = max(0.0, depth_m)
+    eta = 2.0 * (z - z_axis_m) / max(scale_depth_m, 1.0)
+    return c_axis_ms * (1.0 + epsilon * (eta + math.exp(-eta) - 1.0))
+
+
+def munk_sound_speed_gradient(
+    depth_m: float,
+    c_axis_ms: float = 1500.0,
+    z_axis_m: float = 1300.0,
+    scale_depth_m: float = 1300.0,
+    epsilon: float = 0.00737,
+) -> float:
+    """Analytic vertical derivative dc/dz (1/s) of the canonical Munk (1974) SSP."""
+    z = max(0.0, depth_m)
+    b = max(scale_depth_m, 1.0)
+    eta = 2.0 * (z - z_axis_m) / b
+    return (2.0 * c_axis_ms * epsilon / b) * (1.0 - math.exp(-eta))
+
+
+def compute_munk_benchmark(req: MunkBenchmarkRequest) -> MunkBenchmarkResponse:
+    """Compare Mackenzie (1981) ocean province profile against canonical Munk (1974) SSP."""
+    cfg = resolve_province_config(req.province)
+    samples: list[MunkSample] = []
+    sq_err_sum = 0.0
+    max_abs = 0.0
+
+    depth = 0.0
+    while depth <= req.max_depth_m + 1e-6:
+        z = min(depth, req.max_depth_m)
+        c_munk = munk_sound_speed(
+            z, req.c_axis_ms, req.z_axis_m, req.scale_depth_m, req.epsilon
+        )
+        g_munk = munk_sound_speed_gradient(
+            z, req.c_axis_ms, req.z_axis_m, req.scale_depth_m, req.epsilon
+        )
+        c_mack = sound_speed_at_depth(z, cfg)
+        delta = c_mack - c_munk
+        sq_err_sum += delta * delta
+        if abs(delta) > max_abs:
+            max_abs = abs(delta)
+        samples.append(
+            MunkSample(
+                depth_m=round(z, 2),
+                munk_speed_ms=round(c_munk, 4),
+                munk_gradient_s_inv=round(g_munk, 6),
+                mackenzie_speed_ms=round(c_mack, 4),
+                delta_ms=round(delta, 4),
+            )
+        )
+        depth += req.depth_step_m
+
+    if samples[-1].depth_m < req.max_depth_m:
+        z = req.max_depth_m
+        c_munk = munk_sound_speed(
+            z, req.c_axis_ms, req.z_axis_m, req.scale_depth_m, req.epsilon
+        )
+        g_munk = munk_sound_speed_gradient(
+            z, req.c_axis_ms, req.z_axis_m, req.scale_depth_m, req.epsilon
+        )
+        c_mack = sound_speed_at_depth(z, cfg)
+        delta = c_mack - c_munk
+        sq_err_sum += delta * delta
+        if abs(delta) > max_abs:
+            max_abs = abs(delta)
+        samples.append(
+            MunkSample(
+                depth_m=round(z, 2),
+                munk_speed_ms=round(c_munk, 4),
+                munk_gradient_s_inv=round(g_munk, 6),
+                mackenzie_speed_ms=round(c_mack, 4),
+                delta_ms=round(delta, 4),
+            )
+        )
+
+    rms_delta = math.sqrt(sq_err_sum / max(1, len(samples)))
+    return MunkBenchmarkResponse(
+        province=req.province,
+        c_axis_ms=req.c_axis_ms,
+        z_axis_m=req.z_axis_m,
+        scale_depth_m=req.scale_depth_m,
+        epsilon=req.epsilon,
+        rms_delta_ms=round(rms_delta, 4),
+        max_abs_delta_ms=round(max_abs, 4),
+        samples=samples,
+    )
+
+
+def evaluate_beacon_detection(req: BeaconEvalRequest) -> BeaconEvalResponse:
+    """Evaluate whether a deployed subsea target beacon receives SOFAR duct rays or lies in a shadow zone."""
+    trace_range = max(40.0, req.target_range_km + 2.0)
+    rt = trace_acoustic_rays(
+        RayTraceRequest(
+            province=req.province,
+            source_depth_m=req.source_depth_m,
+            max_depth_m=req.max_depth_m,
+            max_range_km=trace_range,
+            fan_half_angle_deg=req.fan_half_angle_deg,
+            num_rays=req.num_rays,
+            step_m=100.0,
+            surface_temp_c=req.surface_temp_c,
+            mixed_layer_depth_m=req.mixed_layer_depth_m,
+        )
+    )
+
+    best_miss = 1.0e9
+    best_ray = rt.rays[0]
+    best_arrival = rt.rays[0].travel_time_s * (req.target_range_km / trace_range)
+
+    for ray in rt.rays:
+        pts = ray.points
+        if len(pts) < 2:
+            continue
+        z_at_r = pts[-1].depth_m
+        for i in range(len(pts) - 1):
+            p0 = pts[i]
+            p1 = pts[i + 1]
+            if p0.range_km <= req.target_range_km <= p1.range_km:
+                span = max(1e-9, p1.range_km - p0.range_km)
+                frac = (req.target_range_km - p0.range_km) / span
+                z_at_r = p0.depth_m + frac * (p1.depth_m - p0.depth_m)
+                break
+        miss = abs(z_at_r - req.target_depth_m)
+        if miss < best_miss:
+            best_miss = miss
+            best_ray = ray
+            best_arrival = ray.travel_time_s * (req.target_range_km / trace_range)
+
+    hit_threshold_m = 220.0
+    if best_miss <= hit_threshold_m and best_ray.ray_class == "SOFAR_DUCTED":
+        verdict: BeaconVerdict = "SOFAR_DUCT_HIT"
+        spreading: SpreadingMode = "DUCTED"
+        shadow_penalty_db = 0.0
+    elif best_miss <= hit_threshold_m:
+        verdict = "DIRECT_OR_BOUNCE_HIT"
+        spreading = "SPHERICAL"
+        shadow_penalty_db = 0.0
+    else:
+        verdict = "ACOUSTIC_SHADOW_ZONE"
+        spreading = "SPHERICAL"
+        shadow_penalty_db = 18.0
+
+    horiz_m = req.target_range_km * 1000.0
+    dz_m = req.target_depth_m - req.source_depth_m
+    slant_range_m = math.hypot(horiz_m, dz_m)
+    tl_db = transmission_loss_db(slant_range_m, req.frequency_khz, spreading)
+    n0 = wenz_ambient_noise_spectral_db(req.frequency_khz, req.sea_state)
+    nl = n0 + 10.0 * math.log10(4000.0)
+    noise_minus_di = nl - req.directivity_index_db
+    el_db = req.source_level_db - 2.0 * tl_db + req.target_strength_db - shadow_penalty_db
+    se_db = (el_db - noise_minus_di) - req.detection_threshold_db
+
+    return BeaconEvalResponse(
+        province=req.province,
+        target_range_km=round(req.target_range_km, 3),
+        target_depth_m=round(req.target_depth_m, 2),
+        verdict=verdict,
+        min_ray_miss_m=round(best_miss, 2),
+        closest_ray_class=best_ray.ray_class,
+        closest_launch_angle_deg=best_ray.launch_angle_deg,
+        arrival_time_s=round(best_arrival, 4),
+        slant_range_m=round(slant_range_m, 2),
+        transmission_loss_db=round(tl_db, 3),
+        signal_excess_db=round(se_db, 3),
+        detected=(verdict != "ACOUSTIC_SHADOW_ZONE") and (se_db >= 0.0),
+        max_snell_invariant_drift=rt.max_snell_invariant_drift,
     )

@@ -2,6 +2,7 @@ export type InterconnectId = "IB_XDR_800" | "IB_NDR_400" | "ROCEV2_800" | "ROCEV
 export type NvlinkDomainId = "NVLINK5_NVL72" | "NVLINK4_HGX8";
 export type CheckpointMode = "ASYNC_IN_MEMORY" | "SYNC_NFS_STORAGE";
 export type CollectiveAlgo = "RING" | "DOUBLE_BINARY_TREE";
+export type ExtendedCollectiveAlgo = "RING" | "DOUBLE_BINARY_TREE" | "HIERARCHICAL_NVLS";
 export type HealthTier = "OPTIMAL" | "DEGRADED_WATCH" | "CRITICAL_STRAGGLER";
 export type BottleneckDiagnosis =
   | "TP_SPILLS_OVER_RDMA"
@@ -29,7 +30,68 @@ export interface NvlinkDomainSpec {
   bf16PeakTflops: number;
   hbmCapacityGb: number;
   rackPowerKw: number;
+  defaultGpuHourlyUsd: number;
 }
+
+export interface ModelArchitecturePreset {
+  id: "LLAMA3_70B" | "LLAMA3_405B" | "MOE_1T";
+  label: string;
+  modelParamsBillions: number;
+  moeActiveRatio: number;
+  recommendedTp: number;
+  recommendedPp: number;
+  recommendedDp: number;
+  recommendedCp: number;
+  recommendedMicroBatches: number;
+  recommendedSeqLength: number;
+  recommendedGlobalBatchTokensM: number;
+  defaultTargetTokensT: number;
+}
+
+export const MODEL_PRESETS: readonly ModelArchitecturePreset[] = [
+  {
+    id: "LLAMA3_70B",
+    label: "Llama-3 70B Dense",
+    modelParamsBillions: 70,
+    moeActiveRatio: 1.0,
+    recommendedTp: 4,
+    recommendedPp: 2,
+    recommendedDp: 16,
+    recommendedCp: 1,
+    recommendedMicroBatches: 48,
+    recommendedSeqLength: 8192,
+    recommendedGlobalBatchTokensM: 8,
+    defaultTargetTokensT: 15,
+  },
+  {
+    id: "LLAMA3_405B",
+    label: "Llama-3 405B Dense",
+    modelParamsBillions: 405,
+    moeActiveRatio: 1.0,
+    recommendedTp: 8,
+    recommendedPp: 8,
+    recommendedDp: 8,
+    recommendedCp: 1,
+    recommendedMicroBatches: 64,
+    recommendedSeqLength: 8192,
+    recommendedGlobalBatchTokensM: 16,
+    defaultTargetTokensT: 15,
+  },
+  {
+    id: "MOE_1T",
+    label: "Frontier 1T MoE (125B Active)",
+    modelParamsBillions: 1000,
+    moeActiveRatio: 0.125,
+    recommendedTp: 8,
+    recommendedPp: 8,
+    recommendedDp: 8,
+    recommendedCp: 2,
+    recommendedMicroBatches: 96,
+    recommendedSeqLength: 32768,
+    recommendedGlobalBatchTokensM: 32,
+    defaultTargetTokensT: 20,
+  },
+];
 
 export const INTERCONNECT_SPECS: Record<InterconnectId, InterconnectSpec> = {
   IB_XDR_800: {
@@ -77,6 +139,7 @@ export const NVLINK_DOMAIN_SPECS: Record<NvlinkDomainId, NvlinkDomainSpec> = {
     bf16PeakTflops: 2500.0,
     hbmCapacityGb: 192.0,
     rackPowerKw: 120.0,
+    defaultGpuHourlyUsd: 3.85,
   },
   NVLINK4_HGX8: {
     id: "NVLINK4_HGX8",
@@ -88,6 +151,7 @@ export const NVLINK_DOMAIN_SPECS: Record<NvlinkDomainId, NvlinkDomainSpec> = {
     bf16PeakTflops: 989.0,
     hbmCapacityGb: 80.0,
     rackPowerKw: 10.2,
+    defaultGpuHourlyUsd: 2.45,
   },
 };
 
@@ -107,8 +171,10 @@ export interface ScaleSweepPoint {
   gpuCount: number;
   ringLatencyMs: number;
   treeLatencyMs: number;
+  hierarchicalLatencyMs: number;
   ringBusBwGbs: number;
   treeBusBwGbs: number;
+  hierarchicalBusBwGbs: number;
   winner: CollectiveAlgo;
 }
 
@@ -132,7 +198,13 @@ export interface AllReduceResponse {
   treeTotalLatencyMs: number;
   treeAlgoBwGbs: number;
   treeBusBwGbs: number;
+  hierarchicalLatencyTermMs: number;
+  hierarchicalBandwidthTermMs: number;
+  hierarchicalTotalLatencyMs: number;
+  hierarchicalAlgoBwGbs: number;
+  hierarchicalBusBwGbs: number;
   recommendedAlgorithm: CollectiveAlgo;
+  optimalWithNvlsAlgorithm: ExtendedCollectiveAlgo;
   speedupPct: number;
   scaleCurve: ScaleSweepPoint[];
 }
@@ -142,6 +214,8 @@ export interface ParallelismMfuRequest {
   tensorParallel: number;
   pipelineParallel: number;
   dataParallel: number;
+  contextParallel?: number;
+  moeActiveRatio?: number;
   microBatchCount: number;
   seqLength: number;
   globalBatchTokensM: number;
@@ -155,9 +229,11 @@ export interface ParallelismMfuRequest {
 export interface ParallelismMfuResponse {
   totalGpus: number;
   modelParamsBillions: number;
+  activeParamsBillions: number;
   tensorParallel: number;
   pipelineParallel: number;
   dataParallel: number;
+  contextParallel: number;
   gpuPeakTflops: number;
   achievedTflopsPerGpu: number;
   mfuPct: number;
@@ -169,6 +245,7 @@ export interface ParallelismMfuResponse {
   tpExposedCommMs: number;
   ppP2pMs: number;
   dpExposedCommMs: number;
+  cpExposedCommMs: number;
   commOverheadPct: number;
   tpCrossesNvlinkDomain: boolean;
   vramPerGpuGb: number;
@@ -217,12 +294,95 @@ export interface StragglerEttrResponse {
   ettrCurve: EttrCurvePoint[];
 }
 
+export interface PolicyAbRequest extends StragglerEttrRequest {
+  gpuHourlyRateUsd: number;
+  nominalMfuPct: number;
+}
+
+export interface PolicyAbResponse {
+  staticBarrier: StragglerEttrResponse;
+  autoFailover: StragglerEttrResponse;
+  ettrDeltaPct: number;
+  effectiveMfuStaticPct: number;
+  effectiveMfuFailoverPct: number;
+  mfuDeltaPct: number;
+  savedGpuHoursPerDay: number;
+  savedUsdPerDay: number;
+  recoverySpeedupRatio: number;
+}
+
+export interface FinOpsFrontierRequest {
+  modelParamsBillions: number;
+  tensorParallel: number;
+  pipelineParallel: number;
+  dataParallel: number;
+  contextParallel?: number;
+  moeActiveRatio?: number;
+  microBatchCount: number;
+  seqLength: number;
+  globalBatchTokensM: number;
+  targetTokensTrillions: number;
+  gpuHourlyRateUsd: number;
+  powerCostPerKwhUsd: number;
+  pue: number;
+  interconnect: InterconnectId;
+  nvlinkDomain: NvlinkDomainId;
+  railOptimized: boolean;
+  fp8Enabled: boolean;
+  overlapCommEnabled: boolean;
+  stragglerSeverityPct: number;
+  opticalFlapRatePerHour: number;
+  mtbfHoursPerGpu: number;
+  checkpointIntervalMin: number;
+  checkpointMode: CheckpointMode;
+  autoFailoverEnabled: boolean;
+}
+
+export interface FinOpsFrontierPoint {
+  id: string;
+  label: string;
+  interconnect: InterconnectId;
+  nvlinkDomain: NvlinkDomainId;
+  fp8Enabled: boolean;
+  autoFailoverEnabled: boolean;
+  costPerMillionTokensUsd: number;
+  effectiveTokensPerSec: number;
+  goodputEttrPct: number;
+  mfuPct: number;
+  clusterHourlyTotalUsd: number;
+  vramFitsHbm: boolean;
+  isParetoOptimal: boolean;
+}
+
+export interface FinOpsFrontierResponse {
+  totalGpus: number;
+  effectiveTokensPerSec: number;
+  clusterPowerKw: number;
+  clusterHourlyComputeUsd: number;
+  clusterHourlyPowerUsd: number;
+  clusterHourlyTotalUsd: number;
+  effectiveHourlyUsdPerGpu: number;
+  costPerMillionTokensUsd: number;
+  idealCostPerMillionTokensUsd: number;
+  stragglerWastePct: number;
+  stragglerWasteUsdPerHour: number;
+  stragglerWasteUsdPerDay: number;
+  totalRunHours: number;
+  totalRunDays: number;
+  totalRunCostUsd: number;
+  goodputEttrPct: number;
+  mfuPct: number;
+  vramFitsHbm: boolean;
+  frontierPoints: FinOpsFrontierPoint[];
+}
+
 export interface ExportNcclRequest {
   clusterName: string;
   gpuCount: number;
   tensorParallel: number;
   pipelineParallel: number;
   dataParallel: number;
+  contextParallel?: number;
   interconnect: InterconnectId;
   nvlinkDomain: NvlinkDomainId;
   railOptimized: boolean;
@@ -236,12 +396,14 @@ export interface ExportNcclResponse {
   recommendedNcclAlgo: CollectiveAlgo;
   ncclEnvContent: string;
   slurmSbatchScript: string;
+  volcanoJobYaml: string;
   topologyManifestJson: string;
+  auditReportMarkdown: string;
   nodeCount: number;
   gpusPerNode: number;
 }
 
-function roundTo(val: number, digits: number): number {
+export function roundTo(val: number, digits: number): number {
   const factor = Math.pow(10, digits);
   return Math.round((val + Number.EPSILON) * factor) / factor;
 }
@@ -263,7 +425,13 @@ interface AllReduceCoreMetrics {
   treeTotalLatencyMs: number;
   treeAlgoBwGbs: number;
   treeBusBwGbs: number;
+  hierarchicalLatencyTermMs: number;
+  hierarchicalBandwidthTermMs: number;
+  hierarchicalTotalLatencyMs: number;
+  hierarchicalAlgoBwGbs: number;
+  hierarchicalBusBwGbs: number;
   recommendedAlgorithm: CollectiveAlgo;
+  optimalWithNvlsAlgorithm: ExtendedCollectiveAlgo;
   speedupPct: number;
 }
 
@@ -297,11 +465,14 @@ function computeAllReduceCore(
   const msgGb = safeMsgMb / 1024.0;
   const ringFactor = (2.0 * (safeGpus - 1.0)) / safeGpus;
   const nvEffGbs = nv.unidirectionalGbs * 0.92;
+  const nvlsGain = nv.domainSize === 72 ? 1.18 : 1.02;
 
   let ringLatencyTermMs: number;
   let ringBandwidthTermMs: number;
   let treeLatencyTermMs: number;
   let treeBandwidthTermMs: number;
+  let hierarchicalLatencyTermMs: number;
+  let hierarchicalBandwidthTermMs: number;
 
   if (effectiveDomainCount === 1) {
     const localFactor = (2.0 * (localGroupSize - 1.0)) / localGroupSize;
@@ -312,6 +483,9 @@ function computeAllReduceCore(
     const treeLocalDepth = Math.ceil(Math.log2(Math.max(2, localGroupSize)));
     treeLatencyTermMs = (2.0 * treeLocalDepth * nv.intraLatencyUs * 1.15) / 1000.0;
     treeBandwidthTermMs = intraBwMs * 1.04;
+
+    hierarchicalLatencyTermMs = (2.0 * nv.intraLatencyUs * (nv.domainSize === 72 ? 2.4 : 3.2)) / 1000.0;
+    hierarchicalBandwidthTermMs = (intraBwMs / nvlsGain) * 0.92;
   } else {
     const interFactor = (2.0 * (effectiveDomainCount - 1.0)) / effectiveDomainCount;
     const localDepth = Math.ceil(Math.log2(Math.max(2, localGroupSize)));
@@ -330,18 +504,43 @@ function computeAllReduceCore(
       1000.0;
     treeBandwidthTermMs =
       ((interFactor * msgGb) / (effInterGbs * 0.96) + (msgGb / nvEffGbs) * 0.52) * 1000.0;
+
+    const sharpInterBoost = ic.isRoce ? 1.01 : 1.12;
+    hierarchicalLatencyTermMs =
+      (2.0 * interTreeDepth * effAlphaInterUs * 1.04 +
+        2.0 * nv.intraLatencyUs * (nv.domainSize === 72 ? 2.1 : 3.0)) /
+      1000.0;
+    hierarchicalBandwidthTermMs =
+      ((interFactor * msgGb) / (effInterGbs * sharpInterBoost) +
+        (msgGb / (nvEffGbs * nvlsGain)) * 0.36) *
+      1000.0;
   }
 
   const ringTotalLatencyMs = Math.max(0.0001, ringLatencyTermMs + ringBandwidthTermMs);
   const treeTotalLatencyMs = Math.max(0.0001, treeLatencyTermMs + treeBandwidthTermMs);
+  const hierarchicalTotalLatencyMs = Math.max(
+    0.0001,
+    hierarchicalLatencyTermMs + hierarchicalBandwidthTermMs
+  );
 
   const ringAlgoBwGbs = msgGb / (ringTotalLatencyMs / 1000.0);
   const ringBusBwGbs = ringFactor * ringAlgoBwGbs;
   const treeAlgoBwGbs = msgGb / (treeTotalLatencyMs / 1000.0);
   const treeBusBwGbs = ringFactor * treeAlgoBwGbs;
+  const hierarchicalAlgoBwGbs = msgGb / (hierarchicalTotalLatencyMs / 1000.0);
+  const hierarchicalBusBwGbs = ringFactor * hierarchicalAlgoBwGbs;
 
   const recommendedAlgorithm: CollectiveAlgo =
     treeTotalLatencyMs < ringTotalLatencyMs ? "DOUBLE_BINARY_TREE" : "RING";
+
+  let optimalWithNvlsAlgorithm: ExtendedCollectiveAlgo = recommendedAlgorithm;
+  if (
+    hierarchicalTotalLatencyMs < ringTotalLatencyMs &&
+    hierarchicalTotalLatencyMs < treeTotalLatencyMs
+  ) {
+    optimalWithNvlsAlgorithm = "HIERARCHICAL_NVLS";
+  }
+
   const slower = Math.max(ringTotalLatencyMs, treeTotalLatencyMs);
   const faster = Math.min(ringTotalLatencyMs, treeTotalLatencyMs);
   const speedupPct = ((slower - faster) / slower) * 100.0;
@@ -359,7 +558,13 @@ function computeAllReduceCore(
     treeTotalLatencyMs,
     treeAlgoBwGbs,
     treeBusBwGbs,
+    hierarchicalLatencyTermMs,
+    hierarchicalBandwidthTermMs,
+    hierarchicalTotalLatencyMs,
+    hierarchicalAlgoBwGbs,
+    hierarchicalBusBwGbs,
     recommendedAlgorithm,
+    optimalWithNvlsAlgorithm,
     speedupPct,
   };
 }
@@ -390,8 +595,10 @@ export function simulateAllReduce(req: AllReduceRequest): AllReduceResponse {
       gpuCount: gpus,
       ringLatencyMs: roundTo(pt.ringTotalLatencyMs, 4),
       treeLatencyMs: roundTo(pt.treeTotalLatencyMs, 4),
+      hierarchicalLatencyMs: roundTo(pt.hierarchicalTotalLatencyMs, 4),
       ringBusBwGbs: roundTo(pt.ringBusBwGbs, 2),
       treeBusBwGbs: roundTo(pt.treeBusBwGbs, 2),
+      hierarchicalBusBwGbs: roundTo(pt.hierarchicalBusBwGbs, 2),
       winner: pt.recommendedAlgorithm,
     };
   });
@@ -416,7 +623,13 @@ export function simulateAllReduce(req: AllReduceRequest): AllReduceResponse {
     treeTotalLatencyMs: roundTo(single.treeTotalLatencyMs, 4),
     treeAlgoBwGbs: roundTo(single.treeAlgoBwGbs, 2),
     treeBusBwGbs: roundTo(single.treeBusBwGbs, 2),
+    hierarchicalLatencyTermMs: roundTo(single.hierarchicalLatencyTermMs, 4),
+    hierarchicalBandwidthTermMs: roundTo(single.hierarchicalBandwidthTermMs, 4),
+    hierarchicalTotalLatencyMs: roundTo(single.hierarchicalTotalLatencyMs, 4),
+    hierarchicalAlgoBwGbs: roundTo(single.hierarchicalAlgoBwGbs, 2),
+    hierarchicalBusBwGbs: roundTo(single.hierarchicalBusBwGbs, 2),
     recommendedAlgorithm: single.recommendedAlgorithm,
+    optimalWithNvlsAlgorithm: single.optimalWithNvlsAlgorithm,
     speedupPct: roundTo(single.speedupPct, 2),
     scaleCurve,
   };
@@ -429,12 +642,15 @@ export function simulateParallelismMfu(req: ParallelismMfuRequest): ParallelismM
   const tp = Math.max(1, Math.floor(req.tensorParallel));
   const pp = Math.max(1, Math.floor(req.pipelineParallel));
   const dp = Math.max(1, Math.floor(req.dataParallel));
-  const totalGpus = tp * pp * dp;
+  const cp = Math.max(1, Math.floor(req.contextParallel ?? 1));
+  const moeActiveRatio = clamp(req.moeActiveRatio ?? 1.0, 0.05, 1.0);
+  const totalGpus = tp * pp * dp * cp;
+  const activeParamsBillions = req.modelParamsBillions * moeActiveRatio;
   const gpuPeakTflops = nv.bf16PeakTflops * (req.fp8Enabled ? 1.65 : 1.0);
 
   const flopsPerStep =
     6.0 *
-    req.modelParamsBillions *
+    activeParamsBillions *
     1e9 *
     (req.globalBatchTokensM * 1e6) *
     (1.0 + 0.000012 * req.seqLength);
@@ -454,7 +670,7 @@ export function simulateParallelismMfu(req: ParallelismMfuRequest): ParallelismM
   const tpCrossesNvlinkDomain = tp > nv.domainSize;
   const tpBwGbs = tpCrossesNvlinkDomain ? effInterGbs * 0.9 : nv.unidirectionalGbs * 0.88;
   const tpVolumeGb =
-    req.modelParamsBillions *
+    activeParamsBillions *
     0.042 *
     (req.seqLength / 8192.0) *
     (req.fp8Enabled ? 0.55 : 1.0);
@@ -464,7 +680,7 @@ export function simulateParallelismMfu(req: ParallelismMfuRequest): ParallelismM
 
   const ppP2pMs =
     pp > 1
-      ? ((req.modelParamsBillions *
+      ? ((activeParamsBillions *
           0.006 *
           (req.seqLength / 8192.0) *
           (req.fp8Enabled ? 0.55 : 1.0)) /
@@ -482,19 +698,34 @@ export function simulateParallelismMfu(req: ParallelismMfuRequest): ParallelismM
     dpExposedCommMs = dpRawCommMs * (req.overlapCommEnabled ? 0.28 : 1.0);
   }
 
-  const stepTimeMs = kernelComputeMs + ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs;
+  let cpExposedCommMs = 0.0;
+  if (cp > 1) {
+    const cpWithinNvlink = tp * cp <= nv.domainSize;
+    const cpBwGbs = cpWithinNvlink ? nv.unidirectionalGbs * 0.85 : effInterGbs * 0.9;
+    const cpKvGb =
+      activeParamsBillions *
+      0.011 *
+      (req.seqLength / 8192.0) *
+      (req.fp8Enabled ? 0.55 : 1.0);
+    const cpRawMs = (((2.0 * (cp - 1.0)) / cp) * cpKvGb / cpBwGbs) * 1000.0;
+    cpExposedCommMs = cpRawMs * (req.overlapCommEnabled ? 0.32 : 1.0);
+  }
+
+  const stepTimeMs =
+    kernelComputeMs + ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs + cpExposedCommMs;
   const achievedTflopsPerGpu = flopsPerStep / (stepTimeMs / 1000.0) / (totalGpus * 1e12);
   const mfuPct = clamp((achievedTflopsPerGpu / gpuPeakTflops) * 100.0, 1.0, 95.0);
   const tokensPerSec = (req.globalBatchTokensM * 1e6) / (stepTimeMs / 1000.0);
   const commOverheadPct =
-    ((ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs) / stepTimeMs) * 100.0;
+    ((ppBubbleMs + tpExposedCommMs + ppP2pMs + dpExposedCommMs + cpExposedCommMs) / stepTimeMs) *
+    100.0;
 
   const paramsPerRankB = req.modelParamsBillions / (tp * pp);
   const weightsAndGradsGb = paramsPerRankB * (req.fp8Enabled ? 3.0 : 4.0);
-  const optimizerShardedGb = (paramsPerRankB * 12.0) / Math.max(1, dp);
+  const optimizerShardedGb = (paramsPerRankB * 12.0) / Math.max(1, dp * cp);
   const activationsGb = Math.max(
     4.0,
-    ((req.seqLength / 8192.0) * (req.modelParamsBillions / 40.0)) / Math.max(1, tp)
+    ((req.seqLength / 8192.0) * (req.modelParamsBillions / 40.0)) / Math.max(1, tp * cp)
   );
   const vramPerGpuGb = weightsAndGradsGb + optimizerShardedGb + activationsGb;
   const vramFitsHbm = vramPerGpuGb <= nv.hbmCapacityGb;
@@ -519,9 +750,11 @@ export function simulateParallelismMfu(req: ParallelismMfuRequest): ParallelismM
   return {
     totalGpus,
     modelParamsBillions: roundTo(req.modelParamsBillions, 2),
+    activeParamsBillions: roundTo(activeParamsBillions, 2),
     tensorParallel: tp,
     pipelineParallel: pp,
     dataParallel: dp,
+    contextParallel: cp,
     gpuPeakTflops: roundTo(gpuPeakTflops, 1),
     achievedTflopsPerGpu: roundTo(achievedTflopsPerGpu, 1),
     mfuPct: roundTo(mfuPct, 2),
@@ -533,6 +766,7 @@ export function simulateParallelismMfu(req: ParallelismMfuRequest): ParallelismM
     tpExposedCommMs: roundTo(tpExposedCommMs, 2),
     ppP2pMs: roundTo(ppP2pMs, 2),
     dpExposedCommMs: roundTo(dpExposedCommMs, 2),
+    cpExposedCommMs: roundTo(cpExposedCommMs, 2),
     commOverheadPct: roundTo(commOverheadPct, 2),
     tpCrossesNvlinkDomain,
     vramPerGpuGb: roundTo(vramPerGpuGb, 2),
@@ -718,6 +952,258 @@ export function simulateStragglerEttr(req: StragglerEttrRequest): StragglerEttrR
   };
 }
 
+export function simulatePolicyAbComparison(req: PolicyAbRequest): PolicyAbResponse {
+  const staticBarrier = simulateStragglerEttr({ ...req, autoFailoverEnabled: false });
+  const autoFailover = simulateStragglerEttr({ ...req, autoFailoverEnabled: true });
+
+  const ettrDeltaPct = roundTo(autoFailover.goodputEttrPct - staticBarrier.goodputEttrPct, 2);
+  const safeMfu = clamp(req.nominalMfuPct, 1.0, 95.0);
+  const effectiveMfuStaticPct = roundTo(safeMfu * (staticBarrier.goodputEttrPct / 100.0), 2);
+  const effectiveMfuFailoverPct = roundTo(safeMfu * (autoFailover.goodputEttrPct / 100.0), 2);
+  const mfuDeltaPct = roundTo(effectiveMfuFailoverPct - effectiveMfuStaticPct, 2);
+
+  const savedGpuHoursPerDay = roundTo(
+    req.gpuCount * 24.0 * Math.max(0.0, ettrDeltaPct / 100.0),
+    1
+  );
+  const savedUsdPerDay = roundTo(savedGpuHoursPerDay * Math.max(0.1, req.gpuHourlyRateUsd), 2);
+  const recoverySpeedupRatio = roundTo(
+    staticBarrier.recoveryDowntimeMin / Math.max(0.1, autoFailover.recoveryDowntimeMin),
+    2
+  );
+
+  return {
+    staticBarrier,
+    autoFailover,
+    ettrDeltaPct,
+    effectiveMfuStaticPct,
+    effectiveMfuFailoverPct,
+    mfuDeltaPct,
+    savedGpuHoursPerDay,
+    savedUsdPerDay,
+    recoverySpeedupRatio,
+  };
+}
+
+interface FrontierCandidateSpec {
+  id: string;
+  label: string;
+  interconnect: InterconnectId;
+  nvlinkDomain: NvlinkDomainId;
+  fp8Enabled: boolean;
+  autoFailoverEnabled: boolean;
+}
+
+const FRONTIER_CANDIDATES: readonly FrontierCandidateSpec[] = [
+  {
+    id: "NVL72_XDR_FP8_DRAIN",
+    label: "NVL72 + IB-XDR + FP8 + AutoDrain",
+    interconnect: "IB_XDR_800",
+    nvlinkDomain: "NVLINK5_NVL72",
+    fp8Enabled: true,
+    autoFailoverEnabled: true,
+  },
+  {
+    id: "NVL72_XDR_BF16_DRAIN",
+    label: "NVL72 + IB-XDR + BF16 + AutoDrain",
+    interconnect: "IB_XDR_800",
+    nvlinkDomain: "NVLINK5_NVL72",
+    fp8Enabled: false,
+    autoFailoverEnabled: true,
+  },
+  {
+    id: "NVL72_XDR_BF16_STATIC",
+    label: "NVL72 + IB-XDR + BF16 + Static",
+    interconnect: "IB_XDR_800",
+    nvlinkDomain: "NVLINK5_NVL72",
+    fp8Enabled: false,
+    autoFailoverEnabled: false,
+  },
+  {
+    id: "NVL72_NDR_FP8_DRAIN",
+    label: "NVL72 + IB-NDR + FP8 + AutoDrain",
+    interconnect: "IB_NDR_400",
+    nvlinkDomain: "NVLINK5_NVL72",
+    fp8Enabled: true,
+    autoFailoverEnabled: true,
+  },
+  {
+    id: "NVL72_ROCE800_FP8_DRAIN",
+    label: "NVL72 + RoCEv2-800 + FP8 + AutoDrain",
+    interconnect: "ROCEV2_800",
+    nvlinkDomain: "NVLINK5_NVL72",
+    fp8Enabled: true,
+    autoFailoverEnabled: true,
+  },
+  {
+    id: "HGX8_NDR_FP8_DRAIN",
+    label: "HGX8 + IB-NDR + FP8 + AutoDrain",
+    interconnect: "IB_NDR_400",
+    nvlinkDomain: "NVLINK4_HGX8",
+    fp8Enabled: true,
+    autoFailoverEnabled: true,
+  },
+  {
+    id: "HGX8_ROCE400_BF16_DRAIN",
+    label: "HGX8 + RoCEv2-400 + BF16 + AutoDrain",
+    interconnect: "ROCEV2_400",
+    nvlinkDomain: "NVLINK4_HGX8",
+    fp8Enabled: false,
+    autoFailoverEnabled: true,
+  },
+  {
+    id: "HGX8_ROCE400_BF16_STATIC",
+    label: "HGX8 + RoCEv2-400 + BF16 + Static",
+    interconnect: "ROCEV2_400",
+    nvlinkDomain: "NVLINK4_HGX8",
+    fp8Enabled: false,
+    autoFailoverEnabled: false,
+  },
+];
+
+export function simulateFinOpsFrontier(req: FinOpsFrontierRequest): FinOpsFrontierResponse {
+  const nv = NVLINK_DOMAIN_SPECS[req.nvlinkDomain];
+  const safeRate = clamp(req.gpuHourlyRateUsd, 0.25, 25.0);
+  const safePowerRate = clamp(req.powerCostPerKwhUsd, 0.01, 0.6);
+  const safePue = clamp(req.pue, 1.02, 2.0);
+  const safeTargetT = clamp(req.targetTokensTrillions, 0.1, 200.0);
+
+  const par = simulateParallelismMfu({
+    modelParamsBillions: req.modelParamsBillions,
+    tensorParallel: req.tensorParallel,
+    pipelineParallel: req.pipelineParallel,
+    dataParallel: req.dataParallel,
+    contextParallel: req.contextParallel ?? 1,
+    moeActiveRatio: req.moeActiveRatio ?? 1.0,
+    microBatchCount: req.microBatchCount,
+    seqLength: req.seqLength,
+    globalBatchTokensM: req.globalBatchTokensM,
+    interconnect: req.interconnect,
+    nvlinkDomain: req.nvlinkDomain,
+    railOptimized: req.railOptimized,
+    fp8Enabled: req.fp8Enabled,
+    overlapCommEnabled: req.overlapCommEnabled,
+  });
+
+  const ettr = simulateStragglerEttr({
+    gpuCount: Math.max(8, par.totalGpus),
+    baseStepTimeMs: Math.max(10, par.stepTimeMs),
+    stragglerSeverityPct: req.stragglerSeverityPct,
+    opticalFlapRatePerHour: req.opticalFlapRatePerHour,
+    mtbfHoursPerGpu: req.mtbfHoursPerGpu,
+    checkpointIntervalMin: req.checkpointIntervalMin,
+    checkpointMode: req.checkpointMode,
+    autoFailoverEnabled: req.autoFailoverEnabled,
+  });
+
+  const effectiveTokensPerSec = Math.max(1.0, par.tokensPerSec * (ettr.goodputEttrPct / 100.0));
+  const clusterHourlyComputeUsd = par.totalGpus * safeRate;
+  const clusterPowerKw = (par.totalGpus / nv.domainSize) * nv.rackPowerKw * safePue;
+  const clusterHourlyPowerUsd = clusterPowerKw * safePowerRate;
+  const clusterHourlyTotalUsd = clusterHourlyComputeUsd + clusterHourlyPowerUsd;
+  const effectiveHourlyUsdPerGpu = clusterHourlyTotalUsd / Math.max(1, par.totalGpus);
+
+  const costPerMillionTokensUsd =
+    ((clusterHourlyTotalUsd / 3600.0) / effectiveTokensPerSec) * 1_000_000.0;
+  const idealCostPerMillionTokensUsd =
+    ((clusterHourlyTotalUsd / 3600.0) / Math.max(1.0, par.tokensPerSec)) * 1_000_000.0;
+
+  const stragglerWastePct = clamp(100.0 - ettr.goodputEttrPct, 0.0, 95.0);
+  const stragglerWasteUsdPerHour = clusterHourlyTotalUsd * (stragglerWastePct / 100.0);
+  const stragglerWasteUsdPerDay = stragglerWasteUsdPerHour * 24.0;
+  const totalRunHours = (safeTargetT * 1e12) / effectiveTokensPerSec / 3600.0;
+  const totalRunDays = totalRunHours / 24.0;
+  const totalRunCostUsd = totalRunHours * clusterHourlyTotalUsd;
+
+  const rawPoints = FRONTIER_CANDIDATES.map((cand) => {
+    const cNv = NVLINK_DOMAIN_SPECS[cand.nvlinkDomain];
+    const cRate =
+      cand.nvlinkDomain === req.nvlinkDomain ? safeRate : cNv.defaultGpuHourlyUsd;
+    const cPar = simulateParallelismMfu({
+      modelParamsBillions: req.modelParamsBillions,
+      tensorParallel: req.tensorParallel,
+      pipelineParallel: req.pipelineParallel,
+      dataParallel: req.dataParallel,
+      contextParallel: req.contextParallel ?? 1,
+      moeActiveRatio: req.moeActiveRatio ?? 1.0,
+      microBatchCount: req.microBatchCount,
+      seqLength: req.seqLength,
+      globalBatchTokensM: req.globalBatchTokensM,
+      interconnect: cand.interconnect,
+      nvlinkDomain: cand.nvlinkDomain,
+      railOptimized: req.railOptimized,
+      fp8Enabled: cand.fp8Enabled,
+      overlapCommEnabled: req.overlapCommEnabled,
+    });
+    const cEttr = simulateStragglerEttr({
+      gpuCount: Math.max(8, cPar.totalGpus),
+      baseStepTimeMs: Math.max(10, cPar.stepTimeMs),
+      stragglerSeverityPct: req.stragglerSeverityPct,
+      opticalFlapRatePerHour: req.opticalFlapRatePerHour,
+      mtbfHoursPerGpu: req.mtbfHoursPerGpu,
+      checkpointIntervalMin: req.checkpointIntervalMin,
+      checkpointMode: req.checkpointMode,
+      autoFailoverEnabled: cand.autoFailoverEnabled,
+    });
+    const cEffTokSec = Math.max(1.0, cPar.tokensPerSec * (cEttr.goodputEttrPct / 100.0));
+    const cPowerKw = (cPar.totalGpus / cNv.domainSize) * cNv.rackPowerKw * safePue;
+    const cHourly = cPar.totalGpus * cRate + cPowerKw * safePowerRate;
+    const cCostPerM = ((cHourly / 3600.0) / cEffTokSec) * 1_000_000.0;
+
+    return {
+      id: cand.id,
+      label: cand.label,
+      interconnect: cand.interconnect,
+      nvlinkDomain: cand.nvlinkDomain,
+      fp8Enabled: cand.fp8Enabled,
+      autoFailoverEnabled: cand.autoFailoverEnabled,
+      costPerMillionTokensUsd: roundTo(cCostPerM, 4),
+      effectiveTokensPerSec: roundTo(cEffTokSec, 1),
+      goodputEttrPct: cEttr.goodputEttrPct,
+      mfuPct: cPar.mfuPct,
+      clusterHourlyTotalUsd: roundTo(cHourly, 2),
+      vramFitsHbm: cPar.vramFitsHbm,
+      isParetoOptimal: false,
+    };
+  });
+
+  // Mark Pareto frontier: no other candidate has BOTH strictly lower $/1M tokens AND >= effectiveTokensPerSec
+  const frontierPoints: FinOpsFrontierPoint[] = rawPoints.map((pt) => {
+    const dominated = rawPoints.some(
+      (other) =>
+        other.id !== pt.id &&
+        other.vramFitsHbm &&
+        other.costPerMillionTokensUsd <= pt.costPerMillionTokensUsd &&
+        other.effectiveTokensPerSec >= pt.effectiveTokensPerSec &&
+        (other.costPerMillionTokensUsd < pt.costPerMillionTokensUsd ||
+          other.effectiveTokensPerSec > pt.effectiveTokensPerSec)
+    );
+    return { ...pt, isParetoOptimal: pt.vramFitsHbm && !dominated };
+  });
+
+  return {
+    totalGpus: par.totalGpus,
+    effectiveTokensPerSec: roundTo(effectiveTokensPerSec, 1),
+    clusterPowerKw: roundTo(clusterPowerKw, 2),
+    clusterHourlyComputeUsd: roundTo(clusterHourlyComputeUsd, 2),
+    clusterHourlyPowerUsd: roundTo(clusterHourlyPowerUsd, 2),
+    clusterHourlyTotalUsd: roundTo(clusterHourlyTotalUsd, 2),
+    effectiveHourlyUsdPerGpu: roundTo(effectiveHourlyUsdPerGpu, 3),
+    costPerMillionTokensUsd: roundTo(costPerMillionTokensUsd, 4),
+    idealCostPerMillionTokensUsd: roundTo(idealCostPerMillionTokensUsd, 4),
+    stragglerWastePct: roundTo(stragglerWastePct, 2),
+    stragglerWasteUsdPerHour: roundTo(stragglerWasteUsdPerHour, 2),
+    stragglerWasteUsdPerDay: roundTo(stragglerWasteUsdPerDay, 2),
+    totalRunHours: roundTo(totalRunHours, 1),
+    totalRunDays: roundTo(totalRunDays, 2),
+    totalRunCostUsd: roundTo(totalRunCostUsd, 2),
+    goodputEttrPct: ettr.goodputEttrPct,
+    mfuPct: par.mfuPct,
+    vramFitsHbm: par.vramFitsHbm,
+    frontierPoints,
+  };
+}
+
 export function sanitizeClusterName(raw: string): string {
   const cleaned = raw
     .replace(/[^A-Za-z0-9_-]/g, "")
@@ -730,6 +1216,7 @@ export function exportNcclManifest(req: ExportNcclRequest): ExportNcclResponse {
   const ic = INTERCONNECT_SPECS[req.interconnect];
   const nv = NVLINK_DOMAIN_SPECS[req.nvlinkDomain];
   const safeName = sanitizeClusterName(req.clusterName);
+  const cp = Math.max(1, Math.floor(req.contextParallel ?? 1));
 
   const sim = simulateAllReduce({
     gpuCount: req.gpuCount,
@@ -744,9 +1231,10 @@ export function exportNcclManifest(req: ExportNcclRequest): ExportNcclResponse {
   const gpusPerNode = nv.domainSize === 72 ? 4 : 8;
   const nodeCount = Math.max(1, Math.ceil(req.gpuCount / gpusPerNode));
   const isAsync = req.checkpointMode === "ASYNC_IN_MEMORY";
+  const k8sName = safeName.toLowerCase().replace(/_/g, "-");
 
   const ncclEnvContent = [
-    "# Nexus GPU RayCluster v3.0 — Production NCCL 2.21+ Fabric Profile",
+    "# Nexus GPU RayCluster v4.0 — Production NCCL 2.23+ Fabric Profile",
     `# Cluster: ${safeName} | GPUs: ${req.gpuCount} | Fabric: ${ic.id} | Domain: ${nv.id}`,
     `export NCCL_ALGO=${ncclAlgo}`,
     "export NCCL_PROTO=Simple",
@@ -786,13 +1274,75 @@ export function exportNcclManifest(req: ExportNcclRequest): ExportNcclResponse {
     `    --tensor-model-parallel-size=${req.tensorParallel} \\`,
     `    --pipeline-model-parallel-size=${req.pipelineParallel} \\`,
     `    --data-parallel-size=${req.dataParallel} \\`,
+    `    --context-parallel-size=${cp} \\`,
     `    --checkpoint-backend=${isAsync ? "async-dram-nvme" : "sync-nfs"} \\`,
     `    --straggler-auto-drain=${req.autoFailoverEnabled ? "true" : "false"}`,
     "",
   ].join("\n");
 
+  const volcanoJobYaml = [
+    "apiVersion: batch.volcano.sh/v1alpha1",
+    "kind: Job",
+    "metadata:",
+    `  name: ${k8sName}`,
+    "  namespace: nexus-superpod-training",
+    "  labels:",
+    "    app.kubernetes.io/managed-by: nexus-gpu-raycluster-v4",
+    `    nexus.ai/nvlink-domain: ${nv.id.toLowerCase().replace(/_/g, "-")}`,
+    `    nexus.ai/rdma-fabric: ${ic.id.toLowerCase().replace(/_/g, "-")}`,
+    "spec:",
+    `  minAvailable: ${nodeCount}`,
+    "  schedulerName: volcano",
+    "  queue: superpod-priority",
+    "  plugins:",
+    "    env: []",
+    "    svc: []",
+    "    ssh: []",
+    "  policies:",
+    "    - event: PodEvicted",
+    `      action: ${req.autoFailoverEnabled ? "RestartTask" : "RestartJob"}`,
+    "    - event: TaskCompleted",
+    "      action: CompleteJob",
+    "  tasks:",
+    "    - name: megatron-worker",
+    `      replicas: ${nodeCount}`,
+    "      template:",
+    "        spec:",
+    `          restartPolicy: ${req.autoFailoverEnabled ? "OnFailure" : "Never"}`,
+    "          containers:",
+    "            - name: trainer",
+    "              image: nvcr.io/nvidia/pytorch:25.02-py3",
+    "              command: [\"torchrun\"]",
+    "              args:",
+    `                - "--nnodes=${nodeCount}"`,
+    `                - "--nproc_per_node=${gpusPerNode}"`,
+    `                - "--tensor-model-parallel-size=${req.tensorParallel}"`,
+    `                - "--pipeline-model-parallel-size=${req.pipelineParallel}"`,
+    `                - "--data-parallel-size=${req.dataParallel}"`,
+    `                - "--context-parallel-size=${cp}"`,
+    "              env:",
+    `                - name: NCCL_ALGO`,
+    `                  value: "${ncclAlgo}"`,
+    `                - name: NCCL_NVLS_ENABLE`,
+    `                  value: "${nv.domainSize === 72 ? 1 : 0}"`,
+    `                - name: NCCL_IB_GID_INDEX`,
+    `                  value: "${ic.isRoce ? 3 : 0}"`,
+    `                - name: NCCL_CROSS_NIC`,
+    `                  value: "${req.railOptimized ? 0 : 1}"`,
+    `                - name: TORCH_NCCL_HEARTBEAT_TIMEOUT_SEC`,
+    `                  value: "${req.autoFailoverEnabled ? 45 : 300}"`,
+    "              resources:",
+    "                limits:",
+    `                  nvidia.com/gpu: "${gpusPerNode}"`,
+    `                  rdma/rdma_shared_device_a: "1"`,
+    "",
+  ].join("\n");
+
+  const projectedBusBwGbs =
+    sim.recommendedAlgorithm === "DOUBLE_BINARY_TREE" ? sim.treeBusBwGbs : sim.ringBusBwGbs;
+
   const manifestObj = {
-    schema: "nexus.gpu.raycluster/v3.0",
+    schema: "nexus.gpu.raycluster/v4.0",
     clusterName: safeName,
     gpuCount: req.gpuCount,
     nodeCount,
@@ -801,14 +1351,16 @@ export function exportNcclManifest(req: ExportNcclRequest): ExportNcclResponse {
       tp: req.tensorParallel,
       pp: req.pipelineParallel,
       dp: req.dataParallel,
+      cp,
     },
     fabric: {
       interconnect: ic.id,
       nvlinkDomain: nv.id,
       railOptimized: req.railOptimized,
       recommendedCollective: sim.recommendedAlgorithm,
-      projectedBusBwGbs:
-        sim.recommendedAlgorithm === "DOUBLE_BINARY_TREE" ? sim.treeBusBwGbs : sim.ringBusBwGbs,
+      optimalWithNvls: sim.optimalWithNvlsAlgorithm,
+      projectedBusBwGbs,
+      hierarchicalBusBwGbs: sim.hierarchicalBusBwGbs,
     },
     resilience: {
       checkpointMode: isAsync ? "ASYNC_IN_MEMORY" : "SYNC_NFS_STORAGE",
@@ -816,12 +1368,29 @@ export function exportNcclManifest(req: ExportNcclRequest): ExportNcclResponse {
     },
   };
 
+  const auditReportMarkdown = [
+    `# NEXUS GPU RAYCLUSTER v4.0 — SUPERPOD ARCHITECTURE AUDIT REPORT`,
+    ``,
+    `- **Cluster Identifier:** \`${safeName}\``,
+    `- **Topology Scale:** ${req.gpuCount} GPUs (${nodeCount} nodes x ${gpusPerNode} GPUs/node)`,
+    `- **Parallelism Mesh:** TP=${req.tensorParallel} x PP=${req.pipelineParallel} x DP=${req.dataParallel} x CP=${cp}`,
+    `- **Intra-Node Domain:** ${nv.label} (${nv.bidirectionalGbs} GB/s Bi-Dir)`,
+    `- **Inter-Node RDMA Fabric:** ${ic.label} (${sim.effectiveInterNodeRailGbs.toFixed(1)} GB/s effective rail)`,
+    `- **Recommended Collective:** ${sim.recommendedAlgorithm} (NVLS Optimal: ${sim.optimalWithNvlsAlgorithm})`,
+    `- **Projected AllReduce BusBW:** ${projectedBusBwGbs.toFixed(2)} GB/s (NVLS Hierarchical: ${sim.hierarchicalBusBwGbs.toFixed(2)} GB/s)`,
+    `- **Resilience Policy:** ${req.autoFailoverEnabled ? "Hot-Spare Auto-Failover Drain (45s Heartbeat)" : "Static Barrier Manual Recovery (300s Timeout)"}`,
+    `- **Checkpoint Backend:** ${isAsync ? "Async In-Memory DRAM/NVMe" : "Synchronous Blocking NFS/Lustre"}`,
+    ``,
+  ].join("\n");
+
   return {
     sanitizedClusterName: safeName,
     recommendedNcclAlgo: sim.recommendedAlgorithm,
     ncclEnvContent,
     slurmSbatchScript,
+    volcanoJobYaml,
     topologyManifestJson: JSON.stringify(manifestObj, null, 2),
+    auditReportMarkdown,
     nodeCount,
     gpusPerNode,
   };
