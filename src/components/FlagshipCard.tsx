@@ -37,18 +37,20 @@ export function FlagshipCard({
             <img
               src={imgSrc}
               alt={`${item.title} live interface preview`}
+              width={1280}
+              height={800}
               loading="lazy"
               decoding="async"
               className="card-media w-full h-full object-cover object-top"
             />
           </a>
 
-          {/* Minimal Top Index + Live Pill */}
+          {/* Minimal Top Index + Live Pill (solid dark fill — zero repaint on 66 cards) */}
           <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
-            <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono-tech text-[10px] font-semibold text-white/90">
+            <span className="px-2.5 py-1 rounded-full bg-[#090b10]/90 border border-white/15 font-mono-tech text-[10px] font-semibold text-white/95">
               {item.index} · {item.version}
             </span>
-            <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 font-mono-tech text-[10px] font-semibold text-white flex items-center gap-1.5 group-hover:bg-[var(--accent)] group-hover:border-transparent transition-colors">
+            <span className="px-2.5 py-1 rounded-full bg-[#090b10]/90 border border-white/15 font-mono-tech text-[10px] font-semibold text-white flex items-center gap-1.5 group-hover:bg-[var(--accent)] group-hover:border-transparent transition-colors">
               <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e] group-hover:bg-white" />
               LIVE ↗
             </span>
@@ -63,7 +65,7 @@ export function FlagshipCard({
               tactileAudio.playLatch();
               onInspect(item);
             }}
-            className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/72 hover:bg-[var(--accent)] backdrop-blur-md border border-white/20 hover:border-transparent font-mono-tech text-[10px] font-semibold text-white flex items-center gap-1.5 transition cursor-pointer"
+            className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-[#090b10]/92 hover:bg-[var(--accent)] border border-white/20 hover:border-transparent font-mono-tech text-[10px] font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <svg
               width="11"

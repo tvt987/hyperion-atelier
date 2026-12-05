@@ -129,38 +129,20 @@ html[lang="vi"] .hero-headline {
 }
 
 /* ============================================================================
-   APPLE 2026 "LIQUID GLASS" OPTICAL REFRACTION SURFACE
+   CRISP 60/120Hz ARCHITECTURAL GLASS SURFACE (ZERO BACKDROP-FILTER REPAINT!)
    ============================================================================ */
 @layer components {
   .liquid-glass {
     position: relative;
-    background: var(--glass-surface);
-    backdrop-filter: blur(24px) saturate(185%);
-    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    background: rgba(10, 11, 16, 0.96);
     border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
+    box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.72), 0 1px 0 0 rgba(255, 255, 255, 0.14) inset;
+    contain: layout style;
   }
 
-  .liquid-glass::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    pointer-events: none;
-    background: linear-gradient(
-      130deg,
-      var(--glass-specular) 0%,
-      var(--glass-chroma-b) 36%,
-      transparent 62%,
-      var(--glass-chroma-a) 100%
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    opacity: 0.8;
+  [data-theme="paper"] .liquid-glass {
+    background: rgba(255, 255, 255, 0.97);
+    box-shadow: 0 10px 24px -14px rgba(17, 19, 24, 0.16), 0 1px 0 0 rgba(255, 255, 255, 0.95) inset;
   }
 }
 
@@ -188,25 +170,9 @@ html[lang="vi"] .hero-headline {
   }
 }
 
-@keyframes view-card-reveal {
-  from {
-    opacity: 0.25;
-    transform: translateY(20px) scale(0.975);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .scroll-view-reveal {
-      animation: view-card-reveal linear both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 22%;
-    }
-  }
+/* Static zero-jank card slot (removed scroll-linked view() repaint jitter on 66 cards) */
+.scroll-view-reveal {
+  opacity: 1;
 }
 
 /* ============================================================================
@@ -374,18 +340,9 @@ html[lang="vi"] .hero-headline {
     radial-gradient(540px circle at 14% 76%, rgba(17, 19, 24, 0.028), transparent 60%);
 }
 
-/* Tactile Analog Film Grain (very subtle) */
+/* Film grain disabled in Wave 14 anti-lag (fixed full-viewport SVG feTurbulence hurts 60Hz scroll) */
 .grain-overlay {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  opacity: 0.022;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-[data-theme="paper"] .grain-overlay {
-  opacity: 0.014;
+  display: none;
 }
 
 /* Custom Minimal Scrollbar */

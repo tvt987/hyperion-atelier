@@ -178,7 +178,7 @@ export function CommandPaletteModal({
     <div
       data-testid="command-palette-backdrop"
       onClick={onClose}
-      className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-md flex items-start justify-center pt-[9vh] px-4"
+      className="fixed inset-0 z-[100] bg-black/70 flex items-start justify-center pt-[9vh] px-4"
     >
       <div
         data-testid="command-palette-dialog"

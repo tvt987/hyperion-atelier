@@ -158,7 +158,7 @@ export function AskTinhModal({
       aria-label="Ask AI Digital Twin & Smart Architecture Matcher"
       data-testid="ask-tinh-modal"
       onClick={onClose}
-      className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-md flex items-start justify-center pt-[4vh] sm:pt-[6vh] px-3 sm:px-4 pb-6 overflow-y-auto"
+      className="fixed inset-0 z-[115] bg-black/75 flex items-start justify-center pt-[4vh] sm:pt-[6vh] px-3 sm:px-4 pb-6 overflow-y-auto"
     >
       <div
         onClick={(e) => e.stopPropagation()}

@@ -80,7 +80,7 @@ export function FlagshipLightbox({
       aria-label={`${item.title} Quick Preview`}
       data-testid="flagship-lightbox"
       onClick={onClose}
-      className="fixed inset-0 z-[110] bg-black/78 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-[110] bg-black/78 flex items-center justify-center p-3 sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -209,11 +209,11 @@ export function FlagshipLightbox({
               <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between pointer-events-none">
                 <span
                   style={{ color: '#ffffff', backgroundColor: 'rgba(6,6,8,0.74)' }}
-                  className="px-3 py-1 rounded-full backdrop-blur-md border border-white/15 font-mono-tech text-[11px] font-semibold"
+                  className="px-3 py-1 rounded-full border border-white/15 font-mono-tech text-[11px] font-semibold"
                 >
                   {item.highlightMetric}
                 </span>
-                <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 font-mono-tech text-[10.5px] font-semibold text-[#22c55e]">
+                <span className="px-2.5 py-1 rounded-full bg-black/70 border border-white/15 font-mono-tech text-[10.5px] font-semibold text-[#22c55e]">
                   {item.ciBadge}
                 </span>
               </div>

@@ -368,18 +368,26 @@ export function HeroShowcaseStage3D({
       isSwiftShader = false;
     }
 
-    const maxDpr = isSwiftShader ? 1.0 : 2.0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    const maxDpr = isSwiftShader ? 1.0 : 1.5;
+    let currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    renderer.setPixelRatio(currentDpr);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.domElement.setAttribute('data-testid', 'hero-webgl-canvas');
     container.replaceChildren();
     container.appendChild(renderer.domElement);
+
+    const glCtx = renderer.getContext() as WebGL2RenderingContext;
+    const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && glCtx instanceof WebGL2RenderingContext;
+    let activeFence: WebGLSync | null = null;
+    let fenceIssuedAt = 0;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 16 / 10, 0.1, 100);
@@ -392,8 +400,8 @@ export function HeroShowcaseStage3D({
     scene.environment = envTarget.texture;
     roomEnv.dispose();
 
-    // Crisp Studio Key + Rim Lights with Soft Shadow Casting
-    const keyLight = new THREE.DirectionalLight(0xfff5e8, 2.2);
+    // Crisp Studio Key + Rim + Hemisphere Fill (0 expensive dynamic PointLights)
+    const keyLight = new THREE.DirectionalLight(0xfff5e8, 2.25);
     keyLight.position.set(5.5, 8.5, 6.0);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(isSwiftShader ? 512 : 1024, isSwiftShader ? 512 : 1024);
@@ -405,13 +413,12 @@ export function HeroShowcaseStage3D({
     keyLight.shadow.camera.bottom = -8;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.2);
     rimLight.position.set(-6.0, 4.2, -5.0);
     scene.add(rimLight);
 
-    const accentPoint = new THREE.PointLight(0xff4d00, 1.6, 16);
-    accentPoint.position.set(0, 2.4, 3.2);
-    scene.add(accentPoint);
+    const hemiFill = new THREE.HemisphereLight(0xfff1e6, 0x162033, 0.65);
+    scene.add(hemiFill);
 
     // Procedural PBR Textures
     const titaniumMap = createBrushedTitaniumMap();
@@ -419,13 +426,13 @@ export function HeroShowcaseStage3D({
     const microNormalMap = createMicroGridNormalMap();
 
     const frameMaterial = new THREE.MeshStandardMaterial({
-      color: 0xd0d7e3,
+      color: 0x3b4456,
       map: titaniumMap,
       roughnessMap: plinthRoughMap,
       normalMap: microNormalMap,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      metalness: 0.86,
-      roughness: 0.24,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      metalness: 0.88,
+      roughness: 0.26,
     });
 
     const plinthMaterial = new THREE.MeshStandardMaterial({
@@ -723,12 +730,17 @@ export function HeroShowcaseStage3D({
       apiBarMeshes.push(mesh);
     });
 
-    // Resize Observer (Exact CSS 100% × 100%, setSize(w, h, false))
+    // Dirty-guarded Resize Observer (Exact CSS 100% × 100%, setSize(w, h, false))
+    let lastCssW = 0;
+    let lastCssH = 0;
     const syncSize = () => {
       if (!renderer || !container) return;
       const rect = container.getBoundingClientRect();
       const w = Math.max(240, Math.round(rect.width));
       const h = Math.max(240, Math.round(rect.height));
+      if (w === lastCssW && h === lastCssH) return;
+      lastCssW = w;
+      lastCssH = h;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -742,6 +754,23 @@ export function HeroShowcaseStage3D({
     const pointerNdc = new THREE.Vector2();
     let pointerX = 0;
     let pointerY = 0;
+    let lastHoveredId: string | null = null;
+    let lastCursor = '';
+
+    const setHoverDeduped = (node: ConstellationNode | null) => {
+      const nextId = node ? node.id : null;
+      if (nextId !== lastHoveredId) {
+        lastHoveredId = nextId;
+        setHoveredStar(node);
+      }
+    };
+
+    const setCursorDeduped = (cursor: string) => {
+      if (cursor !== lastCursor && renderer) {
+        lastCursor = cursor;
+        renderer.domElement.style.cursor = cursor;
+      }
+    };
 
     const getRaycastHit = (ev: MouseEvent) => {
       const rect = renderer!.domElement.getBoundingClientRect();
@@ -760,15 +789,15 @@ export function HeroShowcaseStage3D({
         const hits = raycaster.intersectObject(starInstanced, false);
         if (hits.length > 0 && hits[0].instanceId !== undefined) {
           const hitNode = graph.nodes[hits[0].instanceId] ?? null;
-          setHoveredStar(hitNode);
-          renderer!.domElement.style.cursor = 'pointer';
+          setHoverDeduped(hitNode);
+          setCursorDeduped('pointer');
         } else {
-          setHoveredStar(null);
-          renderer!.domElement.style.cursor = 'grab';
+          setHoverDeduped(null);
+          setCursorDeduped('grab');
         }
       } else {
-        setHoveredStar(null);
-        renderer!.domElement.style.cursor = 'pointer';
+        setHoverDeduped(null);
+        setCursorDeduped('pointer');
       }
     };
 
@@ -852,26 +881,112 @@ export function HeroShowcaseStage3D({
       };
     };
 
+    const bgDark = new THREE.Color(0x080a10);
+    const bgPaper = new THREE.Color(0xf2f0eb);
+    scene.background = propsRef.current.theme === 'paper' ? bgPaper : bgDark;
+    let lastStageMode: HeroStageMode = propsRef.current.stageMode;
+    let lastThemePaper = propsRef.current.theme === 'paper';
+    let scrollingUntil = 0;
+    let slowFrames = 0;
+    let warmupSkipped = 0;
+
+    const onScrollBurst = () => {
+      scrollingUntil = performance.now() + 120;
+    };
+    window.addEventListener('wheel', onScrollBurst, { passive: true });
+    window.addEventListener('scroll', onScrollBurst, { passive: true });
+
+    // Pre-compile all shaders upfront to prevent first-click compilation hitches
+    apiGroup.visible = true;
+    try {
+      renderer.compile(scene, camera);
+    } catch {
+      // Safe no-op on restricted contexts
+    }
+    apiGroup.visible = false;
+
+    const scheduleNext = () => {
+      if (!disposed && !document.hidden && isInView) {
+        if (isSwiftShader) {
+          timeoutId = window.setTimeout(() => {
+            timeoutId = 0;
+            if (!disposed) rafId = requestAnimationFrame(renderStep);
+          }, 145);
+        } else {
+          rafId = requestAnimationFrame(renderStep);
+        }
+      } else {
+        rafId = 0;
+      }
+    };
+
     const renderStep = (now: number) => {
+      rafId = 0;
       if (disposed || !renderer) return;
-      const frameStart = performance.now();
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+
+      // Scroll-burst GPU throttle: yield 100% compositor bandwidth during active wheel flicks
+      if (now < scrollingUntil) {
+        lastNow = now;
+        scheduleNext();
+        return;
+      }
+
+      // Non-blocking WebGL2 fenceSync guard so GPU queue never piles up
+      if (isWebGL2 && activeFence) {
+        const status = glCtx.clientWaitSync(activeFence, 0, 0);
+        const expired = now - fenceIssuedAt > 160;
+        if (status === glCtx.TIMEOUT_EXPIRED && !expired) {
+          scheduleNext();
+          return;
+        }
+        glCtx.deleteSync(activeFence);
+        activeFence = null;
+      }
+
+      const rawDtMs = now - lastNow;
+      const dt = Math.min(0.05, Math.max(0.001, rawDtMs / 1000));
       lastNow = now;
       if (!isReduced) elapsedTime += dt;
 
+      // Adaptive DPR scaler on real GPUs if real frame pacing > 26ms sustained
+      if (!isSwiftShader && warmupSkipped >= 4) {
+        if (rawDtMs > 26 && currentDpr > 1.0) {
+          slowFrames += 1;
+          if (slowFrames >= 8) {
+            currentDpr = Math.max(1.0, Number((currentDpr - 0.25).toFixed(2)));
+            renderer.setPixelRatio(currentDpr);
+            lastCssW = 0;
+            syncSize();
+            slowFrames = 0;
+          }
+        } else {
+          slowFrames = Math.max(0, slowFrames - 1);
+        }
+      }
+
+      const frameStart = performance.now();
       const { stageMode: curMode, theme: curTheme, selectedBenchIdx: curBench } = propsRef.current;
       const isPaper = curTheme === 'paper';
       const paperFloat = isPaper ? 1.0 : 0.0;
 
-      scene.background = new THREE.Color(isPaper ? 0xf2f0eb : 0x080a10);
+      if (isPaper !== lastThemePaper) {
+        lastThemePaper = isPaper;
+        scene.background = isPaper ? bgPaper : bgDark;
+        frameMaterial.color.setHex(isPaper ? 0xcfd5e0 : 0x3b4456);
+      }
+      if (curMode !== lastStageMode) {
+        lastStageMode = curMode;
+        renderer.shadowMap.needsUpdate = true;
+      }
+
       latticeMat.uniforms.uTime.value = elapsedTime;
       latticeMat.uniforms.uIsPaper.value = paperFloat;
       orbMat.uniforms.uTime.value = elapsedTime;
       orbMat.uniforms.uIsPaper.value = paperFloat;
-      slots.forEach((s) => {
-        s.mat.uniforms.uTime.value = elapsedTime;
-        s.mat.uniforms.uIsPaper.value = paperFloat;
-      });
+      for (let i = 0; i < slots.length; i += 1) {
+        slots[i].mat.uniforms.uTime.value = elapsedTime;
+        slots[i].mat.uniforms.uIsPaper.value = paperFloat;
+      }
 
       // Smooth exponential camera presets across all 3 modes on ONE persistent <canvas>
       if (curMode === 'monoliths') {
@@ -890,11 +1005,10 @@ export function HeroShowcaseStage3D({
         targetLookAt.set(0, -0.15, 0.6);
         monolithGroup.visible = true;
         apiGroup.visible = true;
-        apiBarMeshes.forEach((bar, i) => {
-          const mat = bar.material as THREE.MeshStandardMaterial;
-          const active = i === curBench;
-          mat.emissiveIntensity = active ? 1.35 : 0.42;
-        });
+        for (let i = 0; i < apiBarMeshes.length; i += 1) {
+          const mat = apiBarMeshes[i].material as THREE.MeshStandardMaterial;
+          mat.emissiveIntensity = i === curBench ? 1.35 : 0.42;
+        }
       }
 
       const damp = isSwiftShader ? 0.36 : 1 - Math.exp(-6.5 * dt);
@@ -908,33 +1022,34 @@ export function HeroShowcaseStage3D({
 
       renderer.render(scene, camera);
 
-      const frameWorkMs = Math.max(0.4, performance.now() - frameStart);
-      workAccumMs += frameWorkMs;
-      workSamples += 1;
+      if (isWebGL2) {
+        activeFence = glCtx.fenceSync(glCtx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        fenceIssuedAt = now;
+      }
 
-      if (now - fpsClock >= 500) {
-        const avgWork = workAccumMs / Math.max(1, workSamples);
-        rollingFps = Math.min(60, Math.max(12, Math.round(1000 / Math.max(16.6, avgWork))));
+      const frameWorkMs = Math.max(0.2, performance.now() - frameStart);
+      if (warmupSkipped < 4) {
+        warmupSkipped += 1;
+      } else {
+        workAccumMs += frameWorkMs;
+        workSamples += 1;
+      }
+
+      if (now - fpsClock >= 500 && workSamples >= 1) {
+        const avgWork = workAccumMs / workSamples;
+        rollingFps = Math.min(60, Math.max(1, Math.round(1000 / Math.max(16.6, avgWork))));
+        const label = `${rollingFps} FPS · ${avgWork.toFixed(1)}ms${isSwiftShader ? ' | SW' : ''}`;
         if (fpsPillRef.current) {
-          fpsPillRef.current.textContent = `${rollingFps} FPS · ${avgWork.toFixed(1)}ms`;
+          fpsPillRef.current.textContent = label;
         }
+        window.dispatchEvent(new CustomEvent('tvt:stage-fps', { detail: { label, fps: rollingFps, ms: avgWork } }));
         publishMetrics(false);
         fpsClock = now;
         workAccumMs = 0;
         workSamples = 0;
       }
 
-      if (!disposed && !document.hidden && isInView) {
-        if (isSwiftShader) {
-          timeoutId = window.setTimeout(() => {
-            if (!disposed) rafId = requestAnimationFrame(renderStep);
-          }, 145);
-        } else {
-          rafId = requestAnimationFrame(renderStep);
-        }
-      } else {
-        rafId = 0;
-      }
+      scheduleNext();
     };
 
     const syncLoop = () => {
@@ -982,6 +1097,12 @@ export function HeroShowcaseStage3D({
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       if (timeoutId) window.clearTimeout(timeoutId);
+      if (isWebGL2 && activeFence) {
+        glCtx.deleteSync(activeFence);
+        activeFence = null;
+      }
+      window.removeEventListener('wheel', onScrollBurst);
+      window.removeEventListener('scroll', onScrollBurst);
       ro?.disconnect();
       io?.disconnect();
       document.removeEventListener('visibilitychange', onVis);
@@ -1036,7 +1157,7 @@ export function HeroShowcaseStage3D({
     <div className="relative w-full h-full">
       <div ref={hostRef} className="w-full h-full" />
 
-      {/* Minimal Solid HUD Telemetry Pill (zero backdrop-blur over WebGL2!) */}
+      {/* Minimal Solid HUD Telemetry Pill (zero over WebGL2!) */}
       <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-1.5 font-mono-tech text-[10px]">
         <span className="px-2.5 py-1 rounded-full bg-[#090b10]/90 border border-white/15 text-[#f5f4f0] font-semibold">
           {stageMode === 'monoliths'

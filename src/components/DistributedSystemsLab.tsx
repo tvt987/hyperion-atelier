@@ -748,7 +748,7 @@ export function DistributedSystemsLab({
             onClick={handleCanvasClick}
             className="w-full h-[420px] sm:h-[460px] block cursor-crosshair"
           />
-          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none font-mono-tech text-[10px] text-[var(--fg-secondary)] bg-[var(--bg-glass)] backdrop-blur-md px-3 py-1.5 hairline-box">
+          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none font-mono-tech text-[10px] text-[var(--fg-secondary)] bg-[var(--bg-glass)] px-3 py-1.5 hairline-box">
             <span>
               {mode === 'CONSISTENT_HASHING'
                 ? lang === 'vi'

@@ -650,15 +650,15 @@ export function EcosystemConstellation3D({
 
         {/* Cluster Stack Legend Overlay */}
         <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none font-mono-tech text-[10px]">
-          <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[#38BDF8] flex items-center gap-1.5">
+          <span className="px-2.5 py-1 rounded-full bg-black/70 border border-white/15 text-[#38BDF8] flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#38BDF8]" />
             .NET 10 ({graph.stats.dotnet})
           </span>
-          <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[#34D399] flex items-center gap-1.5">
+          <span className="px-2.5 py-1 rounded-full bg-black/70 border border-white/15 text-[#34D399] flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#34D399]" />
             FastAPI ({graph.stats.fastapi})
           </span>
-          <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[#F59E0B] flex items-center gap-1.5">
+          <span className="px-2.5 py-1 rounded-full bg-black/70 border border-white/15 text-[#F59E0B] flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
             Core Hubs ({graph.stats.hubs})
           </span>
@@ -694,7 +694,7 @@ export function EcosystemConstellation3D({
           <div
             data-testid="constellation-tooltip"
             style={{ left: `${tooltipPos.x}px`, top: `${tooltipPos.y}px` }}
-            className="pointer-events-none absolute z-20 w-[248px] p-3 rounded-2xl bg-black/88 backdrop-blur-md border border-white/20 text-white font-mono-tech shadow-2xl space-y-1.5"
+            className="pointer-events-none absolute z-20 w-[248px] p-3 rounded-2xl bg-black/88 border border-white/20 text-white font-mono-tech shadow-2xl space-y-1.5"
           >
             <div className="flex items-center justify-between gap-2 text-[10px]">
               <span style={{ color: hoveredNode.colorHex }} className="font-bold uppercase">

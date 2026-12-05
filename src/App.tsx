@@ -6,7 +6,6 @@ import { FlagshipDock } from './components/FlagshipDock';
 import { GalleryFilterBar } from './components/GalleryFilterBar';
 import { HeroFlagshipShowcase } from './components/HeroFlagshipShowcase';
 import { GlyphDecodeText, KineticText } from './components/KineticText';
-import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import type { FluidTelemetry } from './components/NavierStokesFluidCanvas';
 import type { AmbientFieldTelemetry } from './components/WebGpuAmbientField';
 import {
@@ -169,83 +168,38 @@ export function App() {
     return () => window.removeEventListener('pointermove', onPointerMove);
   }, []);
 
-  // Throttled 500ms DOM-Ref Live FPS Telemetry Pill (Zero 60Hz React Re-renders + Visibility/IO/Reduced-Motion Pause)
+  // Unified Single-Source Rule 14 FPS Telemetry Pill (mirrors HeroShowcaseStage3D clock — zero extra 60Hz rAF loop!)
   useEffect(() => {
     const pillEl = liveFpsPillRef.current;
     if (!pillEl) return;
 
-    let rafId = 0;
-    let disposed = false;
-    let isInView = true;
-    let frames = 0;
-    let windowStart = performance.now();
     const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let isReduced = reducedMq.matches;
+    if (reducedMq.matches) {
+      pillEl.textContent = 'STATIC · REDUCED';
+    }
 
-    const shouldSample = () => !disposed && !document.hidden && isInView && !isReduced;
-
-    const sampleFps = (now: number) => {
-      if (!shouldSample()) {
-        rafId = 0;
-        return;
-      }
-      frames += 1;
-      const elapsed = now - windowStart;
-      if (elapsed >= 500) {
-        const measured = Math.min(144, Math.max(1, Math.round((frames * 1000) / elapsed)));
-        const frameMs = (1000 / measured).toFixed(1);
-        if (liveFpsPillRef.current) {
-          liveFpsPillRef.current.textContent = `${measured} FPS · ${frameMs}ms`;
-        }
-        frames = 0;
-        windowStart = now;
-      }
-      rafId = requestAnimationFrame(sampleFps);
-    };
-
-    const syncSampler = () => {
-      if (shouldSample()) {
-        if (!rafId) {
-          frames = 0;
-          windowStart = performance.now();
-          rafId = requestAnimationFrame(sampleFps);
-        }
-      } else {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        if (isReduced && liveFpsPillRef.current) {
-          liveFpsPillRef.current.textContent = 'STATIC · REDUCED';
+    let lastEmit = 0;
+    const onStageFps = (ev: Event) => {
+      const now = performance.now();
+      const elapsed = now - lastEmit;
+      if (lastEmit !== 0 && elapsed < 500) return;
+      const detail = (ev as CustomEvent<{ label?: string }>).detail;
+      if (liveFpsPillRef.current && detail?.label && !reducedMq.matches) {
+        if (elapsed >= 500 || lastEmit === 0) {
+          liveFpsPillRef.current.textContent = detail.label;
+          lastEmit = now;
         }
       }
     };
-
-    const onVis = () => syncSampler();
     const onReduced = (ev: MediaQueryListEvent) => {
-      isReduced = ev.matches;
-      syncSampler();
+      if (liveFpsPillRef.current && ev.matches) {
+        liveFpsPillRef.current.textContent = 'STATIC · REDUCED';
+      }
     };
-    const io =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(
-            (entries) => {
-              isInView = entries.some((entry) => entry.isIntersecting);
-              syncSampler();
-            },
-            { threshold: 0.05 }
-          )
-        : null;
-    io?.observe(pillEl);
-    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('tvt:stage-fps', onStageFps);
     reducedMq.addEventListener('change', onReduced);
-    syncSampler();
-
     return () => {
-      disposed = true;
-      cancelAnimationFrame(rafId);
-      io?.disconnect();
-      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('tvt:stage-fps', onStageFps);
       reducedMq.removeEventListener('change', onReduced);
     };
   }, []);
@@ -624,7 +578,6 @@ export function App() {
 
   return (
     <div className="min-h-screen relative selection:bg-[var(--accent)] selection:text-white">
-      <LiquidGlassFilter />
       {particlesEnabled && (
         <Suspense fallback={null}>
           <WebGpuAmbientField
@@ -645,8 +598,6 @@ export function App() {
           />
         </Suspense>
       )}
-      <div className="grain-overlay" />
-
       {/* Compositor Scroll Progress Hairline */}
       <div className="fixed top-0 left-0 right-0 h-[2px] z-[80] pointer-events-none">
         <div className="scroll-progress-line h-full w-full" />
@@ -1511,7 +1462,7 @@ export function App() {
           aria-modal="true"
           data-testid="shortcuts-modal"
           onClick={() => setShortcutsOpen(false)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1555,7 +1506,7 @@ export function App() {
           role="dialog"
           aria-modal="true"
           onClick={() => setZaloModalOpen(false)}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

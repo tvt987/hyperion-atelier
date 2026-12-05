@@ -198,7 +198,7 @@ export function HeroFlagshipShowcase({
           </span>
         </div>
 
-        {/* Bottom-Right Direct Action Pills (Solid surface, zero backdrop-blur!) */}
+        {/* Bottom-Right Direct Action Pills (Solid surface, zero!) */}
         <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
           <button
             type="button"
