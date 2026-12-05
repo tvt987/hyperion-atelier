@@ -286,3 +286,26 @@ public sealed record EvidenceExportBundle(
     IReadOnlyList<DuplicateVoteEvidenceExport> SlashingEvidenceBundle,
     ProtocolInvariant QuorumInvariant
 );
+
+public sealed record HlcTimestamp(
+    long PhysicalMs,
+    int Logical,
+    string NodeId
+);
+
+public sealed record HlcMergeRequest(
+    HlcTimestamp Local,
+    HlcTimestamp Remote,
+    long WallNowMs,
+    long MaxDriftMs = 60_000L
+);
+
+public sealed record HlcMergeResult(
+    HlcTimestamp Merged,
+    string Compact,
+    string CausalDigest,
+    string BranchTaken,
+    long DriftMs,
+    bool StrictlyMonotonicOverLocal,
+    bool StrictlyMonotonicOverRemote
+);

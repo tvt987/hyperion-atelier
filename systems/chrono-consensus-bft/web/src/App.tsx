@@ -1,27 +1,38 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { ConsensusObservatoryStage } from './components/ConsensusObservatoryStage';
 import { ControlRail } from './components/ControlRail';
 import { HeaderBar } from './components/HeaderBar';
 import { computeMaxFaults, injectByzantine, runRound } from './engine/bftEngine';
+import { tickHlcLocal } from './engine/hlc';
 import type {
-  ActiveTab,
   AttackType,
   ByzantineInjectionResult,
+  CameraPreset,
+  HlcTimestamp,
   Language,
-  RoundExecutionResult
+  PartitionSplitPct,
+  ProtocolMeshMode,
+  RoundExecutionResult,
+  StudioLightingMode
 } from './engine/types';
 import { getTranslations } from './i18n/translations';
 
-const ValidatorRingScene = lazy(() => import('./components/ValidatorRingScene'));
-const ThreeChainPipelineTab = lazy(() => import('./components/ThreeChainPipelineTab'));
-const EquivocationSlashingTab = lazy(() => import('./components/EquivocationSlashingTab'));
-const LivenessExportTab = lazy(() => import('./components/LivenessExportTab'));
+const WorkbenchDeep = lazy(() => import('./components/WorkbenchDeep'));
+
+const GENESIS_WALL_MS = 1_764_800_000_000;
 
 export function App() {
   const [lang, setLang] = useState<Language>('en');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('ring');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('HERO');
+  const [lightingMode, setLightingMode] = useState<StudioLightingMode>('OBSIDIAN_QUORUM');
+  const [protocolMeshMode, setProtocolMeshMode] = useState<ProtocolMeshMode>('HOTSTUFF_LINEAR');
+  const [partitionSplitPct, setPartitionSplitPct] = useState<PartitionSplitPct>(100);
+  const [activePhaseIndex, setActivePhaseIndex] = useState<number>(3);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+
+  const [mountDeepWorkbench, setMountDeepWorkbench] = useState<boolean>(false);
 
   const [validatorCount, setValidatorCount] = useState<number>(13);
   const [networkDelayMs, setNetworkDelayMs] = useState<number>(120);
@@ -34,6 +45,7 @@ export function App() {
   const [targetLeader, setTargetLeader] = useState<boolean>(true);
   const [attackType, setAttackType] = useState<AttackType>('EQUIVOCATION');
   const [consecutiveTimeouts, setConsecutiveTimeouts] = useState<number>(0);
+  const [manualSlashedIds, setManualSlashedIds] = useState<string[]>([]);
 
   const [lastInjection, setLastInjection] = useState<ByzantineInjectionResult | null>(() =>
     injectByzantine({
@@ -50,8 +62,20 @@ export function App() {
 
   const [activeMode, setActiveMode] = useState<'round' | 'attack'>('attack');
   const [selectedValidatorId, setSelectedValidatorId] = useState<string>('VLD-04');
+  const [hlcHead, setHlcHead] = useState<HlcTimestamp>({
+    physicalMs: GENESIS_WALL_MS + 4_000,
+    logical: 1,
+    nodeId: 'VLD-04'
+  });
 
   const t = useMemo(() => getTranslations(lang), [lang]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMountDeepWorkbench(true);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -67,18 +91,11 @@ export function App() {
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-      if (event.key === '1') {
-        setActiveTab('ring');
-      } else if (event.key === '2') {
-        setActiveTab('pipeline');
-      } else if (event.key === '3') {
-        setActiveTab('slashing');
-      } else if (event.key === '4') {
-        setActiveTab('liveness');
-      } else if (event.code === 'Space' || event.key === ' ') {
+      if (event.code === 'Space' || event.key === ' ') {
         event.preventDefault();
         setIsPlaying((prev) => !prev);
       } else if (event.key === 'r' || event.key === 'R') {
+        setCameraPreset('HERO');
         setCameraResetSignal((n) => n + 1);
       } else if (event.key === 'l' || event.key === 'L') {
         setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
@@ -95,7 +112,7 @@ export function App() {
   }, []);
 
   const currentRound: RoundExecutionResult = useMemo(() => {
-    if (activeMode === 'attack' && lastInjection) {
+    if (activeMode === 'attack' && lastInjection && manualSlashedIds.length === 0) {
       return lastInjection.postAttackRound;
     }
     return runRound({
@@ -104,13 +121,15 @@ export function App() {
       height,
       networkDelayMs,
       silentLeader,
-      byzantineCount: 0,
+      byzantineCount: manualSlashedIds.length,
       consecutiveTimeouts,
-      seed
+      seed,
+      slashedValidatorIds: manualSlashedIds.length > 0 ? manualSlashedIds : null
     });
   }, [
     activeMode,
     lastInjection,
+    manualSlashedIds,
     validatorCount,
     view,
     height,
@@ -120,8 +139,15 @@ export function App() {
     seed
   ]);
 
+  const advanceHlc = (actorId: string, stepMs = 140) => {
+    setHlcHead((prev) =>
+      tickHlcLocal({ ...prev, nodeId: actorId }, prev.physicalMs + stepMs)
+    );
+  };
+
   const handleValidatorCountChange = (nextN: number) => {
     setValidatorCount(nextN);
+    setManualSlashedIds([]);
     const maxK = Math.min(nextN - 1, computeMaxFaults(nextN) + 3);
     const safeK = Math.min(equivocatingCount, maxK);
     setEquivocatingCount(safeK);
@@ -149,21 +175,28 @@ export function App() {
     setHeight(nextHeight);
     setSilentLeader(false);
     setConsecutiveTimeouts(0);
+    setManualSlashedIds([]);
     setActiveMode('round');
     setLastInjection(null);
-    const leaderIdx = ((nextView - 1) % validatorCount) + 1;
-    setSelectedValidatorId(`VLD-${String(leaderIdx).padStart(2, '0')}`);
+    setActivePhaseIndex(3);
+    const leaderId = `VLD-${String(((nextView - 1) % validatorCount) + 1).padStart(2, '0')}`;
+    setSelectedValidatorId(leaderId);
+    advanceHlc(leaderId, networkDelayMs);
   };
 
   const handleTriggerPacemaker = () => {
     const nextTimeout = Math.min(4, consecutiveTimeouts + 1);
     setSilentLeader(true);
     setConsecutiveTimeouts(nextTimeout);
+    setManualSlashedIds([]);
     setActiveMode('round');
     setLastInjection(null);
+    setActivePhaseIndex(1);
+    advanceHlc(currentRound.pacemaker.activeLeaderId, networkDelayMs * 3);
   };
 
   const handleInjectEquivocation = () => {
+    setManualSlashedIds([]);
     const res = injectByzantine({
       validatorCount,
       view,
@@ -176,9 +209,32 @@ export function App() {
     });
     setLastInjection(res);
     setActiveMode('attack');
+    setActivePhaseIndex(2);
+    setPartitionSplitPct(100);
+    setProtocolMeshMode('PBFT_QUADRATIC');
+    setCameraPreset('LEADER_STAR');
     if (res.fraudProofs.length > 0) {
       setSelectedValidatorId(res.fraudProofs[0].validatorId);
+      advanceHlc(res.fraudProofs[0].validatorId, 95);
     }
+  };
+
+  const handleSlashSelectedValidator = (validatorId: string) => {
+    const alreadyQuarantined = currentRound.validators.find(
+      (v) => v.validatorId === validatorId
+    )?.isQuarantined;
+
+    const currentSlashed = currentRound.validators
+      .filter((v) => v.isQuarantined)
+      .map((v) => v.validatorId);
+
+    const nextList = alreadyQuarantined
+      ? currentSlashed.filter((id) => id !== validatorId)
+      : Array.from(new Set([...currentSlashed, validatorId]));
+
+    setManualSlashedIds(nextList);
+    setActiveMode('round');
+    advanceHlc(validatorId, 75);
   };
 
   const handleResetGenesis = () => {
@@ -191,17 +247,27 @@ export function App() {
     setEquivocatingCount(2);
     setTargetLeader(true);
     setAttackType('EQUIVOCATION');
+    setManualSlashedIds([]);
+    setPartitionSplitPct(100);
+    setProtocolMeshMode('HOTSTUFF_LINEAR');
+    setLightingMode('OBSIDIAN_QUORUM');
+    setCameraPreset('HERO');
     setLastInjection(null);
     setActiveMode('round');
     setSelectedValidatorId('VLD-01');
+    setActivePhaseIndex(3);
+    setHlcHead({ physicalMs: GENESIS_WALL_MS, logical: 0, nodeId: 'VLD-01' });
   };
 
   const handleApplyPreset = (preset: 'nominal' | 'silent' | 'coalition' | 'stress') => {
+    setManualSlashedIds([]);
     if (preset === 'nominal') {
       setSilentLeader(false);
       setConsecutiveTimeouts(0);
+      setPartitionSplitPct(100);
       setActiveMode('round');
       setLastInjection(null);
+      setActivePhaseIndex(3);
       return;
     }
     if (preset === 'silent') {
@@ -209,6 +275,7 @@ export function App() {
       setConsecutiveTimeouts(1);
       setActiveMode('round');
       setLastInjection(null);
+      setActivePhaseIndex(1);
       return;
     }
     if (preset === 'coalition') {
@@ -230,7 +297,6 @@ export function App() {
       setActiveMode('attack');
       return;
     }
-    // Stress preset: k = f + 1 (exceeds Byzantine safety wall)
     const breachK = Math.min(validatorCount - 1, computeMaxFaults(validatorCount) + 1);
     setEquivocatingCount(breachK);
     setTargetLeader(true);
@@ -249,99 +315,123 @@ export function App() {
     setActiveMode('attack');
   };
 
+  const handleJumpToWorkbench = () => {
+    setMountDeepWorkbench(true);
+    const el = document.getElementById('workbench-deep-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'instant', block: 'start' });
+    }
+  };
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${lightingMode === 'SWISS_DAYLIGHT' ? 'theme-daylight' : ''}`}>
       <HeaderBar
         t={t}
         lang={lang}
         onLangChange={setLang}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
         invariant={currentRound.protocolInvariant}
         showShortcuts={showShortcuts}
         onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
       />
 
-      <main className="workspace">
-        <ControlRail
-          t={t}
-          validatorCount={validatorCount}
-          onValidatorCountChange={handleValidatorCountChange}
-          networkDelayMs={networkDelayMs}
-          onNetworkDelayChange={(ms) => {
-            setNetworkDelayMs(ms);
-            if (activeMode === 'attack') {
-              setLastInjection(
-                injectByzantine({
-                  validatorCount,
-                  view,
-                  height,
-                  equivocatingCount,
-                  targetLeader,
-                  attackType,
-                  networkDelayMs: ms,
-                  seed
-                })
-              );
-            }
-          }}
-          equivocatingCount={equivocatingCount}
-          onEquivocatingCountChange={setEquivocatingCount}
-          silentLeader={silentLeader}
-          onSilentLeaderChange={(val) => {
-            setSilentLeader(val);
-            setActiveMode('round');
-            setLastInjection(null);
-          }}
-          targetLeader={targetLeader}
-          onTargetLeaderChange={setTargetLeader}
-          invariant={currentRound.protocolInvariant}
-          onAdvanceRound={handleAdvanceRound}
-          onTriggerPacemaker={handleTriggerPacemaker}
-          onInjectEquivocation={handleInjectEquivocation}
-          onResetGenesis={handleResetGenesis}
-          onApplyPreset={handleApplyPreset}
-        />
+      <main className="main-container">
+        <div className="hero-workspace">
+          <ControlRail
+            t={t}
+            validatorCount={validatorCount}
+            onValidatorCountChange={handleValidatorCountChange}
+            networkDelayMs={networkDelayMs}
+            onNetworkDelayChange={(ms) => {
+              setNetworkDelayMs(ms);
+              if (activeMode === 'attack' && manualSlashedIds.length === 0) {
+                setLastInjection(
+                  injectByzantine({
+                    validatorCount,
+                    view,
+                    height,
+                    equivocatingCount,
+                    targetLeader,
+                    attackType,
+                    networkDelayMs: ms,
+                    seed
+                  })
+                );
+              }
+            }}
+            equivocatingCount={equivocatingCount}
+            onEquivocatingCountChange={setEquivocatingCount}
+            partitionSplitPct={partitionSplitPct}
+            onPartitionSplitChange={setPartitionSplitPct}
+            silentLeader={silentLeader}
+            onSilentLeaderChange={(val) => {
+              setSilentLeader(val);
+              setManualSlashedIds([]);
+              setActiveMode('round');
+              setLastInjection(null);
+            }}
+            targetLeader={targetLeader}
+            onTargetLeaderChange={setTargetLeader}
+            invariant={currentRound.protocolInvariant}
+            onAdvanceRound={handleAdvanceRound}
+            onTriggerPacemaker={handleTriggerPacemaker}
+            onInjectEquivocation={handleInjectEquivocation}
+            onResetGenesis={handleResetGenesis}
+            onJumpToWorkbench={handleJumpToWorkbench}
+            onApplyPreset={handleApplyPreset}
+          />
 
-        <Suspense fallback={<div className="lazy-fallback">LOADING CONSENSUS MODULE...</div>}>
-          {activeTab === 'ring' && (
-            <ValidatorRingScene
-              t={t}
-              round={currentRound}
-              selectedValidatorId={selectedValidatorId}
-              onSelectValidator={setSelectedValidatorId}
-              isPlaying={isPlaying}
-              onTogglePlay={() => setIsPlaying((prev) => !prev)}
-              cameraResetSignal={cameraResetSignal}
-            />
-          )}
-          {activeTab === 'pipeline' && <ThreeChainPipelineTab t={t} round={currentRound} />}
-          {activeTab === 'slashing' && (
-            <EquivocationSlashingTab
+          <ConsensusObservatoryStage
+            t={t}
+            round={currentRound}
+            selectedValidatorId={selectedValidatorId}
+            onSelectValidator={setSelectedValidatorId}
+            onSlashSelectedValidator={handleSlashSelectedValidator}
+            cameraPreset={cameraPreset}
+            onCameraPresetChange={setCameraPreset}
+            lightingMode={lightingMode}
+            onLightingModeChange={setLightingMode}
+            protocolMeshMode={protocolMeshMode}
+            onProtocolMeshModeChange={setProtocolMeshMode}
+            partitionSplitPct={partitionSplitPct}
+            onPartitionSplitChange={setPartitionSplitPct}
+            activePhaseIndex={activePhaseIndex}
+            onActivePhaseChange={setActivePhaseIndex}
+            isPlaying={isPlaying}
+            onTogglePlay={() => setIsPlaying((prev) => !prev)}
+            cameraResetSignal={cameraResetSignal}
+            hlcHead={hlcHead}
+          />
+        </div>
+
+        {mountDeepWorkbench ? (
+          <Suspense fallback={<div className="lazy-fallback mono">INITIALIZING PROTOCOL WORKBENCH...</div>}>
+            <WorkbenchDeep
               t={t}
               round={currentRound}
               lastInjection={lastInjection}
+              selectedValidatorId={selectedValidatorId}
+              onSelectValidator={setSelectedValidatorId}
+              activePhaseIndex={activePhaseIndex}
+              onActivePhaseChange={setActivePhaseIndex}
               attackType={attackType}
               onAttackTypeChange={setAttackType}
               onExecuteAttack={handleInjectEquivocation}
-            />
-          )}
-          {activeTab === 'liveness' && (
-            <LivenessExportTab
-              t={t}
-              round={currentRound}
               networkDelayMs={networkDelayMs}
               equivocatingCount={equivocatingCount}
               targetLeader={targetLeader}
+              partitionSplitPct={partitionSplitPct}
               seed={seed}
+              hlcHead={hlcHead}
             />
-          )}
-        </Suspense>
+          </Suspense>
+        ) : (
+          <div className="workbench-placeholder" aria-hidden="true" />
+        )}
       </main>
 
       {showShortcuts && (
         <aside
-          className="shortcut-legend-pill"
+          className="shortcut-legend-pill scroll-contain"
           role="dialog"
           aria-label={t.shortcutsTitle}
           data-testid="shortcut-legend"
@@ -358,7 +448,6 @@ export function App() {
             </button>
           </div>
           <div className="shortcut-legend-grid">
-            <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcutTabs}</span></div>
             <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcutPlayPause}</span></div>
             <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcutResetCam}</span></div>
             <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcutLanguage}</span></div>

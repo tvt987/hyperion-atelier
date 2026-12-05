@@ -166,7 +166,7 @@ public sealed class BftConsensusEngine
         int consecutiveTimeouts = pacemakerTriggered ? Math.Max(1, request.ConsecutiveTimeouts + 1) : 0;
         int baseTimeoutMs = request.NetworkDelayMs * 3;
         int pacemakerTimeoutMs = pacemakerTriggered
-            ? (int)Math.Round(baseTimeoutMs * Math.Pow(PacemakerBackoffFactor, Math.Min(6, consecutiveTimeouts - 1)))
+            ? (int)Math.Round(baseTimeoutMs * Math.Pow(PacemakerBackoffFactor, Math.Min(6, consecutiveTimeouts - 1)), MidpointRounding.AwayFromZero)
             : 0;
 
         if (pacemakerTriggered)
@@ -362,7 +362,7 @@ public sealed class BftConsensusEngine
             bool isSilent = request.SilentLeader && v.ValidatorId == originalLeaderId && !isTombstoned;
             bool isActiveLeader = v.ValidatorId == activeLeaderId && !isTombstoned;
 
-            long slashedAmt = isTombstoned ? (long)Math.Round(v.InitialStake * (correlatedSlash / 100.0)) : 0L;
+            long slashedAmt = isTombstoned ? (long)Math.Round(v.InitialStake * (correlatedSlash / 100.0), MidpointRounding.AwayFromZero) : 0L;
             long currentStake = v.InitialStake - slashedAmt;
             totalCurrentStake += currentStake;
 
@@ -561,7 +561,7 @@ public sealed class BftConsensusEngine
                 string sigB = BftCryptography.SignPartialBls(attacker.ValidatorId, phase, request.Height, request.View, blockHashB);
                 string evidenceHash = BftCryptography.ComputeEvidenceHash(attacker.ValidatorId, request.Height, request.View, phase, blockHashA, blockHashB);
 
-                long burned = (long)Math.Round(attacker.InitialStake * (slashPercent / 100.0));
+                long burned = (long)Math.Round(attacker.InitialStake * (slashPercent / 100.0), MidpointRounding.AwayFromZero);
                 long postSlash = attacker.InitialStake - burned;
                 totalBurned += burned;
                 slashedIds.Add(attacker.ValidatorId);

@@ -3,7 +3,10 @@ export type AttackType = 'EQUIVOCATION' | 'SILENT_LEADER' | 'COMBINED';
 export type SafetyRegime = 'SAFE_AND_LIVE' | 'SAFE_HALTED' | 'SAFETY_BREACH';
 export type Language = 'en' | 'vi';
 export type ActiveTab = 'ring' | 'pipeline' | 'slashing' | 'liveness';
-export type CameraPreset = 'RING' | 'LEADER' | 'TOP_DOWN';
+export type CameraPreset = 'HERO' | 'LEADER_STAR' | 'ZIGGURAT_MACRO' | 'TOP_DOWN';
+export type StudioLightingMode = 'OBSIDIAN_QUORUM' | 'SWISS_DAYLIGHT' | 'MIDNIGHT_AUDIT';
+export type ProtocolMeshMode = 'HOTSTUFF_LINEAR' | 'PBFT_QUADRATIC';
+export type PartitionSplitPct = 100 | 70 | 60 | 50;
 
 export interface RunRoundRequest {
   validatorCount: number;
@@ -276,4 +279,31 @@ export interface EvidenceExportBundle {
   cometBftGenesis: CometBftGenesis;
   slashingEvidenceBundle: DuplicateVoteEvidenceExport[];
   quorumInvariant: ProtocolInvariant;
+}
+
+export interface HlcTimestamp {
+  physicalMs: number;
+  logical: number;
+  nodeId: string;
+}
+
+export interface HlcMergeRequest {
+  local: HlcTimestamp;
+  remote: HlcTimestamp;
+  wallNowMs: number;
+  maxDriftMs?: number;
+}
+
+export interface HlcMergeResult {
+  merged: HlcTimestamp;
+  compact: string;
+  causalDigest: string;
+  branchTaken:
+    | 'TIED_PHYSICAL_MAX_LOGICAL_INC'
+    | 'LOCAL_PHYSICAL_DOMINANT'
+    | 'REMOTE_CAUSAL_CATCHUP'
+    | 'WALL_CLOCK_ADVANCE_RESET';
+  driftMs: number;
+  strictlyMonotonicOverLocal: boolean;
+  strictlyMonotonicOverRemote: boolean;
 }

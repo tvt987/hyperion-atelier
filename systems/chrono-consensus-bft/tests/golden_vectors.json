@@ -1,0 +1,912 @@
+{
+  "schemaVersion": "wave11-chrono-bft-v1",
+  "protocol": "HotStuff-3Chain / PBFT / Kulkarni-HLC",
+  "quorumAndIntersection": [
+    {
+      "n": 4,
+      "f": 1,
+      "q": 3,
+      "minIntersection": 2,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 42250,
+      "stakeQuorumThreshold": 28167,
+      "smallestQuorumStake": 31250,
+      "stakeQuorumSatisfied": true
+    },
+    {
+      "n": 5,
+      "f": 1,
+      "q": 3,
+      "minIntersection": 1,
+      "honestOverlapLowerBound": 0,
+      "totalGenesisStake": 52500,
+      "stakeQuorumThreshold": 35001,
+      "smallestQuorumStake": 30750,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 6,
+      "f": 1,
+      "q": 3,
+      "minIntersection": 0,
+      "honestOverlapLowerBound": -1,
+      "totalGenesisStake": 63000,
+      "stakeQuorumThreshold": 42001,
+      "smallestQuorumStake": 30750,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 7,
+      "f": 2,
+      "q": 5,
+      "minIntersection": 3,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 73750,
+      "stakeQuorumThreshold": 49167,
+      "smallestQuorumStake": 52000,
+      "stakeQuorumSatisfied": true
+    },
+    {
+      "n": 8,
+      "f": 2,
+      "q": 5,
+      "minIntersection": 2,
+      "honestOverlapLowerBound": 0,
+      "totalGenesisStake": 84750,
+      "stakeQuorumThreshold": 56501,
+      "smallestQuorumStake": 52000,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 9,
+      "f": 2,
+      "q": 5,
+      "minIntersection": 1,
+      "honestOverlapLowerBound": -1,
+      "totalGenesisStake": 94750,
+      "stakeQuorumThreshold": 63167,
+      "smallestQuorumStake": 51250,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 10,
+      "f": 3,
+      "q": 7,
+      "minIntersection": 4,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 105000,
+      "stakeQuorumThreshold": 70001,
+      "smallestQuorumStake": 72250,
+      "stakeQuorumSatisfied": true
+    },
+    {
+      "n": 11,
+      "f": 3,
+      "q": 7,
+      "minIntersection": 3,
+      "honestOverlapLowerBound": 0,
+      "totalGenesisStake": 115500,
+      "stakeQuorumThreshold": 77001,
+      "smallestQuorumStake": 72000,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 12,
+      "f": 3,
+      "q": 7,
+      "minIntersection": 2,
+      "honestOverlapLowerBound": -1,
+      "totalGenesisStake": 126250,
+      "stakeQuorumThreshold": 84167,
+      "smallestQuorumStake": 72000,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 13,
+      "f": 4,
+      "q": 9,
+      "minIntersection": 5,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 137250,
+      "stakeQuorumThreshold": 91501,
+      "smallestQuorumStake": 93500,
+      "stakeQuorumSatisfied": true
+    },
+    {
+      "n": 14,
+      "f": 4,
+      "q": 9,
+      "minIntersection": 4,
+      "honestOverlapLowerBound": 0,
+      "totalGenesisStake": 147250,
+      "stakeQuorumThreshold": 98167,
+      "smallestQuorumStake": 92750,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 15,
+      "f": 4,
+      "q": 9,
+      "minIntersection": 3,
+      "honestOverlapLowerBound": -1,
+      "totalGenesisStake": 157500,
+      "stakeQuorumThreshold": 105001,
+      "smallestQuorumStake": 92250,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 16,
+      "f": 5,
+      "q": 11,
+      "minIntersection": 6,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 168000,
+      "stakeQuorumThreshold": 112001,
+      "smallestQuorumStake": 113500,
+      "stakeQuorumSatisfied": true
+    },
+    {
+      "n": 17,
+      "f": 5,
+      "q": 11,
+      "minIntersection": 5,
+      "honestOverlapLowerBound": 0,
+      "totalGenesisStake": 178750,
+      "stakeQuorumThreshold": 119167,
+      "smallestQuorumStake": 113500,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 18,
+      "f": 5,
+      "q": 11,
+      "minIntersection": 4,
+      "honestOverlapLowerBound": -1,
+      "totalGenesisStake": 189750,
+      "stakeQuorumThreshold": 126501,
+      "smallestQuorumStake": 113500,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 19,
+      "f": 6,
+      "q": 13,
+      "minIntersection": 7,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 199750,
+      "stakeQuorumThreshold": 133167,
+      "smallestQuorumStake": 134250,
+      "stakeQuorumSatisfied": true
+    },
+    {
+      "n": 20,
+      "f": 6,
+      "q": 13,
+      "minIntersection": 6,
+      "honestOverlapLowerBound": 0,
+      "totalGenesisStake": 210000,
+      "stakeQuorumThreshold": 140001,
+      "smallestQuorumStake": 133750,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 21,
+      "f": 6,
+      "q": 13,
+      "minIntersection": 5,
+      "honestOverlapLowerBound": -1,
+      "totalGenesisStake": 220500,
+      "stakeQuorumThreshold": 147001,
+      "smallestQuorumStake": 133500,
+      "stakeQuorumSatisfied": false
+    },
+    {
+      "n": 22,
+      "f": 7,
+      "q": 15,
+      "minIntersection": 8,
+      "honestOverlapLowerBound": 1,
+      "totalGenesisStake": 231250,
+      "stakeQuorumThreshold": 154167,
+      "smallestQuorumStake": 155000,
+      "stakeQuorumSatisfied": true
+    }
+  ],
+  "safetyVsLiveness": [
+    {
+      "n": 4,
+      "byzantineCount": 0,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 4,
+      "byzantineCount": 1,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 4,
+      "byzantineCount": 2,
+      "majorPct": 100,
+      "expectedSafetyHolds": false,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFETY_BREACH",
+      "roundCommitted": false,
+      "roundSafetyProven": false
+    },
+    {
+      "n": 7,
+      "byzantineCount": 2,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 7,
+      "byzantineCount": 3,
+      "majorPct": 100,
+      "expectedSafetyHolds": false,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFETY_BREACH",
+      "roundCommitted": false,
+      "roundSafetyProven": false
+    },
+    {
+      "n": 10,
+      "byzantineCount": 3,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 10,
+      "byzantineCount": 4,
+      "majorPct": 100,
+      "expectedSafetyHolds": false,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFETY_BREACH",
+      "roundCommitted": false,
+      "roundSafetyProven": false
+    },
+    {
+      "n": 13,
+      "byzantineCount": 0,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 13,
+      "byzantineCount": 4,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 13,
+      "byzantineCount": 5,
+      "majorPct": 100,
+      "expectedSafetyHolds": false,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFETY_BREACH",
+      "roundCommitted": false,
+      "roundSafetyProven": false
+    },
+    {
+      "n": 13,
+      "byzantineCount": 2,
+      "majorPct": 70,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFE_HALTED",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 13,
+      "byzantineCount": 2,
+      "majorPct": 60,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFE_HALTED",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 13,
+      "byzantineCount": 0,
+      "majorPct": 50,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFE_HALTED",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 16,
+      "byzantineCount": 5,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 16,
+      "byzantineCount": 6,
+      "majorPct": 100,
+      "expectedSafetyHolds": false,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFETY_BREACH",
+      "roundCommitted": false,
+      "roundSafetyProven": false
+    },
+    {
+      "n": 22,
+      "byzantineCount": 7,
+      "majorPct": 100,
+      "expectedSafetyHolds": true,
+      "expectedLivenessHolds": true,
+      "expectedRegime": "SAFE_AND_LIVE",
+      "roundCommitted": true,
+      "roundSafetyProven": true
+    },
+    {
+      "n": 22,
+      "byzantineCount": 8,
+      "majorPct": 100,
+      "expectedSafetyHolds": false,
+      "expectedLivenessHolds": false,
+      "expectedRegime": "SAFETY_BREACH",
+      "roundCommitted": false,
+      "roundSafetyProven": false
+    }
+  ],
+  "viewChangeAndThreeChain": [
+    {
+      "name": "nominal_n13_v1_h100",
+      "request": {
+        "validatorCount": 13,
+        "view": 1,
+        "height": 100,
+        "networkDelayMs": 120,
+        "silentLeader": false,
+        "byzantineCount": 0,
+        "consecutiveTimeouts": 0,
+        "seed": 42
+      },
+      "expected": {
+        "originalLeaderId": "VLD-01",
+        "activeLeaderId": "VLD-01",
+        "effectiveView": 1,
+        "pacemakerTriggered": false,
+        "pacemakerRecovered": true,
+        "timeoutMs": 0,
+        "timeoutCertificateHash": "",
+        "committed": true,
+        "safeNodeVerified": true,
+        "committedBlockHash": "0x86da380ea49dcd14e3ac34665a7335c0",
+        "lockedQcHash": "0xagg_5458bdae16ba847eaeee13843f86508def5bdd26",
+        "highQcHash": "0xagg_9a8b3873d9b752859136e78b8e55f1ea6f067536",
+        "prepareAggSig": "0xagg_bc38a94ff6d549d0ee4d8a189d5f299d45740fe2",
+        "preCommitAggSig": "0xagg_5458bdae16ba847eaeee13843f86508def5bdd26",
+        "commitAggSig": "0xagg_88f04409b386868bb4dddfc0612d29c8d4ae09a7",
+        "decideAggSig": "0xagg_9a8b3873d9b752859136e78b8e55f1ea6f067536",
+        "prepareSignerBitmask": "1111111111111",
+        "threeChainStages": [
+          "DECIDED",
+          "COMMITTED",
+          "PRE_COMMITTED",
+          "DECIDED"
+        ]
+      }
+    },
+    {
+      "name": "silent_leader_n13_v4_c0",
+      "request": {
+        "validatorCount": 13,
+        "view": 4,
+        "height": 104,
+        "networkDelayMs": 120,
+        "silentLeader": true,
+        "byzantineCount": 0,
+        "consecutiveTimeouts": 0,
+        "seed": 42
+      },
+      "expected": {
+        "originalLeaderId": "VLD-04",
+        "activeLeaderId": "VLD-05",
+        "effectiveView": 5,
+        "pacemakerTriggered": true,
+        "pacemakerRecovered": true,
+        "timeoutMs": 360,
+        "timeoutCertificateHash": "0xtc_170211150701a2bf113c4072318c57e2",
+        "committed": true,
+        "safeNodeVerified": true,
+        "committedBlockHash": "0x88bd183b8078b5ef91bc46674855539a",
+        "lockedQcHash": "0xagg_f1cf73d01e5caca7a0e5c1012cc5c7e31edaa42f",
+        "highQcHash": "0xagg_dc39c7725a70ed3c1c1b54f4695bb7824accd32d",
+        "prepareAggSig": "0xagg_48f3df63b9eb956e42d465362c8c7696b9d782fc",
+        "preCommitAggSig": "0xagg_f1cf73d01e5caca7a0e5c1012cc5c7e31edaa42f",
+        "commitAggSig": "0xagg_53b74562c34a86005fa4a42dee19ae04316426a4",
+        "decideAggSig": "0xagg_dc39c7725a70ed3c1c1b54f4695bb7824accd32d",
+        "prepareSignerBitmask": "1110111111111",
+        "threeChainStages": [
+          "DECIDED",
+          "COMMITTED",
+          "PRE_COMMITTED",
+          "DECIDED"
+        ]
+      }
+    },
+    {
+      "name": "silent_leader_backoff_n10_v7_c2",
+      "request": {
+        "validatorCount": 10,
+        "view": 7,
+        "height": 210,
+        "networkDelayMs": 150,
+        "silentLeader": true,
+        "byzantineCount": 1,
+        "consecutiveTimeouts": 2,
+        "seed": 77
+      },
+      "expected": {
+        "originalLeaderId": "VLD-07",
+        "activeLeaderId": "VLD-08",
+        "effectiveView": 8,
+        "pacemakerTriggered": true,
+        "pacemakerRecovered": true,
+        "timeoutMs": 1013,
+        "timeoutCertificateHash": "0xtc_353ccf813ff1c0784dc8290eaa1a0893",
+        "committed": false,
+        "safeNodeVerified": true,
+        "committedBlockHash": "",
+        "lockedQcHash": "0xdaa6b5ee7c10643a65e3e7f3c24c1d01",
+        "highQcHash": "0xdaa6b5ee7c10643a65e3e7f3c24c1d01",
+        "prepareAggSig": "0xagg_quorum_unmet",
+        "preCommitAggSig": "0xagg_quorum_unmet",
+        "commitAggSig": "0xagg_quorum_unmet",
+        "decideAggSig": "0xagg_quorum_unmet",
+        "prepareSignerBitmask": "0000000000",
+        "threeChainStages": [
+          "DECIDED",
+          "COMMITTED",
+          "PRE_COMMITTED",
+          "HALTED"
+        ]
+      }
+    },
+    {
+      "name": "wrap_leader_n7_v8_h150",
+      "request": {
+        "validatorCount": 7,
+        "view": 8,
+        "height": 150,
+        "networkDelayMs": 100,
+        "silentLeader": false,
+        "byzantineCount": 2,
+        "consecutiveTimeouts": 0,
+        "seed": 42
+      },
+      "expected": {
+        "originalLeaderId": "VLD-01",
+        "activeLeaderId": "VLD-01",
+        "effectiveView": 8,
+        "pacemakerTriggered": false,
+        "pacemakerRecovered": true,
+        "timeoutMs": 0,
+        "timeoutCertificateHash": "",
+        "committed": true,
+        "safeNodeVerified": true,
+        "committedBlockHash": "0xfe69436a6e8f8111ffe51e24de1f1ae5",
+        "lockedQcHash": "0xagg_825514177f89152c141fcecf0fc279ef704a192d",
+        "highQcHash": "0xagg_6b3058b19f58d80a099a99a0c9fdbd1b4b432011",
+        "prepareAggSig": "0xagg_fcb38322d2dbf491a4aab78cf4a4acf3a6d03924",
+        "preCommitAggSig": "0xagg_825514177f89152c141fcecf0fc279ef704a192d",
+        "commitAggSig": "0xagg_20f77d4e2502aad75bdd669fb2f62e4c80615486",
+        "decideAggSig": "0xagg_6b3058b19f58d80a099a99a0c9fdbd1b4b432011",
+        "prepareSignerBitmask": "1011011",
+        "threeChainStages": [
+          "DECIDED",
+          "COMMITTED",
+          "PRE_COMMITTED",
+          "DECIDED"
+        ]
+      }
+    },
+    {
+      "name": "tombstoned_leader_skip_n13_v1",
+      "request": {
+        "validatorCount": 13,
+        "view": 1,
+        "height": 112,
+        "networkDelayMs": 120,
+        "silentLeader": false,
+        "byzantineCount": 2,
+        "consecutiveTimeouts": 0,
+        "seed": 42,
+        "slashedValidatorIds": [
+          "VLD-01",
+          "VLD-02"
+        ]
+      },
+      "expected": {
+        "originalLeaderId": "VLD-01",
+        "activeLeaderId": "VLD-03",
+        "effectiveView": 3,
+        "pacemakerTriggered": true,
+        "pacemakerRecovered": true,
+        "timeoutMs": 360,
+        "timeoutCertificateHash": "0xtc_19804c47044fbf55b0e2f51f6de96b3a",
+        "committed": true,
+        "safeNodeVerified": true,
+        "committedBlockHash": "0x501cd9c0f05aa39579adf3c2e3e90476",
+        "lockedQcHash": "0xagg_03f2f2c7e3b557e13f0f81beb507028f53c4f4d6",
+        "highQcHash": "0xagg_c031a4488515e4639c4a14a13d56b68e98df365f",
+        "prepareAggSig": "0xagg_5778ec1fc2ac8d75ddc50dff169e3a35d02a3041",
+        "preCommitAggSig": "0xagg_03f2f2c7e3b557e13f0f81beb507028f53c4f4d6",
+        "commitAggSig": "0xagg_c2f6ca65b0d4715978d467057be93f2c7c3684e2",
+        "decideAggSig": "0xagg_c031a4488515e4639c4a14a13d56b68e98df365f",
+        "prepareSignerBitmask": "0011111111111",
+        "threeChainStages": [
+          "DECIDED",
+          "COMMITTED",
+          "PRE_COMMITTED",
+          "DECIDED"
+        ]
+      }
+    }
+  ],
+  "hlcCausality": {
+    "localTicks": [
+      {
+        "name": "same_wall_increments_logical",
+        "current": {
+          "physicalMs": 1764800010000,
+          "logical": 2,
+          "nodeId": "VLD-01"
+        },
+        "wallNowMs": 1764800010000,
+        "maxDriftMs": 60000,
+        "expected": {
+          "physicalMs": 1764800010000,
+          "logical": 3,
+          "nodeId": "VLD-01"
+        },
+        "expectedCompact": "1764800010000:0003@VLD-01",
+        "expectedDigest": "0xhlc_1a7d602319a9a53b542b1ad0"
+      },
+      {
+        "name": "wall_backward_preserves_monotonicity",
+        "current": {
+          "physicalMs": 1764800010500,
+          "logical": 4,
+          "nodeId": "VLD-01"
+        },
+        "wallNowMs": 1764800010200,
+        "maxDriftMs": 60000,
+        "expected": {
+          "physicalMs": 1764800010500,
+          "logical": 5,
+          "nodeId": "VLD-01"
+        },
+        "expectedCompact": "1764800010500:0005@VLD-01",
+        "expectedDigest": "0xhlc_252ab14767554bd2717b413a"
+      },
+      {
+        "name": "wall_forward_resets_logical",
+        "current": {
+          "physicalMs": 1764800010500,
+          "logical": 9,
+          "nodeId": "VLD-01"
+        },
+        "wallNowMs": 1764800010900,
+        "maxDriftMs": 60000,
+        "expected": {
+          "physicalMs": 1764800010900,
+          "logical": 0,
+          "nodeId": "VLD-01"
+        },
+        "expectedCompact": "1764800010900:0000@VLD-01",
+        "expectedDigest": "0xhlc_0c68511966548b40c91a8fd8"
+      }
+    ],
+    "remoteMerges": [
+      {
+        "name": "tied_physical_max_logical_inc",
+        "local": {
+          "physicalMs": 1764800001000,
+          "logical": 3,
+          "nodeId": "VLD-02"
+        },
+        "remote": {
+          "physicalMs": 1764800001000,
+          "logical": 7,
+          "nodeId": "VLD-01"
+        },
+        "wallNowMs": 1764800000950,
+        "maxDriftMs": 60000,
+        "expected": {
+          "merged": {
+            "physicalMs": 1764800001000,
+            "logical": 8,
+            "nodeId": "VLD-02"
+          },
+          "compact": "1764800001000:0008@VLD-02",
+          "causalDigest": "0xhlc_5786fc293f04ba3bc3b13646",
+          "branchTaken": "TIED_PHYSICAL_MAX_LOGICAL_INC",
+          "driftMs": 50,
+          "strictlyMonotonicOverLocal": true,
+          "strictlyMonotonicOverRemote": true
+        }
+      },
+      {
+        "name": "local_physical_dominant",
+        "local": {
+          "physicalMs": 1764800002500,
+          "logical": 4,
+          "nodeId": "VLD-03"
+        },
+        "remote": {
+          "physicalMs": 1764800002100,
+          "logical": 9,
+          "nodeId": "VLD-01"
+        },
+        "wallNowMs": 1764800002200,
+        "maxDriftMs": 60000,
+        "expected": {
+          "merged": {
+            "physicalMs": 1764800002500,
+            "logical": 5,
+            "nodeId": "VLD-03"
+          },
+          "compact": "1764800002500:0005@VLD-03",
+          "causalDigest": "0xhlc_4648fbb7a3aa260103ec6e8b",
+          "branchTaken": "LOCAL_PHYSICAL_DOMINANT",
+          "driftMs": 300,
+          "strictlyMonotonicOverLocal": true,
+          "strictlyMonotonicOverRemote": true
+        }
+      },
+      {
+        "name": "remote_causal_catchup",
+        "local": {
+          "physicalMs": 1764800003000,
+          "logical": 2,
+          "nodeId": "VLD-04"
+        },
+        "remote": {
+          "physicalMs": 1764800003450,
+          "logical": 5,
+          "nodeId": "VLD-01"
+        },
+        "wallNowMs": 1764800003100,
+        "maxDriftMs": 60000,
+        "expected": {
+          "merged": {
+            "physicalMs": 1764800003450,
+            "logical": 6,
+            "nodeId": "VLD-04"
+          },
+          "compact": "1764800003450:0006@VLD-04",
+          "causalDigest": "0xhlc_89329897dcea3e5bc5135765",
+          "branchTaken": "REMOTE_CAUSAL_CATCHUP",
+          "driftMs": 350,
+          "strictlyMonotonicOverLocal": true,
+          "strictlyMonotonicOverRemote": true
+        }
+      },
+      {
+        "name": "wall_clock_advance_reset",
+        "local": {
+          "physicalMs": 1764800004000,
+          "logical": 11,
+          "nodeId": "VLD-05"
+        },
+        "remote": {
+          "physicalMs": 1764800004120,
+          "logical": 6,
+          "nodeId": "VLD-02"
+        },
+        "wallNowMs": 1764800004500,
+        "maxDriftMs": 60000,
+        "expected": {
+          "merged": {
+            "physicalMs": 1764800004500,
+            "logical": 0,
+            "nodeId": "VLD-05"
+          },
+          "compact": "1764800004500:0000@VLD-05",
+          "causalDigest": "0xhlc_0caeed60cc849f6b2db96ee0",
+          "branchTaken": "WALL_CLOCK_ADVANCE_RESET",
+          "driftMs": 0,
+          "strictlyMonotonicOverLocal": true,
+          "strictlyMonotonicOverRemote": true
+        }
+      },
+      {
+        "name": "zero_drift_exact_boundary",
+        "local": {
+          "physicalMs": 1764800005000,
+          "logical": 0,
+          "nodeId": "VLD-06"
+        },
+        "remote": {
+          "physicalMs": 1764800005000,
+          "logical": 0,
+          "nodeId": "VLD-07"
+        },
+        "wallNowMs": 1764800005000,
+        "maxDriftMs": 500,
+        "expected": {
+          "merged": {
+            "physicalMs": 1764800005000,
+            "logical": 1,
+            "nodeId": "VLD-06"
+          },
+          "compact": "1764800005000:0001@VLD-06",
+          "causalDigest": "0xhlc_b2de710ea2fed55643994eae",
+          "branchTaken": "TIED_PHYSICAL_MAX_LOGICAL_INC",
+          "driftMs": 0,
+          "strictlyMonotonicOverLocal": true,
+          "strictlyMonotonicOverRemote": true
+        }
+      }
+    ],
+    "driftRejections": [
+      {
+        "name": "byzantine_future_skew_rejected",
+        "local": {
+          "physicalMs": 1764800020000,
+          "logical": 0,
+          "nodeId": "VLD-02"
+        },
+        "remote": {
+          "physicalMs": 1764800095000,
+          "logical": 1,
+          "nodeId": "VLD-09"
+        },
+        "wallNowMs": 1764800020000,
+        "maxDriftMs": 60000
+      }
+    ]
+  },
+  "messageComplexityScaling": [
+    {
+      "n": 4,
+      "hotStuffMessages": 16,
+      "pbftMessages": 36,
+      "messageReductionFactor": 2.25
+    },
+    {
+      "n": 7,
+      "hotStuffMessages": 28,
+      "pbftMessages": 105,
+      "messageReductionFactor": 3.75
+    },
+    {
+      "n": 10,
+      "hotStuffMessages": 40,
+      "pbftMessages": 210,
+      "messageReductionFactor": 5.25
+    },
+    {
+      "n": 13,
+      "hotStuffMessages": 52,
+      "pbftMessages": 351,
+      "messageReductionFactor": 6.75
+    },
+    {
+      "n": 16,
+      "hotStuffMessages": 64,
+      "pbftMessages": 528,
+      "messageReductionFactor": 8.25
+    },
+    {
+      "n": 19,
+      "hotStuffMessages": 76,
+      "pbftMessages": 741,
+      "messageReductionFactor": 9.75
+    },
+    {
+      "n": 22,
+      "hotStuffMessages": 88,
+      "pbftMessages": 990,
+      "messageReductionFactor": 11.25
+    },
+    {
+      "n": 40,
+      "hotStuffMessages": 160,
+      "pbftMessages": 3240,
+      "messageReductionFactor": 20.25
+    }
+  ],
+  "correlatedSlashing": [
+    {
+      "request": {
+        "validatorCount": 13,
+        "view": 4,
+        "height": 104,
+        "equivocatingCount": 1,
+        "targetLeader": false,
+        "attackType": "EQUIVOCATION",
+        "networkDelayMs": 120,
+        "seed": 42
+      },
+      "expected": {
+        "totalEquivocators": 1,
+        "correlatedSlashPercent": 5.0,
+        "totalBurnedStake": 513,
+        "safetyPreserved": true,
+        "forkRiskDetected": false,
+        "firstEvidenceHash": "0xevd_2d4c5274352c07d947381feb4ea672d2",
+        "postAttackCommitted": true
+      }
+    },
+    {
+      "request": {
+        "validatorCount": 13,
+        "view": 4,
+        "height": 104,
+        "equivocatingCount": 2,
+        "targetLeader": true,
+        "attackType": "EQUIVOCATION",
+        "networkDelayMs": 120,
+        "seed": 42
+      },
+      "expected": {
+        "totalEquivocators": 2,
+        "correlatedSlashPercent": 12.0,
+        "totalBurnedStake": 2430,
+        "safetyPreserved": true,
+        "forkRiskDetected": false,
+        "firstEvidenceHash": "0xevd_b9d70b63dd7f84b85f8454098935aa4a",
+        "postAttackCommitted": true
+      }
+    },
+    {
+      "request": {
+        "validatorCount": 13,
+        "view": 4,
+        "height": 104,
+        "equivocatingCount": 5,
+        "targetLeader": true,
+        "attackType": "EQUIVOCATION",
+        "networkDelayMs": 120,
+        "seed": 42
+      },
+      "expected": {
+        "totalEquivocators": 5,
+        "correlatedSlashPercent": 33.0,
+        "totalBurnedStake": 17243,
+        "safetyPreserved": false,
+        "forkRiskDetected": true,
+        "firstEvidenceHash": "0xevd_b9d70b63dd7f84b85f8454098935aa4a",
+        "postAttackCommitted": false
+      }
+    }
+  ]
+}

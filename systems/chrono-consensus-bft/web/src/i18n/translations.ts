@@ -3,16 +3,14 @@ import type { Language } from '../engine/types';
 export interface Translations {
   brandTitle: string;
   brandSubtitle: string;
+  twinModeBadge: string;
   safetyProven: string;
   safetyBreach: string;
-  tabRing: string;
-  tabPipeline: string;
-  tabSlashing: string;
-  tabLiveness: string;
   controlTitle: string;
   validatorCountLabel: string;
   networkDelayLabel: string;
   byzantineCoalitionLabel: string;
+  partitionSplitLabel: string;
   silentLeaderToggle: string;
   targetLeaderToggle: string;
   presetsTitle: string;
@@ -24,24 +22,41 @@ export interface Translations {
   btnTriggerPacemaker: string;
   btnInjectEquivocation: string;
   btnResetGenesis: string;
+  btnOpenDeepLab: string;
   quorumGaugeTitle: string;
   activeStakeCaption: string;
   thresholdCaption: string;
   stageTitle: string;
-  camRing: string;
+  camHero: string;
   camLeader: string;
+  camMacro: string;
   camTopDown: string;
+  lightObsidian: string;
+  lightDaylight: string;
+  lightMidnight: string;
+  btnCutawaySplit: string;
+  cutawayActive: string;
+  zoomIn: string;
+  zoomOut: string;
+  zoomHint: string;
   autoOrbitOn: string;
   autoOrbitOff: string;
   legendLeader: string;
   legendHonest: string;
   legendSilent: string;
   legendSlashed: string;
-  legendVoteBeam: string;
+  btnSlashNode: string;
+  btnRestoreNode: string;
   kpiLatency: string;
   kpiVotingPower: string;
   kpiComplexity: string;
   kpiEpochView: string;
+  workbenchTitle: string;
+  workbenchSubtitle: string;
+  secPipeline: string;
+  secScalingHlc: string;
+  secSlashing: string;
+  secPartitionExport: string;
   inspectorTitle: string;
   inspectorHint: string;
   fieldValidator: string;
@@ -59,6 +74,10 @@ export interface Translations {
   stakeLabel: string;
   aggSigLabel: string;
   bitmaskLabel: string;
+  hlcLabTitle: string;
+  hlcSkewLabel: string;
+  hlcGuardSafe: string;
+  hlcGuardRejected: string;
   attackControlTitle: string;
   attackTypeLabel: string;
   attackEquivocation: string;
@@ -85,14 +104,13 @@ export interface Translations {
   btnCopyJson: string;
   btnCopied: string;
   btnDownloadJson: string;
+  btnPrintProof: string;
   checksumLabel: string;
   footerLeft: string;
   footerRight: string;
-  fpsLabel: string;
   simRunning: string;
   simPaused: string;
   shortcutsTitle: string;
-  shortcutTabs: string;
   shortcutPlayPause: string;
   shortcutResetCam: string;
   shortcutLanguage: string;
@@ -102,54 +120,69 @@ export interface Translations {
 
 const EN: Translations = {
   brandTitle: 'Chrono BFT',
-  brandSubtitle: 'HotStuff / Tendermint 3f+1 Consensus, Quorum Ring & Equivocation Slashing Lab',
+  brandSubtitle: 'HotStuff 3-Chain · 3f+1 Byzantine Quorum & HLC Observatory',
+  twinModeBadge: 'DETERMINISTIC TWIN',
   safetyProven: 'SAFETY PROVEN',
-  safetyBreach: 'SAFETY BREACH RISK',
-  tabRing: '3D Validator Ring',
-  tabPipeline: '3-Chain QC Pipeline',
-  tabSlashing: 'Equivocation & Slashing',
-  tabLiveness: 'Liveness & Export',
-  controlTitle: 'Consensus Control Deck',
-  validatorCountLabel: 'Validator Set (n)',
-  networkDelayLabel: 'Network Delay (Delta)',
-  byzantineCoalitionLabel: 'Byzantine Equivocators (k)',
-  silentLeaderToggle: 'Simulate Silent Leader Timeout',
-  targetLeaderToggle: 'Include Active Leader in Attack',
-  presetsTitle: 'Deterministic Scenarios',
-  presetNominal: 'Nominal 3-Chain Finality',
-  presetSilent: 'Silent Leader Pacemaker Recovery',
-  presetCoalition: 'Double-Sign Coalition (k=2)',
-  presetStress: 'Byzantine Breach Stress (k > f)',
-  btnAdvanceRound: 'Advance 3-Chain Round',
-  btnTriggerPacemaker: 'Trigger Pacemaker View-Change',
-  btnInjectEquivocation: 'Inject Equivocation & Slash',
-  btnResetGenesis: 'Reset Genesis Epoch',
-  quorumGaugeTitle: 'Active Quorum Voting Power',
-  activeStakeCaption: 'Active Honest',
-  thresholdCaption: '2/3+1 Threshold',
-  stageTitle: '3D Validator Quorum Ring & Commit Crystal',
-  camRing: 'RING',
-  camLeader: 'LEADER',
-  camTopDown: 'TOP-DOWN',
-  autoOrbitOn: 'ORBIT ON',
-  autoOrbitOff: 'ORBIT PAUSED',
-  legendLeader: 'Active Leader',
-  legendHonest: 'Honest Voter',
-  legendSilent: 'Silent Timeout',
-  legendSlashed: 'Slashed / Quarantined',
-  legendVoteBeam: 'BLS Vote Beam',
+  safetyBreach: 'SAFETY BREACH',
+  controlTitle: 'Quorum Controls',
+  validatorCountLabel: 'Validators (n)',
+  networkDelayLabel: 'Net Delay (Delta)',
+  byzantineCoalitionLabel: 'Byzantine Faults (k)',
+  partitionSplitLabel: 'Network Partition',
+  silentLeaderToggle: 'Silent Leader Timeout',
+  targetLeaderToggle: 'Target Active Leader',
+  presetsTitle: 'Scenarios',
+  presetNominal: 'Nominal 3-Chain',
+  presetSilent: 'Pacemaker Recovery',
+  presetCoalition: 'Equivocation (k=2)',
+  presetStress: 'Breach Stress (k>f)',
+  btnAdvanceRound: 'Advance Round',
+  btnTriggerPacemaker: 'Pacemaker View-Change',
+  btnInjectEquivocation: 'Inject Fault & Slash',
+  btnResetGenesis: 'Reset Epoch',
+  btnOpenDeepLab: 'Jump to Ledger',
+  quorumGaugeTitle: 'Active Voting Power',
+  activeStakeCaption: 'Honest Stake',
+  thresholdCaption: '2/3+1 Floor',
+  stageTitle: '3D Byzantine Amphitheater & Finality Ziggurat',
+  camHero: 'Hero',
+  camLeader: 'Leader',
+  camMacro: 'Macro',
+  camTopDown: 'Top',
+  lightObsidian: 'Obsidian',
+  lightDaylight: 'Light Mode',
+  lightMidnight: 'Eclipse',
+  btnCutawaySplit: 'Cutaway 60/40',
+  cutawayActive: 'Cutaway',
+  zoomIn: 'Zoom In',
+  zoomOut: 'Zoom Out',
+  zoomHint: 'Ctrl+Scroll Zoom',
+  autoOrbitOn: 'Orbit On',
+  autoOrbitOff: 'Orbit Off',
+  legendLeader: 'Leader',
+  legendHonest: 'Honest',
+  legendSilent: 'Silent',
+  legendSlashed: 'Slashed',
+  btnSlashNode: 'Slash Node',
+  btnRestoreNode: 'Restore Node',
   kpiLatency: 'Finality Latency',
   kpiVotingPower: 'Active Quorum',
-  kpiComplexity: 'Message Scaling',
+  kpiComplexity: 'Msg Complexity',
   kpiEpochView: 'Height / View',
-  inspectorTitle: 'Selected Validator Cryptographic Dossier',
-  inspectorHint: 'Click any monolith in the 3D ring or select a validator badge below',
-  fieldValidator: 'Validator / Moniker',
-  fieldStatus: 'Consensus State',
-  fieldStake: 'Current / Initial Stake',
-  fieldSlashed: 'Correlated Slash Burn',
-  fieldBlsKey: 'BLS12-381 Public Key',
-  fieldLastSig: 'Latest Partial Signature',
+  workbenchTitle: 'Protocol Verification Workbench',
+  workbenchSubtitle: 'HotStuff 3-Chain QC · HLC Causality · Correlated Slashing · CometBFT Export',
+  secPipeline: '3-Chain QC',
+  secScalingHlc: 'Scaling & HLC',
+  secSlashing: 'Slashing Ledger',
+  secPartitionExport: 'Partition & Export',
+  inspectorTitle: 'Validator Cryptographic Dossier',
+  inspectorHint: 'Click any obelisk in 3D or pick a validator below',
+  fieldValidator: 'Validator',
+  fieldStatus: 'State',
+  fieldStake: 'Stake (Cur / Init)',
+  fieldSlashed: 'Slash Penalty',
+  fieldBlsKey: 'BLS12-381 Key',
+  fieldLastSig: 'Partial Sig',
   threeChainTitle: 'HotStuff 3-Chain Pipelined Block Lineage',
   qcPhasesTitle: 'Quorum Certificate Phases (Prepare -> Pre-Commit -> Commit -> Decide)',
   eventLedgerTitle: 'Deterministic Consensus Audit Ledger',
@@ -159,144 +192,165 @@ const EN: Translations = {
   stakeLabel: 'Signed Stake',
   aggSigLabel: 'BLS Aggregate QC',
   bitmaskLabel: 'Signer Bitmask',
+  hlcLabTitle: 'Hybrid Logical Clock (HLC) Causality & Skew Guard',
+  hlcSkewLabel: 'Injected Remote Clock Skew (ms)',
+  hlcGuardSafe: 'MONOTONIC CAUSALITY VERIFIED',
+  hlcGuardRejected: 'BYZANTINE CLOCK SKEW REJECTED (>60s)',
   attackControlTitle: 'Byzantine Fault & Slashing Lab',
   attackTypeLabel: 'Attack Vector',
-  attackEquivocation: 'Double-Signing Equivocation (5%-33% Slash)',
-  attackSilent: 'Silent Leader Omission (Pacemaker View-Change)',
-  attackCombined: 'Combined Equivocation + Leader Stall',
+  attackEquivocation: 'Double-Sign Equivocation (5%-33%)',
+  attackSilent: 'Silent Leader Omission (Pacemaker)',
+  attackCombined: 'Combined Equivocation + Stall',
   fraudProofsTitle: 'Verified Cryptographic Fraud Proofs (DuplicateVoteEvidence)',
-  noFraudProofs: 'No equivocation detected in the current round. Inject a double-sign attack to generate verifiable fraud proofs and inspect correlated stake slashing.',
+  noFraudProofs: 'No equivocation in current round. Inject a fault to verify double-sign fraud proofs and correlated slashing.',
   verifiedConflict: 'CONFLICT VERIFIED',
   voteALabel: 'Vote A — Canonical Branch',
   voteBLabel: 'Vote B — Conflicting Fork',
-  slashingCurveTitle: 'Correlated Slashing Penalty Schedule (5% – 33%)',
+  slashingCurveTitle: 'Correlated Slashing Penalty Schedule (5% - 33%)',
   validatorLedgerTitle: 'Epoch Validator Stake & Quarantine Ledger',
-  pacemakerSummaryTitle: 'Pacemaker Exponential Backoff & Timeout Certificate',
-  pacemakerIdle: 'Nominal leader liveness — Pacemaker timer dormant',
+  pacemakerSummaryTitle: 'Pacemaker Backoff & Timeout Certificate',
+  pacemakerIdle: 'Leader responsive — Pacemaker dormant',
   pacemakerRecovered: 'TimeoutCertificate aggregated — leader rotated safely',
-  pacemakerHalted: 'Insufficient NEW_VIEW quorum — safety preserved while halted',
-  latencyChartTitle: 'Finality Latency (ms) vs Validator Count n: HotStuff O(n) vs PBFT O(n^2)',
-  phaseChartTitle: 'Safety & Liveness Phase Diagram across Byzantine Fraction f/n',
+  pacemakerHalted: 'Insufficient NEW_VIEW quorum — halted safely',
+  latencyChartTitle: 'Finality Latency: HotStuff O(n) vs PBFT O(n^2)',
+  phaseChartTitle: 'Safety & Liveness Phase Matrix across f/n',
   intersectionProofTitle: 'Formal Quorum Intersection Lemma Proof',
   exporterTitle: 'CometBFT v0.38 Genesis & Slashing Evidence Exporter',
-  exportGenesisTab: 'CometBFT Genesis JSON',
-  exportEvidenceTab: 'DuplicateVoteEvidence',
-  exportFullTab: 'Signed Full Bundle',
+  exportGenesisTab: 'Genesis JSON',
+  exportEvidenceTab: 'Fraud Evidence',
+  exportFullTab: 'Full Bundle',
   btnCopyJson: 'Copy JSON',
   btnCopied: 'Copied',
   btnDownloadJson: 'Download .json',
-  checksumLabel: 'SHA-256 Bundle Checksum',
-  footerLeft: 'Chrono BFT v3.0 — Deterministic .NET 10 + TypeScript 1:1 Consensus Twin',
-  footerRight: 'HotStuff 3-Chain / CometBFT ABCI Spec | Strict 3f+1 Quorum Safety',
-  fpsLabel: 'FRAME TELEMETRY',
-  simRunning: 'LIVE',
-  simPaused: 'PAUSED',
-  shortcutsTitle: 'Studio Shortcuts',
-  shortcutTabs: 'Switch Observatory Views',
-  shortcutPlayPause: 'Play / Pause Quorum Motion',
+  btnPrintProof: 'A4 Safety Proof PDF',
+  checksumLabel: 'SHA-256 Checksum',
+  footerLeft: 'Chrono BFT — Deterministic .NET 10 + TypeScript 1:1 Consensus Twin',
+  footerRight: 'HotStuff 3-Chain · PBFT · Kulkarni HLC · Strict 3f+1 Safety',
+  simRunning: 'Live',
+  simPaused: 'Paused',
+  shortcutsTitle: 'Shortcuts',
+  shortcutPlayPause: 'Play / Pause Motion',
   shortcutResetCam: 'Reset 3D Camera',
   shortcutLanguage: 'Toggle EN / VI',
-  shortcutToggleLegend: 'Toggle Legend',
+  shortcutToggleLegend: 'Shortcuts Help',
   shortcutClose: 'Close'
 };
 
 const VI: Translations = {
   brandTitle: 'Chrono BFT',
-  brandSubtitle: 'Phòng Thí Nghiệm Đồng Thuận HotStuff / Tendermint 3f+1, Vòng Validator 3D & Slashing',
-  safetyProven: 'AN TOÀN ĐƯỢC CHỨNG MINH',
-  safetyBreach: 'NGUY CƠ PHÁ VỠ AN TOÀN',
-  tabRing: 'Vòng Validator 3D',
-  tabPipeline: 'Chuỗi QC 3-Chain',
-  tabSlashing: 'Gian Lận & Slashing',
-  tabLiveness: 'Khả Dụng & Xuất JSON',
-  controlTitle: 'Bảng Điều Khiển Đồng Thuận',
-  validatorCountLabel: 'Số Lượng Validator (n)',
-  networkDelayLabel: 'Độ Trễ Mạng (Delta)',
-  byzantineCoalitionLabel: 'Nút Ký Hai Lần Byzantine (k)',
-  silentLeaderToggle: 'Giả Lập Leader Im Lặng (Timeout)',
-  targetLeaderToggle: 'Nhắm Vào Leader Hiện Hành',
-  presetsTitle: 'Kịch Bản Xác Định',
-  presetNominal: 'Chốt Khối 3-Chain Chuẩn',
-  presetSilent: 'Khôi Phục Pacemaker Khi Leader Im Lặng',
-  presetCoalition: 'Liên Minh Ký Đúp (k=2)',
-  presetStress: 'Vượt Ngưỡng Byzantine (k > f)',
-  btnAdvanceRound: 'Chạy Vòng 3-Chain Tiếp Theo',
-  btnTriggerPacemaker: 'Kích Hoạt Đổi View Pacemaker',
-  btnInjectEquivocation: 'Tiêm Gian Lận & Thực Thi Slash',
-  btnResetGenesis: 'Khởi Tạo Lại Epoch Genesis',
-  quorumGaugeTitle: 'Quyền Biểu Quyết Quorum Hiện Hành',
-  activeStakeCaption: 'Trung Thực Hoạt Động',
+  brandSubtitle: 'Đài Quan Sát Đồng Thuận HotStuff 3f+1 & Đồng Hồ HLC',
+  twinModeBadge: 'BẢN SAO XÁC ĐỊNH',
+  safetyProven: 'AN TOÀN ĐẢM BẢO',
+  safetyBreach: 'NGUY CƠ PHÂN NHÁNH',
+  controlTitle: 'Điều Khiển Quorum',
+  validatorCountLabel: 'Số Validator (n)',
+  networkDelayLabel: 'Độ Trễ Mạng (ms)',
+  byzantineCoalitionLabel: 'Nút Gian Lận (k)',
+  partitionSplitLabel: 'Phân Tách Mạng',
+  silentLeaderToggle: 'Leader Im Lặng',
+  targetLeaderToggle: 'Nhắm Leader Hiện Tại',
+  presetsTitle: 'Kịch Bản',
+  presetNominal: 'Chốt Khối Chuẩn',
+  presetSilent: 'Đổi View Pacemaker',
+  presetCoalition: 'Ký Đúp (k=2)',
+  presetStress: 'Vượt Ngưỡng (k>f)',
+  btnAdvanceRound: 'Chạy Vòng Mới',
+  btnTriggerPacemaker: 'Đổi View Pacemaker',
+  btnInjectEquivocation: 'Tiêm Lỗi & Slash',
+  btnResetGenesis: 'Đặt Lại Epoch',
+  btnOpenDeepLab: 'Mở Bảng Kiểm',
+  quorumGaugeTitle: 'Quyền Biểu Quyết',
+  activeStakeCaption: 'Stake Trung Thực',
   thresholdCaption: 'Ngưỡng 2/3+1',
-  stageTitle: 'Vòng Quorum Validator 3D & Tinh Thể Commit',
-  camRing: 'VÒNG RING',
-  camLeader: 'LEADER',
-  camTopDown: 'TỪ TRÊN',
-  autoOrbitOn: 'XOAY TỰ ĐỘNG',
-  autoOrbitOff: 'DỪNG XOAY',
-  legendLeader: 'Leader Hiện Tại',
-  legendHonest: 'Nút Trung Thực',
-  legendSilent: 'Im Lặng (Timeout)',
-  legendSlashed: 'Bị Slash / Cách Ly',
-  legendVoteBeam: 'Tia Phiếu BLS',
-  kpiLatency: 'Độ Trễ Chốt Khối',
-  kpiVotingPower: 'Quorum Hoạt Động',
-  kpiComplexity: 'Tối Ưu Thông Điệp',
+  stageTitle: 'Khán Đài Byzantine 3D & Tháp Chốt Khối',
+  camHero: 'Toàn Cảnh',
+  camLeader: 'Leader',
+  camMacro: 'Cận Cảnh',
+  camTopDown: 'Từ Trên',
+  lightObsidian: 'Hắc Diện',
+  lightDaylight: 'Ban Ngày',
+  lightMidnight: 'Nhật Thực',
+  btnCutawaySplit: 'Mặt Cắt 60/40',
+  cutawayActive: 'Mặt Cắt',
+  zoomIn: 'Phóng To',
+  zoomOut: 'Thu Nhỏ',
+  zoomHint: 'Ctrl+Cuộn Zoom',
+  autoOrbitOn: 'Xoay Bật',
+  autoOrbitOff: 'Xoay Tắt',
+  legendLeader: 'Leader',
+  legendHonest: 'Trung Thực',
+  legendSilent: 'Im Lặng',
+  legendSlashed: 'Bị Slash',
+  btnSlashNode: 'Slash Nút',
+  btnRestoreNode: 'Khôi Phục',
+  kpiLatency: 'Độ Trễ Chốt',
+  kpiVotingPower: 'Quorum Hiện Tại',
+  kpiComplexity: 'Độ Phức Tạp Tin',
   kpiEpochView: 'Chiều Cao / View',
-  inspectorTitle: 'Hồ Sơ Mật Mã Validator Đang Chọn',
-  inspectorHint: 'Nhấp vào khối trụ trong cảnh 3D hoặc chọn mã validator bên dưới',
-  fieldValidator: 'Validator / Tên Định Danh',
-  fieldStatus: 'Trạng Thái Đồng Thuận',
-  fieldStake: 'Stake Hiện Tại / Ban Đầu',
-  fieldSlashed: 'Mức Phạt Slashing Tương Quan',
-  fieldBlsKey: 'Khóa Công Khai BLS12-381',
-  fieldLastSig: 'Chữ Ký Cục Bộ Gần Nhất',
+  workbenchTitle: 'Xưởng Kiểm Chứng Giao Thức',
+  workbenchSubtitle: 'Chuỗi QC 3-Chain · Đồng Hồ HLC · Cắt Stake · Xuất CometBFT',
+  secPipeline: 'Chuỗi QC',
+  secScalingHlc: 'Tải & HLC',
+  secSlashing: 'Sổ Slashing',
+  secPartitionExport: 'Phân Tách & Xuất',
+  inspectorTitle: 'Hồ Sơ Mật Mã Validator',
+  inspectorHint: 'Nhấp cột obelisk 3D hoặc chọn nút bên dưới',
+  fieldValidator: 'Validator',
+  fieldStatus: 'Trạng Thái',
+  fieldStake: 'Stake (Hiện / Gốc)',
+  fieldSlashed: 'Mức Phạt Slash',
+  fieldBlsKey: 'Khóa BLS12-381',
+  fieldLastSig: 'Chữ Ký Cục Bộ',
   threeChainTitle: 'Phả Hệ Khối Ống Dẫn HotStuff 3-Chain',
   qcPhasesTitle: 'Các Pha Chứng Chỉ Quorum (Prepare -> Pre-Commit -> Commit -> Decide)',
-  eventLedgerTitle: 'Nhật Ký Kiểm Toán Đồng Thuận Xác Định',
-  quorumMet: 'ĐẠT CHUẨN QC',
-  quorumFailed: 'KHÔNG ĐẠT QUORUM',
-  signersLabel: 'Số Nút Ký',
-  stakeLabel: 'Stake Đã Ký',
-  aggSigLabel: 'Chữ Ký Tổng Hợp BLS QC',
-  bitmaskLabel: 'Mặt Nạ Bit Người Ký',
-  attackControlTitle: 'Phòng Thí Nghiệm Tấn Công Byzantine & Slashing',
+  eventLedgerTitle: 'Nhật Ký Kiểm Toán Đồng Thuận',
+  quorumMet: 'ĐẠT QUORUM',
+  quorumFailed: 'THIẾU QUORUM',
+  signersLabel: 'Nút Ký',
+  stakeLabel: 'Stake Ký',
+  aggSigLabel: 'Chữ Ký Tổng BLS',
+  bitmaskLabel: 'Mặt Nạ Bit',
+  hlcLabTitle: 'Đồng Hồ Lai HLC & Chặn Lệch Thời Gian Byzantine',
+  hlcSkewLabel: 'Độ Lệch Đồng Hồ Từ Xa (ms)',
+  hlcGuardSafe: 'TÍNH ĐƠN ĐIỆU NHÂN QUẢ HỢP LỆ',
+  hlcGuardRejected: 'TỪ CHỐI LỆCH ĐỒNG HỒ BYZANTINE (>60s)',
+  attackControlTitle: 'Phòng Thí Nghiệm Gian Lận & Slashing',
   attackTypeLabel: 'Vector Tấn Công',
-  attackEquivocation: 'Ký Đúp Xung Đột (Phạt Slash 5%-33%)',
-  attackSilent: 'Leader Im Lặng (Đổi View Pacemaker)',
+  attackEquivocation: 'Ký Đúp Xung Đột (Phạt 5%-33%)',
+  attackSilent: 'Leader Im Lặng (Đổi View)',
   attackCombined: 'Kết Hợp Ký Đúp + Treo Leader',
   fraudProofsTitle: 'Bằng Chứng Gian Lận Mật Mã (DuplicateVoteEvidence)',
-  noFraudProofs: 'Chưa ghi nhận hành vi ký đúp trong vòng hiện tại. Hãy tiêm tấn công gian lận để sinh bằng chứng mật mã và kiểm tra mức cắt giảm stake tương quan.',
+  noFraudProofs: 'Chưa có hành vi ký đúp. Hãy tiêm lỗi gian lận để xem bằng chứng và mức phạt tương quan.',
   verifiedConflict: 'ĐÃ XÁC MINH XUNG ĐỘT',
-  voteALabel: 'Phiếu A — Nhánh Chính Thức',
-  voteBLabel: 'Phiếu B — Nhánh Phân Tách',
-  slashingCurveTitle: 'Biểu Đồ Phạt Slashing Tương Quan (5% – 33%)',
-  validatorLedgerTitle: 'Sổ Cái Stake & Trạng Thái Cách Ly Epoch',
+  voteALabel: 'Phiếu A — Nhánh Chính',
+  voteBLabel: 'Phiếu B — Nhánh Xung Đột',
+  slashingCurveTitle: 'Biểu Đồ Phạt Slashing Tương Quan (5% - 33%)',
+  validatorLedgerTitle: 'Sổ Cái Stake & Cách Ly Epoch',
   pacemakerSummaryTitle: 'Lùi Lũy Thừa Pacemaker & Chứng Chỉ Timeout',
-  pacemakerIdle: 'Leader phản hồi ổn định — Bộ định thời Pacemaker ở chế độ chờ',
-  pacemakerRecovered: 'Đã tổng hợp TimeoutCertificate — Chuyển giao Leader an toàn',
-  pacemakerHalted: 'Không đủ phiếu NEW_VIEW — Tạm dừng để bảo toàn tính an toàn',
-  latencyChartTitle: 'Độ Trễ Finality (ms) theo Số Validator n: HotStuff O(n) vs PBFT O(n^2)',
-  phaseChartTitle: 'Biểu Đồ Pha An Toàn & Khả Dụng theo Tỷ Lệ Byzantine f/n',
-  intersectionProofTitle: 'Chứng Minh Hình Thức Bổ Đề Giao Nhau Quorum',
-  exporterTitle: 'Trình Xuất Genesis CometBFT v0.38 & Bằng Chứng Slashing',
-  exportGenesisTab: 'Genesis CometBFT JSON',
-  exportEvidenceTab: 'Bằng Chứng Ký Đúp',
-  exportFullTab: 'Gói Ký Đầy Đủ',
-  btnCopyJson: 'Sao Chép JSON',
-  btnCopied: 'Đã Sao Chép',
-  btnDownloadJson: 'Tải Xuống .json',
-  checksumLabel: 'Mã Kiểm Toàn Vẹn SHA-256',
-  footerLeft: 'Chrono BFT v3.0 — Bản Sao Đồng Thuận 1:1 .NET 10 + TypeScript',
-  footerRight: 'Chuẩn HotStuff 3-Chain / CometBFT ABCI | Bất Biến An Toàn 3f+1',
-  fpsLabel: 'NHỊP KHUNG HÌNH',
-  simRunning: 'ĐANG CHẠY',
-  simPaused: 'TẠM DỪNG',
-  shortcutsTitle: 'Phím Tắt Studio',
-  shortcutTabs: 'Chuyển Thẻ Quan Sát',
-  shortcutPlayPause: 'Chạy / Tạm Dừng Quorum',
-  shortcutResetCam: 'Đặt Lại Góc Nhìn 3D',
+  pacemakerIdle: 'Leader ổn định — Pacemaker ở chế độ chờ',
+  pacemakerRecovered: 'Đã tổng hợp TimeoutCertificate — chuyển Leader an toàn',
+  pacemakerHalted: 'Thiếu phiếu NEW_VIEW — tạm dừng bảo toàn an toàn',
+  latencyChartTitle: 'Độ Trễ Chốt: HotStuff O(n) vs PBFT O(n^2)',
+  phaseChartTitle: 'Ma Trận An Toàn & Khả Dụng theo f/n',
+  intersectionProofTitle: 'Chứng Minh Bổ Đề Giao Nhau Quorum',
+  exporterTitle: 'Xuất Genesis CometBFT v0.38 & Bằng Chứng Slashing',
+  exportGenesisTab: 'Genesis JSON',
+  exportEvidenceTab: 'Bằng Chứng',
+  exportFullTab: 'Gói Đầy Đủ',
+  btnCopyJson: 'Chép JSON',
+  btnCopied: 'Đã Chép',
+  btnDownloadJson: 'Tải .json',
+  btnPrintProof: 'In Báo Cáo A4 PDF',
+  checksumLabel: 'Mã SHA-256',
+  footerLeft: 'Chrono BFT — Bản Sao Đồng Thuận 1:1 .NET 10 + TypeScript',
+  footerRight: 'HotStuff 3-Chain · PBFT · Kulkarni HLC · An Toàn 3f+1',
+  simRunning: 'Chạy',
+  simPaused: 'Dừng',
+  shortcutsTitle: 'Phím Tắt',
+  shortcutPlayPause: 'Chạy / Dừng Cảnh 3D',
+  shortcutResetCam: 'Đặt Lại Góc Nhìn',
   shortcutLanguage: 'Đổi Ngôn Ngữ EN / VI',
-  shortcutToggleLegend: 'Ẩn / Hiện Bảng Phím',
+  shortcutToggleLegend: 'Ẩn / Hiện Phím Tắt',
   shortcutClose: 'Đóng'
 };
 

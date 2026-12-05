@@ -1,4 +1,5 @@
-import type { ProtocolInvariant } from '../engine/types';
+import { computeMaxFaults } from '../engine/bftEngine';
+import type { PartitionSplitPct, ProtocolInvariant } from '../engine/types';
 import type { Translations } from '../i18n/translations';
 
 interface ControlRailProps {
@@ -9,17 +10,22 @@ interface ControlRailProps {
   onNetworkDelayChange: (ms: number) => void;
   equivocatingCount: number;
   onEquivocatingCountChange: (k: number) => void;
+  partitionSplitPct: PartitionSplitPct;
+  onPartitionSplitChange: (pct: PartitionSplitPct) => void;
   silentLeader: boolean;
-  onSilentLeaderChange: (silent: boolean) => void;
+  onSilentLeaderChange: (val: boolean) => void;
   targetLeader: boolean;
-  onTargetLeaderChange: (target: boolean) => void;
+  onTargetLeaderChange: (val: boolean) => void;
   invariant: ProtocolInvariant;
   onAdvanceRound: () => void;
   onTriggerPacemaker: () => void;
   onInjectEquivocation: () => void;
   onResetGenesis: () => void;
+  onJumpToWorkbench: () => void;
   onApplyPreset: (preset: 'nominal' | 'silent' | 'coalition' | 'stress') => void;
 }
+
+const PARTITION_OPTIONS: readonly PartitionSplitPct[] = [100, 70, 60, 50];
 
 export function ControlRail({
   t,
@@ -29,6 +35,8 @@ export function ControlRail({
   onNetworkDelayChange,
   equivocatingCount,
   onEquivocatingCountChange,
+  partitionSplitPct,
+  onPartitionSplitChange,
   silentLeader,
   onSilentLeaderChange,
   targetLeader,
@@ -38,181 +46,187 @@ export function ControlRail({
   onTriggerPacemaker,
   onInjectEquivocation,
   onResetGenesis,
+  onJumpToWorkbench,
   onApplyPreset
 }: ControlRailProps) {
-  const activeRatioPct = Math.min(
+  const f = computeMaxFaults(validatorCount);
+  const maxEquiv = Math.min(validatorCount - 1, f + 3);
+  const honestPct = Math.min(
     100,
-    Math.round((invariant.activeValidatorCount / invariant.validatorCount) * 100)
+    Math.round(((invariant.activeValidatorCount / Math.max(1, invariant.validatorCount)) * (partitionSplitPct / 100)) * 100)
   );
-  const meterColor = !invariant.safetyProven
-    ? 'var(--crimson)'
-    : invariant.livenessPossible
-      ? 'var(--emerald)'
-      : 'var(--gold)';
+  const meterColor =
+    !invariant.safetyProven
+      ? '#ef4444'
+      : honestPct >= 67
+        ? '#10b981'
+        : '#f5b841';
 
   return (
-    <aside className="control-rail">
-      <section className="panel">
-        <div className="panel-header">
-          <h2 className="panel-title">
-            <span className="panel-title-dot" />
-            {t.controlTitle}
-          </h2>
-          <span className="badge badge-indigo">3f+1</span>
-        </div>
+    <aside className="control-rail panel" aria-label={t.controlTitle}>
+      <div className="panel-header compact-head">
+        <h2 className="panel-title">
+          <span className="panel-title-dot gold" />
+          {t.controlTitle}
+        </h2>
+        <span className="mono rail-inv">f={f} · q={invariant.quorumThreshold}</span>
+      </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div className="control-group">
-            <div className="control-label-row">
-              <label htmlFor="validator-count-slider">{t.validatorCountLabel}</label>
-              <span className="control-value">
-                {validatorCount} (f={invariant.maxFaultsF}, QC={invariant.quorumThreshold})
-              </span>
-            </div>
-            <input
-              id="validator-count-slider"
-              className="range-slider"
-              type="range"
-              min={7}
-              max={22}
-              step={1}
-              value={validatorCount}
-              onChange={(e) => onValidatorCountChange(Number(e.target.value))}
-            />
-          </div>
-
-          <div className="control-group">
-            <div className="control-label-row">
-              <label htmlFor="network-delay-slider">{t.networkDelayLabel}</label>
-              <span className="control-value">{networkDelayMs} ms</span>
-            </div>
-            <input
-              id="network-delay-slider"
-              className="range-slider"
-              type="range"
-              min={40}
-              max={480}
-              step={10}
-              value={networkDelayMs}
-              onChange={(e) => onNetworkDelayChange(Number(e.target.value))}
-            />
-          </div>
-
-          <div className="control-group">
-            <div className="control-label-row">
-              <label htmlFor="byzantine-count-slider">{t.byzantineCoalitionLabel}</label>
-              <span className="control-value">
-                k={equivocatingCount} ({Math.round((equivocatingCount / validatorCount) * 100)}%)
-              </span>
-            </div>
-            <input
-              id="byzantine-count-slider"
-              className="range-slider"
-              type="range"
-              min={1}
-              max={Math.min(validatorCount - 1, invariant.maxFaultsF + 3)}
-              step={1}
-              value={equivocatingCount}
-              onChange={(e) => onEquivocatingCountChange(Number(e.target.value))}
-            />
-          </div>
-
-          <label className="toggle-row">
-            <span>{t.silentLeaderToggle}</span>
-            <input
-              type="checkbox"
-              checked={silentLeader}
-              onChange={(e) => onSilentLeaderChange(e.target.checked)}
-            />
-          </label>
-
-          <label className="toggle-row">
-            <span>{t.targetLeaderToggle}</span>
-            <input
-              type="checkbox"
-              checked={targetLeader}
-              onChange={(e) => onTargetLeaderChange(e.target.checked)}
-            />
-          </label>
-
-          <div className="action-stack">
-            <button type="button" className="btn btn-primary" onClick={onAdvanceRound}>
-              {t.btnAdvanceRound}
-            </button>
-            <button type="button" className="btn btn-gold" onClick={onTriggerPacemaker}>
-              {t.btnTriggerPacemaker}
-            </button>
-            <button type="button" className="btn btn-crimson" onClick={onInjectEquivocation}>
-              {t.btnInjectEquivocation}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={onResetGenesis}>
-              {t.btnResetGenesis}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <h2 className="panel-title">
-            <span className="panel-title-dot gold" />
-            {t.quorumGaugeTitle}
-          </h2>
-          <span className="mono" style={{ fontSize: '12px', color: meterColor, fontWeight: 700 }}>
-            {activeRatioPct}%
+      {/* Quorum Voting Power Gauge */}
+      <div className="quorum-meter">
+        <div className="control-label-row">
+          <span>{t.quorumGaugeTitle}</span>
+          <span className="control-value" style={{ color: meterColor }}>
+            {honestPct}%
           </span>
         </div>
-
-        <div className="quorum-meter">
-          <div className="meter-caption">
-            <span>{t.activeStakeCaption}</span>
-            <strong className="mono" style={{ color: 'var(--text-primary)' }}>
-              {invariant.activeValidatorCount} / {invariant.validatorCount}
-            </strong>
-          </div>
-          <div className="meter-track" aria-hidden="true">
-            <div
-              className="meter-fill"
-              style={{ width: `${activeRatioPct}%`, backgroundColor: meterColor }}
-            />
-            <div className="meter-threshold" />
-          </div>
-          <div className="meter-caption">
-            <span>{t.thresholdCaption}</span>
-            <span className="mono">
-              {invariant.stakeQuorumThreshold.toLocaleString('en-US')} CHR
-            </span>
-          </div>
+        <div className="meter-track" role="progressbar" aria-valuenow={honestPct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="meter-fill" style={{ width: `${honestPct}%`, background: meterColor }} />
+          <div className="meter-threshold" title={t.thresholdCaption} />
         </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <h2 className="panel-title">
-            <span className="panel-title-dot indigo" />
-            {t.presetsTitle}
-          </h2>
+        <div className="meter-caption mono">
+          <span>{invariant.activeValidatorCount}/{invariant.validatorCount} {t.activeStakeCaption}</span>
+          <span>{t.thresholdCaption}</span>
         </div>
+      </div>
 
-        <div className="preset-grid">
+      {/* Sliders */}
+      <div className="control-group">
+        <label className="control-label-row" htmlFor="validator-count-range">
+          <span>{t.validatorCountLabel}</span>
+          <span className="control-value">{validatorCount}</span>
+        </label>
+        <input
+          id="validator-count-range"
+          type="range"
+          min={4}
+          max={22}
+          step={1}
+          value={validatorCount}
+          onChange={(e) => onValidatorCountChange(Number(e.target.value))}
+          className="range-slider"
+        />
+      </div>
+
+      <div className="control-group">
+        <label className="control-label-row" htmlFor="network-delay-range">
+          <span>{t.networkDelayLabel}</span>
+          <span className="control-value">{networkDelayMs} ms</span>
+        </label>
+        <input
+          id="network-delay-range"
+          type="range"
+          min={20}
+          max={400}
+          step={10}
+          value={networkDelayMs}
+          onChange={(e) => onNetworkDelayChange(Number(e.target.value))}
+          className="range-slider"
+        />
+      </div>
+
+      <div className="control-group">
+        <label className="control-label-row" htmlFor="byzantine-count-range">
+          <span>{t.byzantineCoalitionLabel}</span>
+          <span className="control-value" style={{ color: equivocatingCount > f ? 'var(--crimson)' : 'var(--text-primary)' }}>
+            {equivocatingCount} {equivocatingCount > f ? '(>f)' : `(<=f)`}
+          </span>
+        </label>
+        <input
+          id="byzantine-count-range"
+          type="range"
+          min={1}
+          max={maxEquiv}
+          step={1}
+          value={Math.min(equivocatingCount, maxEquiv)}
+          onChange={(e) => onEquivocatingCountChange(Number(e.target.value))}
+          className="range-slider"
+        />
+      </div>
+
+      {/* Network Partition Selector */}
+      <div className="control-group">
+        <div className="control-label-row">
+          <span>{t.partitionSplitLabel}</span>
+          <span className="control-value">{partitionSplitPct}/{100 - partitionSplitPct}</span>
+        </div>
+        <div className="partition-pill-row" role="group" aria-label={t.partitionSplitLabel}>
+          {PARTITION_OPTIONS.map((pct) => (
+            <button
+              key={pct}
+              type="button"
+              className={`part-btn mono ${partitionSplitPct === pct ? 'active' : ''}`}
+              onClick={() => onPartitionSplitChange(pct)}
+            >
+              {pct}/{100 - pct}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Toggles */}
+      <div className="toggle-stack">
+        <label className="toggle-row">
+          <span>{t.silentLeaderToggle}</span>
+          <input
+            type="checkbox"
+            checked={silentLeader}
+            onChange={(e) => onSilentLeaderChange(e.target.checked)}
+          />
+        </label>
+        <label className="toggle-row">
+          <span>{t.targetLeaderToggle}</span>
+          <input
+            type="checkbox"
+            checked={targetLeader}
+            onChange={(e) => onTargetLeaderChange(e.target.checked)}
+          />
+        </label>
+      </div>
+
+      {/* Deterministic Presets */}
+      <div className="control-group">
+        <div className="section-mini-label">{t.presetsTitle}</div>
+        <div className="preset-grid-2col">
           <button type="button" className="preset-btn" onClick={() => onApplyPreset('nominal')}>
             <span>{t.presetNominal}</span>
-            <span className="preset-tag emerald">SAFE</span>
+            <span className="preset-tag emerald">OK</span>
           </button>
           <button type="button" className="preset-btn" onClick={() => onApplyPreset('silent')}>
             <span>{t.presetSilent}</span>
-            <span className="preset-tag gold">V+1</span>
+            <span className="preset-tag gold">TC</span>
           </button>
           <button type="button" className="preset-btn" onClick={() => onApplyPreset('coalition')}>
             <span>{t.presetCoalition}</span>
-            <span className="preset-tag crimson">SLASH</span>
+            <span className="preset-tag crimson">k=2</span>
           </button>
           <button type="button" className="preset-btn" onClick={() => onApplyPreset('stress')}>
             <span>{t.presetStress}</span>
             <span className="preset-tag crimson">k&gt;f</span>
           </button>
         </div>
-      </section>
+      </div>
+
+      {/* Primary Consensus Mutation Actions */}
+      <div className="action-stack">
+        <button type="button" className="btn btn-primary" onClick={onAdvanceRound}>
+          {t.btnAdvanceRound}
+        </button>
+        <button type="button" className="btn btn-crimson" onClick={onInjectEquivocation}>
+          {t.btnInjectEquivocation}
+        </button>
+        <div className="action-row-2">
+          <button type="button" className="btn btn-gold" onClick={onTriggerPacemaker}>
+            {t.btnTriggerPacemaker}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onResetGenesis}>
+            {t.btnResetGenesis}
+          </button>
+        </div>
+        <button type="button" className="btn btn-indigo" onClick={onJumpToWorkbench}>
+          {t.btnOpenDeepLab}
+        </button>
+      </div>
     </aside>
   );
 }
