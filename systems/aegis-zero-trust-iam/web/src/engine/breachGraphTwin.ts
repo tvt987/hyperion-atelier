@@ -31,6 +31,22 @@ function round1(v: number): number {
   return Math.round(v * 10) / 10;
 }
 
+/**
+ * Weighted lateral-movement blast-radius graph risk score (0..100):
+ * 45% infrastructure asset breadth + 55% crown-jewel vault reachability.
+ */
+export function computeBlastGraphRiskScore(metrics: ModeBlastMetrics): number {
+  const assetRatio =
+    metrics.totalInfrastructureAssets > 0
+      ? metrics.reachableAssets / metrics.totalInfrastructureAssets
+      : 0;
+  const crownRatio =
+    metrics.totalCrownJewels > 0
+      ? metrics.reachableCrownJewels / metrics.totalCrownJewels
+      : 0;
+  return round1((assetRatio * 0.45 + crownRatio * 0.55) * 100);
+}
+
 function evaluateEdgePolicy(
   entryNode: IdentityNode,
   targetNode: IdentityNode,

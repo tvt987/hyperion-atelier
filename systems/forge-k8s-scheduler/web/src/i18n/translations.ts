@@ -3,93 +3,77 @@ export type Locale = "en" | "vi";
 export interface Translations {
   brandTitle: string;
   brandSubtitle: string;
-  milestoneBadge: string;
-  tabs: {
-    rack3d: string;
-    binPacking: string;
-    gangKarpenter: string;
-    yamlExport: string;
-  };
+  twinBadge: string;
   scenarios: Record<string, { label: string; desc: string }>;
   controls: {
-    scenarioLabel: string;
-    clusterModeLabel: string;
-    modeFragmented: string;
+    scenario: string;
+    schedulerMode: string;
     modeConsolidated: string;
-    spotRightSizing: string;
-    nvLinkStrict: string;
-    migPacking: string;
-    gangAtomic: string;
-    scoringPlugin: string;
-    mostAllocated: string;
-    leastAllocated: string;
-    cameraPresets: string;
-    camCluster: string;
-    camNvLink: string;
+    modeFragmented: string;
+    spotToggle: string;
+    cameraViews: string;
+    camHero: string;
+    camSled: string;
+    camMig: string;
     camTopDown: string;
-    autoOrbit: string;
-    btnPause: string;
-    btnPlay: string;
-    btnResetCam: string;
-  };
-  shortcuts: {
-    buttonLabel: string;
-    title: string;
-    tabs: string;
-    playPause: string;
-    resetCam: string;
-    toggleLang: string;
-    toggleHelp: string;
-    closeHint: string;
+    lightingTitle: string;
+    lightDaylight: string;
+    lightInspection: string;
+    lightTwilight: string;
+    sledSelect: string;
+    drainNodeBtn: string;
+    clearDrainBtn: string;
+    taintFieldsBtn: string;
+    heatmapBtn: string;
+    pauseBtn: string;
+    playBtn: string;
+    resetBtn: string;
+    orbitBtn: string;
+    ctrlZoomHint: string;
+    workbenchBtn: string;
   };
   kpis: {
-    activeNodes: string;
-    poweredDown: string;
-    gpuPackingUtil: string;
-    hourlyFinOps: string;
-    monthlySavings: string;
-    fragmentation: string;
+    hourlyBurn: string;
+    gpuPacking: string;
+    strandingRatio: string;
     nvLinkLocality: string;
-    spotNodes: string;
-    scheduledPods: string;
+    activeNodes: string;
+    monthlySaved: string;
+    migCompaction: string;
+    pdbStatus: string;
   };
-  scene: {
-    title: string;
-    subtitle: string;
-    legendTraining: string;
-    legendNvLink: string;
-    legendMig: string;
-    legendIdle: string;
-    legendPoweredDown: string;
-    legendFragmented: string;
-    inspectorTitle: string;
-    inspectorHint: string;
-    nodeStatusActive: string;
-    nodeStatusOff: string;
-    slotsTitle: string;
+  legend: {
+    fsdp: string;
+    b200: string;
+    mig: string;
+    standby: string;
+    taint: string;
+  };
+  hud: {
+    slidOut: string;
+    standbyGlass: string;
+    pdbApproved: string;
+    pdbBlocked: string;
     fallbackTitle: string;
   };
-  charts: {
-    utilTitle: string;
-    utilSubtitle: string;
-    gpuSeries: string;
-    ramSeries: string;
-    finOpsTitle: string;
-    finOpsSubtitle: string;
-    beforeLabel: string;
-    afterLabel: string;
-    savingsBadge: string;
-    annualRunRate: string;
-    poweredDownTag: string;
-  };
-  binPackTab: {
+  workbench: {
+    eyebrow: string;
     title: string;
-    subtitle: string;
-    pluginWeightsTitle: string;
-    migComparisonTitle: string;
-    migPackedSummary: string;
-    migUnpackedSummary: string;
-    decisionsTableTitle: string;
+    pdfBtn: string;
+    tabFilter: string;
+    tabMig: string;
+    tabGangPdb: string;
+    tabFinOps: string;
+    tabYaml: string;
+    filterTitle: string;
+    filterSub: string;
+    weightsTitle: string;
+    strategyLabel: string;
+    mostAllocated: string;
+    leastAllocated: string;
+    migPacking: string;
+    gangAtomic: string;
+    nvLinkStrict: string;
     colPod: string;
     colGroup: string;
     colGpuMig: string;
@@ -97,46 +81,68 @@ export interface Translations {
     colNvLink: string;
     colScore: string;
     colStatus: string;
-    statusBound: string;
-    statusPending: string;
-    filterRejectionsTitle: string;
-  };
-  gangTab: {
-    title: string;
-    subtitle: string;
-    clusterSizeLabel: string;
-    allowPreemptionLabel: string;
+    bound: string;
+    pending: string;
+    rejectionsTitle: string;
+    migLabTitle: string;
+    migLabSub: string;
+    mig1gLabel: string;
+    mig3gLabel: string;
+    migPackedCard: string;
+    migUnpackedCard: string;
+    migSavedBadge: string;
+    gangTitle: string;
+    gangSub: string;
+    clusterSize: string;
+    preemption: string;
     naiveHeader: string;
     atomicHeader: string;
-    admittedGangs: string;
-    deadlockedGangs: string;
+    admitted: string;
+    deadlocked: string;
     wastedGpus: string;
-    goodputPct: string;
-    preemptedPods: string;
-    jobMatrixTitle: string;
-    timelineTitle: string;
-    karpenterLogTitle: string;
+    goodput: string;
+    pdbTitle: string;
+    pdbSub: string;
+    colPdb: string;
+    colWorkload: string;
+    colQuorum: string;
+    colAllowed: string;
+    colResult: string;
+    finOpsUtilTitle: string;
+    finOpsUtilSub: string;
+    finOpsBurnTitle: string;
+    finOpsBurnSub: string;
+    beforeLabel: string;
+    afterLabel: string;
+    annualRate: string;
+    karpenterTitle: string;
     colAction: string;
     colTarget: string;
     colMove: string;
     colReason: string;
     colSavings: string;
-  };
-  yamlTab: {
-    title: string;
-    subtitle: string;
-    namespaceLabel: string;
-    podGroupLabel: string;
+    yamlTitle: string;
+    yamlSub: string;
+    nsLabel: string;
+    pgLabel: string;
     minMemberLabel: string;
     gpusPerPodLabel: string;
-    gpuArchLabel: string;
+    archLabel: string;
     migProfileLabel: string;
     consolidateAfterLabel: string;
-    enableSpotLabel: string;
+    spotMixLabel: string;
     copyBtn: string;
     copiedBtn: string;
     downloadBtn: string;
-    docsIncludedTitle: string;
+  };
+  shortcuts: {
+    buttonLabel: string;
+    title: string;
+    playPause: string;
+    resetCam: string;
+    toggleLang: string;
+    cameras: string;
+    closeHint: string;
   };
   footer: {
     engineNote: string;
@@ -147,322 +153,334 @@ export interface Translations {
 export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
     brandTitle: "FORGE K8S SCHEDULER",
-    brandSubtitle: "3D GPU Cluster Bin-Packing, NVLink Gang Scheduling & Karpenter Consolidator",
-    milestoneBadge: "v3.0 CONTROL PLANE",
-    tabs: {
-      rack3d: "01 3D GPU Cluster Rack",
-      binPacking: "02 Bin-Packing & MIG",
-      gangKarpenter: "03 Gang Scheduling & Karpenter",
-      yamlExport: "04 K8s YAML Export",
-    },
+    brandSubtitle: "MULTI-AZ GPU BIN-PACKING & KARPENTER",
+    twinBadge: "DETERMINISTIC TWIN",
     scenarios: {
       "llm-training-mig-mix": {
-        label: "LLM Pre-Training + MIG Inference",
-        desc: "Llama-3 70B FSDP 16-GPU NVLink gang + DeepSeek B200 FP4 + 6x MIG 1g.10gb & 2x MIG 3g.40gb",
+        label: "LLM Training + MIG Mix",
+        desc: "Llama-3 70B 16-GPU NVLink gang + B200 FP4 + 6x 1g.10gb & 2x 3g.40gb MIG",
       },
       "multi-tenant-deadlock": {
-        label: "Multi-Tenant Deadlock Stress",
-        desc: "Competing Mixtral 16-GPU + Code-LLM 8-GPU gangs + B200 MoE + multi-tenant MIG slices",
+        label: "Multi-Tenant Deadlock",
+        desc: "Competing Mixtral 16-GPU & Code-LLM 8-GPU gangs + B200 MoE",
       },
       "b200-nvlink5-burst": {
-        label: "B200 NVLink-5 Spine Burst",
-        desc: "Blackwell 405B FP4 1800 GB/s NVLink-5 trays + H100 LoRA serving + Audio Whisper MIG",
+        label: "B200 NVLink-5 Burst",
+        desc: "Blackwell 405B 1800 GB/s trays + H100 LoRA + Whisper MIG",
       },
       "spot-finops-consolidate": {
-        label: "Spot FinOps Consolidation",
-        desc: "Checkpointed synthetic-data batch + MMLU evals + OCR MIG packed onto Spot p5.48xlarge nodes",
+        label: "Spot FinOps Consolidate",
+        desc: "Checkpointed batch + MMLU evals + OCR MIG packed onto Spot nodes",
       },
     },
     controls: {
-      scenarioLabel: "Workload Scenario",
-      clusterModeLabel: "Scheduler Mode",
-      modeFragmented: "Naive LeastAllocated (Fragmented)",
-      modeConsolidated: "MostAllocated + Gang + Karpenter",
-      spotRightSizing: "Karpenter Spot Right-Sizing",
-      nvLinkStrict: "NVLink Domain Affinity",
-      migPacking: "MIG Slice Bin-Packing",
-      gangAtomic: "Kueue/Volcano Atomic Gang",
-      scoringPlugin: "NodeResourcesFit Strategy",
-      mostAllocated: "MostAllocated (Bin-Pack)",
-      leastAllocated: "LeastAllocated (Spread)",
-      cameraPresets: "Camera View",
-      camCluster: "CLUSTER",
-      camNvLink: "NVLINK RACK",
-      camTopDown: "TOP-DOWN",
-      autoOrbit: "Auto Orbit",
-      btnPause: "Pause",
-      btnPlay: "Play",
-      btnResetCam: "Reset Cam",
-    },
-    shortcuts: {
-      buttonLabel: "Shortcuts",
-      title: "Studio Keyboard Shortcuts",
-      tabs: "Switch scheduler tabs",
-      playPause: "Play / Pause cluster animation",
-      resetCam: "Reset 3D rack camera",
-      toggleLang: "Toggle EN / VI language",
-      toggleHelp: "Toggle shortcut legend",
-      closeHint: "Press Esc to close",
+      scenario: "WORKLOAD SCENARIO",
+      schedulerMode: "SCHEDULER POLICY",
+      modeConsolidated: "Bin-Pack + Karpenter",
+      modeFragmented: "LeastAllocated Spread",
+      spotToggle: "Spot Right-Sizing",
+      cameraViews: "CAMERA CUTAWAY",
+      camHero: "Aisle Hero",
+      camSled: "Sled Slide-Out",
+      camMig: "MIG Macro",
+      camTopDown: "Top-Down",
+      lightingTitle: "STUDIO LIGHTING",
+      lightDaylight: "Daylight D65",
+      lightInspection: "Studio 5000K",
+      lightTwilight: "Audit Dusk",
+      sledSelect: "8-GPU NVSWITCH SLEDS (CLICK IN 3D)",
+      drainNodeBtn: "Drain Node (PDB)",
+      clearDrainBtn: "Clear Drain",
+      taintFieldsBtn: "Taint Fields",
+      heatmapBtn: "Frag Heatmap",
+      pauseBtn: "Pause",
+      playBtn: "Play",
+      resetBtn: "Reset",
+      orbitBtn: "Orbit",
+      ctrlZoomHint: "Ctrl+Wheel Zoom",
+      workbenchBtn: "Engineering Workbench",
     },
     kpis: {
-      activeNodes: "Active GPU Nodes",
-      poweredDown: "Powered Down",
-      gpuPackingUtil: "Active GPU Packing",
-      hourlyFinOps: "Hourly Cloud Burn",
-      monthlySavings: "Monthly FinOps Saved",
-      fragmentation: "Fragmentation Index",
-      nvLinkLocality: "NVLink Gang Locality",
-      spotNodes: "Spot Right-Sized",
-      scheduledPods: "Scheduled Pods",
+      hourlyBurn: "HOURLY BURN",
+      gpuPacking: "GPU PACKING",
+      strandingRatio: "STRANDING RATIO",
+      nvLinkLocality: "NVLINK LOCALITY",
+      activeNodes: "ACTIVE SLEDS",
+      monthlySaved: "MONTHLY SAVED",
+      migCompaction: "MIG COMPACTION",
+      pdbStatus: "PDB DRAIN QUORUM",
     },
-    scene: {
-      title: "3D Multi-Rack H100 / B200 NVLink Cluster Topology",
-      subtitle: "Click any 8-GPU NVSwitch server tray to inspect physical slots, MIG slices, and Karpenter power state.",
-      legendTraining: "FSDP / Gang Pod",
-      legendNvLink: "NVLink Fabric",
-      legendMig: "MIG 1g/3g Slice",
-      legendIdle: "Free GPU Socket",
-      legendPoweredDown: "Karpenter Powered Off",
-      legendFragmented: "Fragmented Stranding",
-      inspectorTitle: "Selected Node Telemetry",
-      inspectorHint: "Select a rack node below or click in 3D",
-      nodeStatusActive: "ONLINE",
-      nodeStatusOff: "POWERED DOWN",
-      slotsTitle: "8-GPU NVSwitch Socket Matrix",
-      fallbackTitle: "2D Rack Topology Fallback (WebGL Unavailable)",
+    legend: {
+      fsdp: "FSDP / Gang",
+      b200: "B200 NVL5",
+      mig: "MIG Glass",
+      standby: "Standby Off",
+      taint: "Taint Field",
     },
-    charts: {
-      utilTitle: "Cluster GPU & RAM Packing Utilization (%)",
-      utilSubtitle: "Per-node compute density across active H100 SXM5 and B200 SXM6 trays",
-      gpuSeries: "GPU Utilization %",
-      ramSeries: "Host RAM %",
-      finOpsTitle: "Hourly Cloud FinOps Burn ($/hr)",
-      finOpsSubtitle: "Naive LeastAllocated On-Demand vs Karpenter Consolidated + Spot Right-Sizing",
-      beforeLabel: "Fragmented Baseline",
-      afterLabel: "Karpenter Consolidated",
-      savingsBadge: "COST REDUCTION",
-      annualRunRate: "Annualized Run-Rate Savings",
-      poweredDownTag: "OFF",
+    hud: {
+      slidOut: "SLID OUT",
+      standbyGlass: "KARPENTER STANDBY",
+      pdbApproved: "PDB SAFE DRAIN",
+      pdbBlocked: "PDB QUORUM BLOCKED",
+      fallbackTitle: "2D Multi-AZ Topology Fallback (WebGL Unavailable)",
     },
-    binPackTab: {
-      title: "Multi-Dimensional Vector Bin-Packing & MIG Partitioning",
-      subtitle: "Live kube-scheduler Filter & Score pipeline across CPU, RAM GiB, GPU sockets, Taints, and MIG 1g.10gb / 3g.40gb slices.",
-      pluginWeightsTitle: "Scoring Plugin Pipeline Weights",
-      migComparisonTitle: "NVIDIA MIG Physical GPU Consolidation Impact",
-      migPackedSummary: "MIG Packing ON: 6x 1g.10gb + 2x 3g.40gb compact onto 2 physical GPUs",
-      migUnpackedSummary: "MIG Packing OFF: Each MIG pod strands an entire physical GPU socket",
-      decisionsTableTitle: "Pod Placement & Weighted Score Audit",
+    workbench: {
+      eyebrow: "DEEP KUBERNETES SCHEDULER WORKBENCH // 5 LABS",
+      title: "Filter/Score Pipeline, MIG Lab, Gang/PDB Quorum, FinOps & YAML Export",
+      pdfBtn: "A4 FinOps PDF",
+      tabFilter: "01 Filter & Score",
+      tabMig: "02 MIG Lab",
+      tabGangPdb: "03 Gang & PDB",
+      tabFinOps: "04 FinOps & Charts",
+      tabYaml: "05 YAML & Audit",
+      filterTitle: "Two-Phase kube-scheduler Filter & Weighted Score Inspector",
+      filterSub: "Formula: 0.45*(0.20*CPU + 0.25*RAM + 0.55*GPU) + 0.25*NVLink + 0.15*Spread + 0.15*MIG",
+      weightsTitle: "Scoring Plugin Weights",
+      strategyLabel: "NodeResourcesFit",
+      mostAllocated: "MostAllocated",
+      leastAllocated: "LeastAllocated",
+      migPacking: "MIG Packing",
+      gangAtomic: "Atomic Gang",
+      nvLinkStrict: "NVLink Strict",
       colPod: "Pod ID",
       colGroup: "PodGroup",
       colGpuMig: "GPU / MIG",
       colNode: "Bound Node",
       colNvLink: "NVLink Domain",
-      colScore: "Win Score",
+      colScore: "Score",
       colStatus: "Status",
-      statusBound: "BOUND",
-      statusPending: "PENDING",
-      filterRejectionsTitle: "Filter Pipeline Rejections (Latest Cycle)",
-    },
-    gangTab: {
-      title: "Kueue / Volcano Atomic Gang Scheduling & Karpenter Consolidation",
-      subtitle: "Eliminate distributed training NCCL barrier deadlocks via all-or-nothing PodGroup reservation and automated idle-node reclamation.",
-      clusterSizeLabel: "H100 Cluster Size (8-GPU Nodes)",
-      allowPreemptionLabel: "Allow Priority Preemption",
-      naiveHeader: "Naive Pod-by-Pod (No Gang)",
-      atomicHeader: "Atomic Gang Scheduler (Kueue / Volcano)",
-      admittedGangs: "Admitted Gangs",
-      deadlockedGangs: "Deadlocked Gangs",
-      wastedGpus: "Wasted Stuck GPUs",
-      goodputPct: "Effective Goodput",
-      preemptedPods: "Preempted Batch Pods",
-      jobMatrixTitle: "PodGroup Admission Matrix",
-      timelineTitle: "Scheduler Event Trace",
-      karpenterLogTitle: "Karpenter Consolidation Action Ledger",
+      bound: "BOUND",
+      pending: "PENDING",
+      rejectionsTitle: "Filter Rejections (Latest Cycle)",
+      migLabTitle: "NVIDIA MIG Physical GPU Compaction Lab",
+      migLabSub: "Pack 1g.10gb (7/GPU) and 3g.40gb (2/GPU) cartridges onto shared physical H100 sockets.",
+      mig1gLabel: "1g.10gb Pods",
+      mig3gLabel: "3g.40gb Pods",
+      migPackedCard: "MIG Packing ON",
+      migUnpackedCard: "MIG Packing OFF",
+      migSavedBadge: "GPUs SAVED",
+      gangTitle: "Kueue / Volcano Atomic Gang Deadlock Eliminator",
+      gangSub: "All-or-nothing PodGroup reservation prevents partial NCCL barrier deadlocks.",
+      clusterSize: "H100 Nodes",
+      preemption: "Priority Preemption",
+      naiveHeader: "Naive Pod-by-Pod",
+      atomicHeader: "Atomic Gang Scheduler",
+      admitted: "Admitted",
+      deadlocked: "Deadlocked",
+      wastedGpus: "Stuck GPUs",
+      goodput: "Goodput",
+      pdbTitle: "PodDisruptionBudget (PDB) Safe Node Drain Quorum",
+      pdbSub: "Evaluates minAvailable / maxUnavailable quorum and peer re-scheduling before eviction.",
+      colPdb: "PDB Policy",
+      colWorkload: "Workload",
+      colQuorum: "Healthy -> After",
+      colAllowed: "Allowed",
+      colResult: "Quorum",
+      finOpsUtilTitle: "Per-Sled GPU & Host RAM Packing Density (%)",
+      finOpsUtilSub: "Active H100 SXM5 and Blackwell B200 SXM6 compute utilization",
+      finOpsBurnTitle: "Hourly & 24h Cumulative FinOps Burn ($)",
+      finOpsBurnSub: "Fragmented LeastAllocated vs Karpenter Consolidated + Spot",
+      beforeLabel: "Fragmented Baseline",
+      afterLabel: "Karpenter Consolidated",
+      annualRate: "Annualized Savings",
+      karpenterTitle: "Karpenter Consolidation Action Ledger",
       colAction: "Action",
       colTarget: "Target",
       colMove: "Transition",
       colReason: "Controller Rationale",
-      colSavings: "Savings ($/hr)",
-    },
-    yamlTab: {
-      title: "Production Kubernetes Manifests Exporter",
-      subtitle: "Generate cluster-ready Volcano PodGroup, Karpenter NodePool, EC2NodeClass, and MIG Deployment manifests.",
-      namespaceLabel: "Target Namespace",
-      podGroupLabel: "PodGroup Name",
-      minMemberLabel: "Gang minMember",
-      gpusPerPodLabel: "GPUs per Pod",
-      gpuArchLabel: "Accelerator Family",
-      migProfileLabel: "Inference MIG Profile",
-      consolidateAfterLabel: "Karpenter consolidateAfter (s)",
-      enableSpotLabel: "Enable Spot + On-Demand Mix",
+      colSavings: "Saved $/hr",
+      yamlTitle: "Production Kubernetes Manifests & A4 Audit Exporter",
+      yamlSub: "Generates Volcano PodGroup, Karpenter NodePool, EC2NodeClass & MIG Deployment.",
+      nsLabel: "Namespace",
+      pgLabel: "PodGroup",
+      minMemberLabel: "minMember",
+      gpusPerPodLabel: "GPUs / Pod",
+      archLabel: "GPU Family",
+      migProfileLabel: "MIG Profile",
+      consolidateAfterLabel: "Consolidate (s)",
+      spotMixLabel: "Spot + On-Demand",
       copyBtn: "Copy YAML",
-      copiedBtn: "Copied to Clipboard",
+      copiedBtn: "Copied",
       downloadBtn: "Download .yaml",
-      docsIncludedTitle: "Bundled Kubernetes API Objects",
+    },
+    shortcuts: {
+      buttonLabel: "Keys",
+      title: "Studio Shortcuts",
+      playPause: "Play / Pause 3D animation",
+      resetCam: "Reset Aisle Hero camera",
+      toggleLang: "Switch EN / VI locale",
+      cameras: "Switch 4 camera cutaways",
+      closeHint: "Press Esc to close",
     },
     footer: {
       engineNote: "Deterministic 1:1 .NET 10 + TypeScript Scheduler Twin",
-      stackNote: "Cloud Platform Graphite | Zero-Dependency Browser Simulation | Strict OWASP CSP",
+      stackNote: "Swiss Daylight Studio | Strict OWASP CSP | Zero External CDN",
     },
   },
   vi: {
     brandTitle: "FORGE K8S SCHEDULER",
-    brandSubtitle: "Lập Lịch Đóng Gói GPU Kubernetes 3D, Gang NVLink & Hợp Nhất Karpenter",
-    milestoneBadge: "v3.0 CONTROL PLANE",
-    tabs: {
-      rack3d: "01 Tủ Rack GPU 3D",
-      binPacking: "02 Đóng Gói Vector & MIG",
-      gangKarpenter: "03 Lập Lịch Gang & Karpenter",
-      yamlExport: "04 Xuất YAML K8s",
-    },
+    brandSubtitle: "ĐÓNG GÓI GPU ĐA VÙNG & KARPENTER",
+    twinBadge: "BẢN SAO SỐ 1:1",
     scenarios: {
       "llm-training-mig-mix": {
-        label: "Huấn Luyện LLM + Suy Luận MIG",
-        desc: "Gang NVLink 16-GPU Llama-3 70B FSDP + DeepSeek B200 FP4 + 6x MIG 1g.10gb & 2x MIG 3g.40gb",
+        label: "Huấn Luyện LLM + MIG",
+        desc: "Gang 16-GPU Llama-3 FSDP + B200 FP4 + 6x 1g.10gb & 2x 3g.40gb MIG",
       },
       "multi-tenant-deadlock": {
-        label: "Tải Chống Deadlock Đa Khách Thuê",
-        desc: "Gang Mixtral 16-GPU + Code-LLM 8-GPU cạnh tranh + B200 MoE + lát cắt MIG đa tenant",
+        label: "Deadlock Đa Khách Thuê",
+        desc: "Gang Mixtral 16-GPU & Code-LLM 8-GPU cạnh tranh + B200 MoE",
       },
       "b200-nvlink5-burst": {
-        label: "Bùng Nổ Blackwell B200 NVLink-5",
-        desc: "Khay Blackwell 405B FP4 1800 GB/s NVLink-5 + H100 LoRA serving + Audio Whisper MIG",
+        label: "Bùng Nổ B200 NVLink-5",
+        desc: "Khay Blackwell 405B 1800 GB/s + H100 LoRA + Whisper MIG",
       },
       "spot-finops-consolidate": {
-        label: "Tối Ưu FinOps Spot & Hợp Nhất",
-        desc: "Tác vụ batch tổng hợp dữ liệu + đánh giá MMLU + OCR MIG dồn lên node Spot p5.48xlarge",
+        label: "Hợp Nhất FinOps Spot",
+        desc: "Batch tổng hợp + đánh giá MMLU + OCR MIG dồn lên node Spot",
       },
     },
     controls: {
-      scenarioLabel: "Kịch Bản Tải Công Việc",
-      clusterModeLabel: "Chế Độ Lập Lịch",
-      modeFragmented: "LeastAllocated Mặc Định (Phân Mảnh)",
-      modeConsolidated: "MostAllocated + Gang + Karpenter",
-      spotRightSizing: "Chuyển Đổi Node Spot Karpenter",
-      nvLinkStrict: "Ưu Tiên Miền NVLink",
-      migPacking: "Đóng Gói Lát Cắt MIG",
-      gangAtomic: "Lập Lịch Gang Nguyên Tử Kueue",
-      scoringPlugin: "Chiến Lược NodeResourcesFit",
-      mostAllocated: "MostAllocated (Dồn Chặt)",
-      leastAllocated: "LeastAllocated (Rải Đều)",
-      cameraPresets: "Góc Nhìn Camera",
-      camCluster: "CLUSTER",
-      camNvLink: "NVLINK RACK",
-      camTopDown: "TOP-DOWN",
-      autoOrbit: "Tự Xoay",
-      btnPause: "Tạm Dừng",
-      btnPlay: "Chạy 3D",
-      btnResetCam: "Đặt Lại Góc",
-    },
-    shortcuts: {
-      buttonLabel: "Phím Tắt",
-      title: "Phím Tắt Studio",
-      tabs: "Chuyển đổi 4 thẻ lập lịch",
-      playPause: "Chạy / Tạm dừng mô phỏng cụm 3D",
-      resetCam: "Đặt lại góc máy tủ rack 3D",
-      toggleLang: "Chuyển đổi ngôn ngữ EN / VI",
-      toggleHelp: "Bật / Tắt bảng phím tắt",
-      closeHint: "Nhấn Esc để đóng",
+      scenario: "KỊCH BẢN TẢI GPU",
+      schedulerMode: "CHÍNH SÁCH LẬP LỊCH",
+      modeConsolidated: "Dồn Chặt + Karpenter",
+      modeFragmented: "Rải Đều Phân Mảnh",
+      spotToggle: "Chuyển Node Spot",
+      cameraViews: "GÓC MÁY CẮT LỚP",
+      camHero: "Toàn Cảnh",
+      camSled: "Trượt Khay",
+      camMig: "Cận MIG",
+      camTopDown: "Từ Trên",
+      lightingTitle: "ÁNH SÁNG STUDIO",
+      lightDaylight: "Ngày D65",
+      lightInspection: "Xưởng 5000K",
+      lightTwilight: "Đêm Kiểm Toán",
+      sledSelect: "KHAY 8-GPU NVSWITCH (NHẤP TRONG 3D)",
+      drainNodeBtn: "Xả Node (PDB)",
+      clearDrainBtn: "Hủy Xả",
+      taintFieldsBtn: "Lớp Taint",
+      heatmapBtn: "Bản Đồ Nhiệt",
+      pauseBtn: "Dừng",
+      playBtn: "Chạy",
+      resetBtn: "Đặt Lại",
+      orbitBtn: "Xoay",
+      ctrlZoomHint: "Ctrl+Cuộn Phóng",
+      workbenchBtn: "Bàn Kỹ Thuật",
     },
     kpis: {
-      activeNodes: "Node GPU Hoạt Động",
-      poweredDown: "Đã Tắt Nguồn",
-      gpuPackingUtil: "Hiệu Suất Đóng Gói GPU",
-      hourlyFinOps: "Chi Phí Cloud / Giờ",
-      monthlySavings: "Tiết Kiệm FinOps / Tháng",
-      fragmentation: "Chỉ Số Phân Mảnh",
-      nvLinkLocality: "Cục Bộ Gang NVLink",
-      spotNodes: "Node Chuyển Spot",
-      scheduledPods: "Pod Đã Lập Lịch",
+      hourlyBurn: "CHI PHÍ / GIỜ",
+      gpuPacking: "MẬT ĐỘ GPU",
+      strandingRatio: "TỶ LỆ KẸT GPU",
+      nvLinkLocality: "CỤC BỘ NVLINK",
+      activeNodes: "KHAY HOẠT ĐỘNG",
+      monthlySaved: "TIẾT KIỆM THÁNG",
+      migCompaction: "NÉN GPU MIG",
+      pdbStatus: "QUORUM XẢ PDB",
     },
-    scene: {
-      title: "Cấu Trúc Cụm 3D Đa Tủ Rack H100 / B200 NVLink",
-      subtitle: "Chọn khay máy chủ 8-GPU NVSwitch bất kỳ để kiểm tra khe GPU vật lý, lát cắt MIG và trạng thái nguồn Karpenter.",
-      legendTraining: "Pod Gang / FSDP",
-      legendNvLink: "Mạch NVLink",
-      legendMig: "Lát Cắt MIG 1g/3g",
-      legendIdle: "Khe GPU Trống",
-      legendPoweredDown: "Karpenter Tắt Nguồn",
-      legendFragmented: "Phân Mảnh Lãng Phí",
-      inspectorTitle: "Thông Số Node Đang Chọn",
-      inspectorHint: "Chọn node bên dưới hoặc nhấp trực tiếp trong 3D",
-      nodeStatusActive: "ĐANG CHẠY",
-      nodeStatusOff: "ĐÃ TẮT NGUỒN",
-      slotsTitle: "Ma Trận 8 Khe GPU NVSwitch",
-      fallbackTitle: "Sơ Đồ Rack 2D Dự Phòng (Không Có WebGL)",
+    legend: {
+      fsdp: "Gang FSDP",
+      b200: "B200 NVL5",
+      mig: "Kính MIG",
+      standby: "Chờ Tắt",
+      taint: "Rào Taint",
     },
-    charts: {
-      utilTitle: "Hiệu Suất Đóng Gói GPU & RAM Cụm (%)",
-      utilSubtitle: "Mật độ tính toán từng node trên khay H100 SXM5 và B200 SXM6 đang hoạt động",
-      gpuSeries: "Tải GPU %",
-      ramSeries: "Tải RAM %",
-      finOpsTitle: "Chi Phí Cloud FinOps Theo Giờ ($/giờ)",
-      finOpsSubtitle: "So sánh LeastAllocated On-Demand phân mảnh với Karpenter Hợp Nhất + Spot",
-      beforeLabel: "Phân Mảnh Ban Đầu",
-      afterLabel: "Karpenter Đã Hợp Nhất",
-      savingsBadge: "TIẾT KIỆM CHI PHÍ",
-      annualRunRate: "Dự Toán Tiết Kiệm Mỗi Năm",
-      poweredDownTag: "TẮT",
+    hud: {
+      slidOut: "ĐÃ TRƯỢT RA",
+      standbyGlass: "KARPENTER ĐÃ TẮT",
+      pdbApproved: "PDB CHO PHÉP XẢ",
+      pdbBlocked: "PDB CHẶN QUORUM",
+      fallbackTitle: "Sơ Đồ 2D Dự Phòng (WebGL Không Khả Dụng)",
     },
-    binPackTab: {
-      title: "Đóng Gói Vector Đa Chiều & Phân Vùng MIG",
-      subtitle: "Luồng Filter & Score của kube-scheduler trên CPU, RAM GiB, khe GPU, Taints và lát cắt MIG 1g.10gb / 3g.40gb.",
-      pluginWeightsTitle: "Trọng Số Các Plugin Chấm Điểm",
-      migComparisonTitle: "Tác Động Hợp Nhất GPU Vật Lý NVIDIA MIG",
-      migPackedSummary: "Bật Đóng Gói MIG: 6x 1g.10gb + 2x 3g.40gb dồn gọn vào 2 GPU vật lý",
-      migUnpackedSummary: "Tắt Đóng Gói MIG: Mỗi pod MIG chiếm trọn 1 GPU vật lý gây lãng phí",
-      decisionsTableTitle: "Kiểm Toán Phân Bổ Pod & Điểm Số Plugin",
+    workbench: {
+      eyebrow: "BÀN KỸ THUẬT LẬP LỊCH KUBERNETES // 5 PHÒNG LAB",
+      title: "Bộ Lọc Filter/Score, Nén MIG, Gang/PDB, FinOps & Xuất YAML",
+      pdfBtn: "PDF Kiểm Toán A4",
+      tabFilter: "01 Filter & Score",
+      tabMig: "02 Nén MIG",
+      tabGangPdb: "03 Gang & PDB",
+      tabFinOps: "04 FinOps",
+      tabYaml: "05 YAML & PDF",
+      filterTitle: "Kiểm Toán Bộ Lọc Filter & Điểm Số Trọng Số kube-scheduler",
+      filterSub: "Công thức: 0.45*(0.20*CPU + 0.25*RAM + 0.55*GPU) + 0.25*NVLink + 0.15*Spread + 0.15*MIG",
+      weightsTitle: "Trọng Số Plugin Chấm Điểm",
+      strategyLabel: "NodeResourcesFit",
+      mostAllocated: "MostAllocated",
+      leastAllocated: "LeastAllocated",
+      migPacking: "Đóng Gói MIG",
+      gangAtomic: "Gang Nguyên Tử",
+      nvLinkStrict: "Khóa NVLink",
       colPod: "Mã Pod",
       colGroup: "Nhóm Gang",
       colGpuMig: "GPU / MIG",
       colNode: "Node Gán",
       colNvLink: "Miền NVLink",
-      colScore: "Điểm Thắng",
+      colScore: "Điểm",
       colStatus: "Trạng Thái",
-      statusBound: "ĐÃ GÁN",
-      statusPending: "CHỜ",
-      filterRejectionsTitle: "Từ Chối Tại Bộ Lọc Filter (Chu Kỳ Gần Nhất)",
-    },
-    gangTab: {
-      title: "Lập Lịch Gang Nguyên Tử Kueue / Volcano & Hợp Nhất Karpenter",
-      subtitle: "Loại bỏ hoàn toàn deadlock hàng rào NCCL khi huấn luyện phân tán bằng đặt chỗ PodGroup tất-cả-hoặc-không và thu hồi node rảnh.",
-      clusterSizeLabel: "Quy Mô Cụm H100 (Số Node 8-GPU)",
-      allowPreemptionLabel: "Cho Phép Thu Hồi Ưu Tiên (Preemption)",
-      naiveHeader: "Lập Lịch Từng Pod Mặc Định (Không Gang)",
-      atomicHeader: "Lập Lịch Gang Nguyên Tử (Kueue / Volcano)",
-      admittedGangs: "Gang Được Chạy",
-      deadlockedGangs: "Gang Bị Deadlock",
-      wastedGpus: "GPU Kẹt Lãng Phí",
-      goodputPct: "Thông Lượng Hữu Ích",
-      preemptedPods: "Pod Batch Bị Thu Hồi",
-      jobMatrixTitle: "Ma Trận Tiếp Nhận PodGroup",
-      timelineTitle: "Nhật Ký Sự Kiện Bộ Lập Lịch",
-      karpenterLogTitle: "Sổ Cái Hành Động Hợp Nhất Karpenter",
+      bound: "ĐÃ GÁN",
+      pending: "CHỜ",
+      rejectionsTitle: "Từ Chối Tại Bộ Lọc Filter",
+      migLabTitle: "Phòng Thí Nghiệm Nén GPU Vật Lý NVIDIA MIG",
+      migLabSub: "Nén lát cắt 1g.10gb (7/GPU) và 3g.40gb (2/GPU) vào chung GPU H100 vật lý.",
+      mig1gLabel: "Pod 1g.10gb",
+      mig3gLabel: "Pod 3g.40gb",
+      migPackedCard: "Bật Nén MIG",
+      migUnpackedCard: "Tắt Nén MIG",
+      migSavedBadge: "GPU TIẾT KIỆM",
+      gangTitle: "Triệt Tiêu Deadlock Gang Nguyên Tử Kueue / Volcano",
+      gangSub: "Đặt chỗ PodGroup tất-cả-hoặc-không loại bỏ tắc nghẽn rào chắn NCCL.",
+      clusterSize: "Số Node H100",
+      preemption: "Thu Hồi Ưu Tiên",
+      naiveHeader: "Từng Pod Mặc Định",
+      atomicHeader: "Gang Nguyên Tử",
+      admitted: "Đã Chạy",
+      deadlocked: "Bị Deadlock",
+      wastedGpus: "GPU Bị Kẹt",
+      goodput: "Thông Lượng",
+      pdbTitle: "Kiểm Định Quorum Xả Node An Toàn (PodDisruptionBudget)",
+      pdbSub: "Kiểm tra minAvailable / maxUnavailable và năng lực di trú trước khi xả node.",
+      colPdb: "Chính Sách PDB",
+      colWorkload: "Tải Ứng Dụng",
+      colQuorum: "Khỏe -> Còn",
+      colAllowed: "Cho Phép",
+      colResult: "Kết Quả",
+      finOpsUtilTitle: "Mật Độ Đóng Gói GPU & RAM Theo Khay (%)",
+      finOpsUtilSub: "Hiệu suất trên từng khay H100 SXM5 và Blackwell B200 SXM6",
+      finOpsBurnTitle: "Chi Phí Cloud FinOps Theo Giờ & 24h ($)",
+      finOpsBurnSub: "So sánh Phân Mảnh ban đầu với Hợp Nhất Karpenter + Spot",
+      beforeLabel: "Phân Mảnh Ban Đầu",
+      afterLabel: "Karpenter Hợp Nhất",
+      annualRate: "Tiết Kiệm Mỗi Năm",
+      karpenterTitle: "Sổ Cái Hành Động Hợp Nhất Karpenter",
       colAction: "Hành Động",
       colTarget: "Đối Tượng",
       colMove: "Chuyển Đổi",
       colReason: "Lý Do Bộ Điều Khiển",
-      colSavings: "Tiết Kiệm ($/giờ)",
+      colSavings: "Giảm $/giờ",
+      yamlTitle: "Xuất Manifest Kubernetes & Báo Cáo Kiểm Toán A4",
+      yamlSub: "Sinh tự động Volcano PodGroup, Karpenter NodePool, EC2NodeClass & MIG Deployment.",
+      nsLabel: "Namespace",
+      pgLabel: "PodGroup",
+      minMemberLabel: "minMember",
+      gpusPerPodLabel: "GPU / Pod",
+      archLabel: "Dòng GPU",
+      migProfileLabel: "Cấu Hình MIG",
+      consolidateAfterLabel: "Chờ Hợp Nhất (s)",
+      spotMixLabel: "Kết Hợp Spot",
+      copyBtn: "Chép YAML",
+      copiedBtn: "Đã Chép",
+      downloadBtn: "Tải .yaml",
     },
-    yamlTab: {
-      title: "Trình Xuất Manifest Kubernetes Chuẩn Production",
-      subtitle: "Sinh tài liệu YAML đa đối tượng gồm Volcano PodGroup, Karpenter NodePool, EC2NodeClass và Deployment MIG.",
-      namespaceLabel: "Namespace Đích",
-      podGroupLabel: "Tên PodGroup",
-      minMemberLabel: "Số Thành Viên Gang (minMember)",
-      gpusPerPodLabel: "Số GPU / Pod",
-      gpuArchLabel: "Dòng GPU Tăng Tốc",
-      migProfileLabel: "Cấu Hình MIG Suy Luận",
-      consolidateAfterLabel: "Thời Gian Chờ Hợp Nhất Karpenter (giây)",
-      enableSpotLabel: "Bật Kết Hợp Spot + On-Demand",
-      copyBtn: "Sao Chép YAML",
-      copiedBtn: "Đã Sao Chép",
-      downloadBtn: "Tải Tệp .yaml",
-      docsIncludedTitle: "Đối Tượng API Kubernetes Đi Kèm",
+    shortcuts: {
+      buttonLabel: "Phím",
+      title: "Phím Tắt Studio",
+      playPause: "Chạy / Dừng mô phỏng 3D",
+      resetCam: "Đặt lại góc máy Toàn Cảnh",
+      toggleLang: "Đổi ngôn ngữ EN / VI",
+      cameras: "Chuyển 4 góc máy cắt lớp",
+      closeHint: "Nhấn Esc để đóng",
     },
     footer: {
       engineNote: "Bản Sao Số Bộ Lập Lịch 1:1 .NET 10 + TypeScript",
-      stackNote: "Cloud Platform Graphite | Mô Phỏng Trình Duyệt Không Phụ Thuộc | Strict OWASP CSP",
+      stackNote: "Studio Ánh Sáng Thụy Sĩ | OWASP CSP Nghiêm Ngặt | Không CDN Ngoài",
     },
   },
 };

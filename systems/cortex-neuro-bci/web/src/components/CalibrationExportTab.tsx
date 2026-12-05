@@ -223,6 +223,13 @@ const CalibrationExportTab: React.FC<CalibrationExportTabProps> = ({
           >
             {t.calibration.downloadEvents}
           </button>
+          <button
+            type="button"
+            className="action-btn"
+            onClick={() => window.print()}
+          >
+            {t.calibration.printReport}
+          </button>
         </div>
 
         <div className="mini-stat">

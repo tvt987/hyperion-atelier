@@ -270,3 +270,72 @@ export interface ExportManifestsResponse {
   documents: ManifestDocumentSummary[];
   combinedYaml: string;
 }
+
+export interface PodDisruptionBudgetSpec {
+  pdbName: string;
+  workloadName: string;
+  minAvailable?: number | null;
+  maxUnavailable?: number | null;
+}
+
+export interface PdbEvaluationItem {
+  pdbName: string;
+  workloadName: string;
+  totalReplicas: number;
+  currentHealthy: number;
+  evictingOnNode: number;
+  effectiveMinAvailable: number;
+  disruptionsAllowed: number;
+  remainingHealthyAfterDrain: number;
+  quorumSatisfied: boolean;
+  reason: string;
+}
+
+export interface PodMigrationRoute {
+  podId: string;
+  workloadName: string;
+  fromNodeId: string;
+  toNodeId: string | null;
+  gpuCount: number;
+  migProfile: MigProfile;
+  rescheduled: boolean;
+  reason: string;
+}
+
+export interface ClusterStrandingMetrics {
+  occupiedNodes: number;
+  totalOccupiedGpuCapacity: number;
+  allocatedPhysicalGpus: number;
+  effectiveUsedGpus: number;
+  strandedGpuCapacity: number;
+  migPackingWasteGpus: number;
+  clusterUtilizationPct: number;
+  strandingRatio: number;
+}
+
+export interface EvaluateNodeDrainRequest {
+  scenarioId?: string;
+  targetNodeId: string;
+  strategy?: ScoringStrategy;
+  enableGangScheduling?: boolean;
+  enableMigPacking?: boolean;
+  enforceNvLinkTopology?: boolean;
+  pdbs?: PodDisruptionBudgetSpec[];
+  customNodes?: ClusterNodeSpec[];
+  customPods?: WorkloadPodSpec[];
+}
+
+export interface EvaluateNodeDrainResponse {
+  scenarioId: string;
+  targetNodeId: string;
+  drainAllowed: boolean;
+  podsOnTargetNode: number;
+  evictedAndRescheduled: number;
+  pdbBlockedPods: number;
+  capacityStrandedPods: number;
+  pdbChecks: PdbEvaluationItem[];
+  migrationRoutes: PodMigrationRoute[];
+  beforeStranding: ClusterStrandingMetrics;
+  afterStranding: ClusterStrandingMetrics;
+  summaryReason: string;
+}

@@ -30,7 +30,7 @@ public sealed class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Pr
         Assert.Equal(27, payload.TotalTopologyNodes);
         Assert.Equal(22, payload.InfrastructureAssetCount);
         Assert.Equal(11, payload.CrownJewelCount);
-        Assert.Equal(5, payload.Endpoints.Count);
+        Assert.Equal(7, payload.Endpoints.Count);
     }
 
     [Fact]

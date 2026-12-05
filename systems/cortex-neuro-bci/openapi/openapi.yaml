@@ -107,6 +107,30 @@ paths:
                 $ref: "#/components/schemas/ExportBidsResponse"
         "422":
           description: Validation error on BIDS metadata parameters
+  /api/v1/butterworth-response:
+    post:
+      summary: Evaluate 2nd-Order Butterworth Bandpass & Notch IIR Frequency Response
+      operationId: butterworthResponse
+      tags: [Spectral DSP]
+      responses:
+        "200":
+          description: Exact single-pass and zero-phase Butterworth magnitude response (dB)
+  /api/v1/kalman-cursor:
+    post:
+      summary: Decode 2D ReFIT-Kalman Prosthetic Cursor Velocity & Trajectory MSE
+      operationId: decodeKalmanCursor
+      tags: [Prosthetic Decoder]
+      responses:
+        "200":
+          description: Steady-state Kalman velocity gain, trajectory MSE, MSE suppression & 2D trajectory
+  /api/v1/spike-sorting:
+    post:
+      summary: Analyze 1024-Ch Micro-Thread Cortical Spike Sorting, Quiroga MAD SNR & 8-Class ITR
+      operationId: analyzeSpikeSorting
+      tags: [Intracortical Array]
+      responses:
+        "200":
+          description: Single-unit spike templates, SNR dB, isolation distance & population ITR
 components:
   schemas:
     HealthResponse:

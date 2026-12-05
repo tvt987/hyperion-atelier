@@ -192,3 +192,60 @@ public sealed record HealthResponse(
     int CrownJewelCount,
     int DefaultRebacTupleCount,
     IReadOnlyList<string> Endpoints);
+
+public sealed record PolicyRule(
+    string Id,
+    string Description,
+    string Effect,
+    string SubjectPattern,
+    string Action,
+    string ResourcePattern,
+    bool RequireMtls = false,
+    int? MaxSvidTtlMinutes = null,
+    bool RequirePasskeyAal3 = false,
+    int? MinTrustLevel = null);
+
+public sealed record PolicyEvaluationRequest(
+    string Subject,
+    IReadOnlyList<string>? Groups,
+    string Action,
+    string Resource,
+    bool MtlsVerified,
+    int SvidTtlMinutes,
+    bool PasskeyVerified,
+    int TrustLevel,
+    bool RebacAllowed,
+    bool RequireRebac = true,
+    IReadOnlyList<PolicyRule>? Rules = null);
+
+public sealed record PolicyEvaluationResponse(
+    string Effect,
+    string PrecedenceOutcome,
+    string? WinningRuleId,
+    IReadOnlyList<string> MatchedDenyRules,
+    IReadOnlyList<string> MatchedAllowRules,
+    IReadOnlyList<string> FailedAbacConstraints,
+    string Summary);
+
+public sealed record SvidChainVerificationRequest(
+    string SpiffeId,
+    string ExpectedTrustDomain,
+    long IssuedAtEpochSec,
+    long ExpiresAtEpochSec,
+    long NowEpochSec,
+    int MaxAllowedTtlMinutes,
+    IReadOnlyList<string> ChainCertTrustAnchors,
+    string PinnedRootAnchor,
+    string SerialNumber,
+    IReadOnlyList<string>? RevokedSerials = null);
+
+public sealed record SvidChainVerificationResponse(
+    bool Valid,
+    string ReasonCode,
+    string? TrustDomain,
+    string? WorkloadNamespace,
+    string? ServiceAccount,
+    double TtlMinutes,
+    long RemainingSeconds,
+    bool NeedsRotation,
+    int ChainDepth);

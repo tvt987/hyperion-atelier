@@ -23,6 +23,9 @@ from app.schemas import (
     ExportQuakeMLResponse,
     FaultType,
     MitigationAction,
+    OptimizeIsolationPoint,
+    OptimizeIsolationRequest,
+    OptimizeIsolationResponse,
     RuptureRequest,
     RuptureResponse,
     SeismogramSample,
@@ -742,6 +745,7 @@ def export_quakeml_and_shakemap(req: ExportQuakeMLRequest) -> ExportQuakeMLRespo
         separators=(",", ":"),
     ).encode("utf-8")
     digest = hashlib.sha256(canonical).hexdigest()
+    quakeml_sha256 = hashlib.sha256(quakeml_xml.encode("utf-8")).hexdigest()
 
     return ExportQuakeMLResponse(
         event_id=event_id,
@@ -749,8 +753,76 @@ def export_quakeml_and_shakemap(req: ExportQuakeMLRequest) -> ExportQuakeMLRespo
         mmi_roman=rupture.mmi_roman,
         pga_g=rupture.pga_g,
         sha256_digest=digest,
+        quakeml_sha256=quakeml_sha256,
         quakeml_xml=quakeml_xml,
         geojson_shakemap=geojson,
+    )
+
+
+OPTIMIZER_PERIODS_S = (2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.6)
+OPTIMIZER_DAMPINGS = (0.12, 0.16, 0.20, 0.24, 0.28)
+
+
+def optimize_base_isolation(req: OptimizeIsolationRequest) -> OptimizeIsolationResponse:
+    """Constrained Pareto sweep over LRB period Tb and damping zeta under moat clearance budget."""
+    candidates: list[OptimizeIsolationPoint] = []
+    best_feasible: OptimizeIsolationPoint | None = None
+    best_fallback: OptimizeIsolationPoint | None = None
+    feasible_count = 0
+
+    for period_s in OPTIMIZER_PERIODS_S:
+        for damping_ratio in OPTIMIZER_DAMPINGS:
+            iso = compute_building_isolation(
+                BuildingIsolationRequest(
+                    pga_g=req.pga_g,
+                    moment_magnitude=req.moment_magnitude,
+                    vs30_m_s=req.vs30_m_s,
+                    stories=req.stories,
+                    story_height_m=req.story_height_m,
+                    story_mass_tons=req.story_mass_tons,
+                    isolator_period_s=period_s,
+                    isolator_damping_ratio=damping_ratio,
+                )
+            )
+            feasible = iso.moat_clearance_required_cm <= req.max_moat_clearance_cm
+            if feasible:
+                feasible_count += 1
+
+            pt = OptimizeIsolationPoint(
+                period_s=period_s,
+                damping_ratio=damping_ratio,
+                isolated_peak_drift_pct=iso.isolated_peak_drift_pct,
+                drift_reduction_pct=iso.drift_reduction_pct,
+                isolator_displacement_cm=iso.isolator_displacement_cm,
+                moat_clearance_required_cm=iso.moat_clearance_required_cm,
+                feasible=feasible,
+            )
+            candidates.append(pt)
+
+            if feasible:
+                if (
+                    best_feasible is None
+                    or pt.isolated_peak_drift_pct < best_feasible.isolated_peak_drift_pct - 1e-4
+                    or (
+                        abs(pt.isolated_peak_drift_pct - best_feasible.isolated_peak_drift_pct) <= 1e-4
+                        and pt.moat_clearance_required_cm < best_feasible.moat_clearance_required_cm
+                    )
+                ):
+                    best_feasible = pt
+
+            if best_fallback is None or pt.moat_clearance_required_cm < best_fallback.moat_clearance_required_cm:
+                best_fallback = pt
+
+    chosen = best_feasible or best_fallback or candidates[0]
+    return OptimizeIsolationResponse(
+        max_moat_clearance_cm=_round(req.max_moat_clearance_cm, 1),
+        optimal_period_s=chosen.period_s,
+        optimal_damping_ratio=chosen.damping_ratio,
+        optimal_drift_pct=chosen.isolated_peak_drift_pct,
+        optimal_drift_reduction_pct=chosen.drift_reduction_pct,
+        optimal_moat_clearance_cm=chosen.moat_clearance_required_cm,
+        feasible_count=feasible_count,
+        candidates=candidates,
     )
 
 

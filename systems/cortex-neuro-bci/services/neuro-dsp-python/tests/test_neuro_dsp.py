@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -17,8 +18,11 @@ from app.dsp_engine import (
     P300_MATRIX,
     _jacobi_eigen_symmetric,
     analyze_eeg,
+    analyze_spike_sorting,
     apply_eeg_filter_chain,
+    butterworth_bandpass_response,
     compute_wolpaw_itr,
+    decode_kalman_cursor,
     decode_motor_imagery,
     export_bids_metadata,
     fft_radix2,
@@ -598,3 +602,252 @@ def test_docker_compose_yaml_valid():
     doc = yaml.safe_load(dc_path.read_text(encoding="utf-8"))
     assert "services" in doc
     assert "neuro-dsp-python" in doc["services"]
+
+
+# ============================================================================
+# 7. Wave 11 Shared tests/golden_vectors.json Parity & New BCI Endpoints (22 tests)
+# ============================================================================
+
+def _load_golden_vectors() -> dict:
+    root = Path(__file__).resolve().parents[3]
+    gv_path = root / "tests" / "golden_vectors.json"
+    assert gv_path.exists(), f"Missing shared golden_vectors.json at {gv_path}"
+    return json.loads(gv_path.read_text(encoding="utf-8"))
+
+
+def test_golden_vectors_prng_parity():
+    gv = _load_golden_vectors()
+    rng = mulberry32(42)
+    actual = [round(rng(), 10) for _ in range(5)]
+    assert actual == gv["prng_mulberry32_seed42"]
+
+
+def test_golden_vectors_welch_psd_bandpowers_parity():
+    gv = _load_golden_vectors()["welch_psd_eeg_left_hand_seed42"]
+    res = analyze_eeg(mental_state="left_hand", seed=42)
+    assert res["global_bandpower_uv2"] == gv["global_bandpower_uv2"]
+    assert res["notch_attenuation_db"] == gv["notch_attenuation_db"]
+    assert res["peak_alpha_freq_hz"] == gv["peak_alpha_freq_hz"]
+    assert res["signal_quality_pct"] == gv["signal_quality_pct"]
+
+
+def test_golden_vectors_contralateral_erd_parity():
+    gv = _load_golden_vectors()
+    left = analyze_eeg(mental_state="left_hand", seed=42)
+    right = analyze_eeg(mental_state="right_hand", seed=42)
+    c4_l = next(c for c in left["channels"] if c["name"] == "C4")
+    c3_l = next(c for c in left["channels"] if c["name"] == "C3")
+    c3_r = next(c for c in right["channels"] if c["name"] == "C3")
+    c4_r = next(c for c in right["channels"] if c["name"] == "C4")
+    assert c4_l["erd_pct"] == gv["welch_psd_eeg_left_hand_seed42"]["c4_erd_pct"]
+    assert c3_l["erd_pct"] == gv["welch_psd_eeg_left_hand_seed42"]["c3_erd_pct"]
+    assert c3_r["erd_pct"] == gv["contralateral_erd_right_hand_seed42"]["c3_erd_pct"]
+    assert c4_r["erd_pct"] == gv["contralateral_erd_right_hand_seed42"]["c4_erd_pct"]
+
+
+def test_golden_vectors_focus_gamma_parity():
+    gv = _load_golden_vectors()["focus_gamma_bandpower_seed42"]
+    res = analyze_eeg(mental_state="focus_gamma", seed=42)
+    assert res["global_bandpower_uv2"]["gamma"] == gv["gamma_uv2"]
+    assert res["global_bandpower_uv2"]["alpha"] == gv["alpha_uv2"]
+
+
+def test_golden_vectors_artifact_injection_c4_parity():
+    gv = _load_golden_vectors()["artifact_injection_c4_seed42"]
+    res = analyze_eeg(mental_state="left_hand", seed=42, artifact_channels=["C4"])
+    c4 = next(c for c in res["channels"] if c["name"] == "C4")
+    assert c4["impedance_kohm"] == gv["c4_impedance_kohm"]
+    assert c4["status"] == gv["c4_status"]
+    assert res["notch_attenuation_db"] == gv["notch_attenuation_db"]
+
+
+def test_golden_vectors_butterworth_bandpass_iir_parity():
+    gv = _load_golden_vectors()["butterworth_bandpass_8_30_notch50"]
+    bw = butterworth_bandpass_response(low_hz=8.0, high_hz=30.0, fs=256.0, notch_hz=50.0)
+    assert bw["center_freq_hz"] == gv["center_freq_hz"]
+    assert bw["center_gain_db"] == gv["center_gain_db"]
+    assert bw["cutoff_low_single_db"] == gv["cutoff_low_single_db"]
+    assert bw["cutoff_high_single_db"] == gv["cutoff_high_single_db"]
+    assert bw["cutoff_low_zero_phase_db"] == gv["cutoff_low_zero_phase_db"]
+    assert bw["cutoff_high_zero_phase_db"] == gv["cutoff_high_zero_phase_db"]
+    assert bw["notch_rejection_db"] == gv["notch_rejection_db"]
+    p16 = next(p for p in bw["response_curve"] if p["freq_hz"] == 16.0)
+    p2 = next(p for p in bw["response_curve"] if p["freq_hz"] == 2.0)
+    assert p16["magnitude_linear"] == gv["gain_16hz_linear"]
+    assert p2["single_pass_db"] == gv["gain_2hz_db"]
+
+
+def test_butterworth_cutoff_attenuation_near_minus_3db_and_stopband_rolloff():
+    bw = butterworth_bandpass_response(low_hz=8.0, high_hz=30.0, fs=256.0, notch_hz=None)
+    assert -3.5 <= bw["cutoff_low_single_db"] <= -2.7
+    assert -3.5 <= bw["cutoff_high_single_db"] <= -2.7
+    assert -6.8 <= bw["cutoff_low_zero_phase_db"] <= -5.5
+    p_low = next(p for p in bw["response_curve"] if p["freq_hz"] == 0.5)
+    p_mid = next(p for p in bw["response_curve"] if p["freq_hz"] == 16.0)
+    p_hi = next(p for p in bw["response_curve"] if p["freq_hz"] == 80.0)
+    assert p_mid["single_pass_db"] > -1.0
+    assert p_low["single_pass_db"] < -40.0
+    assert p_hi["single_pass_db"] < -15.0
+
+
+def test_golden_vectors_motor_imagery_csp_parity():
+    gv = _load_golden_vectors()["motor_imagery_csp_seed108"]
+    mi_l = decode_motor_imagery(intended_class="left_hand", seed=108)
+    mi_r = decode_motor_imagery(intended_class="right_hand", seed=108)
+    assert mi_l["predicted_class"] == gv["left_predicted"]
+    assert mi_l["laterality_index"] == gv["left_laterality_index"]
+    assert mi_l["c4_mu_erd_pct"] == gv["left_c4_mu_erd_pct"]
+    assert mi_l["csp_log_variance"] == gv["left_csp_log_variance"]
+    assert mi_l["itr_bits_per_min"] == gv["left_itr_bits_per_min"]
+    assert mi_r["predicted_class"] == gv["right_predicted"]
+    assert mi_r["laterality_index"] == gv["right_laterality_index"]
+    assert mi_r["c3_mu_erd_pct"] == gv["right_c3_mu_erd_pct"]
+
+
+def test_golden_vectors_p300_speller_parity():
+    gv = _load_golden_vectors()["p300_speller_C_seed300"]
+    res = run_p300_speller(target_symbol="C", flash_repetitions=6, seed=300)
+    assert res["decoded_symbol"] == gv["decoded_symbol"]
+    assert res["peak_amplitude_uv"] == gv["peak_amplitude_uv"]
+    assert res["peak_latency_ms"] == gv["peak_latency_ms"]
+    assert res["snr_db"] == gv["snr_db"]
+    assert res["itr_bits_per_min"] == gv["itr_bits_per_min"]
+
+
+def test_golden_vectors_kalman_cursor_45deg_parity():
+    gv = _load_golden_vectors()["kalman_cursor_45deg_seed2026"]
+    kf = decode_kalman_cursor(target_angle_deg=45.0, target_radius_mm=80.0, steps=40, dt_sec=0.05, noise_level=0.35, seed=2026)
+    assert kf["steady_state_gain_pos"] == gv["steady_state_gain_pos"]
+    assert kf["steady_state_gain_vel"] == gv["steady_state_gain_vel"]
+    assert kf["trace_covariance_p"] == gv["trace_covariance_p"]
+    assert kf["trajectory_mse_mm2"] == gv["trajectory_mse_mm2"]
+    assert kf["raw_obs_mse_mm2"] == gv["raw_obs_mse_mm2"]
+    assert kf["mse_reduction_pct"] == gv["mse_reduction_pct"]
+    assert kf["velocity_r2"] == gv["velocity_r2"]
+    assert kf["endpoint_error_mm"] == gv["endpoint_error_mm"]
+    assert kf["target_acquired"] == gv["target_acquired"]
+
+
+def test_golden_vectors_kalman_cursor_180deg_noisy_parity():
+    gv = _load_golden_vectors()["kalman_cursor_180deg_noisy_seed2026"]
+    kf = decode_kalman_cursor(target_angle_deg=180.0, target_radius_mm=80.0, steps=40, dt_sec=0.05, noise_level=0.55, seed=2026)
+    assert kf["steady_state_gain_vel"] == gv["steady_state_gain_vel"]
+    assert kf["trajectory_mse_mm2"] == gv["trajectory_mse_mm2"]
+    assert kf["raw_obs_mse_mm2"] == gv["raw_obs_mse_mm2"]
+    assert kf["mse_reduction_pct"] == gv["mse_reduction_pct"]
+    assert kf["velocity_r2"] == gv["velocity_r2"]
+    assert kf["target_acquired"] == gv["target_acquired"]
+
+
+def test_kalman_gain_decreases_monotonically_with_higher_observation_noise():
+    low_n = decode_kalman_cursor(target_angle_deg=90.0, noise_level=0.15, seed=2026)
+    mid_n = decode_kalman_cursor(target_angle_deg=90.0, noise_level=0.45, seed=2026)
+    hi_n = decode_kalman_cursor(target_angle_deg=90.0, noise_level=0.95, seed=2026)
+    assert 0.0 < hi_n["steady_state_gain_vel"] < mid_n["steady_state_gain_vel"] < low_n["steady_state_gain_vel"] < 1.0
+    assert low_n["mse_reduction_pct"] > 50.0
+    assert hi_n["mse_reduction_pct"] > 60.0
+
+
+def test_kalman_reaches_all_eight_radial_prosthetic_targets():
+    for deg in (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0):
+        res = decode_kalman_cursor(target_angle_deg=deg, noise_level=0.35, seed=2026)
+        assert len(res["trajectory"]) == 40
+        assert res["trajectory_mse_mm2"] < res["raw_obs_mse_mm2"]
+        assert res["target_acquired"] is True
+
+
+def test_golden_vectors_spike_sorting_1024ch_parity():
+    gv = _load_golden_vectors()["spike_sorting_1024ch_left_hand_seed1024"]
+    sp = analyze_spike_sorting(mental_state="left_hand", noise_level=0.35, thread_count=64, sites_per_thread=16, seed=1024)
+    assert sp["total_sites"] == gv["total_sites"]
+    assert sp["noise_sigma_mad_uv"] == gv["noise_sigma_mad_uv"]
+    assert sp["detection_threshold_uv"] == gv["detection_threshold_uv"]
+    assert sp["mean_snr_db"] == gv["mean_snr_db"]
+    assert sp["population_itr_bits_per_min"] == gv["population_itr_bits_per_min"]
+    assert sp["units"][0]["snr_db"] == gv["unit1_snr_db"]
+    assert sp["units"][0]["peak_to_peak_uv"] == gv["unit1_peak_to_peak_uv"]
+    assert sp["units"][1]["snr_db"] == gv["unit2_snr_db"]
+    assert sp["units"][2]["snr_db"] == gv["unit3_snr_db"]
+
+
+def test_spike_sorting_snr_and_refractory_violation_bounds():
+    clean = analyze_spike_sorting(mental_state="focus_gamma", noise_level=0.2, seed=1024)
+    noisy = analyze_spike_sorting(mental_state="focus_gamma", noise_level=1.2, seed=1024)
+    assert clean["mean_snr_db"] > noisy["mean_snr_db"] + 4.0
+    assert clean["population_itr_bits_per_min"] > noisy["population_itr_bits_per_min"]
+    assert all(u["isi_violation_pct"] < 1.0 for u in clean["units"])
+    assert len(clean["waveform_time_ms"]) == 48
+
+
+def test_golden_vectors_wolpaw_itr_and_bids_sha256_parity():
+    gv = _load_golden_vectors()
+    cases = gv["wolpaw_itr_cases"]
+    assert compute_wolpaw_itr(2, 1.0, 3.0) == cases["n2_p100_3s"]
+    assert compute_wolpaw_itr(4, 0.9, 4.0) == cases["n4_p90_4s"]
+    assert compute_wolpaw_itr(8, 0.936, 1.5) == cases["n8_p936_1_5s"]
+    assert compute_wolpaw_itr(36, 0.95, 12.0) == cases["n36_p95_12s"]
+    bids = export_bids_metadata(subject_id="sub-01", session_id="ses-01", task_name="motor_imagery", seed=42)
+    assert bids["sha256_checksum"] == gv["bids_sha256_sub01_ses01_seed42"]
+
+
+def test_api_butterworth_response_endpoint():
+    resp = client.post(
+        "/api/v1/butterworth-response",
+        json={"low_hz": 8.0, "high_hz": 30.0, "sampling_rate_hz": 256.0, "notch_hz": 50.0},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["order"] == 2
+    assert len(body["response_curve"]) == 13
+    assert body["notch_rejection_db"] > 60.0
+
+
+def test_api_kalman_cursor_endpoint():
+    resp = client.post(
+        "/api/v1/kalman-cursor",
+        json={"target_angle_deg": 45.0, "target_radius_mm": 80.0, "steps": 40, "dt_sec": 0.05, "noise_level": 0.35, "seed": 2026},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["target_acquired"] is True
+    assert body["mse_reduction_pct"] > 70.0
+    assert len(body["trajectory"]) == 40
+
+
+def test_api_spike_sorting_endpoint():
+    resp = client.post(
+        "/api/v1/spike-sorting",
+        json={"mental_state": "left_hand", "noise_level": 0.35, "thread_count": 64, "sites_per_thread": 16, "seed": 1024},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_sites"] == 1024
+    assert body["sorted_units_count"] == 3
+    assert body["mean_snr_db"] > 15.0
+
+
+def test_api_analyze_eeg_with_artifact_channels_fault_injection():
+    resp = client.post(
+        "/api/v1/analyze-eeg",
+        json={"mental_state": "left_hand", "seed": 42, "artifact_channels": ["C4", "Pz"]},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    c4 = next(c for c in body["channels"] if c["name"] == "C4")
+    pz = next(c for c in body["channels"] if c["name"] == "Pz")
+    assert c4["status"] == "warning" and c4["impedance_kohm"] > 20.0
+    assert pz["status"] == "warning" and pz["impedance_kohm"] > 20.0
+
+
+def test_api_kalman_rejects_out_of_range_steps():
+    resp = client.post("/api/v1/kalman-cursor", json={"steps": 5})
+    assert resp.status_code == 422
+
+
+def test_openapi_yaml_includes_wave11_neuro_endpoints():
+    root = Path(__file__).resolve().parents[3]
+    doc = yaml.safe_load((root / "openapi" / "openapi.yaml").read_text(encoding="utf-8"))
+    paths = set(doc["paths"].keys())
+    assert "/api/v1/butterworth-response" in paths
+    assert "/api/v1/kalman-cursor" in paths
+    assert "/api/v1/spike-sorting" in paths

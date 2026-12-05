@@ -1,0 +1,600 @@
+{
+  "schemaVersion": "11.0.0",
+  "system": "aegis-zero-trust-iam",
+  "description": "Shared cross-language parity golden vectors verified identically by Vitest FE and .NET 10 xUnit BE.",
+  "rebacVectors": [
+    {
+      "id": "rebac-01-direct-tuple",
+      "subject": "user:alice",
+      "relation": "owner",
+      "objectId": "org:aegis",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": true,
+      "expectedRuleType": "direct_tuple",
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": null
+    },
+    {
+      "id": "rebac-02-userset-rewrite",
+      "subject": "user:bob",
+      "relation": "editor",
+      "objectId": "svc:ledger-core",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": true,
+      "expectedRuleType": "userset_rewrite",
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": null
+    },
+    {
+      "id": "rebac-03-computed-userset",
+      "subject": "user:bob",
+      "relation": "viewer",
+      "objectId": "svc:ledger-core",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": true,
+      "expectedRuleType": "computed_userset",
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": null
+    },
+    {
+      "id": "rebac-04-ttu-parent-inheritance",
+      "subject": "user:alice",
+      "relation": "viewer",
+      "objectId": "svc:audit-indexer",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": true,
+      "expectedRuleType": "tuple_to_userset",
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": null
+    },
+    {
+      "id": "rebac-05-precedence-direct-over-computed",
+      "subject": "user:bob",
+      "relation": "viewer",
+      "objectId": "vault:precedence-box",
+      "replaceDefaultTuples": true,
+      "additionalTuples": [
+        { "subject": "user:bob", "relation": "viewer", "objectId": "vault:precedence-box", "condition": null },
+        { "subject": "user:bob", "relation": "owner", "objectId": "vault:precedence-box", "condition": null }
+      ],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": true,
+      "expectedRuleType": "direct_tuple",
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": null
+    },
+    {
+      "id": "rebac-06-hsm-quorum-non-inheritance-owner-admin",
+      "subject": "user:superadmin",
+      "relation": "quorum_signer",
+      "objectId": "vault:kms-root-hsm",
+      "replaceDefaultTuples": true,
+      "additionalTuples": [
+        { "subject": "user:superadmin", "relation": "owner", "objectId": "vault:kms-root-hsm", "condition": null },
+        { "subject": "user:superadmin", "relation": "admin", "objectId": "vault:kms-root-hsm", "condition": null }
+      ],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": false,
+      "expectedRuleType": null,
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": "NO_MATCHING_RELATION_TUPLE"
+    },
+    {
+      "id": "rebac-07-hsm-quorum-non-inheritance-ttu",
+      "subject": "user:superadmin",
+      "relation": "quorum_signer",
+      "objectId": "vault:spire-ca-root",
+      "replaceDefaultTuples": true,
+      "additionalTuples": [
+        { "subject": "user:superadmin", "relation": "quorum_signer", "objectId": "svc:identity-broker", "condition": null },
+        { "subject": "svc:identity-broker", "relation": "parent", "objectId": "vault:spire-ca-root", "condition": null }
+      ],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": false,
+      "expectedRuleType": null,
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": "NO_MATCHING_RELATION_TUPLE"
+    },
+    {
+      "id": "rebac-08-caveat-svid-ttl-boundary-60m-allow",
+      "subject": "user:bob",
+      "relation": "editor",
+      "objectId": "svc:ledger-core",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 60, "passkeyVerified": false, "trustDomain": "aegis.corp" },
+      "expectedAllowed": true,
+      "expectedRuleType": "userset_rewrite",
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": null
+    },
+    {
+      "id": "rebac-09-caveat-svid-ttl-boundary-61m-fail-closed",
+      "subject": "user:bob",
+      "relation": "editor",
+      "objectId": "svc:ledger-core",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 61, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": false,
+      "expectedRuleType": null,
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": "CAVEAT_FAILED_SVID_TTL_EXCEEDED_61M"
+    },
+    {
+      "id": "rebac-10-caveat-passkey-aal3-fail-closed",
+      "subject": "user:alice",
+      "relation": "quorum_signer",
+      "objectId": "vault:kms-root-hsm",
+      "replaceDefaultTuples": false,
+      "additionalTuples": [],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": false, "trustDomain": "aegis.corp" },
+      "expectedAllowed": false,
+      "expectedRuleType": null,
+      "expectedCycleDetected": false,
+      "expectedMinCyclesBroken": 0,
+      "expectedDeniedReason": "CAVEAT_FAILED_FIDO2_PASSKEY_REQUIRED"
+    },
+    {
+      "id": "rebac-11-mutual-cycle-guard",
+      "subject": "user:ghost",
+      "relation": "viewer",
+      "objectId": "vault:cycle-test",
+      "replaceDefaultTuples": true,
+      "additionalTuples": [
+        { "subject": "group:alpha#member", "relation": "member", "objectId": "group:beta", "condition": null },
+        { "subject": "group:beta#member", "relation": "member", "objectId": "group:alpha", "condition": null },
+        { "subject": "group:alpha#member", "relation": "viewer", "objectId": "vault:cycle-test", "condition": null }
+      ],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": false,
+      "expectedRuleType": null,
+      "expectedCycleDetected": true,
+      "expectedMinCyclesBroken": 1,
+      "expectedDeniedReason": "NO_VALID_PATH_CYCLE_GUARD_TRIGGERED"
+    },
+    {
+      "id": "rebac-12-self-cycle-guard",
+      "subject": "user:dave",
+      "relation": "member",
+      "objectId": "group:self-loop",
+      "replaceDefaultTuples": true,
+      "additionalTuples": [
+        { "subject": "group:self-loop#member", "relation": "member", "objectId": "group:self-loop", "condition": null }
+      ],
+      "context": { "mtlsVerified": true, "svidTtlMinutes": 15, "passkeyVerified": true, "trustDomain": "aegis.corp" },
+      "expectedAllowed": false,
+      "expectedRuleType": null,
+      "expectedCycleDetected": true,
+      "expectedMinCyclesBroken": 1,
+      "expectedDeniedReason": "NO_VALID_PATH_CYCLE_GUARD_TRIGGERED"
+    }
+  ],
+  "policyPrecedenceVectors": [
+    {
+      "id": "pol-01-explicit-deny-overrides-allow-and-rebac",
+      "request": {
+        "subject": "user:dave",
+        "groups": ["group:external-contractors", "group:payments-eng"],
+        "action": "viewer",
+        "resource": "vault:ledger-db",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "EXPLICIT_DENY",
+      "expectedWinningRuleId": "DENY-CONTRACTOR-CROWN-VAULTS"
+    },
+    {
+      "id": "pol-02-explicit-deny-workload-hsm-overrides-allow",
+      "request": {
+        "subject": "workload:ci-runner",
+        "groups": ["group:ci-workloads", "group:hsm-quorum"],
+        "action": "quorum_signer",
+        "resource": "vault:kms-root-hsm",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "EXPLICIT_DENY",
+      "expectedWinningRuleId": "DENY-WORKLOAD-HSM-QUORUM"
+    },
+    {
+      "id": "pol-03-explicit-allow-hsm-quorum-aal3",
+      "request": {
+        "subject": "user:alice",
+        "groups": ["group:platform-sre", "group:hsm-quorum"],
+        "action": "quorum_signer",
+        "resource": "vault:kms-root-hsm",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "ALLOW",
+      "expectedOutcome": "EXPLICIT_ALLOW",
+      "expectedWinningRuleId": "ALLOW-HSM-QUORUM-AAL3"
+    },
+    {
+      "id": "pol-04-abac-deny-stale-svid-ttl",
+      "request": {
+        "subject": "user:alice",
+        "groups": ["group:hsm-quorum"],
+        "action": "quorum_signer",
+        "resource": "vault:kms-root-hsm",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 30,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "DEFAULT_DENY",
+      "expectedWinningRuleId": null,
+      "expectedFailedConstraint": "SVID_TTL_EXCEEDED"
+    },
+    {
+      "id": "pol-05-abac-deny-missing-passkey-aal3",
+      "request": {
+        "subject": "user:alice",
+        "groups": ["group:hsm-quorum"],
+        "action": "quorum_signer",
+        "resource": "vault:kms-root-hsm",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": false,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "DEFAULT_DENY",
+      "expectedWinningRuleId": null,
+      "expectedFailedConstraint": "PASSKEY_AAL3_REQUIRED"
+    },
+    {
+      "id": "pol-06-abac-deny-missing-mtls",
+      "request": {
+        "subject": "user:bob",
+        "groups": ["group:payments-eng"],
+        "action": "viewer",
+        "resource": "vault:ledger-db",
+        "mtlsVerified": false,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "DEFAULT_DENY",
+      "expectedWinningRuleId": null,
+      "expectedFailedConstraint": "MTLS_REQUIRED"
+    },
+    {
+      "id": "pol-07-rebac-denied-blocks-matching-allow",
+      "request": {
+        "subject": "user:bob",
+        "groups": ["group:payments-eng"],
+        "action": "viewer",
+        "resource": "vault:ledger-db",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": false,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "REBAC_DENIED",
+      "expectedWinningRuleId": null
+    },
+    {
+      "id": "pol-08-default-deny-unmatched-action",
+      "request": {
+        "subject": "user:carol",
+        "groups": ["group:soc-analysts"],
+        "action": "editor",
+        "resource": "vault:audit-worm",
+        "mtlsVerified": true,
+        "svidTtlMinutes": 15,
+        "passkeyVerified": true,
+        "trustLevel": 3,
+        "rebacAllowed": true,
+        "requireRebac": true
+      },
+      "expectedEffect": "DENY",
+      "expectedOutcome": "DEFAULT_DENY",
+      "expectedWinningRuleId": null
+    }
+  ],
+  "svidChainVectors": [
+    {
+      "id": "svid-01-valid-15m-fresh",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000300,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-ledger-core", "spire-intermediate-eu1", "aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "0A:1B:2C:3D:4E:5F:60:71",
+        "revokedSerials": ["FF:EE:DD:CC:BB:AA:99:88"]
+      },
+      "expectedValid": true,
+      "expectedReasonCode": "MTLS_SVID_VERIFIED",
+      "expectedNeedsRotation": false,
+      "expectedTtlMinutes": 15
+    },
+    {
+      "id": "svid-02-valid-15m-needs-rotation",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000500,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-ledger-core", "spire-intermediate-eu1", "aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "0A:1B:2C:3D:4E:5F:60:71",
+        "revokedSerials": []
+      },
+      "expectedValid": true,
+      "expectedReasonCode": "MTLS_SVID_VERIFIED",
+      "expectedNeedsRotation": true,
+      "expectedTtlMinutes": 15
+    },
+    {
+      "id": "svid-03-expired",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000901,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-ledger-core", "aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "0A:1B:2C:3D:4E:5F:60:71",
+        "revokedSerials": []
+      },
+      "expectedValid": false,
+      "expectedReasonCode": "SVID_EXPIRED",
+      "expectedNeedsRotation": true,
+      "expectedTtlMinutes": 15
+    },
+    {
+      "id": "svid-04-trust-domain-mismatch",
+      "request": {
+        "spiffeId": "spiffe://rogue.ext/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000200,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-rogue", "aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "11:22:33:44:55:66:77:88",
+        "revokedSerials": []
+      },
+      "expectedValid": false,
+      "expectedReasonCode": "TRUST_DOMAIN_MISMATCH",
+      "expectedNeedsRotation": false,
+      "expectedTtlMinutes": 15
+    },
+    {
+      "id": "svid-05-ttl-ceiling-exceeded",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760007200,
+        "nowEpochSec": 1760000100,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-ledger-core", "aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "0A:1B:2C:3D:4E:5F:60:71",
+        "revokedSerials": []
+      },
+      "expectedValid": false,
+      "expectedReasonCode": "SVID_TTL_CEILING_EXCEEDED",
+      "expectedNeedsRotation": false,
+      "expectedTtlMinutes": 120
+    },
+    {
+      "id": "svid-06-revoked-serial",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000100,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-ledger-core", "aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "FF:EE:DD:CC:BB:AA:99:88",
+        "revokedSerials": ["ff:ee:dd:cc:bb:aa:99:88"]
+      },
+      "expectedValid": false,
+      "expectedReasonCode": "SVID_REVOKED",
+      "expectedNeedsRotation": true,
+      "expectedTtlMinutes": 15
+    },
+    {
+      "id": "svid-07-untrusted-root",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000100,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["leaf-ledger-core", "mitm-rogue-ca"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "0A:1B:2C:3D:4E:5F:60:71",
+        "revokedSerials": []
+      },
+      "expectedValid": false,
+      "expectedReasonCode": "UNTRUSTED_ROOT_CA",
+      "expectedNeedsRotation": false,
+      "expectedTtlMinutes": 15
+    },
+    {
+      "id": "svid-08-invalid-chain-depth",
+      "request": {
+        "spiffeId": "spiffe://aegis.corp/ns/fin/sa/ledger-core",
+        "expectedTrustDomain": "aegis.corp",
+        "issuedAtEpochSec": 1760000000,
+        "expiresAtEpochSec": 1760000900,
+        "nowEpochSec": 1760000100,
+        "maxAllowedTtlMinutes": 60,
+        "chainCertTrustAnchors": ["aegis-root-ca-p384"],
+        "pinnedRootAnchor": "aegis-root-ca-p384",
+        "serialNumber": "0A:1B:2C:3D:4E:5F:60:71",
+        "revokedSerials": []
+      },
+      "expectedValid": false,
+      "expectedReasonCode": "INVALID_CHAIN_DEPTH",
+      "expectedNeedsRotation": false,
+      "expectedTtlMinutes": 15
+    }
+  ],
+  "svidRotationBenchmarks": {
+    "activeSvidTtlMinutes": 15,
+    "staticKeyTtlDays": 90,
+    "attackerMedianPivotMinutes": 45,
+    "expectedReductionFactorVsStatic": 8640.0,
+    "expectedExposureReductionPercent": 99.988,
+    "expectedActiveExploitProbPercent": 10.91,
+    "expectedStaticExploitProbPercent": 100.0
+  },
+  "blastRadiusVectors": [
+    {
+      "id": "blast-01-dave-zero-trust-90-9pct",
+      "compromisedIdentityId": "user:dave",
+      "architectureMode": "zero-trust-spiffe-rebac",
+      "authMethod": "sms-otp",
+      "svidTtlMinutes": 15,
+      "expectedFlatVpnReachableAssets": 22,
+      "expectedFlatVpnCrownJewels": 11,
+      "expectedActiveReachableAssets": 2,
+      "expectedActiveCrownJewels": 0,
+      "expectedAssetReductionPercent": 90.9,
+      "expectedCrownJewelReductionPercent": 100.0,
+      "expectedAvoidedLossUsd": 36420000,
+      "expectedActiveGraphRiskScore": 4.1,
+      "expectedFlatVpnGraphRiskScore": 100.0
+    },
+    {
+      "id": "blast-02-bob-zero-trust-crown-contained",
+      "compromisedIdentityId": "user:bob",
+      "architectureMode": "zero-trust-spiffe-rebac",
+      "authMethod": "platform-passkey",
+      "svidTtlMinutes": 15,
+      "expectedFlatVpnReachableAssets": 22,
+      "expectedFlatVpnCrownJewels": 11,
+      "expectedActiveReachableAssets": 3,
+      "expectedActiveCrownJewels": 1,
+      "expectedAssetReductionPercent": 86.4,
+      "expectedCrownJewelReductionPercent": 90.9,
+      "expectedAvoidedLossUsd": 33390000,
+      "expectedActiveGraphRiskScore": 11.1,
+      "expectedFlatVpnGraphRiskScore": 100.0
+    },
+    {
+      "id": "blast-03-carol-zero-trust-audit-only",
+      "compromisedIdentityId": "user:carol",
+      "architectureMode": "zero-trust-spiffe-rebac",
+      "authMethod": "totp",
+      "svidTtlMinutes": 15,
+      "expectedFlatVpnReachableAssets": 22,
+      "expectedFlatVpnCrownJewels": 11,
+      "expectedActiveReachableAssets": 3,
+      "expectedActiveCrownJewels": 1,
+      "expectedAssetReductionPercent": 86.4,
+      "expectedCrownJewelReductionPercent": 90.9,
+      "expectedAvoidedLossUsd": 35210000,
+      "expectedActiveGraphRiskScore": 11.1,
+      "expectedFlatVpnGraphRiskScore": 100.0
+    },
+    {
+      "id": "blast-04-ci-runner-zero-trust",
+      "compromisedIdentityId": "workload:ci-runner",
+      "architectureMode": "zero-trust-spiffe-rebac",
+      "authMethod": "spiffe-svid",
+      "svidTtlMinutes": 15,
+      "expectedFlatVpnReachableAssets": 22,
+      "expectedFlatVpnCrownJewels": 11,
+      "expectedActiveReachableAssets": 2,
+      "expectedActiveCrownJewels": 0,
+      "expectedAssetReductionPercent": 90.9,
+      "expectedCrownJewelReductionPercent": 100.0,
+      "expectedAvoidedLossUsd": 36030000,
+      "expectedActiveGraphRiskScore": 4.1,
+      "expectedFlatVpnGraphRiskScore": 100.0
+    },
+    {
+      "id": "blast-05-alice-without-passkey-blocked",
+      "compromisedIdentityId": "user:alice",
+      "architectureMode": "zero-trust-spiffe-rebac",
+      "authMethod": "sms-otp",
+      "svidTtlMinutes": 15,
+      "expectedFlatVpnReachableAssets": 22,
+      "expectedFlatVpnCrownJewels": 11,
+      "expectedActiveReachableAssets": 0,
+      "expectedActiveCrownJewels": 0,
+      "expectedAssetReductionPercent": 100.0,
+      "expectedCrownJewelReductionPercent": 100.0,
+      "expectedAvoidedLossUsd": 36810000,
+      "expectedActiveGraphRiskScore": 0.0,
+      "expectedFlatVpnGraphRiskScore": 100.0
+    },
+    {
+      "id": "blast-06-dave-flat-vpn-total-compromise",
+      "compromisedIdentityId": "user:dave",
+      "architectureMode": "flat-vpn",
+      "authMethod": "sms-otp",
+      "svidTtlMinutes": 129600,
+      "expectedFlatVpnReachableAssets": 22,
+      "expectedFlatVpnCrownJewels": 11,
+      "expectedActiveReachableAssets": 22,
+      "expectedActiveCrownJewels": 11,
+      "expectedAssetReductionPercent": 90.9,
+      "expectedCrownJewelReductionPercent": 100.0,
+      "expectedAvoidedLossUsd": 36420000,
+      "expectedActiveGraphRiskScore": 100.0,
+      "expectedFlatVpnGraphRiskScore": 100.0
+    }
+  ]
+}

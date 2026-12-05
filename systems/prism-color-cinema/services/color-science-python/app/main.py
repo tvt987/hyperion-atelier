@@ -8,11 +8,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.color_engine import (
     MACBETH_PATCHES,
     compute_gamut_coverage,
+    eval_acescct_endpoint,
+    eval_lut_samples,
     export_lut,
     run_grade_pipeline,
     transform_color,
 )
 from app.models import (
+    AcescctRequest,
+    AcescctResponse,
     ExportLutRequest,
     ExportLutResponse,
     GamutCoverageRequest,
@@ -20,6 +24,8 @@ from app.models import (
     GradePipelineRequest,
     GradePipelineResponse,
     HealthResponse,
+    LutEvalRequest,
+    LutEvalResponse,
     TransformColorRequest,
     TransformColorResponse,
 )
@@ -79,3 +85,13 @@ def post_grade_pipeline(req: GradePipelineRequest) -> GradePipelineResponse:
 @app.post("/api/v1/export-lut", response_model=ExportLutResponse, tags=["LUT & CDL Export"])
 def post_export_lut(req: ExportLutRequest) -> ExportLutResponse:
     return export_lut(req)
+
+
+@app.post("/api/v1/acescct", response_model=AcescctResponse, tags=["Color Science"])
+def post_acescct(req: AcescctRequest) -> AcescctResponse:
+    return eval_acescct_endpoint(req)
+
+
+@app.post("/api/v1/lut-eval", response_model=LutEvalResponse, tags=["LUT & CDL Export"])
+def post_lut_eval(req: LutEvalRequest) -> LutEvalResponse:
+    return eval_lut_samples(req)

@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using AegisIam.Api.Models;
 
 namespace AegisIam.Api.Engine;
 
-public sealed class SpiffeAuthEngine
+public sealed partial class SpiffeAuthEngine
 {
+    [GeneratedRegex(@"^spiffe://([a-z0-9.-]+)/ns/([a-z0-9-]+)/sa/([a-z0-9-]+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex SpiffeUriPattern();
     public static IReadOnlyList<AuthMethodPhishingScore> AuthMethods { get; } =
     [
         new(
@@ -188,5 +191,104 @@ public sealed class SpiffeAuthEngine
         }
 
         return sb.ToString();
+    }
+
+    public SvidChainVerificationResponse VerifySvidChain(SvidChainVerificationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var uri = (request.SpiffeId ?? string.Empty).Trim();
+        var expectedDomain = string.IsNullOrWhiteSpace(request.ExpectedTrustDomain)
+            ? EnterpriseTopology.DefaultTrustDomain
+            : request.ExpectedTrustDomain.Trim().ToLowerInvariant();
+        var maxAllowedTtl = Math.Max(1, request.MaxAllowedTtlMinutes <= 0 ? 60 : request.MaxAllowedTtlMinutes);
+        var chain = request.ChainCertTrustAnchors ?? [];
+        var revoked = request.RevokedSerials ?? [];
+
+        var ttlSeconds = Math.Max(0L, request.ExpiresAtEpochSec - request.IssuedAtEpochSec);
+        var ttlMinutes = Math.Round(ttlSeconds / 60.0, 2, MidpointRounding.AwayFromZero);
+        var remainingSeconds = Math.Max(0L, request.ExpiresAtEpochSec - request.NowEpochSec);
+        var needsRotation = ttlSeconds > 0 && remainingSeconds <= ttlSeconds * 0.5;
+        var chainDepth = chain.Count;
+
+        var match = SpiffeUriPattern().Match(uri);
+        if (!match.Success)
+        {
+            return new SvidChainVerificationResponse(
+                Valid: false,
+                ReasonCode: "INVALID_SPIFFE_URI",
+                TrustDomain: null,
+                WorkloadNamespace: null,
+                ServiceAccount: null,
+                TtlMinutes: ttlMinutes,
+                RemainingSeconds: remainingSeconds,
+                NeedsRotation: true,
+                ChainDepth: chainDepth);
+        }
+
+        var trustDomain = match.Groups[1].Value;
+        var workloadNamespace = match.Groups[2].Value;
+        var serviceAccount = match.Groups[3].Value;
+
+        if (!string.Equals(trustDomain, expectedDomain, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SvidChainVerificationResponse(
+                false, "TRUST_DOMAIN_MISMATCH", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, remainingSeconds, needsRotation, chainDepth);
+        }
+
+        if (revoked.Any(s => string.Equals(s, request.SerialNumber.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            return new SvidChainVerificationResponse(
+                false, "SVID_REVOKED", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, remainingSeconds, true, chainDepth);
+        }
+
+        if (chainDepth < 2 || chainDepth > 4)
+        {
+            return new SvidChainVerificationResponse(
+                false, "INVALID_CHAIN_DEPTH", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, remainingSeconds, needsRotation, chainDepth);
+        }
+
+        var rootAnchor = chain[^1];
+        if (!string.Equals(rootAnchor, request.PinnedRootAnchor, StringComparison.Ordinal))
+        {
+            return new SvidChainVerificationResponse(
+                false, "UNTRUSTED_ROOT_CA", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, remainingSeconds, needsRotation, chainDepth);
+        }
+
+        if (request.NowEpochSec < request.IssuedAtEpochSec)
+        {
+            return new SvidChainVerificationResponse(
+                false, "SVID_NOT_YET_VALID", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, remainingSeconds, false, chainDepth);
+        }
+
+        if (request.NowEpochSec >= request.ExpiresAtEpochSec)
+        {
+            return new SvidChainVerificationResponse(
+                false, "SVID_EXPIRED", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, 0, true, chainDepth);
+        }
+
+        if (ttlMinutes > maxAllowedTtl)
+        {
+            return new SvidChainVerificationResponse(
+                false, "SVID_TTL_CEILING_EXCEEDED", trustDomain, workloadNamespace, serviceAccount,
+                ttlMinutes, remainingSeconds, needsRotation, chainDepth);
+        }
+
+        return new SvidChainVerificationResponse(
+            Valid: true,
+            ReasonCode: "MTLS_SVID_VERIFIED",
+            TrustDomain: trustDomain,
+            WorkloadNamespace: workloadNamespace,
+            ServiceAccount: serviceAccount,
+            TtlMinutes: ttlMinutes,
+            RemainingSeconds: remainingSeconds,
+            NeedsRotation: needsRotation,
+            ChainDepth: chainDepth);
     }
 }

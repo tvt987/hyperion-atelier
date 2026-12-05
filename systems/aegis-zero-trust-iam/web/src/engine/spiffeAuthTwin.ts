@@ -3,6 +3,8 @@ import type {
   AuthMethodId,
   AuthMethodPhishingScore,
   CredentialExposureProfile,
+  SvidChainVerificationRequest,
+  SvidChainVerificationResponse,
   SvidRotationRequest,
   SvidRotationResponse,
 } from "./types";
@@ -246,5 +248,155 @@ export function evaluateSvidRotation(
     },
     exposureProfiles,
     authMethodComparison: [...AUTH_METHOD_SCORES],
+  };
+}
+
+const SPIFFE_URI_REGEX = /^spiffe:\/\/([a-z0-9.-]+)\/ns\/([a-z0-9-]+)\/sa\/([a-z0-9-]+)$/;
+
+/**
+ * Deterministic SPIFFE X.509 SVID & mTLS certificate chain verifier (1:1 parity
+ * with .NET 10 SpiffeAuthEngine.VerifySvidChain and tests/golden_vectors.json).
+ */
+export function verifySvidChain(
+  request: SvidChainVerificationRequest
+): SvidChainVerificationResponse {
+  const uri = (request.spiffeId ?? "").trim();
+  const expectedDomain = (request.expectedTrustDomain ?? DEFAULT_TRUST_DOMAIN).trim().toLowerCase();
+  const maxAllowedTtl = Math.max(1, request.maxAllowedTtlMinutes ?? 60);
+  const chain = request.chainCertTrustAnchors ?? [];
+  const revoked = request.revokedSerials ?? [];
+
+  const ttlSeconds = Math.max(0, request.expiresAtEpochSec - request.issuedAtEpochSec);
+  const ttlMinutes = roundTo(ttlSeconds / 60, 2);
+  const remainingSeconds = Math.max(0, request.expiresAtEpochSec - request.nowEpochSec);
+  const needsRotation = ttlSeconds > 0 && remainingSeconds <= ttlSeconds * 0.5;
+  const chainDepth = chain.length;
+
+  const match = SPIFFE_URI_REGEX.exec(uri);
+  if (!match) {
+    return {
+      valid: false,
+      reasonCode: "INVALID_SPIFFE_URI",
+      trustDomain: null,
+      workloadNamespace: null,
+      serviceAccount: null,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation: true,
+      chainDepth,
+    };
+  }
+
+  const [, trustDomain, workloadNamespace, serviceAccount] = match;
+
+  if (trustDomain.toLowerCase() !== expectedDomain) {
+    return {
+      valid: false,
+      reasonCode: "TRUST_DOMAIN_MISMATCH",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation,
+      chainDepth,
+    };
+  }
+
+  if (revoked.some((s) => s.toUpperCase() === request.serialNumber.trim().toUpperCase())) {
+    return {
+      valid: false,
+      reasonCode: "SVID_REVOKED",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation: true,
+      chainDepth,
+    };
+  }
+
+  if (chainDepth < 2 || chainDepth > 4) {
+    return {
+      valid: false,
+      reasonCode: "INVALID_CHAIN_DEPTH",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation,
+      chainDepth,
+    };
+  }
+
+  const rootAnchor = chain[chain.length - 1];
+  if (rootAnchor !== request.pinnedRootAnchor) {
+    return {
+      valid: false,
+      reasonCode: "UNTRUSTED_ROOT_CA",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation,
+      chainDepth,
+    };
+  }
+
+  if (request.nowEpochSec < request.issuedAtEpochSec) {
+    return {
+      valid: false,
+      reasonCode: "SVID_NOT_YET_VALID",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation: false,
+      chainDepth,
+    };
+  }
+
+  if (request.nowEpochSec >= request.expiresAtEpochSec) {
+    return {
+      valid: false,
+      reasonCode: "SVID_EXPIRED",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds: 0,
+      needsRotation: true,
+      chainDepth,
+    };
+  }
+
+  if (ttlMinutes > maxAllowedTtl) {
+    return {
+      valid: false,
+      reasonCode: "SVID_TTL_CEILING_EXCEEDED",
+      trustDomain,
+      workloadNamespace,
+      serviceAccount,
+      ttlMinutes,
+      remainingSeconds,
+      needsRotation,
+      chainDepth,
+    };
+  }
+
+  return {
+    valid: true,
+    reasonCode: "MTLS_SVID_VERIFIED",
+    trustDomain,
+    workloadNamespace,
+    serviceAccount,
+    ttlMinutes,
+    remainingSeconds,
+    needsRotation,
+    chainDepth,
   };
 }

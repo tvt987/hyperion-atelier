@@ -500,10 +500,12 @@ describe("8. Bilingual EN / VI Coverage & Clinical Security Guards", () => {
     }
   });
 
-  it("uses safe replaceChildren() and SVG fallback inside CorticalViewport3D.tsx", () => {
+  it("uses safe replaceChildren() in StudioStageRuntime and SVG fallback inside CorticalViewport3D.tsx", () => {
     const vpPath = resolve(__dirname, "../components/CorticalViewport3D.tsx");
+    const rtPath = resolve(__dirname, "../graphics/studioStageRuntime.ts");
     const content = readFileSync(vpPath, "utf-8");
-    expect(content).toContain("replaceChildren(");
+    const rtContent = readFileSync(rtPath, "utf-8");
+    expect(rtContent).toContain("replaceChildren(");
     expect(content).toContain("FallbackSvgTopography");
     expect(content).toContain("OrbitControls");
   });

@@ -191,6 +191,9 @@ const LutExportTab: React.FC<LutExportTabProps> = ({ grade, gamutCoverage, t }) 
             <button type="button" className="btn-ghost" onClick={handleCopyCdl}>
               {copiedCdl ? t.exportCopied : t.exportCopyCdl}
             </button>
+            <button type="button" className="btn-ghost" onClick={() => window.print()}>
+              {t.exportDownloadQcPdf}
+            </button>
           </div>
 
           <div className="backend-sync-strip">

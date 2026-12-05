@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  base: "/aegis-zero-trust-iam/",
+  base: "./",
   plugins: [
     react(),
     {
@@ -21,24 +21,37 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    modulePreload: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/three")) {
+          const n = id.split("\\").join("/");
+          if (n.includes("/node_modules/three/")) {
             return "three";
           }
           if (
-            id.includes("node_modules/react/") ||
-            id.includes("node_modules/react-dom/") ||
-            id.includes("node_modules/scheduler/")
+            n.includes("/node_modules/react/") ||
+            n.includes("/node_modules/react-dom/") ||
+            n.includes("/node_modules/scheduler/")
           ) {
             return "react";
           }
-          if (id.includes("/src/engine/") || id.includes("\\src\\engine\\")) {
-            return "iam-engine";
+          if (
+            n.includes("/src/components/CitadelStage3D") ||
+            n.includes("/src/graphics/")
+          ) {
+            return "citadel-stage";
           }
-          if (id.includes("/src/i18n/") || id.includes("\\src\\i18n\\")) {
-            return "i18n";
+          if (
+            n.includes("/src/components/WorkbenchDeep") ||
+            n.includes("/src/components/ZanzibarRebacTab") ||
+            n.includes("/src/components/BreachBlastRadiusTab") ||
+            n.includes("/src/components/PolicyExportTab") ||
+            n.includes("/src/components/IdentityChartsSvg") ||
+            n.includes("/src/engine/policyExporter") ||
+            n.includes("/src/engine/policyPrecedenceTwin")
+          ) {
+            return "workbench-deep";
           }
           return undefined;
         },

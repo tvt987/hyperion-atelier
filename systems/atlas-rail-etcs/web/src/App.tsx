@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { SwissStationHeader } from './components/SwissStationHeader';
+import { resolveInitialApiMode } from './engine/apiClient';
 import {
   computeBrakingCurve,
   computeCorridorCapacity,
@@ -9,26 +10,46 @@ import {
   FLEET_CATALOG,
   GOTTHARD_STATIONS,
 } from './engine/etcsEngine';
-import type { AdhesionMode, CorridorSimulationConfig, Locale, TabId } from './engine/types';
+import type {
+  AdhesionMode,
+  CameraPreset,
+  CorridorSimulationConfig,
+  DrawerTabId,
+  InjectedIncident,
+  Locale,
+  SelectedSceneEntity,
+  TrackClickTool,
+} from './engine/types';
 import { TRANSLATIONS } from './i18n/translations';
 
 const CorridorScene3D = lazy(() => import('./components/CorridorScene3D'));
-const BrakingCurvePanel = lazy(() => import('./components/BrakingCurvePanel'));
-const RegenGridPanel = lazy(() => import('./components/RegenGridPanel'));
-const TimetableExportPanel = lazy(() => import('./components/TimetableExportPanel'));
+const WorkbenchDrawer = lazy(() => import('./components/WorkbenchDrawer'));
 
-const TAB_ORDER: readonly TabId[] = ['corridor', 'braking', 'regen', 'timetable'];
+const DRAWER_ORDER: readonly DrawerTabId[] = ['braking', 'regen', 'timetable', 'export'];
 
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
-  const [activeTab, setActiveTab] = useState<TabId>('corridor');
   const [config, setConfig] = useState<CorridorSimulationConfig>(DEFAULT_CONFIG);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('viaduct');
+  const [clickTool, setClickTool] = useState<TrackClickTool>('inspect');
+  const [activeIncident, setActiveIncident] = useState<InjectedIncident | null>(null);
+  const [selectedEntity, setSelectedEntity] = useState<SelectedSceneEntity | null>(null);
+  const [leftRailOpen, setLeftRailOpen] = useState<boolean>(true);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [activeDrawerTab, setActiveDrawerTab] = useState<DrawerTabId>('braking');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [resetCameraToken, setResetCameraToken] = useState<number>(0);
+  const [zoomRequest, setZoomRequest] = useState<{ token: number; factor: number }>({ token: 0, factor: 1 });
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [apiMode] = useState(() => resolveInitialApiMode());
 
   const handleResetCamera = useCallback(() => {
     setResetCameraToken((n) => n + 1);
+  }, []);
+
+  const openDrawerTab = useCallback((tab: DrawerTabId) => {
+    setActiveDrawerTab(tab);
+    setDrawerOpen(true);
   }, []);
 
   useEffect(() => {
@@ -49,6 +70,7 @@ export function App() {
 
       if (e.key === 'Escape') {
         setShowShortcuts(false);
+        setSelectedEntity(null);
         return;
       }
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
@@ -57,7 +79,7 @@ export function App() {
         return;
       }
       if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
-        setActiveTab(TAB_ORDER[Number(e.key) - 1]);
+        openDrawerTab(DRAWER_ORDER[Number(e.key) - 1]);
         return;
       }
       if (e.code === 'Space' || e.key === ' ') {
@@ -76,16 +98,78 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleResetCamera]);
+  }, [handleResetCamera, openDrawerTab]);
 
   const t = TRANSLATIONS[locale];
+
+  const updateConfig = useCallback(
+    <K extends keyof CorridorSimulationConfig>(key: K, value: CorridorSimulationConfig[K]) => {
+      setConfig((prev) => ({ ...prev, [key]: value }));
+    },
+    [],
+  );
+
+  const handleSelect3DEntity = useCallback(
+    (entity: SelectedSceneEntity) => {
+      setSelectedEntity(entity);
+      const kmPos =
+        entity.id === 'gotthard-north-portal'
+          ? 78.0
+          : entity.id === 'substation-25kv'
+            ? 74.2
+            : 76.4;
+
+      if (clickTool === 'ebi') {
+        setActiveIncident({
+          id: `ebi-${Date.now()}`,
+          kind: 'ebi',
+          targetId: entity.id,
+          targetLabel: entity.title,
+          kmPosition: kmPos,
+        });
+        setConfig((prev) => ({ ...prev, targetSpeedKmh: 0, primaryDelayMin: Math.max(prev.primaryDelayMin, 11.5) }));
+      } else if (clickTool === 'frost') {
+        setActiveIncident({
+          id: `frost-${Date.now()}`,
+          kind: 'frost',
+          targetId: entity.id,
+          targetLabel: entity.title,
+          kmPosition: kmPos,
+        });
+        setConfig((prev) => ({ ...prev, adhesionMode: 'frost', gradePermille: -15.0 }));
+      } else if (clickTool === 'tsr') {
+        setActiveIncident({
+          id: `tsr-${Date.now()}`,
+          kind: 'tsr',
+          targetId: entity.id,
+          targetLabel: entity.title,
+          kmPosition: kmPos,
+          speedLimitKmh: 120,
+        });
+        setConfig((prev) => ({ ...prev, targetSpeedKmh: 120 }));
+      }
+    },
+    [clickTool],
+  );
+
+  const handleClearIncident = useCallback(() => {
+    setActiveIncident(null);
+    setConfig((prev) => ({ ...prev, targetSpeedKmh: 0, adhesionMode: 'dry', gradePermille: 0 }));
+  }, []);
+
+  const handleResetBaseline = useCallback(() => {
+    setActiveIncident(null);
+    setSelectedEntity(null);
+    setClickTool('inspect');
+    setConfig(DEFAULT_CONFIG);
+  }, []);
 
   const braking = useMemo(
     () =>
       computeBrakingCurve({
         trainId: config.trainId,
         cruiseSpeedKmh: config.cruiseSpeedKmh,
-        targetSpeedKmh: config.targetSpeedKmh,
+        targetSpeedKmh: Math.min(config.targetSpeedKmh, config.cruiseSpeedKmh),
         gradePermille: config.gradePermille,
         adhesionMode: config.adhesionMode,
         serviceDecelMs2: config.serviceDecelMs2,
@@ -149,341 +233,451 @@ export function App() {
     [config],
   );
 
-  const updateConfig = <K extends keyof CorridorSimulationConfig>(key: K, value: CorridorSimulationConfig[K]) => {
-    setConfig((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const activeThroughput = config.etcsLevel === 'L3' ? capacity.l3TrainsPerHour : capacity.l2TrainsPerHour;
+  const lightingPreset =
+    config.timeOfDayHours < 15.25 ? 'noon' : config.timeOfDayHours < 18.75 ? 'dusk' : 'night';
 
   return (
-    <>
+    <div className="sbb-shell">
       <SwissStationHeader
         t={t}
         locale={locale}
         onLocaleChange={setLocale}
+        apiMode={apiMode}
+        etcsLevel={config.etcsLevel}
+        capacity={capacity}
+        delayReductionPercent={timetable.delayReductionPercent}
+        drawerOpen={drawerOpen}
+        onToggleDrawer={() => setDrawerOpen((v) => !v)}
         showShortcuts={showShortcuts}
         onToggleShortcuts={() => setShowShortcuts((v) => !v)}
       />
 
-      <section className="kpi-strip" aria-label="Corridor KPI summary">
-        <div className="kpi-strip-inner tabular">
-          <div className="kpi-cell">
-            <div className="kpi-label">{t.kpi.headwayThroughput}</div>
-            <div className="kpi-value cobalt">
-              {activeThroughput.toFixed(1)} {t.kpi.trainsPerHourUnit}
-            </div>
-            <div className="kpi-meta">
-              {config.etcsLevel === 'L3'
-                ? `${capacity.l3HeadwaySec.toFixed(0)} s headway`
-                : `${capacity.l2HeadwaySec.toFixed(0)} s headway`}
-            </div>
+      <main className="mission-theater">
+        {/* Left Collapsible Rolling Stock & Corridor Control Rail */}
+        <aside
+          className={`left-dispatch-rail ${leftRailOpen ? '' : 'is-collapsed'}`}
+          aria-label={t.controls.title}
+        >
+          <div className="rail-head">
+            <h2 className="rail-title">{t.controls.title}</h2>
+            <button
+              type="button"
+              className="rail-collapse-btn"
+              onClick={() => setLeftRailOpen((v) => !v)}
+              aria-label={t.controls.toggleRail}
+              data-testid="btn-toggle-left-rail"
+            >
+              {leftRailOpen ? '<' : '>'}
+            </button>
           </div>
-          <div className="kpi-cell">
-            <div className="kpi-label">{t.kpi.movingBlockBoost}</div>
-            <div className="kpi-value emerald">+{capacity.throughputBoostPercent.toFixed(1)}%</div>
-            <div className="kpi-meta">
-              +{capacity.extraTrainsPerHour.toFixed(1)} {t.kpi.trainsPerHourUnit} {t.kpi.vsLevel2}
-            </div>
-          </div>
-          <div className="kpi-cell">
-            <div className="kpi-label">{t.kpi.serviceBrakingDist}</div>
-            <div className="kpi-value">{braking.serviceBrakingDistanceM.toFixed(0)} m</div>
-            <div className="kpi-meta">EBI: {braking.emergencyBrakingDistanceM.toFixed(0)} m</div>
-          </div>
-          <div className="kpi-cell">
-            <div className="kpi-label">{t.kpi.dailyRegenMwh}</div>
-            <div className="kpi-value emerald">
-              {capacity.regenerativeBraking.dailyCorridorRecoveryMwh.toFixed(1)} MWh
-            </div>
-            <div className="kpi-meta">{capacity.regenerativeBraking.recoveredPerStopKwh.toFixed(0)} kWh / stop</div>
-          </div>
-          <div className="kpi-cell">
-            <div className="kpi-label">{t.kpi.delayReduction}</div>
-            <div className="kpi-value amber">-{timetable.delayReductionPercent.toFixed(1)}%</div>
-            <div className="kpi-meta">SBB SLA: {timetable.punctualitySlaL3Percent.toFixed(0)}%</div>
-          </div>
-          <div className="kpi-cell">
-            <div className="kpi-label">{t.kpi.catenaryVoltage}</div>
-            <div className="kpi-value cobalt">{capacity.regenerativeBraking.catenaryVoltageKv.toFixed(2)} kV</div>
-            <div className="kpi-meta">Peak: {capacity.regenerativeBraking.peakRegenPowerMw.toFixed(1)} MW</div>
-          </div>
-        </div>
-      </section>
 
-      <nav className="tab-rail" aria-label="Primary workspace tabs">
-        <div className="tab-rail-inner" role="tablist">
+          {leftRailOpen && (
+            <div className="rail-scroll">
+              <div className="control-group">
+                <label className="control-label-row" htmlFor="train-select">
+                  <span>{t.controls.rollingStock}</span>
+                </label>
+                <select
+                  id="train-select"
+                  className="swiss-select"
+                  value={config.trainId}
+                  onChange={(e) => updateConfig('trainId', e.target.value)}
+                >
+                  {FLEET_CATALOG.map((train) => (
+                    <option key={train.id} value={train.id}>
+                      {train.name} ({train.massTonnes}t)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="control-group">
+                <span className="control-label-row">{t.controls.signalingMode}</span>
+                <div className="segmented-triple">
+                  <button
+                    type="button"
+                    className={`seg-btn ${!config.abSplitCompare && config.etcsLevel === 'L3' ? 'active-emerald' : ''}`}
+                    onClick={() => setConfig((p) => ({ ...p, etcsLevel: 'L3', abSplitCompare: false }))}
+                    data-testid="btn-mode-l3"
+                  >
+                    {t.controls.level3Short}
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${!config.abSplitCompare && config.etcsLevel === 'L2' ? 'active-cobalt' : ''}`}
+                    onClick={() => setConfig((p) => ({ ...p, etcsLevel: 'L2', abSplitCompare: false }))}
+                    data-testid="btn-mode-l2"
+                  >
+                    {t.controls.level2Short}
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn ${config.abSplitCompare ? 'active-amber' : ''}`}
+                    onClick={() => setConfig((p) => ({ ...p, etcsLevel: 'L3', abSplitCompare: !p.abSplitCompare }))}
+                    data-testid="btn-mode-ab"
+                  >
+                    {t.controls.abSplitShort}
+                  </button>
+                </div>
+              </div>
+
+              <div className="control-group">
+                <span className="control-label-row">{t.controls.clickToolLabel}</span>
+                <div className="segmented-quad">
+                  {(['inspect', 'ebi', 'frost', 'tsr'] as const).map((tool) => (
+                    <button
+                      key={tool}
+                      type="button"
+                      className={`seg-btn ${clickTool === tool ? (tool === 'inspect' ? 'active-cobalt' : 'active-red') : ''}`}
+                      onClick={() => setClickTool(tool)}
+                      data-testid={`btn-tool-${tool}`}
+                    >
+                      {t.tools[tool]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="control-group">
+                <div className="control-label-row">
+                  <label htmlFor="speed-slider">{t.controls.cruiseSpeed}</label>
+                  <span className="control-value tabular">{config.cruiseSpeedKmh.toFixed(0)} km/h</span>
+                </div>
+                <input
+                  id="speed-slider"
+                  type="range"
+                  className="swiss-range"
+                  min={140}
+                  max={350}
+                  step={5}
+                  value={config.cruiseSpeedKmh}
+                  onChange={(e) => updateConfig('cruiseSpeedKmh', Number(e.target.value))}
+                />
+              </div>
+
+              <div className="control-group">
+                <div className="control-label-row">
+                  <label htmlFor="grade-slider">{t.controls.gradient}</label>
+                  <span className="control-value tabular">
+                    {config.gradePermille > 0 ? '+' : ''}
+                    {config.gradePermille.toFixed(1)} ‰
+                  </span>
+                </div>
+                <input
+                  id="grade-slider"
+                  type="range"
+                  className="swiss-range"
+                  min={-25}
+                  max={25}
+                  step={0.5}
+                  value={config.gradePermille}
+                  onChange={(e) => updateConfig('gradePermille', Number(e.target.value))}
+                />
+              </div>
+
+              <div className="control-group">
+                <span className="control-label-row">{t.controls.adhesion}</span>
+                <div className="segmented-triple">
+                  {(
+                    [
+                      ['dry', t.controls.adhesionDry],
+                      ['wet', t.controls.adhesionWet],
+                      ['frost', t.controls.adhesionFrost],
+                    ] as Array<[AdhesionMode, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`seg-btn ${config.adhesionMode === mode ? 'active-cobalt' : ''}`}
+                      onClick={() => updateConfig('adhesionMode', mode)}
+                      data-testid={`btn-adhesion-${mode}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="control-group">
+                <div className="control-label-row">
+                  <label htmlFor="service-decel-slider">{t.controls.serviceDecel}</label>
+                  <span className="control-value tabular">{config.serviceDecelMs2.toFixed(2)} m/s^2</span>
+                </div>
+                <input
+                  id="service-decel-slider"
+                  type="range"
+                  className="swiss-range"
+                  min={0.6}
+                  max={1.15}
+                  step={0.05}
+                  value={config.serviceDecelMs2}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setConfig((prev) => ({
+                      ...prev,
+                      serviceDecelMs2: val,
+                      emergencyDecelMs2: Math.max(prev.emergencyDecelMs2, val + 0.15),
+                    }));
+                  }}
+                />
+              </div>
+
+              <div className="control-group">
+                <div className="control-label-row">
+                  <label htmlFor="block-slider">{t.controls.fixedBlockLen}</label>
+                  <span className="control-value tabular">{config.blockLengthM.toFixed(0)} m</span>
+                </div>
+                <input
+                  id="block-slider"
+                  type="range"
+                  className="swiss-range"
+                  min={1000}
+                  max={3500}
+                  step={100}
+                  value={config.blockLengthM}
+                  onChange={(e) => updateConfig('blockLengthM', Number(e.target.value))}
+                />
+              </div>
+
+              <div className="control-group">
+                <div className="control-label-row">
+                  <label htmlFor="receptivity-slider">{t.controls.gridReceptivity}</label>
+                  <span className="control-value tabular">{(config.gridReceptivity * 100).toFixed(0)}%</span>
+                </div>
+                <input
+                  id="receptivity-slider"
+                  type="range"
+                  className="swiss-range"
+                  min={0.45}
+                  max={0.98}
+                  step={0.01}
+                  value={config.gridReceptivity}
+                  onChange={(e) => updateConfig('gridReceptivity', Number(e.target.value))}
+                />
+              </div>
+
+              <div className="control-group">
+                <div className="control-label-row">
+                  <label htmlFor="delay-slider">{t.controls.primaryDelay}</label>
+                  <span className="control-value tabular crimson">+{config.primaryDelayMin.toFixed(1)}m</span>
+                </div>
+                <input
+                  id="delay-slider"
+                  type="range"
+                  className="swiss-range"
+                  min={0}
+                  max={18}
+                  step={0.5}
+                  value={config.primaryDelayMin}
+                  onChange={(e) => updateConfig('primaryDelayMin', Number(e.target.value))}
+                />
+              </div>
+
+              <div className="control-group">
+                <label className="control-label-row" htmlFor="station-select">
+                  <span>{t.controls.disruptionStation}</span>
+                </label>
+                <select
+                  id="station-select"
+                  className="swiss-select"
+                  value={config.disruptionStationIndex}
+                  onChange={(e) => updateConfig('disruptionStationIndex', Number(e.target.value))}
+                >
+                  {GOTTHARD_STATIONS.slice(0, 4).map((st, idx) => (
+                    <option key={st.code} value={idx}>
+                      {st.code} - {st.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button type="button" className="reset-btn" onClick={handleResetBaseline}>
+                {t.controls.resetDefaults}
+              </button>
+            </div>
+          )}
+        </aside>
+
+        {/* Center Persistent Full-Bleed 3D Swiss Gotthard-Alpine Gorge Stage (NEVER UNMOUNTS!) */}
+        <section className="center-stage-col" aria-label={t.scene3d.heading}>
+          <Suspense fallback={<div className="stage-loading">Initializing Swiss Gotthard-Alpine 3D Twin...</div>}>
+            <CorridorScene3D
+              config={config}
+              braking={braking}
+              capacity={capacity}
+              cameraPreset={cameraPreset}
+              isPlaying={isPlaying}
+              resetCameraToken={resetCameraToken}
+              zoomRequest={zoomRequest}
+              clickTool={clickTool}
+              activeIncident={activeIncident}
+              selectedEntity={selectedEntity}
+              onSelectEntity={handleSelect3DEntity}
+              onClearIncident={handleClearIncident}
+              t={t}
+            />
+          </Suspense>
+        </section>
+
+        {/* Right Collapsible Engineering Lab Strip or Docked Drawer */}
+        {!drawerOpen ? (
+          <nav className="right-collapsed-strip" aria-label="Open Engineering Lab">
+            {DRAWER_ORDER.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                className="strip-tab-btn"
+                onClick={() => openDrawerTab(tab)}
+                data-testid={`open-lab-${tab}`}
+              >
+                {t.drawerTabs[tab]}
+              </button>
+            ))}
+          </nav>
+        ) : (
+          <Suspense fallback={<aside className="right-workbench-drawer drawer-loading">Loading Lab...</aside>}>
+            <WorkbenchDrawer
+              activeTab={activeDrawerTab}
+              onSelectTab={setActiveDrawerTab}
+              onClose={() => setDrawerOpen(false)}
+              config={config}
+              braking={braking}
+              capacity={capacity}
+              timetable={timetable}
+              railMl={railMl}
+              activeIncident={activeIncident}
+              onSelectTrain={(id) => updateConfig('trainId', id)}
+              t={t}
+            />
+          </Suspense>
+        )}
+      </main>
+
+      {/* Bottom Persistent Camera, Weather, Lighting & Overlay Command Bar */}
+      <footer className="bottom-command-dock" role="contentinfo">
+        <div className="dock-group" role="group" aria-label="Camera presets">
           {(
             [
-              ['corridor', t.tabs.corridor],
-              ['braking', t.tabs.braking],
-              ['regen', t.tabs.regen],
-              ['timetable', t.tabs.timetable],
-            ] as Array<[TabId, string]>
-          ).map(([id, label]) => (
+              ['viaduct', t.scene3d.camViaduct],
+              ['cab', t.scene3d.camCab],
+              ['portal', t.scene3d.camPortal],
+              ['gorge', t.scene3d.camGorge],
+            ] as Array<[CameraPreset, string]>
+          ).map(([cam, label]) => (
             <button
-              key={id}
+              key={cam}
               type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              className={`tab-button ${activeTab === id ? 'active' : ''}`}
-              onClick={() => setActiveTab(id)}
+              className={`dock-btn ${cameraPreset === cam ? 'active' : ''}`}
+              onClick={() => setCameraPreset(cam)}
+              data-testid={`btn-cam-${cam}`}
             >
               {label}
             </button>
           ))}
         </div>
-      </nav>
 
-      <main className="workspace-main">
-        <aside className="panel-card" aria-label={t.controls.title}>
-          <div className="panel-header">
-            <h2 className="panel-title">{t.controls.title}</h2>
-            <span className="status-chip chip-red">SBB / ERTMS</span>
-          </div>
-          <div className="panel-body controls-stack">
-            <div className="control-group">
-              <label className="control-label-row" htmlFor="train-select">
-                <span>{t.controls.rollingStock}</span>
-              </label>
-              <select
-                id="train-select"
-                className="swiss-select"
-                value={config.trainId}
-                onChange={(e) => updateConfig('trainId', e.target.value)}
-              >
-                {FLEET_CATALOG.map((train) => (
-                  <option key={train.id} value={train.id}>
-                    {train.name} ({train.massTonnes} t)
-                  </option>
-                ))}
-              </select>
-            </div>
+        <div className="dock-divider" />
 
-            <div className="control-group">
-              <span className="control-label-row">{t.controls.signalingMode}</span>
-              <div className="segmented-pair">
-                <button
-                  type="button"
-                  className={`seg-btn ${config.etcsLevel === 'L3' ? 'active-emerald' : ''}`}
-                  onClick={() => updateConfig('etcsLevel', 'L3')}
-                >
-                  {t.controls.level3Moving}
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${config.etcsLevel === 'L2' ? 'active-cobalt' : ''}`}
-                  onClick={() => updateConfig('etcsLevel', 'L2')}
-                >
-                  {t.controls.level2Fixed}
-                </button>
-              </div>
-            </div>
-
-            <div className="control-group">
-              <div className="control-label-row">
-                <label htmlFor="speed-slider">{t.controls.cruiseSpeed}</label>
-                <span className="control-value tabular">{config.cruiseSpeedKmh.toFixed(0)} km/h</span>
-              </div>
-              <input
-                id="speed-slider"
-                type="range"
-                className="swiss-range"
-                min={140}
-                max={350}
-                step={5}
-                value={config.cruiseSpeedKmh}
-                onChange={(e) => updateConfig('cruiseSpeedKmh', Number(e.target.value))}
-              />
-            </div>
-
-            <div className="control-group">
-              <div className="control-label-row">
-                <label htmlFor="grade-slider">{t.controls.gradient}</label>
-                <span className="control-value tabular">
-                  {config.gradePermille > 0 ? '+' : ''}
-                  {config.gradePermille.toFixed(1)} ‰
-                </span>
-              </div>
-              <input
-                id="grade-slider"
-                type="range"
-                className="swiss-range"
-                min={-25}
-                max={25}
-                step={0.5}
-                value={config.gradePermille}
-                onChange={(e) => updateConfig('gradePermille', Number(e.target.value))}
-              />
-            </div>
-
-            <div className="control-group">
-              <span className="control-label-row">{t.controls.adhesion}</span>
-              <div className="segmented-triple">
-                {(
-                  [
-                    ['dry', t.controls.adhesionDry],
-                    ['wet', t.controls.adhesionWet],
-                    ['frost', t.controls.adhesionFrost],
-                  ] as Array<[AdhesionMode, string]>
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    className={`seg-btn ${config.adhesionMode === mode ? 'active-cobalt' : ''}`}
-                    onClick={() => updateConfig('adhesionMode', mode)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="control-group">
-              <div className="control-label-row">
-                <label htmlFor="service-decel-slider">{t.controls.serviceDecel}</label>
-                <span className="control-value tabular">{config.serviceDecelMs2.toFixed(2)} m/s^2</span>
-              </div>
-              <input
-                id="service-decel-slider"
-                type="range"
-                className="swiss-range"
-                min={0.6}
-                max={1.15}
-                step={0.05}
-                value={config.serviceDecelMs2}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  setConfig((prev) => ({
-                    ...prev,
-                    serviceDecelMs2: val,
-                    emergencyDecelMs2: Math.max(prev.emergencyDecelMs2, val + 0.15),
-                  }));
-                }}
-              />
-            </div>
-
-            <div className="control-group">
-              <div className="control-label-row">
-                <label htmlFor="block-slider">{t.controls.fixedBlockLen}</label>
-                <span className="control-value tabular">{config.blockLengthM.toFixed(0)} m</span>
-              </div>
-              <input
-                id="block-slider"
-                type="range"
-                className="swiss-range"
-                min={1000}
-                max={3500}
-                step={100}
-                value={config.blockLengthM}
-                onChange={(e) => updateConfig('blockLengthM', Number(e.target.value))}
-              />
-            </div>
-
-            <div className="control-group">
-              <div className="control-label-row">
-                <label htmlFor="receptivity-slider">{t.controls.gridReceptivity}</label>
-                <span className="control-value tabular">{(config.gridReceptivity * 100).toFixed(0)}%</span>
-              </div>
-              <input
-                id="receptivity-slider"
-                type="range"
-                className="swiss-range"
-                min={0.45}
-                max={0.98}
-                step={0.01}
-                value={config.gridReceptivity}
-                onChange={(e) => updateConfig('gridReceptivity', Number(e.target.value))}
-              />
-            </div>
-
-            <div className="control-group">
-              <div className="control-label-row">
-                <label htmlFor="delay-slider">{t.controls.primaryDelay}</label>
-                <span className="control-value tabular" style={{ color: '#DC2626' }}>
-                  +{config.primaryDelayMin.toFixed(1)} min
-                </span>
-              </div>
-              <input
-                id="delay-slider"
-                type="range"
-                className="swiss-range"
-                min={0}
-                max={18}
-                step={0.5}
-                value={config.primaryDelayMin}
-                onChange={(e) => updateConfig('primaryDelayMin', Number(e.target.value))}
-              />
-            </div>
-
-            <div className="control-group">
-              <label className="control-label-row" htmlFor="station-select">
-                <span>{t.controls.disruptionStation}</span>
-              </label>
-              <select
-                id="station-select"
-                className="swiss-select"
-                value={config.disruptionStationIndex}
-                onChange={(e) => updateConfig('disruptionStationIndex', Number(e.target.value))}
-              >
-                {GOTTHARD_STATIONS.slice(0, 4).map((st, idx) => (
-                  <option key={st.code} value={idx}>
-                    {st.code} - {st.name} (km {st.kilometer})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="control-group">
-              <span className="control-label-row">{t.controls.regenPulse}</span>
-              <div className="segmented-pair">
-                <button
-                  type="button"
-                  className={`seg-btn ${config.regenPulseActive ? 'active-emerald' : ''}`}
-                  onClick={() => updateConfig('regenPulseActive', true)}
-                >
-                  {t.controls.regenActive}
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn ${!config.regenPulseActive ? 'active-amber' : ''}`}
-                  onClick={() => updateConfig('regenPulseActive', false)}
-                >
-                  {t.controls.regenStandby}
-                </button>
-              </div>
-            </div>
-
-            <button type="button" className="reset-btn" onClick={() => setConfig(DEFAULT_CONFIG)}>
-              {t.controls.resetDefaults}
-            </button>
-          </div>
-        </aside>
-
-        <div style={{ minWidth: 0 }}>
-          <Suspense fallback={<div className="panel-card loading-box">Loading Swiss ETCS Corridor Telemetry...</div>}>
-            {activeTab === 'corridor' && (
-              <CorridorScene3D
-                config={config}
-                braking={braking}
-                capacity={capacity}
-                isPlaying={isPlaying}
-                onTogglePlay={() => setIsPlaying((v) => !v)}
-                resetCameraToken={resetCameraToken}
-                onResetCamera={handleResetCamera}
-                t={t}
-              />
-            )}
-            {activeTab === 'braking' && <BrakingCurvePanel braking={braking} t={t} />}
-            {activeTab === 'regen' && <RegenGridPanel capacity={capacity} t={t} />}
-            {activeTab === 'timetable' && <TimetableExportPanel timetable={timetable} railMl={railMl} t={t} />}
-          </Suspense>
+        <div className="dock-group" role="group" aria-label="Alpine lighting presets">
+          <button
+            type="button"
+            className={`dock-btn ${lightingPreset === 'noon' ? 'active-warm' : ''}`}
+            onClick={() => updateConfig('timeOfDayHours', 12.5)}
+            data-testid="btn-light-noon"
+          >
+            {t.scene3d.btnNoon}
+          </button>
+          <button
+            type="button"
+            className={`dock-btn ${lightingPreset === 'dusk' ? 'active-warm' : ''}`}
+            onClick={() => updateConfig('timeOfDayHours', 17.25)}
+            data-testid="btn-light-dusk"
+          >
+            {t.scene3d.btnDusk}
+          </button>
+          <button
+            type="button"
+            className={`dock-btn ${lightingPreset === 'night' ? 'active-warm' : ''}`}
+            onClick={() => updateConfig('timeOfDayHours', 20.75)}
+            data-testid="btn-light-night"
+          >
+            {t.scene3d.btnNight}
+          </button>
+          <input
+            type="range"
+            aria-label="Diurnal hour"
+            className="dock-time-slider"
+            min={6.25}
+            max={21.5}
+            step={0.25}
+            value={config.timeOfDayHours}
+            onChange={(e) => updateConfig('timeOfDayHours', Number(e.target.value))}
+          />
         </div>
-      </main>
 
-      <footer className="swiss-footer">
-        <div className="swiss-footer-inner">
-          <span>{t.footer.specNote}</span>
-          <span>{t.footer.parityNote}</span>
+        <div className="dock-divider" />
+
+        <div className="dock-group" role="group" aria-label="Analytical overlays">
+          <button
+            type="button"
+            className={`dock-btn ${config.abSplitCompare ? 'active-emerald' : ''}`}
+            onClick={() => updateConfig('abSplitCompare', !config.abSplitCompare)}
+            data-testid="btn-dock-ab"
+          >
+            {t.scene3d.overlayAb}
+          </button>
+          <button
+            type="button"
+            className={`dock-btn ${config.showContours ? 'active-emerald' : ''}`}
+            onClick={() => updateConfig('showContours', !config.showContours)}
+            data-testid="btn-dock-contours"
+          >
+            {t.scene3d.overlayContours}
+          </button>
+          <button
+            type="button"
+            className={`dock-btn ${config.regenPulseActive ? 'active-emerald' : ''}`}
+            onClick={() => updateConfig('regenPulseActive', !config.regenPulseActive)}
+            data-testid="btn-dock-regen"
+          >
+            {t.scene3d.overlayRegen}
+          </button>
+        </div>
+
+        <div className="dock-spacer" />
+
+        <div className="dock-group">
+          <button
+            type="button"
+            className="dock-btn"
+            onClick={() => setZoomRequest((z) => ({ token: z.token + 1, factor: 0.85 }))}
+            aria-label="Zoom in (Ctrl + Wheel)"
+            title="Zoom in (Ctrl + Wheel)"
+            data-testid="btn-zoom-in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="dock-btn"
+            onClick={() => setZoomRequest((z) => ({ token: z.token + 1, factor: 1.18 }))}
+            aria-label="Zoom out (Ctrl + Wheel)"
+            title="Zoom out (Ctrl + Wheel)"
+            data-testid="btn-zoom-out"
+          >
+            -
+          </button>
+          <button
+            type="button"
+            className="dock-btn"
+            onClick={() => setIsPlaying((v) => !v)}
+            data-testid="btn-play-pause"
+          >
+            {isPlaying ? t.scene3d.btnPause : t.scene3d.btnPlay}
+          </button>
+          <button type="button" className="dock-btn" onClick={handleResetCamera} data-testid="btn-reset-cam">
+            {t.scene3d.btnResetCam}
+          </button>
         </div>
       </footer>
 
@@ -510,7 +704,7 @@ export function App() {
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>
       )}
-    </>
+    </div>
   );
 }
 

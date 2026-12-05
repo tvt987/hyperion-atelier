@@ -23,7 +23,7 @@ def test_health_endpoint_returns_200_and_metadata() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["service"] == "quake-seismic-physics"
-    assert body["version"] == "3.0.0"
+    assert body["version"] == "4.0.0"
     assert len(body["standards"]) >= 4
     assert body["timestamp_utc"].endswith("Z")
 
@@ -286,9 +286,30 @@ def test_openapi_and_docker_compose_yaml_valid_if_present() -> None:
             "/api/v1/simulate-rupture",
             "/api/v1/early-warning",
             "/api/v1/building-isolation",
+            "/api/v1/optimize-isolation",
             "/api/v1/export-quakeml",
         ):
             assert route in spec["paths"]
     if compose_path.exists():
         compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
         assert "services" in compose
+
+
+def test_optimize_isolation_endpoint_and_quakeml_sha256() -> None:
+    opt = client.post(
+        "/api/v1/optimize-isolation",
+        json={"pga_g": 0.35, "moment_magnitude": 7.31, "stories": 10, "max_moat_clearance_cm": 48.0},
+    )
+    assert opt.status_code == 200
+    body = opt.json()
+    assert 2.0 <= body["optimal_period_s"] <= 3.6
+    assert 0.12 <= body["optimal_damping_ratio"] <= 0.28
+    assert body["optimal_drift_reduction_pct"] >= 60.0
+    assert body["optimal_moat_clearance_cm"] <= 48.01
+    assert len(body["candidates"]) >= 10
+
+    bad = client.post("/api/v1/optimize-isolation", json={"max_moat_clearance_cm": 5.0})
+    assert bad.status_code == 422
+
+    exp = client.post("/api/v1/export-quakeml", json={}).json()
+    assert len(exp["quakeml_sha256"]) == 64

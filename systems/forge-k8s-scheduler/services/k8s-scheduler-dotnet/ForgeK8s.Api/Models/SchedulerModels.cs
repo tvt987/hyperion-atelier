@@ -299,6 +299,75 @@ public sealed record ExportManifestsResponse(
     string CombinedYaml
 );
 
+public sealed record PodDisruptionBudgetSpec(
+    string PdbName,
+    string WorkloadName,
+    int? MinAvailable = null,
+    int? MaxUnavailable = null
+);
+
+public sealed record PdbEvaluationItem(
+    string PdbName,
+    string WorkloadName,
+    int TotalReplicas,
+    int CurrentHealthy,
+    int EvictingOnNode,
+    int EffectiveMinAvailable,
+    int DisruptionsAllowed,
+    int RemainingHealthyAfterDrain,
+    bool QuorumSatisfied,
+    string Reason
+);
+
+public sealed record PodMigrationRoute(
+    string PodId,
+    string WorkloadName,
+    string FromNodeId,
+    string? ToNodeId,
+    int GpuCount,
+    MigProfile MigProfile,
+    bool Rescheduled,
+    string Reason
+);
+
+public sealed record ClusterStrandingMetrics(
+    int OccupiedNodes,
+    int TotalOccupiedGpuCapacity,
+    int AllocatedPhysicalGpus,
+    double EffectiveUsedGpus,
+    double StrandedGpuCapacity,
+    double MigPackingWasteGpus,
+    double ClusterUtilizationPct,
+    double StrandingRatio
+);
+
+public sealed record EvaluateNodeDrainRequest(
+    string? ScenarioId,
+    string TargetNodeId,
+    ScoringStrategy Strategy = ScoringStrategy.MostAllocated,
+    bool EnableGangScheduling = true,
+    bool EnableMigPacking = true,
+    bool EnforceNvLinkTopology = true,
+    IReadOnlyList<PodDisruptionBudgetSpec>? Pdbs = null,
+    IReadOnlyList<ClusterNodeSpec>? CustomNodes = null,
+    IReadOnlyList<WorkloadPodSpec>? CustomPods = null
+);
+
+public sealed record EvaluateNodeDrainResponse(
+    string ScenarioId,
+    string TargetNodeId,
+    bool DrainAllowed,
+    int PodsOnTargetNode,
+    int EvictedAndRescheduled,
+    int PdbBlockedPods,
+    int CapacityStrandedPods,
+    IReadOnlyList<PdbEvaluationItem> PdbChecks,
+    IReadOnlyList<PodMigrationRoute> MigrationRoutes,
+    ClusterStrandingMetrics BeforeStranding,
+    ClusterStrandingMetrics AfterStranding,
+    string SummaryReason
+);
+
 public sealed record HealthResponse(
     string Service,
     string Version,

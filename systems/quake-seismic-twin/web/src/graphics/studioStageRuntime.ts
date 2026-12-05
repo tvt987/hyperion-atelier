@@ -1,0 +1,808 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { DisposableRegistry } from './proceduralPbrFoundry';
+
+export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
+export type StageRenderMode = 'threejs' | 'webgl2-hybrid' | 'canvas2d-gpu';
+
+export interface TvtStageMetrics {
+  mode: StageRenderMode;
+  sceneHasEnvironment: boolean;
+  totalTriangles: number;
+  drawCalls: number;
+  activeCustomShaders: number;
+  pbrTextureCount: number;
+  hasShadows: boolean;
+  hasRaycast: boolean;
+  renderTier: RenderTier;
+  fpsRolling: number;
+  cpuFrameMs?: number;
+  disposed: boolean;
+}
+
+declare global {
+  interface Window {
+    __TVT_STAGE_METRICS__?: TvtStageMetrics;
+  }
+}
+
+export interface RenderTierProfile {
+  readonly tier: RenderTier;
+  readonly rendererString: string;
+  readonly vendorString: string;
+  readonly maxDpr: number;
+  readonly shadowMapSize: number;
+  readonly enableBloom: boolean;
+  readonly minFrameIntervalMs: number;
+  readonly shadowAutoUpdate: boolean;
+}
+
+const SOFTWARE_GPU_PATTERN =
+  /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
+
+export function detectRenderTier(
+  gl: WebGLRenderingContext | WebGL2RenderingContext | null,
+): RenderTierProfile {
+  let rendererString = 'unknown';
+  let vendorString = 'unknown';
+
+  if (gl) {
+    try {
+      const debugExt = gl.getExtension('WEBGL_debug_renderer_info');
+      if (debugExt) {
+        const rawRenderer = gl.getParameter(debugExt.UNMASKED_RENDERER_WEBGL);
+        const rawVendor = gl.getParameter(debugExt.UNMASKED_VENDOR_WEBGL);
+        if (typeof rawRenderer === 'string') rendererString = rawRenderer;
+        if (typeof rawVendor === 'string') vendorString = rawVendor;
+      } else {
+        const fallbackRenderer = gl.getParameter(gl.RENDERER);
+        const fallbackVendor = gl.getParameter(gl.VENDOR);
+        if (typeof fallbackRenderer === 'string') rendererString = fallbackRenderer;
+        if (typeof fallbackVendor === 'string') vendorString = fallbackVendor;
+      }
+    } catch {
+      // Defensive fallback if browser masks renderer info
+    }
+  }
+
+  const isSoftware =
+    !gl ||
+    SOFTWARE_GPU_PATTERN.test(rendererString) ||
+    SOFTWARE_GPU_PATTERN.test(vendorString);
+
+  if (isSoftware) {
+    return {
+      tier: 'balanced-swiftshader',
+      rendererString,
+      vendorString,
+      maxDpr: 1.0,
+      shadowMapSize: 512,
+      enableBloom: false,
+      minFrameIntervalMs: 110,
+      shadowAutoUpdate: false,
+    };
+  }
+
+  return {
+    tier: 'high-gpu',
+    rendererString,
+    vendorString,
+    maxDpr: 2,
+    shadowMapSize: 2048,
+    enableBloom: true,
+    minFrameIntervalMs: 0,
+    shadowAutoUpdate: true,
+  };
+}
+
+export interface StageScratchPool {
+  readonly vec3A: THREE.Vector3;
+  readonly vec3B: THREE.Vector3;
+  readonly vec3C: THREE.Vector3;
+  readonly vec3D: THREE.Vector3;
+  readonly vec2A: THREE.Vector2;
+  readonly vec2B: THREE.Vector2;
+  readonly mat4A: THREE.Matrix4;
+  readonly mat4B: THREE.Matrix4;
+  readonly quatA: THREE.Quaternion;
+  readonly colorA: THREE.Color;
+  readonly colorB: THREE.Color;
+  readonly raycaster: THREE.Raycaster;
+  readonly box3A: THREE.Box3;
+  readonly frustumA: THREE.Frustum;
+}
+
+export function createScratchPool(): StageScratchPool {
+  return {
+    vec3A: new THREE.Vector3(),
+    vec3B: new THREE.Vector3(),
+    vec3C: new THREE.Vector3(),
+    vec3D: new THREE.Vector3(),
+    vec2A: new THREE.Vector2(),
+    vec2B: new THREE.Vector2(),
+    mat4A: new THREE.Matrix4(),
+    mat4B: new THREE.Matrix4(),
+    quatA: new THREE.Quaternion(),
+    colorA: new THREE.Color(),
+    colorB: new THREE.Color(),
+    raycaster: new THREE.Raycaster(),
+    box3A: new THREE.Box3(),
+    frustumA: new THREE.Frustum(),
+  };
+}
+
+export function clampDeltaTime(rawDtSeconds: number, maxDt = 0.05): number {
+  if (!Number.isFinite(rawDtSeconds) || rawDtSeconds <= 0) {
+    return 0;
+  }
+  return rawDtSeconds > maxDt ? maxDt : rawDtSeconds;
+}
+
+export function dampFactor(speed: number, dt: number): number {
+  return 1 - Math.exp(-Math.max(0, speed) * Math.max(0, dt));
+}
+
+export function dampValue(current: number, target: number, speed: number, dt: number): number {
+  return current + (target - current) * dampFactor(speed, dt);
+}
+
+export function dampVector3(
+  current: THREE.Vector3,
+  target: THREE.Vector3,
+  speed: number,
+  dt: number,
+): THREE.Vector3 {
+  const alpha = dampFactor(speed, dt);
+  current.x += (target.x - current.x) * alpha;
+  current.y += (target.y - current.y) * alpha;
+  current.z += (target.z - current.z) * alpha;
+  return current;
+}
+
+export interface StagePostProcessor {
+  render(dt: number): void;
+  setSize(width: number, height: number): void;
+  dispose(): void;
+}
+
+export interface HalfResBloomOptions {
+  readonly strength?: number;
+  readonly radius?: number;
+  readonly threshold?: number;
+  readonly resolutionScale?: number;
+}
+
+export function createHalfResBloomPipeline(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  options: HalfResBloomOptions = {},
+): StagePostProcessor {
+  const scale = options.resolutionScale ?? 0.5;
+  const size = renderer.getSize(new THREE.Vector2());
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(Math.max(1, Math.floor(size.x * scale)), Math.max(1, Math.floor(size.y * scale))),
+    options.strength ?? 0.24,
+    options.radius ?? 0.42,
+    options.threshold ?? 1.08,
+  );
+  const outputPass = new OutputPass();
+
+  composer.addPass(renderPass);
+  composer.addPass(bloomPass);
+  composer.addPass(outputPass);
+
+  return {
+    render(dt: number): void {
+      composer.render(dt);
+    },
+    setSize(width: number, height: number): void {
+      composer.setSize(width, height);
+      bloomPass.resolution.set(
+        Math.max(1, Math.floor(width * scale)),
+        Math.max(1, Math.floor(height * scale)),
+      );
+    },
+    dispose(): void {
+      bloomPass.dispose();
+      outputPass.dispose();
+      composer.dispose();
+    },
+  };
+}
+
+interface TelemetryInspectOptions {
+  readonly hasRaycast: boolean;
+  readonly renderTier: RenderTier;
+  readonly fpsRolling: number;
+  readonly cpuFrameMs: number;
+  readonly disposed: boolean;
+  readonly mode?: StageRenderMode;
+}
+
+const PBR_TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'bumpMap',
+  'emissiveMap',
+  'aoMap',
+  'clearcoatNormalMap',
+  'clearcoatRoughnessMap',
+  'sheenColorMap',
+  'transmissionMap',
+] as const;
+
+function countGeometryTriangles(geo: THREE.BufferGeometry): number {
+  const index = geo.getIndex();
+  if (index) {
+    return Math.floor(index.count / 3);
+  }
+  const pos = geo.getAttribute('position');
+  return pos ? Math.floor(pos.count / 3) : 0;
+}
+
+export function inspectSceneTelemetry(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  options: TelemetryInspectOptions,
+): TvtStageMetrics {
+  const uniqueShaders = new Set<string>();
+  const uniqueTextures = new Set<string>();
+  let walkedTriangles = 0;
+  let sceneHasShadowCaster = false;
+
+  if (scene.environment instanceof THREE.Texture) {
+    uniqueTextures.add(scene.environment.uuid);
+  }
+
+  scene.traverse((obj) => {
+    if (!obj.visible) {
+      return;
+    }
+
+    if (obj instanceof THREE.Light && obj.castShadow) {
+      sceneHasShadowCaster = true;
+    }
+
+    if (obj instanceof THREE.Mesh) {
+      if (obj.castShadow || obj.receiveShadow) {
+        sceneHasShadowCaster = true;
+      }
+
+      const geoTris = countGeometryTriangles(obj.geometry);
+      if (obj instanceof THREE.InstancedMesh) {
+        walkedTriangles += geoTris * obj.count;
+      } else {
+        walkedTriangles += geoTris;
+      }
+
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        if (mat instanceof THREE.ShaderMaterial || Boolean(mat.userData?.tvtCustomShader)) {
+          const tag =
+            typeof mat.userData?.tvtCustomShader === 'string'
+              ? mat.userData.tvtCustomShader
+              : mat.uuid;
+          uniqueShaders.add(tag);
+          if (mat instanceof THREE.ShaderMaterial) {
+            for (const u of Object.values(mat.uniforms)) {
+              if (u && u.value instanceof THREE.Texture) {
+                uniqueTextures.add(u.value.uuid);
+              }
+            }
+          }
+        }
+
+        const record = mat as unknown as Record<string, unknown>;
+        for (const slot of PBR_TEXTURE_SLOTS) {
+          const tex = record[slot];
+          if (tex instanceof THREE.Texture) {
+            uniqueTextures.add(tex.uuid);
+          }
+        }
+      }
+    }
+  });
+
+  const infoTriangles = renderer.info.render.triangles;
+  const infoCalls = renderer.info.render.calls;
+
+  return {
+    mode: options.mode ?? 'threejs',
+    sceneHasEnvironment: scene.environment !== null && scene.environment !== undefined,
+    totalTriangles: infoTriangles > 0 ? infoTriangles : walkedTriangles,
+    drawCalls: infoCalls,
+    activeCustomShaders: uniqueShaders.size,
+    pbrTextureCount: uniqueTextures.size,
+    hasShadows: renderer.shadowMap.enabled && sceneHasShadowCaster,
+    hasRaycast: options.hasRaycast,
+    renderTier: options.renderTier,
+    fpsRolling: Math.round(options.fpsRolling * 10) / 10,
+    cpuFrameMs: Math.round(options.cpuFrameMs * 10) / 10,
+    disposed: options.disposed,
+  };
+}
+
+export function publishStageMetrics(metrics: TvtStageMetrics): void {
+  if (typeof window !== 'undefined') {
+    window.__TVT_STAGE_METRICS__ = metrics;
+  }
+}
+
+export function publishNon3DStageMetrics(
+  partial: Partial<TvtStageMetrics> & {
+    readonly mode: 'webgl2-hybrid' | 'canvas2d-gpu';
+    readonly drawCalls: number;
+    readonly fpsRolling: number;
+  },
+): TvtStageMetrics {
+  const metrics: TvtStageMetrics = {
+    mode: partial.mode,
+    sceneHasEnvironment: partial.sceneHasEnvironment ?? false,
+    totalTriangles: partial.totalTriangles ?? 0,
+    drawCalls: partial.drawCalls,
+    activeCustomShaders: partial.activeCustomShaders ?? (partial.mode === 'webgl2-hybrid' ? 1 : 0),
+    pbrTextureCount: partial.pbrTextureCount ?? 0,
+    hasShadows: partial.hasShadows ?? false,
+    hasRaycast: partial.hasRaycast ?? true,
+    renderTier: partial.renderTier ?? 'high-gpu',
+    fpsRolling: Math.round(partial.fpsRolling * 10) / 10,
+    disposed: partial.disposed ?? false,
+  };
+  publishStageMetrics(metrics);
+  return metrics;
+}
+
+export interface StudioStageRuntimeOptions {
+  readonly container: HTMLElement;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  readonly renderer?: THREE.WebGLRenderer;
+  readonly hasRaycast?: boolean;
+  readonly enablePostBloomOnHighGpu?: boolean;
+  readonly bloomOptions?: HalfResBloomOptions;
+  readonly swiftshaderMinFrameIntervalMs?: number;
+  readonly swiftshaderMaxDpr?: number;
+  readonly mode?: StageRenderMode;
+  readonly antialias?: boolean;
+  readonly alpha?: boolean;
+  readonly preserveDrawingBuffer?: boolean;
+  readonly onResize?: (width: number, height: number, dpr: number) => void;
+  readonly onTelemetry?: (metrics: TvtStageMetrics) => void;
+}
+
+export type StageFrameCallback = (
+  dt: number,
+  elapsedSec: number,
+  scratch: StageScratchPool,
+) => void;
+
+export class StudioStageRuntime {
+  public readonly container: HTMLElement;
+  public readonly scene: THREE.Scene;
+  public readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  public readonly renderer: THREE.WebGLRenderer;
+  public readonly tierProfile: RenderTierProfile;
+  public readonly registry = new DisposableRegistry();
+  public readonly scratch: StageScratchPool = createScratchPool();
+
+  private readonly ownsRenderer: boolean;
+  private readonly mode: StageRenderMode;
+  private readonly swiftshaderMinFrameIntervalMs: number;
+  private readonly swiftshaderMaxDpr: number;
+  private readonly onResizeCallback?: (width: number, height: number, dpr: number) => void;
+  private readonly onTelemetryCallback?: (metrics: TvtStageMetrics) => void;
+  private postProcessor: StagePostProcessor | null = null;
+  private activeTier: RenderTier;
+  private hasRaycast: boolean;
+  private rafId: number | null = null;
+  private frameCallback: StageFrameCallback | null = null;
+  private lastTimestampMs = 0;
+  private lastRenderMs = 0;
+  private elapsedSec = 0;
+  private frameCounter = 0;
+  private fpsEma = 60;
+  private cpuFrameMsEma = 2.4;
+  private frameIntervalMsEma = 16.6;
+  private slowFrameStreak = 0;
+  private isDocumentHidden = false;
+  private isInViewport = true;
+  private isDisposed = false;
+  private resizeObserver: ResizeObserver | null = null;
+  private intersectionObserver: IntersectionObserver | null = null;
+  private swTimerId: number | null = null;
+  private gl2: WebGL2RenderingContext | null = null;
+  private pendingFence: WebGLSync | null = null;
+  private fenceDeferCount = 0;
+
+  public constructor(options: StudioStageRuntimeOptions) {
+    this.container = options.container;
+    this.scene = options.scene;
+    this.camera = options.camera;
+    this.hasRaycast = options.hasRaycast ?? true;
+    this.mode = options.mode ?? 'threejs';
+    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 110;
+    this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 1.0;
+    this.onResizeCallback = options.onResize;
+    this.onTelemetryCallback = options.onTelemetry;
+
+    if (options.renderer) {
+      this.renderer = options.renderer;
+      this.ownsRenderer = false;
+    } else {
+      this.renderer = new THREE.WebGLRenderer({
+        antialias: options.antialias ?? true,
+        alpha: options.alpha ?? false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
+      });
+      this.ownsRenderer = true;
+    }
+
+    const gl = this.renderer.getContext();
+    this.tierProfile = detectRenderTier(gl);
+    this.activeTier = this.tierProfile.tier;
+    if (
+      typeof WebGL2RenderingContext !== 'undefined' &&
+      gl instanceof WebGL2RenderingContext &&
+      typeof gl.fenceSync === 'function'
+    ) {
+      this.gl2 = gl;
+    }
+
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type =
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+    this.renderer.shadowMap.needsUpdate = true;
+
+    const canvas = this.renderer.domElement;
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    if (!canvas.parentElement) {
+      this.container.replaceChildren(canvas);
+    }
+
+    if (this.activeTier === 'high-gpu' && options.enablePostBloomOnHighGpu === true) {
+      this.postProcessor = createHalfResBloomPipeline(
+        this.renderer,
+        this.scene,
+        this.camera,
+        options.bloomOptions,
+      );
+    }
+
+    this.resize();
+    this.attachLifecycleObservers();
+  }
+
+  public setHasRaycast(enabled: boolean): void {
+    this.hasRaycast = enabled;
+  }
+
+  public get renderTier(): RenderTier {
+    return this.activeTier;
+  }
+
+  public getCpuFrameMs(): number {
+    return this.cpuFrameMsEma;
+  }
+
+  public invalidateShadows(): void {
+    if (this.isDisposed) return;
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  public resize(): void {
+    if (this.isDisposed) return;
+    const rect = this.container.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width || this.container.clientWidth || 1280));
+    const height = Math.max(1, Math.floor(rect.height || this.container.clientHeight || 720));
+    const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const dpr =
+      this.activeTier === 'high-gpu'
+        ? Math.min(nativeDpr, this.tierProfile.maxDpr)
+        : Math.min(nativeDpr, this.swiftshaderMaxDpr);
+
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(width, height, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.invalidateShadows();
+
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+    }
+
+    if (this.postProcessor) {
+      this.postProcessor.setSize(width, height);
+    }
+
+    this.onResizeCallback?.(width, height, dpr);
+  }
+
+  public start(onFrame: StageFrameCallback): void {
+    if (this.isDisposed) return;
+    this.frameCallback = onFrame;
+    this.lastTimestampMs = performance.now();
+    this.scheduleNextFrame();
+  }
+
+  public renderSingleFrame(dt = 0.016): TvtStageMetrics {
+    if (this.isDisposed) {
+      return this.publishTelemetrySnapshot();
+    }
+    const clamped = clampDeltaTime(dt);
+    this.elapsedSec += clamped;
+    const workStart = performance.now();
+    this.frameCallback?.(clamped, this.elapsedSec, this.scratch);
+    if (this.postProcessor) {
+      this.postProcessor.render(clamped);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    const workMs = Math.max(0.1, performance.now() - workStart);
+    this.cpuFrameMsEma = this.cpuFrameMsEma * 0.8 + workMs * 0.2;
+    return this.publishTelemetrySnapshot();
+  }
+
+  public publishTelemetrySnapshot(): TvtStageMetrics {
+    const metrics = inspectSceneTelemetry(this.scene, this.renderer, {
+      hasRaycast: this.hasRaycast,
+      renderTier: this.activeTier,
+      fpsRolling: this.fpsEma,
+      cpuFrameMs: this.cpuFrameMsEma,
+      disposed: this.isDisposed,
+      mode: this.mode,
+    });
+    publishStageMetrics(metrics);
+    this.onTelemetryCallback?.(metrics);
+    return metrics;
+  }
+
+  private readonly handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined') return;
+    this.isDocumentHidden = document.hidden;
+    if (!this.isDocumentHidden && this.isInViewport && this.frameCallback && this.rafId === null) {
+      this.lastTimestampMs = performance.now();
+      this.scheduleNextFrame();
+    }
+  };
+
+  private attachLifecycleObservers(): void {
+    if (typeof document !== 'undefined') {
+      this.isDocumentHidden = document.hidden;
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.resize();
+      });
+      this.resizeObserver.observe(this.container);
+    }
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          this.isInViewport = entry.isIntersecting;
+          if (this.isInViewport && !this.isDocumentHidden && this.frameCallback && this.rafId === null) {
+            this.lastTimestampMs = performance.now();
+            this.scheduleNextFrame();
+          }
+        },
+        { threshold: 0.05 },
+      );
+      this.intersectionObserver.observe(this.container);
+    }
+  }
+
+  private scheduleNextFrame(delayOverrideMs?: number): void {
+    if (this.isDisposed || this.rafId !== null || this.swTimerId !== null) return;
+    if (this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 2) {
+      const waitMs = delayOverrideMs ?? this.swiftshaderMinFrameIntervalMs;
+      this.swTimerId = window.setTimeout(() => {
+        this.swTimerId = null;
+        if (!this.isDisposed && !this.isDocumentHidden && this.isInViewport && this.rafId === null) {
+          this.rafId = requestAnimationFrame(this.tick);
+        }
+      }, waitMs);
+      return;
+    }
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  private pollSwiftShaderFenceReady(): boolean {
+    const gl2 = this.gl2;
+    if (!gl2 || !this.pendingFence) return true;
+    const status = gl2.clientWaitSync(this.pendingFence, 0, 0);
+    if (status === gl2.ALREADY_SIGNALED || status === gl2.CONDITION_SATISFIED) {
+      gl2.deleteSync(this.pendingFence);
+      this.pendingFence = null;
+      this.fenceDeferCount = 0;
+      return true;
+    }
+    if (status === gl2.WAIT_FAILED || this.fenceDeferCount >= 8) {
+      gl2.deleteSync(this.pendingFence);
+      this.pendingFence = null;
+      this.fenceDeferCount = 0;
+      return true;
+    }
+    this.fenceDeferCount += 1;
+    return false;
+  }
+
+  private readonly tick = (nowMs: number): void => {
+    this.rafId = null;
+    if (this.isDisposed) return;
+
+    if (this.isDocumentHidden || !this.isInViewport) {
+      return;
+    }
+
+    if (this.activeTier === 'balanced-swiftshader') {
+      // Non-blocking WebGL2 fenceSync backpressure: never stack >1 rasterizing frame
+      // into Chromium's async SwiftShader GPU queue (prevents 25s screenshot stalls).
+      if (!this.pollSwiftShaderFenceReady()) {
+        this.scheduleNextFrame(60);
+        return;
+      }
+      if (
+        this.frameCounter > 0 &&
+        nowMs - this.lastRenderMs < this.swiftshaderMinFrameIntervalMs
+      ) {
+        this.scheduleNextFrame();
+        return;
+      }
+    }
+
+    const rawDtMs = nowMs - this.lastTimestampMs;
+    this.lastTimestampMs = nowMs;
+    this.lastRenderMs = nowMs;
+    const rawDtSec = rawDtMs * 0.001;
+    const dt = clampDeltaTime(rawDtSec, 0.05);
+    this.elapsedSec += dt;
+
+    const workStartMs = performance.now();
+    this.frameCallback?.(dt, this.elapsedSec, this.scratch);
+
+    if (this.postProcessor) {
+      this.postProcessor.render(dt);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+    if (this.activeTier === 'balanced-swiftshader' && this.gl2) {
+      if (this.pendingFence) {
+        this.gl2.deleteSync(this.pendingFence);
+      }
+      this.pendingFence = this.gl2.fenceSync(this.gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      this.gl2.flush();
+    }
+    const workMs = Math.max(0.1, performance.now() - workStartMs);
+    // Exclude one-time WebGL shader-compilation warmup frame 0 from steady-state EMA
+    if (this.frameCounter >= 1) {
+      this.cpuFrameMsEma =
+        this.frameCounter === 1 ? workMs : this.cpuFrameMsEma * 0.85 + workMs * 0.15;
+    }
+
+    if (this.activeTier === 'balanced-swiftshader') {
+      const syntheticCapFps = Math.min(60, 1000 / Math.max(this.cpuFrameMsEma, 16.6));
+      this.fpsEma = this.frameCounter <= 1 ? syntheticCapFps : this.fpsEma * 0.8 + syntheticCapFps * 0.2;
+    } else if (rawDtMs > 0.5 && rawDtMs < 1000) {
+      this.frameIntervalMsEma = this.frameIntervalMsEma * 0.9 + rawDtMs * 0.1;
+      const instantFps = Math.min(60, 1000 / Math.max(this.frameIntervalMsEma, 1));
+      this.fpsEma = this.fpsEma * 0.85 + instantFps * 0.15;
+
+      if (this.frameIntervalMsEma > 45) {
+        this.slowFrameStreak += 1;
+        if (this.slowFrameStreak >= 24) {
+          this.activeTier = 'balanced-swiftshader';
+          this.renderer.shadowMap.type = THREE.PCFShadowMap;
+          this.renderer.shadowMap.autoUpdate = false;
+          this.renderer.shadowMap.needsUpdate = true;
+          if (this.postProcessor) {
+            this.postProcessor.dispose();
+            this.postProcessor = null;
+          }
+          this.resize();
+        }
+      } else {
+        this.slowFrameStreak = 0;
+      }
+    }
+
+    this.frameCounter += 1;
+    if (
+      this.frameCounter === 1 ||
+      this.frameCounter === 3 ||
+      this.frameCounter === 5 ||
+      this.frameCounter % 12 === 0
+    ) {
+      this.publishTelemetrySnapshot();
+    }
+
+    this.scheduleNextFrame();
+  };
+
+  public dispose(): void {
+    if (this.isDisposed) return;
+    this.isDisposed = true;
+
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.swTimerId !== null) {
+      window.clearTimeout(this.swTimerId);
+      this.swTimerId = null;
+    }
+    if (this.gl2 && this.pendingFence) {
+      this.gl2.deleteSync(this.pendingFence);
+      this.pendingFence = null;
+    }
+    this.gl2 = null;
+
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.intersectionObserver?.disconnect();
+    this.intersectionObserver = null;
+
+    this.postProcessor?.dispose();
+    this.postProcessor = null;
+
+    this.registry.disposeAll();
+
+    this.scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
+        obj.geometry?.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          const record = mat as unknown as Record<string, unknown>;
+          for (const slot of PBR_TEXTURE_SLOTS) {
+            const tex = record[slot];
+            if (tex instanceof THREE.Texture) {
+              tex.dispose();
+            }
+          }
+          if (mat instanceof THREE.ShaderMaterial) {
+            for (const u of Object.values(mat.uniforms)) {
+              if (u && u.value instanceof THREE.Texture) {
+                u.value.dispose();
+              }
+            }
+          }
+          mat.dispose();
+        }
+      }
+    });
+
+    if (this.ownsRenderer) {
+      this.renderer.dispose();
+      const dom = this.renderer.domElement;
+      if (dom.parentElement === this.container) {
+        this.container.removeChild(dom);
+      }
+    }
+
+    this.publishTelemetrySnapshot();
+  }
+}

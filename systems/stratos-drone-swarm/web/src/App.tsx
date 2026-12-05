@@ -1,21 +1,42 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import type { AlpineAtmospherePreset } from './graphics/stratosShaders';
 import { DEFAULT_SIM_REQUEST, runSwarmSimulation } from './engine/swarmPhysics';
-import type { CameraPreset, Language, SwarmSimulationRequest, TabId } from './engine/types';
+import type {
+  CameraPreset,
+  FormationType,
+  Language,
+  SwarmSimulationRequest,
+  Vec3,
+} from './engine/types';
 import { TRANSLATIONS } from './i18n/translations';
 
-const AirspaceSwarmTab = lazy(() => import('./components/AirspaceSwarmTab'));
-const OrcaUwbSlamTab = lazy(() => import('./components/OrcaUwbSlamTab'));
-const AntiJammingConsensusTab = lazy(() => import('./components/AntiJammingConsensusTab'));
-const MavlinkExportTab = lazy(() => import('./components/MavlinkExportTab'));
+const TacticalAirspaceScene = lazy(() => import('./components/TacticalAirspaceScene'));
+const WorkbenchDeepLabs = lazy(() => import('./components/WorkbenchDeepLabs'));
+
+const FORMATIONS: readonly FormationType[] = [
+  'v_wedge',
+  'geodesic_dome',
+  'search_grid',
+  'orbit_ring',
+];
+
+const JAM_SECTORS: ReadonlyArray<{ id: 'center' | 'east' | 'apex'; x: number; y: number; z: number }> = [
+  { id: 'center', x: 0, y: 36, z: 0 },
+  { id: 'east', x: 12, y: 38, z: 4 },
+  { id: 'apex', x: 2, y: 40, z: -26 },
+];
 
 export default function App() {
   const [lang, setLang] = useState<Language>('en');
-  const [activeTab, setActiveTab] = useState<TabId>('airspace');
   const [config, setConfig] = useState<SwarmSimulationRequest>(DEFAULT_SIM_REQUEST);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('AIRSPACE');
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('CANYON_HERO');
+  const [atmospherePreset, setAtmospherePreset] = useState<AlpineAtmospherePreset>('predawn');
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [liveMotion, setLiveMotion] = useState<boolean>(true);
   const [showUwbLinks, setShowUwbLinks] = useState<boolean>(true);
+  const [showLidarAndWind, setShowLidarAndWind] = useState<boolean>(true);
+  const [vioCutawayActive, setVioCutawayActive] = useState<boolean>(false);
+  const [selectedDroneIdx, setSelectedDroneIdx] = useState<number | null>(null);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const t = TRANSLATIONS[lang];
@@ -36,18 +57,18 @@ export default function App() {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       if (event.key === '1') {
-        setActiveTab('airspace');
+        setCameraPreset('CANYON_HERO');
       } else if (event.key === '2') {
-        setActiveTab('orca-slam');
+        setCameraPreset('CHASE');
       } else if (event.key === '3') {
-        setActiveTab('consensus');
+        setCameraPreset('JAMMER_MACRO');
       } else if (event.key === '4') {
-        setActiveTab('mavlink');
+        setCameraPreset('TOP_DOWN');
       } else if (event.code === 'Space' || event.key === ' ') {
         event.preventDefault();
         setLiveMotion((v) => !v);
       } else if (event.key === 'r' || event.key === 'R') {
-        setCameraPreset('AIRSPACE');
+        setCameraPreset('CANYON_HERO');
         setCameraResetSignal((n) => n + 1);
       } else if (event.key === 'l' || event.key === 'L') {
         setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
@@ -56,6 +77,7 @@ export default function App() {
         setShowShortcuts((prev) => !prev);
       } else if (event.key === 'Escape') {
         setShowShortcuts(false);
+        setSelectedDroneIdx(null);
       }
     };
 
@@ -78,59 +100,94 @@ export default function App() {
     }));
   };
 
-  const handleReseed = () => {
-    setConfig((prev) => ({ ...prev, seed: ((prev.seed * 1103 + 7919) % 899999) + 10000 }));
-  };
-
-  const handleInjectPeakAttack = () => {
+  const handleRepositionJammer = (center: Vec3) => {
     setConfig((prev) => ({
       ...prev,
-      byzantine_count: Math.min(Math.max(3, prev.byzantine_count), Math.floor((prev.drone_count - 1) / 3)),
       jamming: {
         ...prev.jamming,
         enabled: true,
-        center: { x: 4, y: 40, z: -4 },
-        radius_m: 30,
+        center,
+      },
+    }));
+  };
+
+  const handleToggleDroneByzantine = (droneIdx: number) => {
+    setSelectedDroneIdx(droneIdx);
+    setConfig((prev) => {
+      const current = new Set(prev.forced_byzantine_indices ?? []);
+      if (current.has(droneIdx)) {
+        current.delete(droneIdx);
+      } else {
+        current.add(droneIdx);
+      }
+      return {
+        ...prev,
+        forced_byzantine_indices: Array.from(current).sort((a, b) => a - b),
+      };
+    });
+  };
+
+  const handleReseed = () => {
+    setConfig((prev) => ({
+      ...prev,
+      forced_byzantine_indices: [],
+      seed: ((prev.seed * 1103 + 7919) % 899999) + 10000,
+    }));
+  };
+
+  const handleInjectPeakAttack = () => {
+    setVioCutawayActive(true);
+    setConfig((prev) => ({
+      ...prev,
+      byzantine_count: Math.min(
+        Math.max(4, prev.byzantine_count),
+        Math.floor((prev.drone_count - 1) / 3),
+      ),
+      jamming: {
+        ...prev.jamming,
+        enabled: true,
+        center: { x: 4, y: 38, z: -4 },
+        radius_m: 32,
         power_dbm: 54,
         activation_step: 8,
       },
     }));
   };
 
-  const tabs: Array<{ id: TabId; label: string }> = [
-    { id: 'airspace', label: t.tabs.airspace },
-    { id: 'orca-slam', label: t.tabs.orcaSlam },
-    { id: 'consensus', label: t.tabs.consensus },
-    { id: 'mavlink', label: t.tabs.mavlink },
-  ];
+  const activeSector =
+    Math.abs(config.jamming.center.x) < 2 && Math.abs(config.jamming.center.z) < 2
+      ? 'center'
+      : config.jamming.center.z < -15
+        ? 'apex'
+        : 'east';
+
+  const analytics = simulation.analytics;
 
   return (
     <div className="stratos-shell">
+      {/* Compact <= 50px Tactical Olive-Charcoal Masthead */}
       <header className="tactical-header">
         <div className="brand-cluster">
           <div className="brand-emblem" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
-              <circle cx="32" cy="32" r="24" stroke="#22C55E" strokeOpacity="0.45" strokeWidth="2.5" />
-              <path d="M18 18 L46 46 M46 18 L18 46" stroke="#E2E8F0" strokeWidth="3.2" strokeLinecap="round" />
-              <circle cx="18" cy="18" r="6" stroke="#22C55E" strokeWidth="2.6" />
-              <circle cx="46" cy="18" r="6" stroke="#06B6D4" strokeWidth="2.6" />
-              <circle cx="18" cy="46" r="6" stroke="#06B6D4" strokeWidth="2.6" />
-              <circle cx="46" cy="46" r="6" stroke="#22C55E" strokeWidth="2.6" />
-              <polygon points="32,24 38,32 32,40 26,32" fill="#22C55E" />
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="24" stroke="#34D399" strokeOpacity="0.55" strokeWidth="2.5" />
+              <path d="M16 20 L48 44 M48 20 L16 44" stroke="#EDF3EE" strokeWidth="3.2" strokeLinecap="round" />
+              <circle cx="16" cy="20" r="5.5" stroke="#34D399" strokeWidth="2.4" />
+              <circle cx="48" cy="20" r="5.5" stroke="#38BDF8" strokeWidth="2.4" />
+              <circle cx="16" cy="44" r="5.5" stroke="#38BDF8" strokeWidth="2.4" />
+              <circle cx="48" cy="44" r="5.5" stroke="#34D399" strokeWidth="2.4" />
+              <polygon points="32,23 38,32 32,41 26,32" fill="#34D399" />
             </svg>
           </div>
-          <div className="brand-meta">
-            <div className="brand-kicker">
-              <span>{t.appCode}</span>
-              <span className="engine-pill">{t.engineBadge}</span>
-            </div>
+          <div className="brand-inline">
+            <span className="brand-code">{t.appCode}</span>
             <h1 className="brand-title">{t.appTitle}</h1>
-            <p className="brand-subtitle">{t.appSubtitle}</p>
+            <span className="engine-pill">{t.engineBadge}</span>
           </div>
         </div>
 
         <div className="header-right">
-          <div className="live-strip" aria-label="Live Status Telemetry">
+          <div className="live-strip" aria-label="Live C2 Telemetry">
             <div className="strip-chip">
               <span className="strip-label">{t.statusBar.fleet}</span>
               <span className="strip-val cyan">{simulation.drone_count} UAV</span>
@@ -144,6 +201,12 @@ export default function App() {
             <div className="strip-chip">
               <span className="strip-label">{t.statusBar.uwbRmse}</span>
               <span className="strip-val cyan">{simulation.uwb_slam_rmse_final_cm.toFixed(1)}cm</span>
+            </div>
+            <div className="strip-chip">
+              <span className="strip-label">{t.statusBar.lambda2}</span>
+              <span className={`strip-val ${analytics.mesh_connected ? 'lime' : 'red'}`}>
+                {analytics.algebraic_connectivity_lambda2.toFixed(2)}
+              </span>
             </div>
             <div className="strip-chip">
               <span className="strip-label">{t.statusBar.quorum}</span>
@@ -183,50 +246,269 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="tab-rail" role="tablist" aria-label="Swarm Telemetry Modules">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+      <main className="stratos-main">
+        {/* Hero Above-the-Fold Persistent 3D Alpine Canyon Stage (>= 64% x 600px) + C2 Deck */}
+        <section className="airspace-layout" aria-label="3D Alpine Canyon Swarm Airspace">
+          <Suspense
+            fallback={<div className="loading-panel">INITIALIZING 3D ALPINE CANYON ENGINE...</div>}
           >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
-
-      <main>
-        <Suspense fallback={<div className="loading-panel">LOADING TACTICAL MODULE...</div>}>
-          {activeTab === 'airspace' && (
-            <AirspaceSwarmTab
-              config={config}
-              simulation={simulation}
-              cameraPreset={cameraPreset}
-              cameraResetSignal={cameraResetSignal}
+            <TacticalAirspaceScene
+              drones={simulation.drones}
+              uwbLinks={simulation.uwb_links}
+              formation={config.formation}
+              jamming={config.jamming}
+              safetyRadiusM={config.safety_radius_m}
+              uwbRangeM={config.uwb_range_m}
               liveMotion={liveMotion}
               showUwbLinks={showUwbLinks}
+              showLidarAndWind={showLidarAndWind}
+              vioCutawayActive={vioCutawayActive}
+              atmospherePreset={atmospherePreset}
+              cameraPreset={cameraPreset}
+              selectedDroneIdx={selectedDroneIdx}
+              cameraResetSignal={cameraResetSignal}
               onCameraPresetChange={setCameraPreset}
-              onLiveMotionToggle={() => setLiveMotion((v) => !v)}
-              onUwbLinksToggle={() => setShowUwbLinks((v) => !v)}
-              onConfigPatch={handleConfigPatch}
-              onJammingPatch={handleJammingPatch}
-              onReseed={handleReseed}
+              onAtmosphereChange={setAtmospherePreset}
+              onVioCutawayToggle={() => setVioCutawayActive((v) => !v)}
+              onRepositionJammer={handleRepositionJammer}
+              onToggleDroneByzantine={handleToggleDroneByzantine}
               t={t}
             />
-          )}
-          {activeTab === 'orca-slam' && <OrcaUwbSlamTab simulation={simulation} t={t} />}
-          {activeTab === 'consensus' && (
-            <AntiJammingConsensusTab
-              config={config}
-              simulation={simulation}
-              onInjectPeakAttack={handleInjectPeakAttack}
-              t={t}
-            />
-          )}
-          {activeTab === 'mavlink' && <MavlinkExportTab config={config} t={t} />}
+          </Suspense>
+
+          {/* Tactical Olive-Charcoal C2 Control Deck (Zero-Ellipsis EN & VI) */}
+          <aside className="tactical-card control-deck" aria-label={t.controls.missionDeck}>
+            <div className="card-heading" style={{ marginBottom: 0 }}>
+              <h2 className="card-title">{t.controls.missionDeck}</h2>
+              <span className={`badge ${config.jamming.enabled ? 'red' : 'lime'}`}>
+                {config.jamming.enabled ? t.controls.jammingActive : t.controls.jammingStandby}
+              </span>
+            </div>
+
+            <div className="control-section">
+              <div className="control-label-row">
+                <span>{t.controls.formationHeading}</span>
+                <span className="control-val">{t.formations[config.formation].short}</span>
+              </div>
+              <div className="formation-grid">
+                {FORMATIONS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`formation-btn ${config.formation === f ? 'active' : ''}`}
+                    onClick={() => handleConfigPatch({ formation: f })}
+                  >
+                    <span className="formation-code">{t.formations[f].short}</span>
+                    <span className="formation-name">{t.formations[f].label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="formation-desc">{t.formations[config.formation].role}</p>
+            </div>
+
+            <div className="slider-pair">
+              <div className="control-section">
+                <div className="control-label-row">
+                  <label htmlFor="fleet-slider">{t.controls.fleetSize}</label>
+                  <span className="control-val">{config.drone_count}</span>
+                </div>
+                <input
+                  id="fleet-slider"
+                  type="range"
+                  min={16}
+                  max={64}
+                  step={4}
+                  value={config.drone_count}
+                  onChange={(e) => {
+                    const count = Number(e.target.value);
+                    handleConfigPatch({
+                      drone_count: count,
+                      byzantine_count: Math.min(config.byzantine_count, Math.floor((count - 1) / 3)),
+                    });
+                  }}
+                  className="tac-slider"
+                />
+              </div>
+
+              <div className="control-section">
+                <div className="control-label-row">
+                  <label htmlFor="safety-slider">{t.controls.safetyEnvelope}</label>
+                  <span className="control-val">{config.safety_radius_m.toFixed(1)}m</span>
+                </div>
+                <input
+                  id="safety-slider"
+                  type="range"
+                  min={2.5}
+                  max={7.5}
+                  step={0.1}
+                  value={config.safety_radius_m}
+                  onChange={(e) => handleConfigPatch({ safety_radius_m: Number(e.target.value) })}
+                  className="tac-slider"
+                />
+              </div>
+            </div>
+
+            <div className="control-section">
+              <div className="control-label-row">
+                <span>{t.controls.rfJammingDome}</span>
+                <span className={`control-val ${config.jamming.enabled ? 'crimson-txt' : 'emerald-txt'}`}>
+                  {config.jamming.power_dbm.toFixed(0)} dBm / {config.jamming.radius_m.toFixed(0)}m
+                </span>
+              </div>
+              <div className="toggle-row">
+                <button
+                  type="button"
+                  className={`tac-btn ${config.jamming.enabled ? 'red' : 'lime'}`}
+                  onClick={() => handleJammingPatch({ enabled: !config.jamming.enabled })}
+                >
+                  {config.jamming.enabled ? t.controls.jammingActive : t.controls.jammingStandby}
+                </button>
+                <button
+                  type="button"
+                  className={`tac-btn ${showUwbLinks ? 'cyan' : ''}`}
+                  onClick={() => setShowUwbLinks((v) => !v)}
+                >
+                  {t.controls.uwbLinksToggle}
+                </button>
+                <button
+                  type="button"
+                  className={`tac-btn ${showLidarAndWind ? 'lime' : ''}`}
+                  onClick={() => setShowLidarAndWind((v) => !v)}
+                >
+                  {t.controls.lidarWindToggle}
+                </button>
+              </div>
+            </div>
+
+            <div className="slider-pair">
+              <div className="control-section">
+                <div className="control-label-row">
+                  <label htmlFor="jam-power-slider">{t.controls.jammerPower}</label>
+                  <span className="control-val">{config.jamming.power_dbm.toFixed(0)} dBm</span>
+                </div>
+                <input
+                  id="jam-power-slider"
+                  type="range"
+                  min={24}
+                  max={60}
+                  step={2}
+                  value={config.jamming.power_dbm}
+                  onChange={(e) => handleJammingPatch({ power_dbm: Number(e.target.value) })}
+                  className="tac-slider"
+                />
+              </div>
+
+              <div className="control-section">
+                <div className="control-label-row">
+                  <label htmlFor="jam-radius-slider">{t.controls.jammerRadius}</label>
+                  <span className="control-val">{config.jamming.radius_m.toFixed(0)}m</span>
+                </div>
+                <input
+                  id="jam-radius-slider"
+                  type="range"
+                  min={14}
+                  max={42}
+                  step={2}
+                  value={config.jamming.radius_m}
+                  onChange={(e) => handleJammingPatch({ radius_m: Number(e.target.value) })}
+                  className="tac-slider"
+                />
+              </div>
+            </div>
+
+            <div className="control-section">
+              <div className="control-label-row">
+                <span>{t.controls.jammerSector}</span>
+                <span className="control-val">
+                  ({config.jamming.center.x}, {config.jamming.center.z})
+                </span>
+              </div>
+              <div className="sector-pills">
+                {JAM_SECTORS.map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    className={`mini-pill ${activeSector === sec.id ? 'active' : ''}`}
+                    onClick={() =>
+                      handleJammingPatch({ enabled: true, center: { x: sec.x, y: sec.y, z: sec.z } })
+                    }
+                  >
+                    {sec.id === 'center'
+                      ? t.controls.sectorCenter
+                      : sec.id === 'east'
+                        ? t.controls.sectorEast
+                        : t.controls.sectorApex}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="control-section">
+              <div className="control-label-row">
+                <label htmlFor="byz-slider">{t.controls.byzantineSpoofers}</label>
+                <span className="control-val">
+                  {simulation.consensus.quarantined_nodes} / {simulation.consensus.max_byzantine_tolerable} max
+                </span>
+              </div>
+              <input
+                id="byz-slider"
+                type="range"
+                min={0}
+                max={10}
+                step={1}
+                value={config.byzantine_count}
+                onChange={(e) =>
+                  handleConfigPatch({
+                    byzantine_count: Number(e.target.value),
+                    forced_byzantine_indices: [],
+                  })
+                }
+                className="tac-slider"
+              />
+            </div>
+
+            {/* Live Parity Readout Strip */}
+            <div className="sidebar-parity-strip">
+              <div className="parity-cell">
+                <span className="parity-lbl">HUNGARIAN</span>
+                <span className="parity-val cyan">-{analytics.hungarian_savings_pct.toFixed(1)}%</span>
+              </div>
+              <div className="parity-cell">
+                <span className="parity-lbl">LAMBDA-2</span>
+                <span className="parity-val lime">{analytics.algebraic_connectivity_lambda2.toFixed(2)}</span>
+              </div>
+              <div className="parity-cell">
+                <span className="parity-lbl">CBF SAFE</span>
+                <span className="parity-val lime">{analytics.cbf_safe_pairs_pct.toFixed(0)}%</span>
+              </div>
+            </div>
+
+            <div className="toggle-row" style={{ marginTop: 'auto' }}>
+              <button
+                type="button"
+                className={`tac-btn ${liveMotion ? 'lime' : 'amber'}`}
+                onClick={() => setLiveMotion((v) => !v)}
+              >
+                {liveMotion ? t.controls.running : t.controls.paused}
+              </button>
+              <button type="button" className="tac-btn red" onClick={handleInjectPeakAttack}>
+                {t.controls.injectByzantineBtn}
+              </button>
+              <button type="button" className="tac-btn" onClick={handleReseed}>
+                {t.controls.reseedMission}
+              </button>
+            </div>
+          </aside>
+        </section>
+
+        {/* Below-the-Fold Deep Labs — SINGLE 'workbench-deep' Lazy Chunk (Rule 5 <= 5 T=0 Chunks) */}
+        <Suspense fallback={<div className="loading-panel">LOADING AUTONOMY WORKBENCH...</div>}>
+          <WorkbenchDeepLabs
+            config={config}
+            simulation={simulation}
+            onInjectPeakAttack={handleInjectPeakAttack}
+            t={t}
+          />
         </Suspense>
       </main>
 

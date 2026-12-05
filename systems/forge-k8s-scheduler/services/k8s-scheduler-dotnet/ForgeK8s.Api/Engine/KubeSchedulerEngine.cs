@@ -128,6 +128,67 @@ public sealed class KubeSchedulerEngine
         return BuildResponse(scenarioId, request, states, decisions);
     }
 
+    internal (IReadOnlyList<NodeAllocationSnapshot> Nodes, IReadOnlyList<PodPlacementDecision> EvictionDecisions)
+        RescheduleEvictedPods(
+            IReadOnlyList<ClusterNodeSpec> nodeSpecs,
+            IReadOnlyList<WorkloadPodSpec> allPods,
+            ScheduleWorkloadResponse currentSchedule,
+            string drainingNodeId,
+            ScheduleWorkloadRequest request)
+    {
+        var podLookup = allPods.ToDictionary(p => p.PodId, StringComparer.Ordinal);
+        var states = nodeSpecs.Select(n => new MutableNodeState(n)).ToList();
+        var stateLookup = states.ToDictionary(s => s.Spec.NodeId, StringComparer.Ordinal);
+
+        // Rebuild exact pre-drain state for all non-draining nodes; mark drainingNodeId as Draining
+        foreach (var snap in currentSchedule.Nodes)
+        {
+            if (!stateLookup.TryGetValue(snap.NodeId, out var st)) continue;
+            st.CapacityType = snap.CapacityType;
+            if (string.Equals(snap.NodeId, drainingNodeId, StringComparison.OrdinalIgnoreCase))
+            {
+                st.PowerState = NodePowerState.Draining;
+                continue;
+            }
+            st.PowerState = snap.PowerState;
+            st.UsedCpuCores = snap.UsedCpuCores;
+            st.UsedRamGiB = snap.UsedRamGiB;
+            st.AssignedPodIds.AddRange(snap.AssignedPodIds);
+            foreach (var pid in snap.AssignedPodIds)
+            {
+                if (podLookup.TryGetValue(pid, out var pSpec))
+                {
+                    st.AssignedPods.Add(pSpec);
+                }
+            }
+            for (var i = 0; i < Math.Min(st.GpuSlots.Count, snap.GpuSlots.Count); i++)
+            {
+                st.GpuSlots[i].Mode = snap.GpuSlots[i].Mode;
+                st.GpuSlots[i].UsedSlices = snap.GpuSlots[i].UsedSlices;
+                st.GpuSlots[i].MaxSlices = snap.GpuSlots[i].MaxSlices;
+                st.GpuSlots[i].PodIds.AddRange(snap.GpuSlots[i].PodIds);
+            }
+        }
+
+        var targetSnap = currentSchedule.Nodes.FirstOrDefault(n =>
+            string.Equals(n.NodeId, drainingNodeId, StringComparison.OrdinalIgnoreCase));
+        var evictedPods = (targetSnap?.AssignedPodIds ?? [])
+            .Where(pid => podLookup.ContainsKey(pid))
+            .Select(pid => podLookup[pid])
+            .OrderByDescending(p => p.Priority)
+            .ThenBy(p => p.PodId, StringComparer.Ordinal)
+            .ToList();
+
+        var evictionDecisions = new List<PodPlacementDecision>();
+        foreach (var pod in evictedPods)
+        {
+            var dec = TryScheduleSinglePod(states, pod, request, preferredNvLinkDomain: null);
+            evictionDecisions.Add(dec);
+        }
+
+        return (states.Select(ToSnapshot).ToList(), evictionDecisions);
+    }
+
     public static int MaxSlicesForMig(MigProfile profile) => profile switch
     {
         MigProfile.Mig1g10gb => 7,

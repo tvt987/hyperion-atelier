@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: Atlas Rail ETCS v3.0 Signaling & Traction Physics API
-  version: 3.0.0
+  title: Atlas Rail ETCS v4.0 Signaling & Traction Physics API
+  version: 4.0.0
   description: >
     Deterministic ERTMS/ETCS Level-3 Moving-Block railway signaling, Davis aerodynamic and
     gradient traction resistance, 25 kV regenerative braking energy recovery, cascading

@@ -33,6 +33,7 @@ class AnalyzeEegRequest(BaseModel):
     noise_level: float = Field(default=0.35, ge=0.05, le=2.0, description="Sensor thermal/EMG noise multiplier")
     line_noise_uv: float = Field(default=12.0, ge=0.0, le=50.0, description="Injected powerline hum amplitude in uV")
     seed: int = Field(default=42, ge=1, le=999999, description="Deterministic PRNG seed")
+    artifact_channels: List[str] = Field(default_factory=list, description="Electrode names with injected contact/mains fault")
 
     @field_validator("bandpass_high_hz")
     @classmethod
@@ -251,3 +252,115 @@ class ExportBidsResponse(BaseModel):
     good_channel_count: int
     bad_channel_count: int
     sha256_checksum: str
+
+
+class ButterworthRequest(BaseModel):
+    low_hz: float = Field(default=8.0, ge=0.2, le=20.0)
+    high_hz: float = Field(default=30.0, ge=15.0, le=95.0)
+    sampling_rate_hz: float = Field(default=256.0, ge=128.0, le=512.0)
+    notch_hz: Optional[float] = Field(default=50.0)
+
+
+class ButterworthPoint(BaseModel):
+    freq_hz: float
+    magnitude_linear: float
+    single_pass_db: float
+    zero_phase_db: float
+    zero_phase_group_delay_samples: float
+
+
+class ButterworthResponse(BaseModel):
+    order: int
+    sampling_rate_hz: float
+    low_hz: float
+    high_hz: float
+    notch_hz: Optional[float]
+    center_freq_hz: float
+    center_gain_db: float
+    cutoff_low_single_db: float
+    cutoff_high_single_db: float
+    cutoff_low_zero_phase_db: float
+    cutoff_high_zero_phase_db: float
+    notch_rejection_db: float
+    response_curve: List[ButterworthPoint]
+
+
+class KalmanCursorRequest(BaseModel):
+    target_angle_deg: float = Field(default=45.0, ge=0.0, le=360.0)
+    target_radius_mm: float = Field(default=80.0, ge=20.0, le=150.0)
+    steps: int = Field(default=40, ge=10, le=120)
+    dt_sec: float = Field(default=0.05, ge=0.01, le=0.2)
+    noise_level: float = Field(default=0.35, ge=0.05, le=2.0)
+    seed: int = Field(default=2026, ge=1, le=999999)
+
+
+class KalmanTrajectoryStep(BaseModel):
+    t_sec: float
+    true_x: float
+    true_y: float
+    decoded_x: float
+    decoded_y: float
+    vx: float
+    vy: float
+    gain_vel: float
+
+
+class KalmanCursorResponse(BaseModel):
+    target_angle_deg: float
+    target_x_mm: float
+    target_y_mm: float
+    steps: int
+    dt_sec: float
+    steady_state_gain_pos: float
+    steady_state_gain_vel: float
+    trace_covariance_p: float
+    trajectory_mse_mm2: float
+    raw_obs_mse_mm2: float
+    mse_reduction_pct: float
+    velocity_r2: float
+    endpoint_error_mm: float
+    target_acquired: bool
+    trajectory: List[KalmanTrajectoryStep]
+
+
+class SpikeSortingRequest(BaseModel):
+    mental_state: MentalState = Field(default="left_hand")
+    noise_level: float = Field(default=0.35, ge=0.05, le=2.0)
+    thread_count: int = Field(default=64, ge=8, le=128)
+    sites_per_thread: int = Field(default=16, ge=4, le=32)
+    seed: int = Field(default=1024, ge=1, le=999999)
+
+
+class SpikePcaPoint(BaseModel):
+    pc1: float
+    pc2: float
+
+
+class SortedUnitTelemetry(BaseModel):
+    unit_id: str
+    cell_class: str
+    peak_to_peak_uv: float
+    trough_uv: float
+    snr_db: float
+    firing_rate_hz: float
+    isi_violation_pct: float
+    isolation_distance: float
+    mean_waveform_uv: List[float]
+    pca_points: List[SpikePcaPoint]
+
+
+class SpikeSortingResponse(BaseModel):
+    mental_state: MentalState
+    sampling_rate_hz: int
+    thread_count: int
+    sites_per_thread: int
+    total_sites: int
+    active_yield_pct: float
+    noise_sigma_mad_uv: float
+    detection_threshold_uv: float
+    mean_snr_db: float
+    sorted_units_count: int
+    population_accuracy: float
+    population_itr_bits_per_min: float
+    waveform_time_ms: List[float]
+    units: List[SortedUnitTelemetry]

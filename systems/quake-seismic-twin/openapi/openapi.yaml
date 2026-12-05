@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: QuakeSeismic v3.0 — Tectonic Rupture, EEW & Base-Isolation Twin API
-  version: 3.0.0
+  title: QuakeSeismic v4.0 — Tectonic Rupture, EEW & Base-Isolation Twin API
+  version: 4.0.0
   description: >
     Deterministic seismology and structural dynamics microservice implementing
     Hanks-Kanamori Moment Magnitude (Mw), P-wave vs S-wave Earthquake Early
@@ -85,6 +85,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BuildingIsolationResponse"
+        "422":
+          description: Validation error
+  /api/v1/optimize-isolation:
+    post:
+      summary: Constrained LRB period & damping Pareto optimizer subject to moat clearance budget
+      operationId: optimizeIsolation
+      tags: [Structural Dynamics]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Optimal LRB tuning parameters and Pareto sweep candidates
         "422":
           description: Validation error
   /api/v1/export-quakeml:

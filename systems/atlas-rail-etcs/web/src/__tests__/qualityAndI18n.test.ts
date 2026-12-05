@@ -44,7 +44,7 @@ describe('Bilingual EN / VI Completeness & Zero-Emoji Policy', () => {
     const enKeys = flattenKeys(TRANSLATIONS.en as unknown as Record<string, unknown>);
     const viKeys = flattenKeys(TRANSLATIONS.vi as unknown as Record<string, unknown>);
     expect(enKeys).toEqual(viKeys);
-    expect(enKeys.length).toBeGreaterThan(80);
+    expect(enKeys.length).toBeGreaterThan(90);
   });
 
   it('contains non-empty strings for every EN and VI translation leaf', () => {
@@ -70,13 +70,15 @@ describe('Bilingual EN / VI Completeness & Zero-Emoji Policy', () => {
     }
   });
 
-  it('has all 4 tab titles properly localized in EN and VI', () => {
-    expect(TRANSLATIONS.en.tabs.corridor).toBe('01 3D Rail Corridor');
-    expect(TRANSLATIONS.en.tabs.braking).toBe('02 ETCS Braking Curves');
-    expect(TRANSLATIONS.en.tabs.regen).toBe('03 Regen Grid & Headway');
-    expect(TRANSLATIONS.en.tabs.timetable).toBe('04 Timetable & RailML Export');
-    expect(TRANSLATIONS.vi.tabs.corridor).toContain('01');
-    expect(TRANSLATIONS.vi.tabs.timetable).toContain('04');
+  it('keeps concise non-truncating drawer tab labels in EN and VI (zero 01..04 cookie-cutter shell)', () => {
+    expect(TRANSLATIONS.en.drawerTabs.braking).toBe('Braking');
+    expect(TRANSLATIONS.en.drawerTabs.regen).toBe('Regen');
+    expect(TRANSLATIONS.en.drawerTabs.timetable).toBe('Marey');
+    expect(TRANSLATIONS.en.drawerTabs.export).toBe('Export');
+    for (const label of Object.values(TRANSLATIONS.vi.drawerTabs)) {
+      expect(label.length).toBeLessThanOrEqual(10);
+      expect(label).not.toMatch(/^0[1-4]\s/);
+    }
   });
 });
 
@@ -85,6 +87,7 @@ describe('Security, OWASP CSP, SAST & Architecture Verification', () => {
     const html = fs.readFileSync(path.join(WEB_ROOT, 'index.html'), 'utf8');
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).toContain("script-src 'self'");
+    expect(html).toContain("connect-src 'self'");
     expect(html).toContain("object-src 'none'");
     expect(html).not.toContain('unsafe-eval');
   });
@@ -100,13 +103,13 @@ describe('Security, OWASP CSP, SAST & Architecture Verification', () => {
     }
   });
 
-  it('uses replaceChildren() for safe Three.js canvas mounting and cleanup', () => {
-    const sceneSrc = fs.readFileSync(path.join(SRC_ROOT, 'components', 'CorridorScene3D.tsx'), 'utf8');
-    expect(sceneSrc).toContain('replaceChildren(renderer.domElement)');
-    expect(sceneSrc).toContain('host.replaceChildren()');
+  it('uses replaceChildren() for safe Three.js canvas mounting and cleanup in StudioStageRuntime', () => {
+    const runtimeSrc = fs.readFileSync(path.join(SRC_ROOT, 'graphics', 'studioStageRuntime.ts'), 'utf8');
+    expect(runtimeSrc).toContain('replaceChildren(canvas)');
+    expect(runtimeSrc).toContain('replaceChildren()');
   });
 
-  it('uses Swiss Railway Daylight color tokens in index.css', () => {
+  it('preserves Swiss Railway Daylight color tokens in index.css', () => {
     const css = fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8').toLowerCase();
     expect(css).toContain('#f5f6f8');
     expect(css).toContain('#ffffff');
@@ -117,10 +120,12 @@ describe('Security, OWASP CSP, SAST & Architecture Verification', () => {
     expect(css).toContain('#d97706');
   });
 
-  it('uses React.lazy and Suspense code splitting in App.tsx', () => {
+  it('uses React.lazy and Suspense code splitting in App.tsx with persistent 3D theater', () => {
     const appSrc = fs.readFileSync(path.join(SRC_ROOT, 'App.tsx'), 'utf8');
     expect(appSrc).toContain('lazy(');
     expect(appSrc).toContain('<Suspense');
+    expect(appSrc).toContain('<CorridorScene3D');
+    expect(appSrc).not.toContain("activeTab === 'corridor'");
   });
 });
 

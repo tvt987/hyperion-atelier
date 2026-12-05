@@ -1,37 +1,40 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import CorticalViewport3D from "./components/CorticalViewport3D";
+import type { WorkbenchModuleId } from "./components/WorkbenchDeep";
 import {
   analyzeEeg,
+  analyzeSpikeSorting,
+  butterworthBandpassResponse,
+  decodeKalmanCursor,
   decodeMotorImagery,
   runP300Speller,
   type BandPowers,
   type MentalState,
   type NotchFreq,
 } from "./engine/neuroDsp";
+import type { NeuroCameraPreset } from "./graphics/buildNeuroCortexScene";
+import type { NeuroLightingMode } from "./graphics/proceduralPmrem";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
 
-const CorticalViewport3D = lazy(() => import("./components/CorticalViewport3D"));
-const SpectralChannelsTab = lazy(() => import("./components/SpectralChannelsTab"));
-const MotorP300Tab = lazy(() => import("./components/MotorP300Tab"));
-const CalibrationExportTab = lazy(() => import("./components/CalibrationExportTab"));
-const CompactWaveformCard = lazy(() =>
-  import("./components/EegCharts").then((m) => ({
-    default: m.EegWaveformStripSvg,
-  })),
-);
-
-type TabId = "cortical" | "spectral" | "decoders" | "calibration";
+// Single consolidated lazy chunk for ALL below-the-fold labs (Rule 5: <= 5 T=0 chunks)
+const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
 
 const BAND_COLORS: Record<keyof BandPowers, string> = {
-  delta: "#111827",
-  theta: "#0d9488",
-  alpha: "#6d28d9",
-  beta: "#4f46e5",
-  gamma: "#e11d48",
+  delta: "#0f172a",
+  theta: "#0f766e",
+  alpha: "#5b21b6",
+  beta: "#4338ca",
+  gamma: "#be123c",
 };
 
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>("en");
-  const [activeTab, setActiveTab] = useState<TabId>("cortical");
+  const [workbenchModule, setWorkbenchModule] = useState<WorkbenchModuleId>("spectral");
+  const [workbenchReady, setWorkbenchReady] = useState<boolean>(false);
+
+  // Persistent 3D Stage controls
+  const [lightingMode, setLightingMode] = useState<NeuroLightingMode>("daylight");
+  const [cameraPreset, setCameraPreset] = useState<NeuroCameraPreset>("hero");
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
@@ -42,18 +45,29 @@ export const App: React.FC = () => {
   const [notchHz, setNotchHz] = useState<NotchFreq>(50);
   const [bandpassHighHz, setBandpassHighHz] = useState<number>(45);
   const [noiseLevel, setNoiseLevel] = useState<number>(0.35);
-  const [lineNoiseUv, setLineNoiseUv] = useState<number>(12);
+  const lineNoiseUv = 12;
   const [seed, setSeed] = useState<number>(42);
   const [selectedChannel, setSelectedChannel] = useState<string>("C4");
+  const [artifactChannels, setArtifactChannels] = useState<string[]>([]);
 
-  // Motor Imagery & P300 Decoder controls
+  // Motor Imagery, P300 & Kalman Prosthetic Decoder controls
   const [intendedClass, setIntendedClass] = useState<"left_hand" | "right_hand" | "rest">("left_hand");
   const [trialDurationSec, setTrialDurationSec] = useState<number>(4.0);
   const [targetSymbol, setTargetSymbol] = useState<string>("C");
   const [flashRepetitions, setFlashRepetitions] = useState<number>(6);
   const [stimulusSoaMs, setStimulusSoaMs] = useState<number>(175);
+  const [targetAngleDeg, setTargetAngleDeg] = useState<number>(45);
 
   const t = TRANSLATIONS[lang];
+
+  // Defer mounting below-the-fold WorkbenchDeep cleanly past T=0 hero burst
+  // so T=0 fires <= 4 JS fetches and never trips TCP backlog refusal.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setWorkbenchReady(true);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -70,13 +84,13 @@ export const App: React.FC = () => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       if (event.key === "1") {
-        setActiveTab("cortical");
+        setWorkbenchModule("spectral");
       } else if (event.key === "2") {
-        setActiveTab("spectral");
+        setWorkbenchModule("kalman");
       } else if (event.key === "3") {
-        setActiveTab("decoders");
+        setWorkbenchModule("decoders");
       } else if (event.key === "4") {
-        setActiveTab("calibration");
+        setWorkbenchModule("calibration");
       } else if (event.code === "Space" || event.key === " ") {
         event.preventDefault();
         setIsPlaying((prev) => !prev);
@@ -101,17 +115,28 @@ export const App: React.FC = () => {
     if (next === "left_hand") {
       setIntendedClass("left_hand");
       setSelectedChannel("C4");
+      setTargetAngleDeg(135);
     } else if (next === "right_hand") {
       setIntendedClass("right_hand");
       setSelectedChannel("C3");
+      setTargetAngleDeg(45);
     } else if (next === "p300_target") {
       setSelectedChannel("Pz");
+      setTargetAngleDeg(90);
     } else if (next === "focus_gamma") {
       setSelectedChannel("Fz");
+      setTargetAngleDeg(0);
     } else {
       setIntendedClass("rest");
       setSelectedChannel("Oz");
+      setTargetAngleDeg(270);
     }
+  };
+
+  const handleToggleArtifact = (channelName: string) => {
+    setArtifactChannels((prev) =>
+      prev.includes(channelName) ? prev.filter((c) => c !== channelName) : [...prev, channelName],
+    );
   };
 
   const eeg = useMemo(
@@ -127,8 +152,9 @@ export const App: React.FC = () => {
         noise_level: noiseLevel,
         line_noise_uv: lineNoiseUv,
         seed,
+        artifact_channels: artifactChannels,
       }),
-    [mentalState, bandpassHighHz, notchHz, enableFilters, noiseLevel, lineNoiseUv, seed],
+    [mentalState, bandpassHighHz, notchHz, enableFilters, noiseLevel, lineNoiseUv, seed, artifactChannels],
   );
 
   const miResult = useMemo(
@@ -156,17 +182,53 @@ export const App: React.FC = () => {
     [targetSymbol, flashRepetitions, stimulusSoaMs, noiseLevel, seed],
   );
 
+  const kalmanResult = useMemo(
+    () =>
+      decodeKalmanCursor({
+        target_angle_deg: targetAngleDeg,
+        target_radius_mm: 80.0,
+        steps: 40,
+        dt_sec: 0.05,
+        noise_level: noiseLevel,
+        seed: seed + 1984,
+      }),
+    [targetAngleDeg, noiseLevel, seed],
+  );
+
+  const spikeResult = useMemo(
+    () =>
+      analyzeSpikeSorting({
+        mental_state: mentalState,
+        noise_level: noiseLevel,
+        thread_count: 64,
+        sites_per_thread: 16,
+        seed: seed + 982,
+      }),
+    [mentalState, noiseLevel, seed],
+  );
+
+  const butterworthResult = useMemo(
+    () =>
+      butterworthBandpassResponse({
+        low_hz: 8.0,
+        high_hz: Math.min(bandpassHighHz, 45),
+        sampling_rate_hz: 256,
+        notch_hz: enableFilters ? notchHz : null,
+      }),
+    [bandpassHighHz, notchHz, enableFilters],
+  );
+
   const corticalMarkerText = useMemo(() => {
     if (mentalState === "p300_target") {
-      return `+${p300Result.peak_amplitude_uv.toFixed(1)} uV (Pz)`;
+      return `+${p300Result.peak_amplitude_uv.toFixed(1)} uV`;
     }
     const c4 = eeg.channels.find((c) => c.name === "C4");
     const c3 = eeg.channels.find((c) => c.name === "C3");
     if (mentalState === "right_hand" && c3) {
-      return `C3 ${c3.erd_pct.toFixed(1)}% ERD`;
+      return `C3 ${c3.erd_pct.toFixed(0)}%`;
     }
     if (mentalState === "left_hand" && c4) {
-      return `C4 ${c4.erd_pct.toFixed(1)}% ERD`;
+      return `C4 ${c4.erd_pct.toFixed(0)}%`;
     }
     return `${eeg.global_bandpower_uv2[eeg.dominant_band].toFixed(1)} uV2`;
   }, [mentalState, p300Result.peak_amplitude_uv, eeg]);
@@ -180,19 +242,19 @@ export const App: React.FC = () => {
         <div className="header-inner">
           <div className="brand-group">
             <div className="brand-emblem" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="9.5" stroke="#6D28D9" strokeWidth="1.6" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9.5" stroke="#5B21B6" strokeWidth="1.7" />
                 <path
                   d="M4.5 12.5H8L10 7.5L13 16.5L15.5 10.5L17 12.5H19.5"
-                  stroke="#0D9488"
-                  strokeWidth="1.9"
+                  stroke="#0F766E"
+                  strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                <circle cx="13" cy="16.5" r="1.6" fill="#E11D48" />
+                <circle cx="13" cy="16.5" r="1.7" fill="#BE123C" />
               </svg>
             </div>
-            <div style={{ minWidth: 0 }}>
+            <div className="brand-copy">
               <h1 className="brand-title">{t.appTitle}</h1>
               <p className="brand-sub">{t.appSubtitle}</p>
             </div>
@@ -232,305 +294,222 @@ export const App: React.FC = () => {
             </div>
           </div>
         </div>
-
-        <nav className="tab-rail-wrap" aria-label="Primary Views">
-          <div className="tab-rail">
-            {(
-              [
-                ["cortical", t.tabs.cortical],
-                ["spectral", t.tabs.spectral],
-                ["decoders", t.tabs.decoders],
-                ["calibration", t.tabs.calibration],
-              ] as Array<[TabId, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`tab-btn ${activeTab === id ? "active" : ""}`}
-                aria-selected={activeTab === id}
-                onClick={() => setActiveTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </nav>
       </header>
 
       <main className="main-workspace">
-        {/* Top Clinical KPI Ribbon */}
-        <section className="kpi-grid" aria-label="Clinical Telemetry Summary">
-          <div className="kpi-card kpi-card--teal">
-            <div className="kpi-label">{t.kpis.signalQuality}</div>
-            <div className="kpi-value">{eeg.signal_quality_pct.toFixed(1)}%</div>
-            <div className="kpi-sub">
-              {t.kpis.notchRejection}: -{eeg.notch_attenuation_db.toFixed(1)} dB ({notchHz} Hz)
-            </div>
-          </div>
+        {/* Persistent Above-the-Fold Hero Split: AAA 3D Cortex (>=66% width x >=610px) + Studio Rail */}
+        <section className="hero-studio-grid" aria-label="3D Cortical Neuro-BCI Observatory">
+          <CorticalViewport3D
+            channels={eeg.channels}
+            arcs={eeg.neural_arcs}
+            mentalState={mentalState}
+            selectedChannel={selectedChannel}
+            artifactChannels={artifactChannels}
+            onSelectChannel={setSelectedChannel}
+            onToggleArtifact={handleToggleArtifact}
+            lightingMode={lightingMode}
+            onToggleLighting={() =>
+              setLightingMode((prev) => (prev === "daylight" ? "darkfield" : "daylight"))
+            }
+            cameraPreset={cameraPreset}
+            onChangeCameraPreset={setCameraPreset}
+            isPlaying={isPlaying}
+            onTogglePlay={() => setIsPlaying((prev) => !prev)}
+            cameraResetSignal={cameraResetSignal}
+            t={t}
+          />
 
-          <div className="kpi-card">
-            <div className="kpi-label">{t.kpis.dominantRhythm}</div>
-            <div className="kpi-value">{eeg.dominant_band.toUpperCase()}</div>
-            <div className="kpi-sub">
-              {t.kpis.peakAlpha}: {eeg.peak_alpha_freq_hz.toFixed(1)} Hz ({eeg.relative_bandpower_pct.alpha.toFixed(1)}%)
+          <aside className="inspector-rail" aria-label={t.controls.paradigmConsole}>
+            {/* 1. Paradigm Console */}
+            <div className="rail-head">
+              <div>
+                <h2 className="rail-title">{t.controls.paradigmConsole}</h2>
+                <p className="rail-subtitle">{t.controls.mentalState}</p>
+              </div>
+              <button
+                type="button"
+                className="action-btn action-btn--compact"
+                onClick={() => setSeed((s) => (s % 900) + 17)}
+              >
+                {t.controls.randomizeSeed} #{seed}
+              </button>
             </div>
-          </div>
 
-          <div className="kpi-card kpi-card--coral">
-            <div className="kpi-label">{t.kpis.corticalMarker}</div>
-            <div className="kpi-value">{corticalMarkerText}</div>
-            <div className="kpi-sub">
-              {t.kpis.impedanceMean}: {eeg.mean_impedance_kohm.toFixed(2)} kOhm
+            <div className="state-grid">
+              {(["left_hand", "right_hand", "p300_target", "rest", "focus_gamma"] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  className={`state-btn ${
+                    st === "p300_target" ? "state-btn--coral" : st === "rest" ? "state-btn--teal" : ""
+                  } ${mentalState === st ? "active" : ""}`}
+                  style={st === "focus_gamma" ? { gridColumn: "1 / -1" } : undefined}
+                  onClick={() => handleStateSelect(st)}
+                >
+                  {t.states[st]}
+                </button>
+              ))}
             </div>
-          </div>
 
-          <div className="kpi-card kpi-card--slate">
-            <div className="kpi-label">{t.kpis.bciThroughput}</div>
-            <div className="kpi-value">{activeItr.toFixed(1)} bits/min</div>
-            <div className="kpi-sub">
-              {t.kpis.decoderAccuracy}: {(activeAcc * 100).toFixed(1)}%
+            {/* 2. Compact 4-KPI Clinical Strip */}
+            <div className="rail-kpi-grid">
+              <div className="rail-kpi rail-kpi--teal">
+                <div className="rail-kpi-label">{t.kpis.signalQuality}</div>
+                <div className="rail-kpi-value">{eeg.signal_quality_pct.toFixed(1)}%</div>
+                <div className="rail-kpi-sub">-{eeg.notch_attenuation_db.toFixed(1)} dB ({notchHz}Hz)</div>
+              </div>
+              <div className="rail-kpi rail-kpi--coral">
+                <div className="rail-kpi-label">{t.kpis.corticalMarker}</div>
+                <div className="rail-kpi-value">{corticalMarkerText}</div>
+                <div className="rail-kpi-sub">{eeg.mean_impedance_kohm.toFixed(1)} kOhm</div>
+              </div>
+              <div className="rail-kpi">
+                <div className="rail-kpi-label">{t.kpis.dominantRhythm}</div>
+                <div className="rail-kpi-value">{eeg.dominant_band.toUpperCase()}</div>
+                <div className="rail-kpi-sub">{eeg.peak_alpha_freq_hz.toFixed(1)} Hz Alpha</div>
+              </div>
+              <div className="rail-kpi rail-kpi--slate">
+                <div className="rail-kpi-label">{t.kpis.bciThroughput}</div>
+                <div className="rail-kpi-value">{activeItr.toFixed(1)} bpm</div>
+                <div className="rail-kpi-sub">{(activeAcc * 100).toFixed(1)}% {t.kpis.decoderAccuracy}</div>
+              </div>
             </div>
-          </div>
+
+            {/* 3. Zero-Phase RBJ Biquad Filter Chain */}
+            <div className="rail-block">
+              <div className="field-label">
+                <span>{t.controls.dspFilters}</span>
+                <span className="mono-val">0.5-{bandpassHighHz} Hz</span>
+              </div>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className={`action-btn action-btn--compact ${enableFilters ? "action-btn--primary" : ""}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setEnableFilters((prev) => !prev)}
+                >
+                  {enableFilters ? t.controls.filtersOn : t.controls.filtersOff}
+                </button>
+                <button
+                  type="button"
+                  className={`action-btn action-btn--compact ${notchHz === 50 ? "action-btn--teal" : ""}`}
+                  onClick={() => setNotchHz(50)}
+                >
+                  50 Hz
+                </button>
+                <button
+                  type="button"
+                  className={`action-btn action-btn--compact ${notchHz === 60 ? "action-btn--teal" : ""}`}
+                  onClick={() => setNotchHz(60)}
+                >
+                  60 Hz
+                </button>
+              </div>
+            </div>
+
+            <div className="rail-slider-pair">
+              <div>
+                <div className="field-label">
+                  <span>{t.controls.bandpassRange}</span>
+                  <span className="mono-val">{bandpassHighHz} Hz</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-input"
+                  aria-label={t.controls.bandpassRange}
+                  min={30}
+                  max={80}
+                  step={5}
+                  value={bandpassHighHz}
+                  onChange={(e) => setBandpassHighHz(parseInt(e.target.value, 10))}
+                />
+              </div>
+              <div>
+                <div className="field-label">
+                  <span>{t.controls.noiseLevel}</span>
+                  <span className="mono-val">{noiseLevel.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  className="range-input"
+                  aria-label={t.controls.noiseLevel}
+                  min={0.1}
+                  max={1.5}
+                  step={0.05}
+                  value={noiseLevel}
+                  onChange={(e) => setNoiseLevel(parseFloat(e.target.value))}
+                />
+              </div>
+            </div>
+
+            {/* 4. Compact Live Kalman Prosthetic Intent Summary */}
+            <div className="rail-kalman-card">
+              <div className="field-label" style={{ marginBottom: "4px" }}>
+                <span>Kalman 2D Intent ({targetAngleDeg} deg)</span>
+                <span className="mono-val">K_v {kalmanResult.steady_state_gain_vel.toFixed(3)}</span>
+              </div>
+              <div className="rail-kalman-metrics">
+                <span>MSE {kalmanResult.trajectory_mse_mm2.toFixed(1)} mm2</span>
+                <span>SNR {spikeResult.mean_snr_db.toFixed(1)} dB</span>
+                <button
+                  type="button"
+                  className="rail-jump-btn"
+                  onClick={() => {
+                    setWorkbenchModule("kalman");
+                    setWorkbenchReady(true);
+                    const el = document.getElementById("clinical-workbench");
+                    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                >
+                  Kalman Lab
+                </button>
+              </div>
+            </div>
+
+            {/* 5. Global Spectral Bandpower Bars */}
+            <div className="rail-block">
+              <div className="field-label">
+                <span>{t.controls.bandSummary}</span>
+                <span className="mono-val">256-pt Welch</span>
+              </div>
+              <div className="band-list">
+                {(["delta", "theta", "alpha", "beta", "gamma"] as const).map((band) => (
+                  <div className="band-row" key={band}>
+                    <div className="band-row-top">
+                      <span>{t.bands[band]}</span>
+                      <span>{eeg.relative_bandpower_pct[band].toFixed(1)}%</span>
+                    </div>
+                    <div className="bar-track">
+                      <div
+                        className="bar-fill"
+                        style={{
+                          width: `${Math.min(100, Math.max(2, eeg.relative_bandpower_pct[band]))}%`,
+                          background: BAND_COLORS[band],
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
         </section>
 
-        {/* Tab 01: 3D Cortical Scalp Topography + Acquisition Console */}
-        {activeTab === "cortical" && (
-          <>
-            <section className="grid-cortical">
-              <Suspense fallback={<div className="loading-box">Loading 3D Cortical Scalp Topography...</div>}>
-                <CorticalViewport3D
-                  channels={eeg.channels}
-                  arcs={eeg.neural_arcs}
-                  mentalState={mentalState}
-                  selectedChannel={selectedChannel}
-                  onSelectChannel={setSelectedChannel}
-                  isPlaying={isPlaying}
-                  onTogglePlay={() => setIsPlaying((prev) => !prev)}
-                  cameraResetSignal={cameraResetSignal}
-                  t={t}
-                />
-              </Suspense>
-
-              <aside className="lab-card control-section">
-                <div className="card-header" style={{ marginBottom: 0 }}>
-                  <div>
-                    <h2 className="card-title">{t.controls.paradigmConsole}</h2>
-                    <p className="card-subtitle">{t.controls.mentalState}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="action-btn"
-                    onClick={() => setSeed((s) => (s % 900) + 17)}
-                  >
-                    {t.controls.randomizeSeed} #{seed}
-                  </button>
-                </div>
-
-                <div className="state-grid">
-                  {(["left_hand", "right_hand", "p300_target", "rest", "focus_gamma"] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      className={`state-btn ${
-                        st === "p300_target" ? "state-btn--coral" : st === "rest" ? "state-btn--teal" : ""
-                      } ${mentalState === st ? "active" : ""}`}
-                      style={st === "focus_gamma" ? { gridColumn: "1 / -1" } : undefined}
-                      onClick={() => handleStateSelect(st)}
-                    >
-                      {t.states[st]}
-                    </button>
-                  ))}
-                </div>
-
-                <div>
-                  <div className="field-label">
-                    <span>{t.controls.dspFilters}</span>
-                    <span className="mono-val">0.5-{bandpassHighHz} Hz</span>
-                  </div>
-                  <div className="btn-row">
-                    <button
-                      type="button"
-                      className={`action-btn ${enableFilters ? "action-btn--primary" : ""}`}
-                      style={{ flex: 1 }}
-                      onClick={() => setEnableFilters((prev) => !prev)}
-                    >
-                      {enableFilters ? t.controls.filtersOn : t.controls.filtersOff}
-                    </button>
-                    <button
-                      type="button"
-                      className={`action-btn ${notchHz === 50 ? "action-btn--teal" : ""}`}
-                      onClick={() => setNotchHz(50)}
-                    >
-                      50 Hz
-                    </button>
-                    <button
-                      type="button"
-                      className={`action-btn ${notchHz === 60 ? "action-btn--teal" : ""}`}
-                      onClick={() => setNotchHz(60)}
-                    >
-                      60 Hz
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid-two-col" style={{ gap: "14px" }}>
-                  <div>
-                    <div className="field-label">
-                      <span>{t.controls.bandpassRange}</span>
-                      <span className="mono-val">{bandpassHighHz} Hz</span>
-                    </div>
-                    <input
-                      type="range"
-                      className="range-input"
-                      min={30}
-                      max={80}
-                      step={5}
-                      value={bandpassHighHz}
-                      onChange={(e) => setBandpassHighHz(parseInt(e.target.value, 10))}
-                    />
-                  </div>
-                  <div>
-                    <div className="field-label">
-                      <span>{t.controls.noiseLevel}</span>
-                      <span className="mono-val">{noiseLevel.toFixed(2)}x</span>
-                    </div>
-                    <input
-                      type="range"
-                      className="range-input"
-                      min={0.1}
-                      max={1.5}
-                      step={0.05}
-                      value={noiseLevel}
-                      onChange={(e) => setNoiseLevel(parseFloat(e.target.value))}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="field-label">
-                    <span>{t.controls.lineNoise}</span>
-                    <span className="mono-val">{lineNoiseUv} uV</span>
-                  </div>
-                  <input
-                    type="range"
-                    className="range-input"
-                    min={0}
-                    max={30}
-                    step={2}
-                    value={lineNoiseUv}
-                    onChange={(e) => setLineNoiseUv(parseInt(e.target.value, 10))}
-                  />
-                </div>
-
-                <div>
-                  <div className="field-label">
-                    <span>{t.controls.bandSummary}</span>
-                  </div>
-                  <div className="band-list">
-                    {(["delta", "theta", "alpha", "beta", "gamma"] as const).map((band) => (
-                      <div className="band-row" key={band}>
-                        <div className="band-row-top">
-                          <span>{t.bands[band]}</span>
-                          <span>{eeg.relative_bandpower_pct[band].toFixed(1)}%</span>
-                        </div>
-                        <div className="bar-track">
-                          <div
-                            className="bar-fill"
-                            style={{
-                              width: `${Math.min(100, Math.max(2, eeg.relative_bandpower_pct[band]))}%`,
-                              background: BAND_COLORS[band],
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="field-label">
-                    <span>{t.controls.activeArcs}</span>
-                    <span className="mono-val">{eeg.neural_arcs.length}</span>
-                  </div>
-                  <div className="table-scroll">
-                    <table className="clinical-table">
-                      <thead>
-                        <tr>
-                          <th>{t.controls.arcRoute}</th>
-                          <th>{t.controls.arcBand}</th>
-                          <th>{t.controls.arcStrength}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {eeg.neural_arcs.slice(0, 4).map((arc) => (
-                          <tr key={`${arc.source}-${arc.target}`}>
-                            <td className="mono" style={{ fontWeight: 600 }}>
-                              {arc.source} -&gt; {arc.target}
-                            </td>
-                            <td>
-                              <span
-                                className={`badge ${
-                                  arc.band === "p300"
-                                    ? "badge--coral"
-                                    : arc.band === "mu"
-                                      ? "badge--teal"
-                                      : "badge--violet"
-                                }`}
-                              >
-                                {arc.band.toUpperCase()}
-                              </span>
-                            </td>
-                            <td className="mono">{(arc.strength * 100).toFixed(0)}%</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </aside>
-            </section>
-
-            {/* Compact Live 8-Lead Preview Strip below 3D viewport */}
-            <section className="lab-card">
-              <div className="card-header">
-                <div>
-                  <h2 className="card-title">{t.spectral.waveformTitle}</h2>
-                  <p className="card-subtitle">{t.spectral.waveformSubtitle}</p>
-                </div>
-                <span className="badge badge--teal">
-                  {enableFilters ? t.controls.filtersOn : t.controls.filtersOff}
-                </span>
-              </div>
-              <Suspense fallback={<div className="loading-box">Rendering 8-Lead EEG Strip...</div>}>
-                <CompactWaveformCard
-                  leads={eeg.waveform_leads}
-                  timeMs={eeg.waveform_time_ms}
-                  compact
-                  t={t}
-                />
-              </Suspense>
-            </section>
-          </>
-        )}
-
-        {/* Tab 02: Spectral FFT & 64-Channel Matrix */}
-        {activeTab === "spectral" && (
-          <Suspense fallback={<div className="loading-box">Loading Spectral FFT &amp; 64-Channel Telemetry...</div>}>
-            <SpectralChannelsTab
+        {/* Below-the-Fold Unified Deep Clinical Workbench (single lazy chunk workbench-deep) */}
+        {workbenchReady ? (
+          <Suspense fallback={<div className="loading-box">Initializing Clinical Neuro-DSP Workbench...</div>}>
+            <WorkbenchDeep
+              activeModule={workbenchModule}
+              onChangeModule={setWorkbenchModule}
               eeg={eeg}
               selectedChannel={selectedChannel}
               onSelectChannel={setSelectedChannel}
               enableFilters={enableFilters}
               onToggleFilters={() => setEnableFilters((prev) => !prev)}
-              t={t}
-            />
-          </Suspense>
-        )}
-
-        {/* Tab 03: Motor Imagery CSP & P300 Speller */}
-        {activeTab === "decoders" && (
-          <Suspense fallback={<div className="loading-box">Loading Motor Imagery CSP &amp; P300 Speller...</div>}>
-            <MotorP300Tab
+              notchHz={notchHz}
+              bandpassHighHz={bandpassHighHz}
+              mentalState={mentalState}
+              seed={seed}
               miResult={miResult}
               intendedClass={intendedClass}
               onChangeIntendedClass={(cls) => {
@@ -549,25 +528,18 @@ export const App: React.FC = () => {
               onChangeFlashReps={setFlashRepetitions}
               stimulusSoaMs={stimulusSoaMs}
               onChangeSoaMs={setStimulusSoaMs}
+              kalmanResult={kalmanResult}
+              targetAngleDeg={targetAngleDeg}
+              onChangeTargetAngle={setTargetAngleDeg}
+              spikeResult={spikeResult}
+              butterworthResult={butterworthResult}
               t={t}
             />
           </Suspense>
-        )}
-
-        {/* Tab 04: Calibration & BIDS Export */}
-        {activeTab === "calibration" && (
-          <Suspense fallback={<div className="loading-box">Loading Impedance Audit &amp; BIDS v1.9.0 Exporter...</div>}>
-            <CalibrationExportTab
-              eeg={eeg}
-              selectedChannel={selectedChannel}
-              onSelectChannel={setSelectedChannel}
-              notchHz={notchHz}
-              bandpassHighHz={bandpassHighHz}
-              mentalState={mentalState}
-              seed={seed}
-              t={t}
-            />
-          </Suspense>
+        ) : (
+          <div id="clinical-workbench" className="loading-box" style={{ minHeight: "520px" }}>
+            Preparing Spectral FFT, Kalman Decoder, CSP &amp; BIDS Clinical Workbench...
+          </div>
         )}
       </main>
 

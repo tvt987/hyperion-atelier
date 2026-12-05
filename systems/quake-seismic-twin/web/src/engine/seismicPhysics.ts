@@ -152,6 +152,7 @@ export interface QuakeMLExportResult {
   mmiRoman: string;
   pgaG: number;
   sha256Digest: string;
+  quakemlSha256: string;
   quakemlXml: string;
   geojsonShakeMap: {
     type: 'FeatureCollection';
@@ -172,6 +173,45 @@ export interface QuakeMLExportResult {
       properties: Record<string, string | number | boolean>;
     }>;
   };
+}
+
+export interface OptimizeIsolationPoint {
+  periodS: number;
+  dampingRatio: number;
+  isolatedPeakDriftPct: number;
+  driftReductionPct: number;
+  isolatorDisplacementCm: number;
+  moatClearanceRequiredCm: number;
+  feasible: boolean;
+}
+
+export interface OptimizeIsolationResult {
+  maxMoatClearanceCm: number;
+  optimalPeriodS: number;
+  optimalDampingRatio: number;
+  optimalDriftPct: number;
+  optimalDriftReductionPct: number;
+  optimalMoatClearanceCm: number;
+  feasibleCount: number;
+  candidates: OptimizeIsolationPoint[];
+}
+
+export interface HistoricalScenarioSummary {
+  id: ScenarioPreset['id'];
+  code: string;
+  eventName: string;
+  faultType: FaultType;
+  momentMagnitude: number;
+  pgaG: number;
+  pgvCmS: number;
+  mmi: number;
+  mmiRoman: string;
+  netWarningLeadS: number;
+  fixedPeakDriftPct: number;
+  isolatedPeakDriftPct: number;
+  driftReductionPct: number;
+  fixedDamageState: DamageState;
+  isolatedDamageState: DamageState;
 }
 
 export interface ScenarioPreset {
@@ -1038,12 +1078,14 @@ export function exportQuakeMLAndShakeMap(
   };
 
   const digest = sha256Hex(JSON.stringify({ quakeml: quakemlXml, geojson: geojsonShakeMap }));
+  const quakemlSha256 = sha256Hex(quakemlXml);
   return {
     eventId,
     momentMagnitude: rupture.momentMagnitude,
     mmiRoman: rupture.mmiRoman,
     pgaG: rupture.pgaG,
     sha256Digest: digest,
+    quakemlSha256,
     quakemlXml,
     geojsonShakeMap,
   };

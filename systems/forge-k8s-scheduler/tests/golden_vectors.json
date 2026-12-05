@@ -1,0 +1,463 @@
+{
+  "schemaVersion": "11.0.0",
+  "project": "forge-k8s-scheduler",
+  "description": "Shared cross-language parity golden vectors verified identically by TypeScript Vitest (FE) and .NET 10 xUnit (BE).",
+  "scoringWeights": {
+    "resourcesFit": 0.45,
+    "nvLinkLocality": 0.25,
+    "topologySpread": 0.15,
+    "migPacking": 0.15,
+    "vectorCpu": 0.20,
+    "vectorRam": 0.25,
+    "vectorGpu": 0.55
+  },
+  "filterPipelineVectors": [
+    {
+      "id": "filter-taint-missing-noschedule",
+      "plugin": "TaintToleration",
+      "pod": {
+        "podId": "gv-untolerated",
+        "workloadName": "gv-app",
+        "namespace": "default",
+        "podGroupName": null,
+        "priority": 500,
+        "cpuCores": 16,
+        "ramGiB": 64,
+        "gpuCount": 1,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": false,
+        "spotEligible": true,
+        "tolerations": []
+      },
+      "expectedScheduled": false,
+      "expectedRejectionPlugin": "TaintToleration"
+    },
+    {
+      "id": "filter-taint-exists-operator-pass",
+      "plugin": "TaintToleration",
+      "pod": {
+        "podId": "gv-exists-tol",
+        "workloadName": "gv-app",
+        "namespace": "default",
+        "podGroupName": null,
+        "priority": 500,
+        "cpuCores": 16,
+        "ramGiB": 64,
+        "gpuCount": 1,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": false,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "", "operator": "Exists", "effect": "NoSchedule" }
+        ]
+      },
+      "expectedScheduled": true,
+      "expectedRejectionPlugin": null
+    },
+    {
+      "id": "filter-affinity-b200-on-h100-only",
+      "plugin": "NodeAffinity",
+      "h100OnlyNodes": true,
+      "pod": {
+        "podId": "gv-b200-affinity",
+        "workloadName": "gv-b200",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 900,
+        "cpuCores": 64,
+        "ramGiB": 512,
+        "gpuCount": 4,
+        "migProfile": "None",
+        "requiredGpuArch": "B200_192GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": false,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Exists", "effect": "NoSchedule" }
+        ]
+      },
+      "expectedScheduled": false,
+      "expectedRejectionPlugin": "NodeAffinity"
+    },
+    {
+      "id": "filter-resources-cpu-overflow",
+      "plugin": "NodeResourcesFit",
+      "pod": {
+        "podId": "gv-cpu-overflow",
+        "workloadName": "gv-cpu",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 500,
+        "cpuCores": 512,
+        "ramGiB": 64,
+        "gpuCount": 1,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": false,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expectedScheduled": false,
+      "expectedRejectionPlugin": "NodeResourcesFit",
+      "expectedReasonSubstring": "CPU"
+    },
+    {
+      "id": "filter-resources-ram-overflow",
+      "plugin": "NodeResourcesFit",
+      "pod": {
+        "podId": "gv-ram-overflow",
+        "workloadName": "gv-ram",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 500,
+        "cpuCores": 32,
+        "ramGiB": 4096,
+        "gpuCount": 1,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": false,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expectedScheduled": false,
+      "expectedRejectionPlugin": "NodeResourcesFit",
+      "expectedReasonSubstring": "RAM"
+    },
+    {
+      "id": "filter-resources-gpu-overflow",
+      "plugin": "NodeResourcesFit",
+      "pod": {
+        "podId": "gv-gpu-overflow",
+        "workloadName": "gv-gpu",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 500,
+        "cpuCores": 64,
+        "ramGiB": 512,
+        "gpuCount": 12,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": false,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expectedScheduled": false,
+      "expectedRejectionPlugin": "NodeResourcesFit",
+      "expectedReasonSubstring": "GPU/MIG"
+    }
+  ],
+  "weightedScoreVectors": [
+    {
+      "id": "score-h100-symmetric-most-allocated",
+      "nodeIndex": 0,
+      "strategy": "MostAllocated",
+      "pod": {
+        "podId": "gv-score-sym",
+        "workloadName": "probe",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 800,
+        "cpuCores": 96,
+        "ramGiB": 1024,
+        "gpuCount": 4,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expected": {
+        "nodeId": "gpu-h100-a1",
+        "nodeResourcesFitScore": 50.0,
+        "nvLinkLocalityScore": 85.0,
+        "topologySpreadScore": 50.0,
+        "migPackingScore": 70.0,
+        "weightedTotalScore": 61.75
+      }
+    },
+    {
+      "id": "score-h100-symmetric-least-allocated",
+      "nodeIndex": 0,
+      "strategy": "LeastAllocated",
+      "pod": {
+        "podId": "gv-score-sym-least",
+        "workloadName": "probe",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 800,
+        "cpuCores": 96,
+        "ramGiB": 1024,
+        "gpuCount": 4,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expected": {
+        "nodeId": "gpu-h100-a1",
+        "nodeResourcesFitScore": 50.0,
+        "nvLinkLocalityScore": 85.0,
+        "topologySpreadScore": 100.0,
+        "migPackingScore": 70.0,
+        "weightedTotalScore": 69.25
+      }
+    },
+    {
+      "id": "score-h100-asymmetric-most-allocated",
+      "nodeIndex": 0,
+      "strategy": "MostAllocated",
+      "pod": {
+        "podId": "gv-score-asym-most",
+        "workloadName": "probe",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 800,
+        "cpuCores": 48,
+        "ramGiB": 1024,
+        "gpuCount": 6,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expected": {
+        "nodeId": "gpu-h100-a1",
+        "nodeResourcesFitScore": 58.75,
+        "nvLinkLocalityScore": 85.0,
+        "topologySpreadScore": 50.0,
+        "migPackingScore": 70.0,
+        "weightedTotalScore": 65.69
+      }
+    },
+    {
+      "id": "score-h100-asymmetric-least-allocated",
+      "nodeIndex": 0,
+      "strategy": "LeastAllocated",
+      "pod": {
+        "podId": "gv-score-asym-least",
+        "workloadName": "probe",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 800,
+        "cpuCores": 48,
+        "ramGiB": 1024,
+        "gpuCount": 6,
+        "migProfile": "None",
+        "requiredGpuArch": "H100_80GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": true,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "h100", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expected": {
+        "nodeId": "gpu-h100-a1",
+        "nodeResourcesFitScore": 41.25,
+        "nvLinkLocalityScore": 85.0,
+        "topologySpreadScore": 100.0,
+        "migPackingScore": 70.0,
+        "weightedTotalScore": 65.31
+      }
+    },
+    {
+      "id": "score-b200-nvlink5-most-allocated",
+      "nodeIndex": 4,
+      "strategy": "MostAllocated",
+      "pod": {
+        "podId": "gv-score-b200",
+        "workloadName": "probe-b200",
+        "namespace": "ml",
+        "podGroupName": null,
+        "priority": 950,
+        "cpuCores": 128,
+        "ramGiB": 1536,
+        "gpuCount": 4,
+        "migProfile": "None",
+        "requiredGpuArch": "B200_192GB",
+        "requireNvLinkDomain": true,
+        "spotEligible": false,
+        "tolerations": [
+          { "key": "nvidia.com/gpu", "value": "b200", "operator": "Equal", "effect": "NoSchedule" }
+        ]
+      },
+      "expected": {
+        "nodeId": "gpu-b200-c1",
+        "nodeResourcesFitScore": 50.0,
+        "nvLinkLocalityScore": 95.0,
+        "topologySpreadScore": 50.0,
+        "migPackingScore": 70.0,
+        "weightedTotalScore": 64.25
+      }
+    }
+  ],
+  "migCompactionVectors": [
+    {
+      "id": "mig-flagship-6x1g-2x3g-8-to-2-compaction",
+      "count1g10gb": 6,
+      "count3g40gb": 2,
+      "expectedUnpackedPhysicalGpus": 8,
+      "expectedPackedPhysicalGpus": 2,
+      "expectedPhysicalGpuSavingsPct": 75.0,
+      "expectedEffectiveUsedGpus": 1.7143
+    },
+    {
+      "id": "mig-full-7x1g-single-gpu",
+      "count1g10gb": 7,
+      "count3g40gb": 0,
+      "expectedUnpackedPhysicalGpus": 7,
+      "expectedPackedPhysicalGpus": 1,
+      "expectedPhysicalGpuSavingsPct": 85.71,
+      "expectedEffectiveUsedGpus": 1.0
+    },
+    {
+      "id": "mig-3x3g-spill-two-gpus",
+      "count1g10gb": 0,
+      "count3g40gb": 3,
+      "expectedUnpackedPhysicalGpus": 3,
+      "expectedPackedPhysicalGpus": 2,
+      "expectedPhysicalGpuSavingsPct": 33.33,
+      "expectedEffectiveUsedGpus": 1.2857
+    }
+  ],
+  "gangSchedulingVectors": [
+    {
+      "id": "gang-4-h100-nodes-deadlock-elimination",
+      "availableH100Nodes": 4,
+      "allowPreemption": true,
+      "expectedTotalClusterGpus": 32,
+      "expectedNaiveDeadlockedGangs": 2,
+      "expectedNaiveWastedGpus": 16,
+      "expectedNaiveGoodputPct": 37.5,
+      "expectedAtomicAdmittedGangs": 2,
+      "expectedAtomicDeadlockedGangs": 0,
+      "expectedAtomicQueuedGangs": 2,
+      "expectedAtomicPreemptedPods": 1,
+      "expectedAtomicProductiveGpus": 32,
+      "expectedAtomicGoodputPct": 100.0,
+      "expectedDeadlocksEliminated": 2,
+      "expectedWastedGpusRecovered": 16,
+      "expectedGoodputGainPct": 62.5
+    },
+    {
+      "id": "gang-atomic-rollback-oversized-24gpu-on-16gpu",
+      "nodeCount": 2,
+      "gangMembers": 3,
+      "gpusPerMember": 8,
+      "expectedAtomicScheduledPods": 0,
+      "expectedAtomicAssignedGpus": 0,
+      "expectedNaiveScheduledPods": 2,
+      "expectedNaivePendingPods": 1
+    }
+  ],
+  "pdbDrainVectors": [
+    {
+      "id": "pdb-drain-blocked-fsdp-node-a1",
+      "scenarioId": "llm-training-mig-mix",
+      "targetNodeId": "gpu-h100-a1",
+      "expectedDrainAllowed": false,
+      "expectedPodsOnTargetNode": 1,
+      "expectedPdbBlockedPods": 1,
+      "expectedEvictedAndRescheduled": 0,
+      "expectedCapacityStrandedPods": 0
+    },
+    {
+      "id": "pdb-drain-blocked-vllm-colocated-b1",
+      "scenarioId": "llm-training-mig-mix",
+      "targetNodeId": "gpu-h100-b1",
+      "expectedDrainAllowed": false,
+      "expectedPodsOnTargetNode": 3,
+      "expectedPdbBlockedPods": 2,
+      "expectedEvictedAndRescheduled": 0,
+      "expectedCapacityStrandedPods": 0
+    },
+    {
+      "id": "pdb-drain-approved-mig-node-b2",
+      "scenarioId": "llm-training-mig-mix",
+      "targetNodeId": "gpu-h100-b2",
+      "expectedDrainAllowed": true,
+      "expectedPodsOnTargetNode": 8,
+      "expectedPdbBlockedPods": 0,
+      "expectedEvictedAndRescheduled": 8,
+      "expectedCapacityStrandedPods": 0,
+      "expectedDestinationNodeId": "gpu-h100-d1",
+      "expectedAfterClusterUtilPct": 60.2,
+      "expectedAfterStrandingRatio": 0.1571
+    },
+    {
+      "id": "pdb-drain-blocked-b200-gang-c1",
+      "scenarioId": "llm-training-mig-mix",
+      "targetNodeId": "gpu-b200-c1",
+      "expectedDrainAllowed": false,
+      "expectedPodsOnTargetNode": 2,
+      "expectedPdbBlockedPods": 2,
+      "expectedEvictedAndRescheduled": 0,
+      "expectedCapacityStrandedPods": 0
+    },
+    {
+      "id": "pdb-drain-empty-node-d2",
+      "scenarioId": "llm-training-mig-mix",
+      "targetNodeId": "gpu-h100-d2",
+      "expectedDrainAllowed": true,
+      "expectedPodsOnTargetNode": 0,
+      "expectedPdbBlockedPods": 0,
+      "expectedEvictedAndRescheduled": 0,
+      "expectedCapacityStrandedPods": 0
+    }
+  ],
+  "karpenterConsolidationAndStrandingVectors": {
+    "flagshipScenario": "llm-training-mig-mix",
+    "beforeFragmented": {
+      "occupiedNodes": 8,
+      "allocatedPhysicalGpus": 40,
+      "effectiveUsedGpus": 33.7143,
+      "strandedGpuCapacity": 30.2857,
+      "migPackingWasteGpus": 6.2857,
+      "clusterGpuUtilizationPct": 52.68,
+      "fragmentationIndex": 0.486,
+      "strandingRatio": 0.4732,
+      "totalHourlyCostUsd": 861.92
+    },
+    "afterConsolidated": {
+      "activeNodes": 5,
+      "poweredDownNodes": 3,
+      "occupiedNodes": 5,
+      "allocatedPhysicalGpus": 34,
+      "effectiveUsedGpus": 33.7143,
+      "strandedGpuCapacity": 6.2857,
+      "migPackingWasteGpus": 0.2857,
+      "clusterGpuUtilizationPct": 84.29,
+      "fragmentationIndex": 0.145,
+      "strandingRatio": 0.1571,
+      "nvLinkLocalityPct": 100.0,
+      "totalHourlyCostUsd": 421.04,
+      "spotNodeCount": 2,
+      "onDemandNodeCount": 3
+    },
+    "savings": {
+      "nodesPoweredDown": 3,
+      "podsEvictedAndRepacked": 9,
+      "nodesConvertedToSpot": 2,
+      "hourlySavingsUsd": 440.88,
+      "costSavingsPct": 51.15,
+      "monthlySavingsUsd": 321842.4,
+      "annualSavingsUsd": 3862108.8,
+      "gpuUtilizationGainPct": 31.61,
+      "fragmentationReductionPct": 34.1
+    }
+  }
+}

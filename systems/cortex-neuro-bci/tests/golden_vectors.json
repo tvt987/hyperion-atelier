@@ -1,0 +1,109 @@
+{
+  "schema_version": "11.0.0",
+  "system": "cortex-neuro-bci",
+  "prng_mulberry32_seed42": [
+    0.6011037519,
+    0.448290559,
+    0.8524657935,
+    0.6697340414,
+    0.1748138987
+  ],
+  "welch_psd_eeg_left_hand_seed42": {
+    "global_bandpower_uv2": {
+      "delta": 18.3749,
+      "theta": 14.5417,
+      "alpha": 31.173,
+      "beta": 6.6578,
+      "gamma": 0.8895
+    },
+    "notch_attenuation_db": 59.76,
+    "peak_alpha_freq_hz": 9.0,
+    "signal_quality_pct": 99.6,
+    "c4_erd_pct": -53.96,
+    "c3_erd_pct": 14.92,
+    "c4_rms_uv": 7.87
+  },
+  "contralateral_erd_right_hand_seed42": {
+    "c3_erd_pct": -53.96,
+    "c4_erd_pct": 14.92
+  },
+  "focus_gamma_bandpower_seed42": {
+    "gamma_uv2": 10.1967,
+    "alpha_uv2": 20.0967
+  },
+  "artifact_injection_c4_seed42": {
+    "c4_impedance_kohm": 22.28,
+    "c4_status": "warning",
+    "notch_attenuation_db": 59.91
+  },
+  "butterworth_bandpass_8_30_notch50": {
+    "center_freq_hz": 15.4919,
+    "center_gain_db": -0.5597,
+    "cutoff_low_single_db": -3.0312,
+    "cutoff_high_single_db": -3.102,
+    "cutoff_low_zero_phase_db": -6.0623,
+    "cutoff_high_zero_phase_db": -6.2039,
+    "notch_rejection_db": 360.0,
+    "gain_16hz_linear": 0.937394,
+    "gain_2hz_db": -24.1518
+  },
+  "motor_imagery_csp_seed108": {
+    "left_predicted": "left_hand",
+    "left_laterality_index": 0.7559,
+    "left_c4_mu_erd_pct": -78.34,
+    "left_csp_log_variance": [
+      -1.1114,
+      -1.0767,
+      -2.1927,
+      -1.5208
+    ],
+    "left_itr_bits_per_min": 18.04,
+    "right_predicted": "right_hand",
+    "right_laterality_index": -0.681,
+    "right_c3_mu_erd_pct": -77.42
+  },
+  "p300_speller_C_seed300": {
+    "decoded_symbol": "C",
+    "peak_amplitude_uv": 12.236,
+    "peak_latency_ms": 288.28,
+    "snr_db": 26.85,
+    "itr_bits_per_min": 24.1
+  },
+  "kalman_cursor_45deg_seed2026": {
+    "steady_state_gain_pos": 0.15932,
+    "steady_state_gain_vel": 0.29405,
+    "trace_covariance_p": 836.4035,
+    "trajectory_mse_mm2": 57.488,
+    "raw_obs_mse_mm2": 284.3173,
+    "mse_reduction_pct": 79.78,
+    "velocity_r2": 0.4469,
+    "endpoint_error_mm": 5.952,
+    "target_acquired": true
+  },
+  "kalman_cursor_180deg_noisy_seed2026": {
+    "steady_state_gain_vel": 0.23564,
+    "trajectory_mse_mm2": 48.9471,
+    "raw_obs_mse_mm2": 443.5467,
+    "mse_reduction_pct": 88.96,
+    "velocity_r2": 0.2467,
+    "target_acquired": true
+  },
+  "spike_sorting_1024ch_left_hand_seed1024": {
+    "total_sites": 1024,
+    "noise_sigma_mad_uv": 5.2428,
+    "detection_threshold_uv": -20.971,
+    "mean_snr_db": 19.973,
+    "population_itr_bits_per_min": 99.09,
+    "unit1_snr_db": 21.988,
+    "unit1_peak_to_peak_uv": 131.824,
+    "unit2_snr_db": 20.794,
+    "unit3_snr_db": 17.138
+  },
+  "wolpaw_itr_cases": {
+    "n2_p100_3s": 20.0,
+    "n4_p90_4s": 20.59,
+    "n8_p936_1_5s": 99.09,
+    "n36_p95_12s": 23.14
+  },
+  "bids_sha256_sub01_ses01_seed42": "bbb43bb181e696881384e13cb807cda924b3342f796baa8465b03baf41b7b278"
+}

@@ -20,6 +20,8 @@ import math
 from typing import Final
 
 from app.models import (
+    AcescctRequest,
+    AcescctResponse,
     ColorSpaceId,
     ExportLutRequest,
     ExportLutResponse,
@@ -30,6 +32,9 @@ from app.models import (
     GradePipelineRequest,
     GradePipelineResponse,
     LatticeVertex,
+    LutEvalRequest,
+    LutEvalResponse,
+    LutEvalSampleResult,
     PairwiseOverlap,
     PatchDeltaEResult,
     ScopeColumn,
@@ -227,6 +232,64 @@ for _sid in SPACE_SPECS:
     else:
         RGB_TO_ACESCG[_sid] = mat3_mul(XYZ_TO_RGB["ACEScg"], mat3_mul(CAT_D65_TO_D60, RGB_TO_XYZ[_sid]))
         ACESCG_TO_RGB[_sid] = mat3_mul(XYZ_TO_RGB[_sid], mat3_mul(CAT_D60_TO_D65, RGB_TO_XYZ["ACEScg"]))
+
+# ---------------------------------------------------------------------------
+# ACES2065-1 (AP0) <-> ACEScg (AP1) <-> Display Gamut 3x3 Matrices
+# ---------------------------------------------------------------------------
+AP0_PRIMARIES_XY: Final[dict[str, tuple[float, float]]] = {
+    "R": (0.7347, 0.2653),
+    "G": (0.0000, 1.0000),
+    "B": (0.0001, -0.0770),
+}
+AP0_TO_XYZ: Final[Mat3] = derive_rgb_to_xyz(
+    AP0_PRIMARIES_XY["R"],
+    AP0_PRIMARIES_XY["G"],
+    AP0_PRIMARIES_XY["B"],
+    WHITE_D60_XYZ,
+)
+XYZ_TO_AP0: Final[Mat3] = mat3_inv(AP0_TO_XYZ)
+AP0_TO_AP1: Final[Mat3] = mat3_mul(XYZ_TO_RGB["ACEScg"], AP0_TO_XYZ)
+AP1_TO_AP0: Final[Mat3] = mat3_mul(XYZ_TO_AP0, RGB_TO_XYZ["ACEScg"])
+
+RGB_TO_AP0: Final[dict[ColorSpaceId, Mat3]] = {
+    _sid: mat3_mul(AP1_TO_AP0, RGB_TO_ACESCG[_sid]) for _sid in SPACE_SPECS
+}
+AP0_TO_RGB: Final[dict[ColorSpaceId, Mat3]] = {
+    _sid: mat3_mul(ACESCG_TO_RGB[_sid], AP0_TO_AP1) for _sid in SPACE_SPECS
+}
+
+# ---------------------------------------------------------------------------
+# ACEScct Log Encoding / Decoding (AMPAS S-2016-001)
+# ---------------------------------------------------------------------------
+ACESCCT_CUT1: Final[float] = 0.0078125
+ACESCCT_A: Final[float] = 10.5402377416545
+ACESCCT_B: Final[float] = 0.0729055341958355
+ACESCCT_CUT2: Final[float] = ACESCCT_A * ACESCCT_CUT1 + ACESCCT_B
+ACESCCT_MAX_LOG: Final[float] = (math.log2(65504.0) + 9.72) / 17.52
+
+
+def acescct_encode(lin: float) -> float:
+    """AMPAS S-2016-001 ACEScct scene-linear AP1 -> quasi-logarithmic encoding."""
+    if lin <= ACESCCT_CUT1:
+        return ACESCCT_A * lin + ACESCCT_B
+    return (math.log2(lin) + 9.72) / 17.52
+
+
+def acescct_decode(cct: float) -> float:
+    """AMPAS S-2016-001 ACEScct quasi-logarithmic -> scene-linear AP1 decoding."""
+    if cct <= ACESCCT_CUT2:
+        return (cct - ACESCCT_B) / ACESCCT_A
+    if cct < ACESCCT_MAX_LOG:
+        return 2.0 ** (cct * 17.52 - 9.72)
+    return 65504.0
+
+
+def acescct_encode_rgb(rgb: Vec3) -> Vec3:
+    return (acescct_encode(rgb[0]), acescct_encode(rgb[1]), acescct_encode(rgb[2]))
+
+
+def acescct_decode_rgb(rgb: Vec3) -> Vec3:
+    return (acescct_decode(rgb[0]), acescct_decode(rgb[1]), acescct_decode(rgb[2]))
 
 # ---------------------------------------------------------------------------
 # Transfer functions: sRGB & SMPTE ST 2084 PQ
@@ -1276,4 +1339,138 @@ def export_lut(req: ExportLutRequest) -> ExportLutResponse:
         cube_preview=preview,
         cube_content=full_cube if req.include_full_cube else None,
         asc_cdl_xml=asc_cdl,
+    )
+
+
+# ---------------------------------------------------------------------------
+# .cube 3D LUT Parser & Exact Trilinear Interpolation
+# ---------------------------------------------------------------------------
+
+
+def parse_cube_lut(cube_text: str) -> tuple[int, list[Vec3]]:
+    """Parse an Iridas .cube 3D LUT string into (lut_size, Red-fastest RGB table)."""
+    lut_size = 0
+    table: list[Vec3] = []
+    for raw_line in cube_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("LUT_3D_SIZE"):
+            lut_size = int(line.split()[1])
+            continue
+        if line.startswith(("TITLE", "DOMAIN_MIN", "DOMAIN_MAX", "LUT_1D_SIZE")):
+            continue
+        parts = line.split()
+        if len(parts) == 3:
+            table.append((float(parts[0]), float(parts[1]), float(parts[2])))
+    if lut_size < 2 or len(table) != lut_size ** 3:
+        raise ValueError(
+            f"Invalid .cube 3D LUT payload: size={lut_size}, entries={len(table)}"
+        )
+    return (lut_size, table)
+
+
+def trilinear_lut_eval(table: list[Vec3], lut_size: int, rgb: Vec3) -> Vec3:
+    """Evaluate a Red-fastest 3D LUT at rgb in [0,1]^3 using exact trilinear interpolation."""
+    if lut_size < 2 or len(table) != lut_size ** 3:
+        raise ValueError("LUT table length must equal lut_size ** 3")
+    scale = float(lut_size - 1)
+    rx = clamp(rgb[0], 0.0, 1.0) * scale
+    gx = clamp(rgb[1], 0.0, 1.0) * scale
+    bx = clamp(rgb[2], 0.0, 1.0) * scale
+
+    r0 = int(math.floor(rx))
+    g0 = int(math.floor(gx))
+    b0 = int(math.floor(bx))
+    r1 = min(r0 + 1, lut_size - 1)
+    g1 = min(g0 + 1, lut_size - 1)
+    b1 = min(b0 + 1, lut_size - 1)
+
+    fr = rx - r0
+    fg = gx - g0
+    fb = bx - b0
+
+    stride_g = lut_size
+    stride_b = lut_size * lut_size
+
+    def sample(ir: int, ig: int, ib: int) -> Vec3:
+        return table[ib * stride_b + ig * stride_g + ir]
+
+    c000 = sample(r0, g0, b0)
+    c100 = sample(r1, g0, b0)
+    c010 = sample(r0, g1, b0)
+    c110 = sample(r1, g1, b0)
+    c001 = sample(r0, g0, b1)
+    c101 = sample(r1, g0, b1)
+    c011 = sample(r0, g1, b1)
+    c111 = sample(r1, g1, b1)
+
+    out: list[float] = []
+    for ch in range(3):
+        c00 = c000[ch] + (c100[ch] - c000[ch]) * fr
+        c10 = c010[ch] + (c110[ch] - c010[ch]) * fr
+        c01 = c001[ch] + (c101[ch] - c001[ch]) * fr
+        c11 = c011[ch] + (c111[ch] - c011[ch]) * fr
+        c0 = c00 + (c10 - c00) * fg
+        c1 = c01 + (c11 - c01) * fg
+        out.append(c0 + (c1 - c0) * fb)
+    return (out[0], out[1], out[2])
+
+
+def eval_acescct_endpoint(req: AcescctRequest) -> AcescctResponse:
+    inp = (req.rgb.r, req.rgb.g, req.rgb.b)
+    if req.direction == "encode":
+        out = acescct_encode_rgb(inp)
+        ap1 = inp
+    else:
+        out = acescct_decode_rgb(inp)
+        ap1 = out
+    ap0 = mat3_mul_vec(AP1_TO_AP0, ap1)
+    return AcescctResponse(
+        direction=req.direction,
+        input_rgb=(round(inp[0], 8), round(inp[1], 8), round(inp[2], 8)),
+        output_rgb=(round(out[0], 8), round(out[1], 8), round(out[2], 8)),
+        ap0_linear_rgb=(round(ap0[0], 8), round(ap0[1], 8), round(ap0[2], 8)),
+        ap1_linear_rgb=(round(ap1[0], 8), round(ap1[1], 8), round(ap1[2], 8)),
+    )
+
+
+def eval_lut_samples(req: LutEvalRequest) -> LutEvalResponse:
+    exported = export_lut(
+        ExportLutRequest(
+            title="Eval_Runtime_LUT",
+            lut_size=req.lut_size,
+            grade=req.grade,
+            include_full_cube=True,
+        )
+    )
+    assert exported.cube_content is not None
+    lut_size, table = parse_cube_lut(exported.cube_content)
+    slope, offset, power, sat = compute_cdl_from_grade(req.grade)
+    m_in = RGB_TO_ACESCG[req.grade.working_space]
+
+    results: list[LutEvalSampleResult] = []
+    max_err = 0.0
+    for s in req.samples:
+        inp = (clamp(s.r, 0.0, 1.0), clamp(s.g, 0.0, 1.0), clamp(s.b, 0.0, 1.0))
+        tri = trilinear_lut_eval(table, lut_size, inp)
+        lin_in = (srgb_eotf(inp[0]), srgb_eotf(inp[1]), srgb_eotf(inp[2]))
+        aces_in = mat3_mul_vec(m_in, lin_in)
+        grd_aces = apply_cdl_acescg(aces_in, slope, offset, power, sat)
+        disp_enc, _ = aces20_tone_map_rgb(grd_aces, req.grade.target_display)
+        err = max(abs(tri[0] - disp_enc[0]), abs(tri[1] - disp_enc[1]), abs(tri[2] - disp_enc[2]))
+        max_err = max(max_err, err)
+        results.append(
+            LutEvalSampleResult(
+                input_rgb=(round(inp[0], 6), round(inp[1], 6), round(inp[2], 6)),
+                trilinear_rgb=(round(tri[0], 6), round(tri[1], 6), round(tri[2], 6)),
+                analytical_rgb=(round(disp_enc[0], 6), round(disp_enc[1], 6), round(disp_enc[2], 6)),
+                max_channel_error=round(err, 6),
+            )
+        )
+    return LutEvalResponse(
+        lut_size=lut_size,
+        entry_count=len(table),
+        results=results,
+        max_error_across_samples=round(max_err, 6),
     )

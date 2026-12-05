@@ -1,0 +1,859 @@
+{
+  "schema_version": "1.0.0",
+  "repo": "stratos-drone-swarm",
+  "lcg32_prng": {
+    "seed_51042": [
+      0.01751896,
+      0.98014837,
+      0.69917053,
+      0.05721567,
+      0.15480635,
+      0.27988531,
+      0.33592748,
+      0.91951104
+    ],
+    "seed_7777": [
+      0.2500632,
+      0.68174858,
+      0.79576775,
+      0.54414458,
+      0.49216403,
+      0.56922082
+    ]
+  },
+  "hungarian_assignment": {
+    "matrix_4x4": {
+      "matrix": [
+        [
+          9,
+          2,
+          7,
+          8
+        ],
+        [
+          6,
+          4,
+          3,
+          7
+        ],
+        [
+          5,
+          8,
+          1,
+          8
+        ],
+        [
+          7,
+          6,
+          9,
+          4
+        ]
+      ],
+      "expected": {
+        "assignment": [
+          1,
+          0,
+          2,
+          3
+        ],
+        "total_cost": 13.0
+      }
+    },
+    "matrix_5x5": {
+      "matrix": [
+        [
+          12.5,
+          4.2,
+          18.0,
+          9.5,
+          11.0
+        ],
+        [
+          8.0,
+          14.5,
+          5.5,
+          10.2,
+          6.4
+        ],
+        [
+          15.2,
+          6.8,
+          11.4,
+          3.1,
+          9.8
+        ],
+        [
+          4.4,
+          9.0,
+          7.2,
+          12.0,
+          13.5
+        ],
+        [
+          10.1,
+          11.2,
+          14.0,
+          8.6,
+          2.8
+        ]
+      ],
+      "expected": {
+        "assignment": [
+          1,
+          2,
+          3,
+          0,
+          4
+        ],
+        "total_cost": 20.0
+      }
+    },
+    "slots_3d": {
+      "positions": [
+        [
+          20.0,
+          40.0,
+          10.0
+        ],
+        [
+          -18.0,
+          38.0,
+          -22.0
+        ],
+        [
+          0.0,
+          44.0,
+          -30.0
+        ],
+        [
+          16.0,
+          42.0,
+          -14.0
+        ]
+      ],
+      "slots": [
+        [
+          0.0,
+          44.0,
+          -34.0
+        ],
+        [
+          -8.4,
+          40.8,
+          -27.2
+        ],
+        [
+          8.4,
+          40.8,
+          -27.2
+        ],
+        [
+          18.0,
+          40.0,
+          12.0
+        ]
+      ],
+      "expected": {
+        "assignment": [
+          3,
+          1,
+          0,
+          2
+        ],
+        "hungarian_total_cost_m": 33.378,
+        "naive_total_cost_m": 95.337,
+        "savings_pct": 64.99
+      }
+    }
+  },
+  "rf_path_loss": [
+    {
+      "distance_m": 12.0,
+      "uwb_range_m": 46.0,
+      "jam_enabled": false,
+      "mid_dist_to_jam_m": 50.0,
+      "jam_radius_m": 26.0,
+      "expected": {
+        "distance_m": 12.0,
+        "fspl_db": 69.584,
+        "rssi_dbm": -69.58,
+        "link_margin_db": 24.42,
+        "connected": true
+      }
+    },
+    {
+      "distance_m": 28.0,
+      "uwb_range_m": 46.0,
+      "jam_enabled": true,
+      "mid_dist_to_jam_m": 14.0,
+      "jam_radius_m": 26.0,
+      "expected": {
+        "distance_m": 28.0,
+        "fspl_db": 76.943,
+        "rssi_dbm": -83.44,
+        "link_margin_db": 10.56,
+        "connected": true
+      }
+    },
+    {
+      "distance_m": 45.0,
+      "uwb_range_m": 46.0,
+      "jam_enabled": true,
+      "mid_dist_to_jam_m": 10.0,
+      "jam_radius_m": 26.0,
+      "expected": {
+        "distance_m": 45.0,
+        "fspl_db": 81.064,
+        "rssi_dbm": -87.56,
+        "link_margin_db": 6.44,
+        "connected": true
+      }
+    },
+    {
+      "distance_m": 72.0,
+      "uwb_range_m": 46.0,
+      "jam_enabled": false,
+      "mid_dist_to_jam_m": 60.0,
+      "jam_radius_m": 26.0,
+      "expected": {
+        "distance_m": 72.0,
+        "fspl_db": 85.147,
+        "rssi_dbm": -85.15,
+        "link_margin_db": 8.85,
+        "connected": false
+      }
+    }
+  ],
+  "algebraic_connectivity": {
+    "complete_K6": {
+      "n": 6,
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          5
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "expected": {
+        "node_count": 6,
+        "edge_count": 15,
+        "lambda2": 6.0,
+        "max_eigenvalue": 6.0,
+        "avg_degree": 5.0,
+        "connected": true
+      }
+    },
+    "cycle_C6": {
+      "n": 6,
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          5,
+          0
+        ]
+      ],
+      "expected": {
+        "node_count": 6,
+        "edge_count": 6,
+        "lambda2": 1.0,
+        "max_eigenvalue": 4.0,
+        "avg_degree": 2.0,
+        "connected": true
+      }
+    },
+    "path_P5": {
+      "n": 5,
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "expected": {
+        "node_count": 5,
+        "edge_count": 4,
+        "lambda2": 0.382,
+        "max_eigenvalue": 3.618,
+        "avg_degree": 1.6,
+        "connected": true
+      }
+    },
+    "star_S5": {
+      "n": 5,
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "expected": {
+        "node_count": 5,
+        "edge_count": 4,
+        "lambda2": 1.0,
+        "max_eigenvalue": 5.0,
+        "avg_degree": 1.6,
+        "connected": true
+      }
+    },
+    "disconnected_2comp": {
+      "n": 6,
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          3,
+          4
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "expected": {
+        "node_count": 6,
+        "edge_count": 5,
+        "lambda2": 0.0,
+        "max_eigenvalue": 3.0,
+        "avg_degree": 1.667,
+        "connected": false
+      }
+    }
+  },
+  "endurance_profile": [
+    {
+      "ground_speed_mps": 0.0,
+      "battery_soc_pct": 100.0,
+      "uwb_vio_active": false,
+      "headwind_mps": 0.0,
+      "expected": {
+        "ground_speed_mps": 0.0,
+        "airspeed_mps": 0.0,
+        "power_watts": 276.0,
+        "remaining_wh": 222.0,
+        "endurance_min": 48.26,
+        "range_km": 0.0,
+        "wh_per_km": 0.0
+      }
+    },
+    {
+      "ground_speed_mps": 0.0,
+      "battery_soc_pct": 100.0,
+      "uwb_vio_active": true,
+      "headwind_mps": 0.0,
+      "expected": {
+        "ground_speed_mps": 0.0,
+        "airspeed_mps": 0.0,
+        "power_watts": 290.0,
+        "remaining_wh": 222.0,
+        "endurance_min": 45.93,
+        "range_km": 0.0,
+        "wh_per_km": 0.0
+      }
+    },
+    {
+      "ground_speed_mps": 10.0,
+      "battery_soc_pct": 92.0,
+      "uwb_vio_active": false,
+      "headwind_mps": 0.0,
+      "expected": {
+        "ground_speed_mps": 10.0,
+        "airspeed_mps": 10.0,
+        "power_watts": 375.56,
+        "remaining_wh": 204.24,
+        "endurance_min": 32.63,
+        "range_km": 19.578,
+        "wh_per_km": 10.43
+      }
+    },
+    {
+      "ground_speed_mps": 10.0,
+      "battery_soc_pct": 92.0,
+      "uwb_vio_active": true,
+      "headwind_mps": 4.0,
+      "expected": {
+        "ground_speed_mps": 10.0,
+        "airspeed_mps": 14.0,
+        "power_watts": 520.42,
+        "remaining_wh": 204.24,
+        "endurance_min": 23.55,
+        "range_km": 14.128,
+        "wh_per_km": 14.46
+      }
+    },
+    {
+      "ground_speed_mps": 18.0,
+      "battery_soc_pct": 85.0,
+      "uwb_vio_active": true,
+      "headwind_mps": 0.0,
+      "expected": {
+        "ground_speed_mps": 18.0,
+        "airspeed_mps": 18.0,
+        "power_watts": 729.21,
+        "remaining_wh": 188.7,
+        "endurance_min": 15.53,
+        "range_km": 16.768,
+        "wh_per_km": 11.25
+      }
+    }
+  ],
+  "swarm_scenarios": {
+    "v_wedge_32_jammed_bft2": {
+      "request": {
+        "drone_count": 32,
+        "formation": "v_wedge",
+        "steps": 48,
+        "dt": 0.15,
+        "safety_radius_m": 4.2,
+        "max_speed_mps": 14.0,
+        "uwb_range_m": 46.0,
+        "jamming": {
+          "enabled": true,
+          "center": {
+            "x": 12.0,
+            "y": 38.0,
+            "z": 4.0
+          },
+          "radius_m": 26.0,
+          "power_dbm": 44.0,
+          "activation_step": 12
+        },
+        "byzantine_count": 2,
+        "forced_byzantine_indices": [],
+        "seed": 51042
+      },
+      "expected": {
+        "collision_free": true,
+        "min_separation_overall_m": 4.268,
+        "min_altitude_m": 30.383,
+        "total_orca_interventions": 322,
+        "gps_rmse_final_cm": 75.85,
+        "uwb_slam_rmse_final_cm": 7.75,
+        "uwb_improvement_ratio": 9.79,
+        "avg_battery_pct": 96.22,
+        "fleet_endurance_min": 25.0,
+        "quorum_safe": true,
+        "quarantined_nodes": 2,
+        "leader_id": "UAV-01",
+        "consensus_term": 1,
+        "analytics": {
+          "algebraic_connectivity_lambda2": 1.3064,
+          "mesh_connected": true,
+          "avg_uwb_degree": 12.0,
+          "hungarian_total_cost_m": 454.223,
+          "naive_assignment_cost_m": 473.96,
+          "hungarian_savings_pct": 4.16,
+          "cbf_min_barrier_h": 29.469,
+          "cbf_safe_pairs_pct": 100.0,
+          "hover_endurance_min": 44.19,
+          "cruise_endurance_min": 32.9,
+          "cruise_range_km": 19.74
+        },
+        "uwb_covariance": {
+          "p_xx_cm2": 13.74,
+          "p_yy_cm2": 32.54,
+          "p_zz_cm2": 15.97,
+          "trace_cm2": 62.25,
+          "rmse_cm": 7.89,
+          "gdop": 1.105,
+          "hdop": 0.769,
+          "vdop": 0.786,
+          "active_anchors": 4,
+          "mesh_links_count": 203
+        },
+        "drone0_position": {
+          "x": -0.255,
+          "y": 43.349,
+          "z": -32.942
+        }
+      }
+    },
+    "geodesic_dome_24_jammed": {
+      "request": {
+        "drone_count": 24,
+        "formation": "geodesic_dome",
+        "steps": 40,
+        "dt": 0.15,
+        "safety_radius_m": 4.5,
+        "max_speed_mps": 14.0,
+        "uwb_range_m": 52.0,
+        "jamming": {
+          "enabled": true,
+          "center": {
+            "x": 8.0,
+            "y": 38.0,
+            "z": 2.0
+          },
+          "radius_m": 24.0,
+          "power_dbm": 44.0,
+          "activation_step": 10
+        },
+        "byzantine_count": 2,
+        "forced_byzantine_indices": [],
+        "seed": 61024
+      },
+      "expected": {
+        "collision_free": true,
+        "min_separation_overall_m": 4.953,
+        "min_altitude_m": 25.954,
+        "total_orca_interventions": 154,
+        "gps_rmse_final_cm": 100.64,
+        "uwb_slam_rmse_final_cm": 6.75,
+        "uwb_improvement_ratio": 14.91,
+        "avg_battery_pct": 96.42,
+        "fleet_endurance_min": 24.3,
+        "quorum_safe": true,
+        "quarantined_nodes": 2,
+        "leader_id": "UAV-18",
+        "consensus_term": 2,
+        "analytics": {
+          "algebraic_connectivity_lambda2": 5.8153,
+          "mesh_connected": true,
+          "avg_uwb_degree": 13.818,
+          "hungarian_total_cost_m": 300.09,
+          "naive_assignment_cost_m": 305.191,
+          "hungarian_savings_pct": 1.67,
+          "cbf_min_barrier_h": 86.49,
+          "cbf_safe_pairs_pct": 100.0,
+          "hover_endurance_min": 44.29,
+          "cruise_endurance_min": 32.97,
+          "cruise_range_km": 19.782
+        },
+        "uwb_covariance": {
+          "p_xx_cm2": 14.4,
+          "p_yy_cm2": 20.58,
+          "p_zz_cm2": 11.39,
+          "trace_cm2": 46.37,
+          "rmse_cm": 6.81,
+          "gdop": 0.959,
+          "hdop": 0.721,
+          "vdop": 0.631,
+          "active_anchors": 4,
+          "mesh_links_count": 176
+        },
+        "drone0_position": {
+          "x": 33.183,
+          "y": 27.769,
+          "z": -0.537
+        }
+      }
+    },
+    "search_grid_20_clear": {
+      "request": {
+        "drone_count": 20,
+        "formation": "search_grid",
+        "steps": 36,
+        "dt": 0.15,
+        "safety_radius_m": 4.0,
+        "max_speed_mps": 14.0,
+        "uwb_range_m": 46.0,
+        "jamming": {
+          "enabled": false,
+          "center": {
+            "x": 0.0,
+            "y": 38.0,
+            "z": 0.0
+          },
+          "radius_m": 20.0,
+          "power_dbm": 40.0,
+          "activation_step": 10
+        },
+        "byzantine_count": 0,
+        "forced_byzantine_indices": [],
+        "seed": 71020
+      },
+      "expected": {
+        "collision_free": true,
+        "min_separation_overall_m": 8.632,
+        "min_altitude_m": 36.481,
+        "total_orca_interventions": 81,
+        "gps_rmse_final_cm": 42.0,
+        "uwb_slam_rmse_final_cm": 7.81,
+        "uwb_improvement_ratio": 5.38,
+        "avg_battery_pct": 95.68,
+        "fleet_endurance_min": 45.3,
+        "quorum_safe": true,
+        "quarantined_nodes": 0,
+        "leader_id": "UAV-01",
+        "consensus_term": 1,
+        "analytics": {
+          "algebraic_connectivity_lambda2": 11.3562,
+          "mesh_connected": true,
+          "avg_uwb_degree": 17.0,
+          "hungarian_total_cost_m": 23.164,
+          "naive_assignment_cost_m": 23.164,
+          "hungarian_savings_pct": 0.0,
+          "cbf_min_barrier_h": 140.127,
+          "cbf_safe_pairs_pct": 100.0,
+          "hover_endurance_min": 46.18,
+          "cruise_endurance_min": 33.93,
+          "cruise_range_km": 20.361
+        },
+        "uwb_covariance": {
+          "p_xx_cm2": 9.22,
+          "p_yy_cm2": 42.66,
+          "p_zz_cm2": 9.22,
+          "trace_cm2": 61.1,
+          "rmse_cm": 7.82,
+          "gdop": 1.109,
+          "hdop": 0.621,
+          "vdop": 0.919,
+          "active_anchors": 4,
+          "mesh_links_count": 170
+        },
+        "drone0_position": {
+          "x": -23.916,
+          "y": 42.187,
+          "z": -17.921
+        }
+      }
+    },
+    "orbit_ring_16_quorum_breach": {
+      "request": {
+        "drone_count": 16,
+        "formation": "orbit_ring",
+        "steps": 30,
+        "dt": 0.15,
+        "safety_radius_m": 4.2,
+        "max_speed_mps": 14.0,
+        "uwb_range_m": 55.0,
+        "jamming": {
+          "enabled": true,
+          "center": {
+            "x": 10.0,
+            "y": 38.0,
+            "z": 4.0
+          },
+          "radius_m": 24.0,
+          "power_dbm": 48.0,
+          "activation_step": 8
+        },
+        "byzantine_count": 6,
+        "forced_byzantine_indices": [],
+        "seed": 81016
+      },
+      "expected": {
+        "collision_free": true,
+        "min_separation_overall_m": 4.963,
+        "min_altitude_m": 22.884,
+        "total_orca_interventions": 64,
+        "gps_rmse_final_cm": 190.84,
+        "uwb_slam_rmse_final_cm": 9.02,
+        "uwb_improvement_ratio": 21.16,
+        "avg_battery_pct": 96.01,
+        "fleet_endurance_min": 24.0,
+        "quorum_safe": false,
+        "quarantined_nodes": 6,
+        "leader_id": "UAV-14",
+        "consensus_term": 2,
+        "analytics": {
+          "algebraic_connectivity_lambda2": 4.3983,
+          "mesh_connected": true,
+          "avg_uwb_degree": 7.4,
+          "hungarian_total_cost_m": 518.613,
+          "naive_assignment_cost_m": 581.306,
+          "hungarian_savings_pct": 10.78,
+          "cbf_min_barrier_h": 23.921,
+          "cbf_safe_pairs_pct": 100.0,
+          "hover_endurance_min": 44.1,
+          "cruise_endurance_min": 32.83,
+          "cruise_range_km": 19.698
+        },
+        "uwb_covariance": {
+          "p_xx_cm2": 14.54,
+          "p_yy_cm2": 53.0,
+          "p_zz_cm2": 18.45,
+          "trace_cm2": 85.99,
+          "rmse_cm": 9.27,
+          "gdop": 1.13,
+          "hdop": 0.694,
+          "vdop": 0.888,
+          "active_anchors": 4,
+          "mesh_links_count": 97
+        },
+        "drone0_position": {
+          "x": 10.192,
+          "y": 35.996,
+          "z": -11.942
+        }
+      }
+    },
+    "v_wedge_64_max_scale": {
+      "request": {
+        "drone_count": 64,
+        "formation": "v_wedge",
+        "steps": 32,
+        "dt": 0.15,
+        "safety_radius_m": 4.2,
+        "max_speed_mps": 14.0,
+        "uwb_range_m": 48.0,
+        "jamming": {
+          "enabled": true,
+          "center": {
+            "x": 12.0,
+            "y": 38.0,
+            "z": 4.0
+          },
+          "radius_m": 26.0,
+          "power_dbm": 44.0,
+          "activation_step": 10
+        },
+        "byzantine_count": 4,
+        "forced_byzantine_indices": [],
+        "seed": 91064
+      },
+      "expected": {
+        "collision_free": true,
+        "min_separation_overall_m": 4.41,
+        "min_altitude_m": 22.904,
+        "total_orca_interventions": 486,
+        "gps_rmse_final_cm": 90.78,
+        "uwb_slam_rmse_final_cm": 7.09,
+        "uwb_improvement_ratio": 12.8,
+        "avg_battery_pct": 95.92,
+        "fleet_endurance_min": 24.1,
+        "quorum_safe": true,
+        "quarantined_nodes": 4,
+        "leader_id": "UAV-01",
+        "consensus_term": 1,
+        "analytics": {
+          "algebraic_connectivity_lambda2": 2.1559,
+          "mesh_connected": true,
+          "avg_uwb_degree": 20.867,
+          "hungarian_total_cost_m": 2599.373,
+          "naive_assignment_cost_m": 2797.67,
+          "hungarian_savings_pct": 7.09,
+          "cbf_min_barrier_h": 21.654,
+          "cbf_safe_pairs_pct": 100.0,
+          "hover_endurance_min": 44.06,
+          "cruise_endurance_min": 32.8,
+          "cruise_range_km": 19.678
+        },
+        "uwb_covariance": {
+          "p_xx_cm2": 10.86,
+          "p_yy_cm2": 27.54,
+          "p_zz_cm2": 12.5,
+          "trace_cm2": 50.9,
+          "rmse_cm": 7.13,
+          "gdop": 1.022,
+          "hdop": 0.686,
+          "vdop": 0.748,
+          "active_anchors": 4,
+          "mesh_links_count": 710
+        },
+        "drone0_position": {
+          "x": -2.189,
+          "y": 43.21,
+          "z": -32.88
+        }
+      }
+    }
+  }
+}

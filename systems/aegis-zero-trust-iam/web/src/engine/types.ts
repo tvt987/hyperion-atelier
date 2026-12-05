@@ -8,7 +8,79 @@ export type AuthMethodId =
   | "sms-otp"
   | "static-api-key";
 
-export type CameraPreset = "graph" | "breach-ring" | "crown-vault";
+export type CameraPreset = "graph" | "breach-ring" | "crown-vault" | "top-down";
+
+export type LightingAtmosphere = "daylight" | "audit-dusk";
+
+export type PolicyEffect = "ALLOW" | "DENY";
+
+export type PolicyPrecedenceOutcome =
+  | "EXPLICIT_DENY"
+  | "EXPLICIT_ALLOW"
+  | "REBAC_DENIED"
+  | "DEFAULT_DENY";
+
+export interface PolicyRule {
+  id: string;
+  description: string;
+  effect: PolicyEffect;
+  subjectPattern: string;
+  action: string;
+  resourcePattern: string;
+  requireMtls?: boolean;
+  maxSvidTtlMinutes?: number;
+  requirePasskeyAal3?: boolean;
+  minTrustLevel?: number;
+}
+
+export interface PolicyEvaluationRequest {
+  subject: string;
+  groups?: string[];
+  action: string;
+  resource: string;
+  mtlsVerified: boolean;
+  svidTtlMinutes: number;
+  passkeyVerified: boolean;
+  trustLevel: number;
+  rebacAllowed: boolean;
+  requireRebac?: boolean;
+  rules?: PolicyRule[];
+}
+
+export interface PolicyEvaluationResponse {
+  effect: PolicyEffect;
+  precedenceOutcome: PolicyPrecedenceOutcome;
+  winningRuleId: string | null;
+  matchedDenyRules: string[];
+  matchedAllowRules: string[];
+  failedAbacConstraints: string[];
+  summary: string;
+}
+
+export interface SvidChainVerificationRequest {
+  spiffeId: string;
+  expectedTrustDomain: string;
+  issuedAtEpochSec: number;
+  expiresAtEpochSec: number;
+  nowEpochSec: number;
+  maxAllowedTtlMinutes?: number;
+  chainCertTrustAnchors: string[];
+  pinnedRootAnchor: string;
+  serialNumber: string;
+  revokedSerials?: string[];
+}
+
+export interface SvidChainVerificationResponse {
+  valid: boolean;
+  reasonCode: string;
+  trustDomain: string | null;
+  workloadNamespace: string | null;
+  serviceAccount: string | null;
+  ttlMinutes: number;
+  remainingSeconds: number;
+  needsRotation: boolean;
+  chainDepth: number;
+}
 
 export type NodeTier =
   | "edge-identity"

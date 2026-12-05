@@ -2,101 +2,126 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type {
-  MitigationMode,
   PlasmaSimulationParams,
   PlasmaSimulationResult,
 } from "../engine/tokamakPhysics";
+import {
+  TokamakWebGpuComputeRunner,
+  detectComputeBackend,
+  seedTokamakParticleBuffer,
+  stepTokamakParticlesInPlace,
+} from "../engine/tokamakComputeBridge";
 import type { TranslationCatalog } from "../i18n/translations";
+import { ObsidianLabPMREM } from "../graphics/proceduralPmrem";
+import {
+  createArchitecturalConcretePbr,
+  createBrushedMetalPbr,
+  createDiagnosticDeckPbr,
+  createFirstWallBlanketPbr,
+  createGalleryGlazingPbr,
+} from "../graphics/proceduralPbrFoundry";
+import { StudioStageRuntime, dampValue } from "../graphics/studioStageRuntime";
+import { HoverCalloutManager, type CalloutAnchor } from "../graphics/spatialToolsOverlay";
+import {
+  createBioshieldDomeMaterial,
+  createCryostatPocheMaterial,
+  createTokamakMhdPlasmaMaterial,
+  createTungstenDivertorMaterial,
+  createVolumetricFieldMaterial,
+} from "../graphics/tokamakShaders";
 
-export type CameraPreset = "TORUS" | "CUTAWAY" | "POLOIDAL";
+export type CameraPreset = "HERO" | "POLOIDAL" | "DIVERTOR" | "NBI_TOP";
+export type VisualPhysicsMode = "BURN" | "FLUX_SURFACES" | "ELM_INSTABILITY" | "MGI_QUENCH";
+export type HallLightingPreset = "CADARACHE_BURN" | "HALL_INSPECTION" | "CRYO_QUENCH";
+export type PickableComponentId = "plasma" | "mgi_valve" | "divertor" | "nbi_port" | "tf_coils";
 
 interface TokamakScene3DProps {
   params: PlasmaSimulationParams;
   result: PlasmaSimulationResult;
   cameraPreset: CameraPreset;
+  visualMode: VisualPhysicsMode;
+  lightingPreset: HallLightingPreset;
+  cryostatCutaway: boolean;
   isPlaying: boolean;
   resetCameraToken: number;
+  zoomStepToken?: number;
+  zoomStepDir?: number;
   fpsRef?: React.RefObject<HTMLSpanElement | null>;
+  computeBadgeRef?: React.RefObject<HTMLSpanElement | null>;
+  onPickComponent?: (id: PickableComponentId) => void;
   t: TranslationCatalog;
-}
-
-interface PlasmaGeometryMeta {
-  geometry: THREE.BufferGeometry;
-  basePositions: Float32Array;
-  toroidalAngles: Float32Array;
-  poloidalAngles: Float32Array;
-  radialFactors: Float32Array;
 }
 
 const MAJOR_SCALE = 3.15;
 const NUM_TF_COILS = 18;
-const TOROIDAL_SEGS = 76;
-const POLOIDAL_SEGS = 28;
-const PARTICLE_COUNT = 260;
+const NUM_DIVERTOR_CASSETTES = 54;
+// 270 deg solid sector aligned opposite hero camera at (+X, +Z) -> phi_cam ~ +36 deg
+// Open 90 deg cutaway window spans phi in [-9 deg, +81 deg] (-0.05*PI .. +0.45*PI)
+const VV_PHI_START = Math.PI * 0.45;
+const VV_PHI_LEN = Math.PI * 1.5;
+const VV_PHI_END = VV_PHI_START + VV_PHI_LEN;
+const CRYO_THETA_START = Math.PI * 0.55;
+const CRYO_THETA_LEN = Math.PI * 1.5;
+const LID_ANGLE_START = Math.PI * 0.05;
 
-function buildMillerTorusGeometry(
+/** Build Miller D-shaped parametric torus geometry with explicit aPhi/aTheta shader attributes */
+function buildMillerPlasmaGeometry(
   majorR: number,
   minorA: number,
   kappa: number,
   delta: number,
-  radialScale: number
-): PlasmaGeometryMeta {
-  const vertCount = (TOROIDAL_SEGS + 1) * (POLOIDAL_SEGS + 1);
+  radialScale: number,
+  toroidalSegs: number,
+  poloidalSegs: number,
+  phiStart = 0,
+  phiLength = Math.PI * 2,
+): THREE.BufferGeometry {
+  const vertCount = (toroidalSegs + 1) * (poloidalSegs + 1);
   const positions = new Float32Array(vertCount * 3);
-  const basePositions = new Float32Array(vertCount * 3);
-  const toroidalAngles = new Float32Array(vertCount);
-  const poloidalAngles = new Float32Array(vertCount);
-  const radialFactors = new Float32Array(vertCount);
-  const colors = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const aPhi = new Float32Array(vertCount);
+  const aTheta = new Float32Array(vertCount);
   const indices: number[] = [];
 
   const a = minorA * radialScale;
-  const asinDelta = Math.asin(Math.min(0.85, delta));
+  const asinDelta = Math.asin(Math.min(0.88, delta));
 
   let ptr = 0;
-  for (let i = 0; i <= TOROIDAL_SEGS; i++) {
-    const phi = (i / TOROIDAL_SEGS) * Math.PI * 2;
+  for (let i = 0; i <= toroidalSegs; i++) {
+    const u = i / toroidalSegs;
+    const phi = phiStart + u * phiLength;
     const cosPhi = Math.cos(phi);
     const sinPhi = Math.sin(phi);
 
-    for (let j = 0; j <= POLOIDAL_SEGS; j++) {
-      const theta = (j / POLOIDAL_SEGS) * Math.PI * 2;
+    for (let j = 0; j <= poloidalSegs; j++) {
+      const v = j / poloidalSegs;
+      const theta = v * Math.PI * 2;
       const sinT = Math.sin(theta);
       const rLocal = majorR + a * Math.cos(theta + asinDelta * sinT);
       let yLocal = kappa * a * sinT;
       if (sinT < -0.65) {
-        const pull = Math.pow((-sinT - 0.65) / 0.35, 1.5);
+        const pull = Math.pow((-sinT - 0.65) / 0.35, 1.55);
         yLocal -= 0.14 * a * pull;
       }
 
-      const x = rLocal * cosPhi;
-      const z = rLocal * sinPhi;
-
       const idx3 = ptr * 3;
-      positions[idx3] = x;
+      positions[idx3] = rLocal * cosPhi;
       positions[idx3 + 1] = yLocal;
-      positions[idx3 + 2] = z;
+      positions[idx3 + 2] = rLocal * sinPhi;
 
-      basePositions[idx3] = x;
-      basePositions[idx3 + 1] = yLocal;
-      basePositions[idx3 + 2] = z;
+      const idx2 = ptr * 2;
+      uvs[idx2] = u * 6.0;
+      uvs[idx2 + 1] = v * 2.0;
 
-      toroidalAngles[ptr] = phi;
-      poloidalAngles[ptr] = theta;
-      radialFactors[ptr] = radialScale;
-
-      // Subtle poloidal color gradient: hotter magenta inboard/midplane, plasma violet outboard
-      const outboardFactor = 0.5 + 0.5 * Math.cos(theta);
-      colors[idx3] = 0.66 + 0.27 * (1 - outboardFactor); // R
-      colors[idx3 + 1] = 0.28 + 0.08 * outboardFactor; // G
-      colors[idx3 + 2] = 0.96 - 0.35 * (1 - outboardFactor); // B
+      aPhi[ptr] = phi;
+      aTheta[ptr] = theta;
       ptr++;
     }
   }
 
-  const stride = POLOIDAL_SEGS + 1;
-  for (let i = 0; i < TOROIDAL_SEGS; i++) {
-    for (let j = 0; j < POLOIDAL_SEGS; j++) {
+  const stride = poloidalSegs + 1;
+  for (let i = 0; i < toroidalSegs; i++) {
+    for (let j = 0; j < poloidalSegs; j++) {
       const aIdx = i * stride + j;
       const bIdx = (i + 1) * stride + j;
       const cIdx = (i + 1) * stride + (j + 1);
@@ -106,245 +131,327 @@ function buildMillerTorusGeometry(
     }
   }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-
-  return {
-    geometry,
-    basePositions,
-    toroidalAngles,
-    poloidalAngles,
-    radialFactors,
-  };
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute("aPhi", new THREE.BufferAttribute(aPhi, 1));
+  geo.setAttribute("aTheta", new THREE.BufferAttribute(aTheta, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
-function buildDCoilCurve(
-  phi: number,
+/** Build a single canonical Princeton-D TF Coil geometry in the XY plane (instanced 18x around Y) */
+function buildSingleDCoilGeometry(
   majorR: number,
   minorA: number,
   kappa: number,
-  delta: number
-): THREE.CatmullRomCurve3 {
+  delta: number,
+  tubeRadius: number,
+  tubularSegs: number,
+  radialSegs: number,
+  scale = 1.0,
+): THREE.TubeGeometry {
   const pts: THREE.Vector3[] = [];
-  const coilA = minorA * 1.48;
-  const coilKappa = kappa * 1.18;
-  const asinDelta = Math.asin(Math.min(0.85, delta * 1.1));
-  const cosPhi = Math.cos(phi);
-  const sinPhi = Math.sin(phi);
+  const coilA = minorA * 1.44 * scale;
+  const coilKappa = kappa * 1.14;
+  const asinDelta = Math.asin(Math.min(0.85, delta * 1.08));
   const steps = 36;
 
   for (let i = 0; i < steps; i++) {
     const theta = (i / steps) * Math.PI * 2;
     const sinT = Math.sin(theta);
-    // Princeton-D straight inner leg clamping
     let r = majorR + coilA * Math.cos(theta + asinDelta * sinT);
-    const minInnerR = Math.max(0.88, majorR - coilA * 0.86);
-    if (r < minInnerR) {
-      r = minInnerR;
-    }
+    const minInnerR = Math.max(0.92, majorR - coilA * 0.85);
+    if (r < minInnerR) r = minInnerR;
     const y = coilKappa * coilA * sinT;
-    pts.push(new THREE.Vector3(r * cosPhi, y, r * sinPhi));
+    pts.push(new THREE.Vector3(r, y, 0));
   }
-  return new THREE.CatmullRomCurve3(pts, true, "centripetal", 0.35);
+  const curve = new THREE.CatmullRomCurve3(pts, true, "centripetal", 0.35);
+  return new THREE.TubeGeometry(curve, tubularSegs, tubeRadius, radialSegs, true);
 }
 
-function buildHelicalFieldLinePositions(
+/** Build a solid annular D-shaped poché end-cap ring at phiAngle closing the 270 deg vacuum vessel wall */
+function buildVacuumVesselPocheCap(
+  majorR: number,
+  minorA: number,
+  kappa: number,
+  delta: number,
+  phiAngle: number,
+): THREE.BufferGeometry {
+  const segs = 40;
+  const asinDelta = Math.asin(Math.min(0.85, delta));
+  const cosPhi = Math.cos(phiAngle);
+  const sinPhi = Math.sin(phiAngle);
+  const innerScale = 1.18;
+  const outerScale = 1.34;
+
+  const positions = new Float32Array((segs + 1) * 2 * 3);
+  const uvs = new Float32Array((segs + 1) * 2 * 2);
+  const indices: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const frac = i / segs;
+    const theta = frac * Math.PI * 2;
+    const sinT = Math.sin(theta);
+    const cosShift = Math.cos(theta + asinDelta * sinT);
+
+    const rIn = majorR + minorA * innerScale * cosShift;
+    const yIn = kappa * minorA * innerScale * sinT;
+    const rOut = majorR + minorA * outerScale * cosShift;
+    const yOut = kappa * minorA * outerScale * sinT;
+
+    const base = i * 2;
+    positions[base * 3] = rIn * cosPhi;
+    positions[base * 3 + 1] = yIn;
+    positions[base * 3 + 2] = rIn * sinPhi;
+    uvs[base * 2] = frac;
+    uvs[base * 2 + 1] = 0.0;
+
+    positions[(base + 1) * 3] = rOut * cosPhi;
+    positions[(base + 1) * 3 + 1] = yOut;
+    positions[(base + 1) * 3 + 2] = rOut * sinPhi;
+    uvs[(base + 1) * 2] = frac;
+    uvs[(base + 1) * 2 + 1] = 1.0;
+
+    if (i < segs) {
+      indices.push(base, base + 1, base + 2);
+      indices.push(base + 1, base + 3, base + 2);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Build a sculpted V-shaped ITER Tungsten Divertor Cassette block geometry (instanced 54x around lower X-point) */
+function buildDivertorCassetteGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.52, 0.34);
+  shape.lineTo(-0.36, -0.22);
+  shape.lineTo(-0.14, -0.28);
+  shape.lineTo(0.0, -0.08);
+  shape.lineTo(0.14, -0.28);
+  shape.lineTo(0.38, -0.22);
+  shape.lineTo(0.54, 0.36);
+  shape.lineTo(0.64, 0.30);
+  shape.lineTo(0.46, -0.34);
+  shape.lineTo(-0.44, -0.34);
+  shape.lineTo(-0.62, 0.28);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.24,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    steps: 1,
+    bevelSize: 0.02,
+    bevelThickness: 0.02,
+  });
+  geo.translate(0, 0, -0.12);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Pack all 4 helical magnetic field lines into ONE pre-allocated LineSegments vertex buffer */
+function writeHelicalFieldSegments(
+  out: Float32Array,
   majorR: number,
   minorA: number,
   kappa: number,
   delta: number,
   q95: number,
-  phaseOffset: number,
-  segments = 320
-): Float32Array {
-  const arr = new Float32Array((segments + 1) * 3);
+  segsPerLine: number,
+): void {
+  const phases = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
   const asinDelta = Math.asin(Math.min(0.85, delta));
-  const turns = Math.max(2.0, Math.min(5.0, q95));
+  const turns = Math.max(2.0, Math.min(4.5, q95));
   const safeQ = Math.max(1.2, q95);
-  const rTube = minorA * 1.03;
+  const rTube = minorA * 1.04;
 
-  for (let i = 0; i <= segments; i++) {
-    const frac = i / segments;
-    const phi = frac * Math.PI * 2 * turns;
-    const theta = phaseOffset + phi / safeQ;
-    const sinT = Math.sin(theta);
-    const rLocal = majorR + rTube * Math.cos(theta + asinDelta * sinT);
-    const yLocal = kappa * rTube * sinT;
-
-    arr[i * 3] = rLocal * Math.cos(phi);
-    arr[i * 3 + 1] = yLocal;
-    arr[i * 3 + 2] = rLocal * Math.sin(phi);
+  let ptr = 0;
+  for (let pIdx = 0; pIdx < phases.length; pIdx++) {
+    const phase = phases[pIdx];
+    let prevX = 0;
+    let prevY = 0;
+    let prevZ = 0;
+    for (let i = 0; i <= segsPerLine; i++) {
+      const frac = i / segsPerLine;
+      const phi = frac * Math.PI * 2 * turns;
+      const theta = phase + phi / safeQ;
+      const sinT = Math.sin(theta);
+      const rLocal = majorR + rTube * Math.cos(theta + asinDelta * sinT);
+      const x = rLocal * Math.cos(phi);
+      const y = kappa * rTube * sinT;
+      const z = rLocal * Math.sin(phi);
+      if (i > 0) {
+        out[ptr++] = prevX;
+        out[ptr++] = prevY;
+        out[ptr++] = prevZ;
+        out[ptr++] = x;
+        out[ptr++] = y;
+        out[ptr++] = z;
+      }
+      prevX = x;
+      prevY = y;
+      prevZ = z;
+    }
   }
-  return arr;
 }
 
-function getCameraTarget(preset: CameraPreset): {
-  pos: THREE.Vector3;
-  look: THREE.Vector3;
-} {
-  if (preset === "CUTAWAY") {
-    return {
-      pos: new THREE.Vector3(6.8, 2.55, 5.6),
-      look: new THREE.Vector3(0.65, -0.1, 0.15),
-    };
+function getCameraTarget(preset: CameraPreset): { pos: THREE.Vector3; look: THREE.Vector3 } {
+  switch (preset) {
+    case "POLOIDAL":
+      return {
+        pos: new THREE.Vector3(7.3, 1.4, 5.4),
+        look: new THREE.Vector3(1.55, -0.15, 1.15),
+      };
+    case "DIVERTOR":
+      return {
+        pos: new THREE.Vector3(6.3, -0.45, 4.6),
+        look: new THREE.Vector3(2.1, -1.85, 1.55),
+      };
+    case "NBI_TOP":
+      return {
+        pos: new THREE.Vector3(4.8, 10.6, 6.2),
+        look: new THREE.Vector3(0.0, -0.2, 0.0),
+      };
+    case "HERO":
+    default:
+      return {
+        pos: new THREE.Vector3(8.9, 4.7, 6.6),
+        look: new THREE.Vector3(-0.15, -0.2, -0.1),
+      };
   }
-  if (preset === "POLOIDAL") {
-    return {
-      pos: new THREE.Vector3(3.15, 0.35, 7.3),
-      look: new THREE.Vector3(3.15, -0.15, 0.0),
-    };
-  }
-  return {
-    pos: new THREE.Vector3(7.6, 5.1, 7.6),
-    look: new THREE.Vector3(0, -0.18, 0),
-  };
-}
-
-function disposeThreeScene(scene: THREE.Scene): void {
-  const disposedGeometries = new Set<THREE.BufferGeometry>();
-  const disposedMaterials = new Set<THREE.Material>();
-  const disposedTextures = new Set<THREE.Texture>();
-
-  const disposeMaterial = (material: THREE.Material) => {
-    if (disposedMaterials.has(material)) return;
-    disposedMaterials.add(material);
-    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
-      if (
-        value &&
-        typeof value === "object" &&
-        "isTexture" in value &&
-        (value as { isTexture?: boolean }).isTexture
-      ) {
-        const tex = value as THREE.Texture;
-        if (!disposedTextures.has(tex)) {
-          disposedTextures.add(tex);
-          tex.dispose();
-        }
-      }
-    }
-    material.dispose();
-  };
-
-  scene.traverse((obj) => {
-    if ("geometry" in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === "function") {
-      const geo = obj.geometry as THREE.BufferGeometry;
-      if (!disposedGeometries.has(geo)) {
-        disposedGeometries.add(geo);
-        geo.dispose();
-      }
-    }
-    if ("material" in obj && obj.material) {
-      const mat = obj.material as THREE.Material | THREE.Material[];
-      if (Array.isArray(mat)) {
-        mat.forEach(disposeMaterial);
-      } else {
-        disposeMaterial(mat);
-      }
-    }
-  });
 }
 
 export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
   params,
   result,
   cameraPreset,
+  visualMode,
+  lightingPreset,
+  cryostatCutaway,
   isPlaying,
   resetCameraToken,
+  zoomStepToken = 0,
+  zoomStepDir = 0,
   fpsRef,
+  computeBadgeRef,
+  onPickComponent,
   t,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const calloutCardRef = useRef<HTMLDivElement | null>(null);
+  const calloutTitleRef = useRef<HTMLDivElement | null>(null);
+  const calloutSubRef = useRef<HTMLDivElement | null>(null);
+  const calloutBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
 
-  const reducedMotionRef = useRef(false);
+  const onPickRef = useRef(onPickComponent);
+  onPickRef.current = onPickComponent;
 
+  const reducedMotionRef = useRef(false);
   useEffect(() => {
-    const mq = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : null;
+    const mq =
+      typeof window !== "undefined"
+        ? window.matchMedia?.("(prefers-reduced-motion: reduce)")
+        : null;
     if (!mq) return;
     reducedMotionRef.current = mq.matches;
     const onChange = (e: MediaQueryListEvent) => {
       reducedMotionRef.current = e.matches;
     };
     mq.addEventListener?.("change", onChange);
-    return () => {
-      mq.removeEventListener?.("change", onChange);
-    };
+    return () => mq.removeEventListener?.("change", onChange);
   }, []);
 
-  // Live mutable physics state read smoothly inside requestAnimationFrame
+  // Mutable scene sync bridge (read smoothly inside rAF with ZERO React setState in rAF!)
   const liveRef = useRef<{
-    wobbleTarget: number;
-    wobbleCurrent: number;
-    q95: number;
-    energyGainQ: number;
-    disruptionRisk: number;
-    divertorHeat: number;
-    mitigationMode: MitigationMode;
+    params: PlasmaSimulationParams;
+    result: PlasmaSimulationResult;
     cameraPreset: CameraPreset;
+    visualMode: VisualPhysicsMode;
+    lightingPreset: HallLightingPreset;
+    cryostatCutaway: boolean;
     resetCameraToken: number;
-    elongation: number;
-    triangularity: number;
-    aspect: number;
-    rebuildGeometry: boolean;
+    zoomStepToken: number;
+    zoomStepDir: number;
+    wobbleCurrent: number;
+    quenchCurrent: number;
+    elmCurrent: number;
+    dirty: boolean;
+    hoveredId: PickableComponentId | null;
+    selectedId: PickableComponentId;
   }>({
-    wobbleTarget: result.kinkWobbleAmplitude,
-    wobbleCurrent: result.kinkWobbleAmplitude,
-    q95: result.safetyFactorQ95,
-    energyGainQ: result.energyGainQ,
-    disruptionRisk: result.disruptionRiskScore,
-    divertorHeat: result.divertorHeatLoadMwM2,
-    mitigationMode: params.mitigationMode,
+    params,
+    result,
     cameraPreset,
+    visualMode,
+    lightingPreset,
+    cryostatCutaway,
     resetCameraToken,
-    elongation: params.elongation,
-    triangularity: params.triangularity,
-    aspect: Math.min(0.45, Math.max(0.24, params.minorRadiusM / params.majorRadiusM)),
-    rebuildGeometry: false,
+    zoomStepToken,
+    zoomStepDir,
+    wobbleCurrent: result.kinkWobbleAmplitude,
+    quenchCurrent: visualMode === "MGI_QUENCH" ? 1.0 : 0.0,
+    elmCurrent: visualMode === "ELM_INSTABILITY" ? 1.0 : 0.14,
+    dirty: true,
+    hoveredId: null,
+    selectedId: "plasma",
   });
 
   useEffect(() => {
-    const newAspect = Math.min(
-      0.45,
-      Math.max(0.24, params.minorRadiusM / params.majorRadiusM)
-    );
-    const shapeChanged =
-      Math.abs(liveRef.current.elongation - params.elongation) > 0.02 ||
-      Math.abs(liveRef.current.triangularity - params.triangularity) > 0.02 ||
-      Math.abs(liveRef.current.aspect - newAspect) > 0.01 ||
-      Math.abs(liveRef.current.q95 - result.safetyFactorQ95) > 0.05;
-
-    liveRef.current.wobbleTarget = result.kinkWobbleAmplitude;
-    liveRef.current.q95 = result.safetyFactorQ95;
-    liveRef.current.energyGainQ = result.energyGainQ;
-    liveRef.current.disruptionRisk = result.disruptionRiskScore;
-    liveRef.current.divertorHeat = result.divertorHeatLoadMwM2;
-    liveRef.current.mitigationMode = params.mitigationMode;
+    liveRef.current.params = params;
+    liveRef.current.result = result;
     liveRef.current.cameraPreset = cameraPreset;
+    liveRef.current.visualMode = visualMode;
+    liveRef.current.lightingPreset = lightingPreset;
+    liveRef.current.cryostatCutaway = cryostatCutaway;
     liveRef.current.resetCameraToken = resetCameraToken;
-    liveRef.current.elongation = params.elongation;
-    liveRef.current.triangularity = params.triangularity;
-    liveRef.current.aspect = newAspect;
-    if (shapeChanged) {
-      liveRef.current.rebuildGeometry = true;
-    }
-  }, [params, result, cameraPreset, resetCameraToken]);
+    liveRef.current.zoomStepToken = zoomStepToken;
+    liveRef.current.zoomStepDir = zoomStepDir;
+    liveRef.current.dirty = true;
+  }, [params, result, cameraPreset, visualMode, lightingPreset, cryostatCutaway, resetCameraToken, zoomStepToken, zoomStepDir]);
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    let renderer: THREE.WebGLRenderer | null = null;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0c0914);
+    scene.fog = new THREE.FogExp2(0x0e0a19, 0.018);
+
+    const initW = Math.max(300, container.clientWidth || 960);
+    const initH = Math.max(320, container.clientHeight || 600);
+    const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.15, 110);
+    const initCam = getCameraTarget(liveRef.current.cameraPreset);
+    camera.position.copy(initCam.pos);
+
+    let runtime: StudioStageRuntime;
     try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: false,
-        powerPreference: "high-performance",
+      runtime = new StudioStageRuntime({
+        container,
+        scene,
+        camera,
+        hasRaycast: true,
+        swiftshaderMinFrameIntervalMs: 145,
+        swiftshaderMaxDpr: 1.0,
+        onFrameMetrics: (clampedFps, cpuMs, tier) => {
+          if (fpsRef?.current) {
+            const tierLabel = tier === "balanced-swiftshader" ? "SW" : "GPU";
+            fpsRef.current.textContent = isPlayingRef.current
+              ? `${clampedFps} FPS · ${cpuMs.toFixed(1)}ms | ${tierLabel}`
+              : `0 FPS · PAUSED | ${tierLabel}`;
+          }
+        },
       });
     } catch {
       container.replaceChildren();
@@ -352,699 +459,1206 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       return;
     }
 
-    const width = Math.max(300, container.clientWidth);
-    const height = Math.max(320, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
-    container.replaceChildren(renderer.domElement);
+    const { renderer, registry } = runtime;
+    const isSwiftShader = runtime.renderTier === "balanced-swiftshader";
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07080f);
-    scene.fog = new THREE.FogExp2(0x07080f, 0.032);
-
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 120);
-    const initCam = getCameraTarget(liveRef.current.cameraPreset);
-    camera.position.copy(initCam.pos);
+    // Baked Cadarache ObsidianLabPMREM IBL (dirty-checked inside applyToScene)
+    const pmremRig = new ObsidianLabPMREM(renderer);
+    registry.track(pmremRig);
+    pmremRig.applyToScene(scene, 1.08);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.08;
+    // Rule 12: bare mouse wheel scrolls page natively; zoom only on Ctrl/Meta/Alt + wheel or +/- buttons
+    controls.enableZoom = false;
     controls.minDistance = 4.2;
-    controls.maxDistance = 20.0;
-    controls.maxPolarAngle = Math.PI * 0.85;
+    controls.maxDistance = 13.8;
+    controls.maxPolarAngle = Math.PI * 0.84;
     controls.target.copy(initCam.look);
     controls.update();
 
-    // Lighting rig: Cryo cyan key + violet ambient + dynamic plasma core light
-    const ambient = new THREE.AmbientLight(0x2d325a, 1.35);
-    scene.add(ambient);
+    const applyCameraZoomFactor = (scale: number) => {
+      runtime.scratch.vec3A.copy(camera.position).sub(controls.target);
+      const curDist = runtime.scratch.vec3A.length();
+      const nextDist = Math.min(13.8, Math.max(4.2, curDist * scale));
+      runtime.scratch.vec3A.setLength(nextDist);
+      camera.position.copy(controls.target).add(runtime.scratch.vec3A);
+      controls.update();
+    };
 
-    const keyCyan = new THREE.DirectionalLight(0x38bdf8, 1.8);
-    keyCyan.position.set(8, 11, 7);
-    scene.add(keyCyan);
+    const onCanvasWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) {
+        ev.preventDefault();
+        applyCameraZoomFactor(ev.deltaY > 0 ? 1.1 : 0.91);
+      }
+    };
+    renderer.domElement.addEventListener("wheel", onCanvasWheel, { passive: false });
 
-    const rimViolet = new THREE.DirectionalLight(0xa855f7, 1.45);
-    rimViolet.position.set(-9, 5, -8);
-    scene.add(rimViolet);
+    // Lighting Rig — ZERO PointLights on balanced-swiftshader (Rule 10!)
+    const hemiLight = new THREE.HemisphereLight(0xb99cff, 0x1b1429, 0.95);
+    scene.add(hemiLight);
 
-    const plasmaLight = new THREE.PointLight(0xec4899, 5.2, 18, 1.4);
-    plasmaLight.position.set(0, 0.3, 0);
-    scene.add(plasmaLight);
+    const keyLight = new THREE.DirectionalLight(0xf6e6ff, 2.35);
+    keyLight.position.set(8.5, 11.5, 7.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(
+      runtime.tierProfile.shadowMapSize,
+      runtime.tierProfile.shadowMapSize,
+    );
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 30;
+    keyLight.shadow.camera.left = -9.5;
+    keyLight.shadow.camera.right = 9.5;
+    keyLight.shadow.camera.top = 9.5;
+    keyLight.shadow.camera.bottom = -9.5;
+    keyLight.shadow.bias = -0.0008;
+    scene.add(keyLight);
 
-    // Cryostat Hall Polar Telemetry Floor Grid
-    const polarGrid = new THREE.PolarGridHelper(7.4, 18, 6, 72, 0x1e2942, 0x151a30);
-    polarGrid.position.y = -2.85;
-    scene.add(polarGrid);
+    const rimLight = new THREE.DirectionalLight(0x38d9eb, 1.45);
+    rimLight.position.set(-9.0, 5.5, -8.5);
+    scene.add(rimLight);
 
-    const tokamakGroup = new THREE.Group();
-    scene.add(tokamakGroup);
+    const warmKicker = new THREE.DirectionalLight(0xff8c42, 0.95);
+    warmKicker.position.set(5.0, -2.5, 9.0);
+    scene.add(warmKicker);
 
-    // Central Solenoid (CS) Column
-    const csGroup = new THREE.Group();
-    const csCoreGeo = new THREE.CylinderGeometry(0.68, 0.68, 4.9, 32);
-    const csCoreMat = new THREE.MeshStandardMaterial({
-      color: 0x151b2e,
-      metalness: 0.82,
+    // -----------------------------------------------------------------------
+    // Procedural PBR Material Foundry (25 unique PBR textures >= 16 target!)
+    // Rule 2: normalStrength <= 0.65, normalScale <= 0.28, repeat >= 0.35
+    // -----------------------------------------------------------------------
+    const concretePbr = createArchitecturalConcretePbr({ size: 256, repeatX: 6, repeatY: 2, registry });
+    const copperCoilPbr = createBrushedMetalPbr({
+      preset: "fluted-copper-nb3sn",
+      size: 256,
+      flutedRibs: 14,
+      repeatX: 4,
+      repeatY: 1,
+      registry,
+    });
+    const titaniumPbr = createBrushedMetalPbr({
+      preset: "brushed-titanium",
+      size: 256,
+      repeatX: 3,
+      repeatY: 1.5,
+      registry,
+    });
+    const obsidianSteelPbr = createBrushedMetalPbr({
+      preset: "anodized-obsidian",
+      size: 256,
+      repeatX: 2,
+      repeatY: 2,
+      registry,
+    });
+    const blanketPbr = createFirstWallBlanketPbr({ size: 256, repeatX: 4, repeatY: 2, registry });
+    const galleryPbr = createGalleryGlazingPbr({ size: 256, repeatX: 4, repeatY: 1, registry });
+    const deckPbr = createDiagnosticDeckPbr({ size: 256, repeatX: 5, repeatY: 5, registry });
+
+    const concreteMat = new THREE.MeshStandardMaterial({
+      map: concretePbr.map,
+      normalMap: concretePbr.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: concretePbr.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.06,
+      side: THREE.BackSide,
+    });
+    const concreteSolidMat = new THREE.MeshStandardMaterial({
+      map: concretePbr.map,
+      normalMap: concretePbr.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: concretePbr.roughnessMap,
+      roughness: 0.85,
+      metalness: 0.08,
+    });
+    const copperCoilMat = new THREE.MeshStandardMaterial({
+      map: copperCoilPbr.map,
+      normalMap: copperCoilPbr.normalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: copperCoilPbr.roughnessMap,
+      metalnessMap: copperCoilPbr.metalnessMap,
+      metalness: 0.92,
       roughness: 0.28,
     });
-    const csCore = new THREE.Mesh(csCoreGeo, csCoreMat);
-    csGroup.add(csCore);
+    const titaniumMat = new THREE.MeshStandardMaterial({
+      map: titaniumPbr.map,
+      normalMap: titaniumPbr.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: titaniumPbr.roughnessMap,
+      metalnessMap: titaniumPbr.metalnessMap,
+      metalness: 0.86,
+      roughness: 0.34,
+      side: THREE.DoubleSide,
+    });
+    const obsidianSteelMat = new THREE.MeshStandardMaterial({
+      map: obsidianSteelPbr.map,
+      normalMap: obsidianSteelPbr.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: obsidianSteelPbr.roughnessMap,
+      metalnessMap: obsidianSteelPbr.metalnessMap,
+      metalness: 0.84,
+      roughness: 0.36,
+    });
+    const blanketMat = new THREE.MeshStandardMaterial({
+      map: blanketPbr.map,
+      normalMap: blanketPbr.normalMap,
+      normalScale: new THREE.Vector2(0.26, 0.26),
+      roughnessMap: blanketPbr.roughnessMap,
+      metalnessMap: blanketPbr.metalnessMap,
+      metalness: 0.78,
+      roughness: 0.4,
+      side: THREE.DoubleSide,
+    });
+    const galleryMat = new THREE.MeshStandardMaterial({
+      map: galleryPbr.map,
+      normalMap: galleryPbr.normalMap,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughnessMap: galleryPbr.roughnessMap,
+      metalnessMap: galleryPbr.metalnessMap,
+      emissiveMap: galleryPbr.emissiveMap,
+      emissive: new THREE.Color(0xc8a4ff),
+      emissiveIntensity: 0.9,
+      metalness: 0.5,
+      roughness: 0.22,
+      side: THREE.DoubleSide,
+    });
+    const deckMat = new THREE.MeshStandardMaterial({
+      map: deckPbr.map,
+      normalMap: deckPbr.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: deckPbr.roughnessMap,
+      metalnessMap: deckPbr.metalnessMap,
+      metalness: 0.68,
+      roughness: 0.46,
+    });
 
-    const csRingMat = new THREE.MeshStandardMaterial({
-      color: 0x06b6d4,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 0.72,
-      metalness: 0.6,
+    // -----------------------------------------------------------------------
+    // 1. Cadarache ITER Concrete Bioshield Hall Architecture (Zero Black Void!)
+    // -----------------------------------------------------------------------
+    const hallGroup = new THREE.Group();
+    scene.add(hallGroup);
+
+    // Shader 1: BioshieldHallDomeGLSL
+    const domeMat = createBioshieldDomeMaterial();
+    const domeMesh = new THREE.Mesh(new THREE.SphereGeometry(32, 20, 14), domeMat);
+    hallGroup.add(domeMesh);
+
+    // Cylindrical Board-Formed Concrete Bioshield Pit Wall (ITER 32m diameter pit)
+    const pitWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(16.0, 16.0, 14.0, 40, 1, true),
+      concreteMat,
+    );
+    pitWall.position.y = 3.65;
+    pitWall.receiveShadow = true;
+    hallGroup.add(pitWall);
+
+    // Upper Concrete Bioshield Ring Collar & Polar Crane Runway
+    const pitCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(15.7, 0.52, 8, 40),
+      concreteSolidMat,
+    );
+    pitCollar.rotation.x = Math.PI / 2;
+    pitCollar.position.y = 7.4;
+    hallGroup.add(pitCollar);
+
+    const craneRail = new THREE.Mesh(
+      new THREE.TorusGeometry(14.9, 0.24, 8, 40),
+      obsidianSteelMat,
+    );
+    craneRail.rotation.x = Math.PI / 2;
+    craneRail.position.y = 6.6;
+    hallGroup.add(craneRail);
+
+    // Overhead Cleanroom High-Bay Luminaire Ring
+    const luminaireMat = new THREE.MeshStandardMaterial({
+      color: 0xe6dcff,
+      emissive: 0xd0b8ff,
+      emissiveIntensity: 1.5,
       roughness: 0.2,
+      metalness: 0.2,
     });
-    for (let i = -3; i <= 3; i++) {
-      const ringGeo = new THREE.TorusGeometry(0.73, 0.04, 12, 48);
-      const ring = new THREE.Mesh(ringGeo, csRingMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = i * 0.64;
-      csGroup.add(ring);
-    }
-    tokamakGroup.add(csGroup);
+    const luminaireRing = new THREE.Mesh(
+      new THREE.TorusGeometry(10.6, 0.1, 6, 40),
+      luminaireMat,
+    );
+    luminaireRing.rotation.x = Math.PI / 2;
+    luminaireRing.position.y = 7.8;
+    hallGroup.add(luminaireRing);
 
-    // Outer Poloidal Field (PF) Superconducting Equilibrium Rings
-    const pfSpecs: Array<{ r: number; y: number; tube: number }> = [
-      { r: 2.35, y: 2.55, tube: 0.085 },
-      { r: 4.55, y: 2.15, tube: 0.095 },
-      { r: 5.55, y: 1.05, tube: 0.11 },
-      { r: 5.55, y: -1.05, tube: 0.11 },
-      { r: 4.55, y: -2.15, tube: 0.095 },
-      { r: 2.35, y: -2.55, tube: 0.085 },
-    ];
-    const pfMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      emissive: 0x0891b2,
-      emissiveIntensity: 0.34,
-      metalness: 0.8,
-      roughness: 0.25,
+    // 12 Structural Concrete Bioshield Buttress Pilasters (1 InstancedMesh)
+    const buttressGeo = new THREE.BoxGeometry(0.75, 12.6, 0.92);
+    const buttressInst = new THREE.InstancedMesh(buttressGeo, concreteSolidMat, 12);
+    buttressInst.receiveShadow = true;
+    const tmpM = new THREE.Matrix4();
+    const tmpQ = new THREE.Quaternion();
+    const tmpP = new THREE.Vector3();
+    const tmpS = new THREE.Vector3(1, 1, 1);
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + 0.14;
+      tmpP.set(Math.cos(ang) * 15.4, 2.95, Math.sin(ang) * 15.4);
+      tmpQ.setFromAxisAngle(yAxis, -ang);
+      tmpM.compose(tmpP, tmpQ, tmpS);
+      buttressInst.setMatrixAt(i, tmpM);
+    }
+    buttressInst.instanceMatrix.needsUpdate = true;
+    hallGroup.add(buttressInst);
+
+    // Elevated Control & Diagnostic Observation Gallery (back half of pit wall)
+    const galleryCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(14.9, 14.9, 2.1, 32, 1, true, Math.PI * 0.72, Math.PI * 1.1),
+      galleryMat,
+    );
+    galleryCyl.position.y = 3.8;
+    hallGroup.add(galleryCyl);
+
+    // Brushed Titanium Diagnostic Floor Deck + Safety Exclusion Ring + Contact Shadow Grounding
+    const floorDeck = new THREE.Mesh(new THREE.CircleGeometry(16.2, 48), deckMat);
+    floorDeck.rotation.x = -Math.PI / 2;
+    floorDeck.position.y = -3.35;
+    floorDeck.receiveShadow = true;
+    hallGroup.add(floorDeck);
+
+    const hazardRingMat = new THREE.MeshStandardMaterial({
+      color: 0xff8c38,
+      emissive: 0xff6a1a,
+      emissiveIntensity: 0.42,
+      roughness: 0.45,
+      metalness: 0.3,
     });
+    const hazardRing = new THREE.Mesh(new THREE.RingGeometry(6.18, 6.42, 64), hazardRingMat);
+    hazardRing.rotation.x = -Math.PI / 2;
+    hazardRing.position.y = -3.33;
+    hallGroup.add(hazardRing);
+
+    // Soft contact-shadow grounding disc under the tokamak cryostat pedestal (Rule 4)
+    const contactDiscMat = new THREE.MeshBasicMaterial({
+      color: 0x05030a,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    const contactDisc = new THREE.Mesh(new THREE.CircleGeometry(6.12, 48), contactDiscMat);
+    contactDisc.rotation.x = -Math.PI / 2;
+    contactDisc.position.y = -3.34;
+    hallGroup.add(contactDisc);
+
+    // -----------------------------------------------------------------------
+    // 2. Main Tokamak Assembly Group
+    // -----------------------------------------------------------------------
+    const tokamakGroup = new THREE.Group();
+    scene.add(tokamakGroup);
+    const pickableTargets: THREE.Object3D[] = [];
+
+    // Shader 2: CryostatPocheCutawayGLSL (solid radial cut faces — ZERO clippingPlanes!)
+    const pocheMat = createCryostatPocheMaterial({
+      baseColorHex: "#2a2240",
+      rimColorHex: "#ff9240",
+    });
+
+    // 270 deg Outer Cryostat Vessel (open 90 deg front-right window toward hero camera!)
+    const cryoOuterRadius = 5.95;
+    const cryoInnerRadius = 5.64;
+    const cryoHeight = 6.62;
+    const cryoCenterY = 0.02;
+
+    const cryoOuterWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        cryoOuterRadius,
+        cryoOuterRadius,
+        cryoHeight,
+        36,
+        1,
+        true,
+        CRYO_THETA_START,
+        CRYO_THETA_LEN,
+      ),
+      titaniumMat,
+    );
+    cryoOuterWall.position.y = cryoCenterY;
+    cryoOuterWall.castShadow = true;
+    cryoOuterWall.receiveShadow = true;
+    tokamakGroup.add(cryoOuterWall);
+
+    const cryoInnerWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        cryoInnerRadius,
+        cryoInnerRadius,
+        cryoHeight,
+        36,
+        1,
+        true,
+        CRYO_THETA_START,
+        CRYO_THETA_LEN,
+      ),
+      obsidianSteelMat,
+    );
+    cryoInnerWall.position.y = cryoCenterY;
+    tokamakGroup.add(cryoInnerWall);
+
+    // Cryostat upper & lower stiffening flange rings (270 deg solid sector)
+    for (const fy of [-3.06, -1.35, 1.45, 3.22]) {
+      const flange = new THREE.Mesh(
+        new THREE.TorusGeometry(cryoOuterRadius + 0.08, 0.1, 8, 36, VV_PHI_LEN),
+        obsidianSteelMat,
+      );
+      flange.rotation.x = Math.PI / 2;
+      flange.rotation.z = VV_PHI_START;
+      flange.position.y = fy;
+      tokamakGroup.add(flange);
+    }
+
+    // Upper Cryostat Domed Crown Deck (y=3.33 clears all 18 TF coils cleanly with 0 poke-through!)
+    const cryoTopLid = new THREE.Mesh(
+      new THREE.RingGeometry(1.18, cryoOuterRadius + 0.06, 36, 1, LID_ANGLE_START, CRYO_THETA_LEN),
+      titaniumMat,
+    );
+    cryoTopLid.rotation.x = -Math.PI / 2;
+    cryoTopLid.position.y = 3.33;
+    cryoTopLid.receiveShadow = true;
+    tokamakGroup.add(cryoTopLid);
+
+    // Base Pedestal Support Ring seated cleanly on diagnostic floor deck
+    const basePedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.9, 6.18, 0.34, 44),
+      obsidianSteelMat,
+    );
+    basePedestal.position.y = -3.18;
+    basePedestal.receiveShadow = true;
+    tokamakGroup.add(basePedestal);
+
+    // Solid Poché Radial End-Caps closing the 270 deg cryostat walls at VV_PHI_START and VV_PHI_END
+    const pocheWallGeo = new THREE.PlaneGeometry(cryoOuterRadius - cryoInnerRadius + 0.06, cryoHeight);
+    for (const cutPhi of [VV_PHI_START, VV_PHI_END]) {
+      const midR = (cryoOuterRadius + cryoInnerRadius) * 0.5;
+      const cap = new THREE.Mesh(pocheWallGeo, pocheMat);
+      cap.position.set(Math.cos(cutPhi) * midR, cryoCenterY, Math.sin(cutPhi) * midR);
+      cap.rotation.y = -cutPhi;
+      tokamakGroup.add(cap);
+    }
+
+    // Removable 90-degree Cryostat Cutaway Door Sector (toggled by user!)
+    const removableSectorGroup = new THREE.Group();
+    const removableWall = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        cryoOuterRadius + 0.02,
+        cryoOuterRadius + 0.02,
+        cryoHeight,
+        16,
+        1,
+        true,
+        Math.PI * 0.05,
+        Math.PI * 0.5,
+      ),
+      titaniumMat,
+    );
+    removableWall.position.y = cryoCenterY;
+    removableSectorGroup.add(removableWall);
+    const removableLid = new THREE.Mesh(
+      new THREE.RingGeometry(1.18, cryoOuterRadius + 0.06, 16, 1, Math.PI * 1.55, Math.PI * 0.5),
+      titaniumMat,
+    );
+    removableLid.rotation.x = -Math.PI / 2;
+    removableLid.position.y = 3.33;
+    removableSectorGroup.add(removableLid);
+    removableSectorGroup.visible = !liveRef.current.cryostatCutaway;
+    tokamakGroup.add(removableSectorGroup);
+
+    // -----------------------------------------------------------------------
+    // 3. Double-Wall Vacuum Vessel + Beryllium First-Wall Blanket (270 deg sector)
+    // -----------------------------------------------------------------------
+    const aspectInit = Math.min(0.45, Math.max(0.24, params.minorRadiusM / params.majorRadiusM));
+    const minorAInit = MAJOR_SCALE * aspectInit;
+
+    const blanketGeo = buildMillerPlasmaGeometry(
+      MAJOR_SCALE,
+      minorAInit,
+      params.elongation,
+      params.triangularity,
+      1.2,
+      40,
+      18,
+      VV_PHI_START,
+      VV_PHI_LEN,
+    );
+    const blanketMesh = new THREE.Mesh(blanketGeo, blanketMat);
+    tokamakGroup.add(blanketMesh);
+
+    const vvCapStart = new THREE.Mesh(
+      buildVacuumVesselPocheCap(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, VV_PHI_START),
+      pocheMat,
+    );
+    const vvCapEnd = new THREE.Mesh(
+      buildVacuumVesselPocheCap(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, VV_PHI_END),
+      pocheMat,
+    );
+    tokamakGroup.add(vvCapStart, vvCapEnd);
+
+    // -----------------------------------------------------------------------
+    // 4. 18 Superconducting Nb3Sn Copper-Niobium Toroidal Field (TF) D-Coils
+    //    Packed into 1 InstancedMesh + 1 InstancedMesh for cryo conduits!
+    // -----------------------------------------------------------------------
+    const tfCoilGeo = buildSingleDCoilGeometry(
+      MAJOR_SCALE,
+      minorAInit,
+      params.elongation,
+      params.triangularity,
+      0.11,
+      36,
+      8,
+      1.0,
+    );
+    const tfCoilInst = new THREE.InstancedMesh(tfCoilGeo, copperCoilMat, NUM_TF_COILS);
+    tfCoilInst.castShadow = true;
+    tfCoilInst.receiveShadow = true;
+    tfCoilInst.userData.pickId = "tf_coils" satisfies PickableComponentId;
+    pickableTargets.push(tfCoilInst);
+    tokamakGroup.add(tfCoilInst);
+
+    const cryoRibbonMat = new THREE.MeshStandardMaterial({
+      color: 0x26d9e8,
+      emissive: 0x0ea5c6,
+      emissiveIntensity: 0.95,
+      metalness: 0.45,
+      roughness: 0.22,
+    });
+    const cryoRibbonGeo = buildSingleDCoilGeometry(
+      MAJOR_SCALE,
+      minorAInit,
+      params.elongation * 0.97,
+      params.triangularity,
+      0.028,
+      28,
+      5,
+      0.94,
+    );
+    const cryoRibbonInst = new THREE.InstancedMesh(cryoRibbonGeo, cryoRibbonMat, NUM_TF_COILS);
+    tokamakGroup.add(cryoRibbonInst);
+
+    const updateTfCoilInstances = (retractFrontPair: boolean) => {
+      for (let i = 0; i < NUM_TF_COILS; i++) {
+        const phi = (i / NUM_TF_COILS) * Math.PI * 2;
+        // Cutaway window centers around phi ~ +36 deg (0.63 rad): retract 3 foreground coils in POLOIDAL/DIVERTOR views
+        const inFrontWindow = phi > 0.16 && phi < 1.18;
+        const sc = retractFrontPair && inFrontWindow ? 0.0001 : 1.0;
+        tmpP.set(0, 0, 0);
+        tmpQ.setFromAxisAngle(yAxis, -phi);
+        tmpS.set(sc, sc, sc);
+        tmpM.compose(tmpP, tmpQ, tmpS);
+        tfCoilInst.setMatrixAt(i, tmpM);
+        cryoRibbonInst.setMatrixAt(i, tmpM);
+      }
+      tfCoilInst.instanceMatrix.needsUpdate = true;
+      cryoRibbonInst.instanceMatrix.needsUpdate = true;
+    };
+    updateTfCoilInstances(false);
+
+    // -----------------------------------------------------------------------
+    // 5. Ribbed Central Solenoid Column + 6 PF Rings + 6 3D RWM Saddle Coils
+    // -----------------------------------------------------------------------
+    const csCore = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 5.7, 24), obsidianSteelMat);
+    csCore.castShadow = true;
+    tokamakGroup.add(csCore);
+
+    const csPancakeGeo = new THREE.TorusGeometry(0.81, 0.06, 8, 32);
+    csPancakeGeo.rotateX(Math.PI / 2);
+    const csPancakeInst = new THREE.InstancedMesh(csPancakeGeo, copperCoilMat, 7);
+    for (let i = 0; i < 7; i++) {
+      tmpP.set(0, (i - 3) * 0.72, 0);
+      tmpQ.identity();
+      tmpS.set(1, 1, 1);
+      tmpM.compose(tmpP, tmpQ, tmpS);
+      csPancakeInst.setMatrixAt(i, tmpM);
+    }
+    csPancakeInst.instanceMatrix.needsUpdate = true;
+    tokamakGroup.add(csPancakeInst);
+
+    // 6 Poloidal Field (PF) Equilibrium Coils (270 deg solid sector aligned!)
+    const pfSpecs = [
+      { r: 2.35, y: 2.75, tube: 0.09 },
+      { r: 4.55, y: 2.25, tube: 0.1 },
+      { r: 5.32, y: 1.05, tube: 0.11 },
+      { r: 5.32, y: -1.05, tube: 0.11 },
+      { r: 4.55, y: -2.25, tube: 0.1 },
+      { r: 2.35, y: -2.75, tube: 0.09 },
+    ];
     for (const pf of pfSpecs) {
       const pfMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(pf.r, pf.tube, 14, 72),
-        pfMat
+        new THREE.TorusGeometry(pf.r, pf.tube, 8, 36, VV_PHI_LEN + 0.12),
+        obsidianSteelMat,
       );
       pfMesh.rotation.x = Math.PI / 2;
+      pfMesh.rotation.z = VV_PHI_START - 0.06;
       pfMesh.position.y = pf.y;
       tokamakGroup.add(pfMesh);
     }
 
-    // 6 Outboard 3D RWM Saddle Control Coils (glowing Superconducting Cyan when feedback engaged)
+    // 6 Outboard 3D RWM Saddle Control Coils aligned to solid 270 deg sector (never blocking cutaway!)
     const saddleMat = new THREE.MeshStandardMaterial({
-      color: 0x06b6d4,
+      color: 0x26d9e8,
       emissive: 0x06b6d4,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 1.1,
       metalness: 0.5,
       roughness: 0.2,
     });
-    const saddleGroup = new THREE.Group();
-    for (let idx = 0; idx < 6; idx++) {
-      const angle = (idx / 6) * Math.PI * 2 + Math.PI / 6;
-      const saddleGeo = new THREE.TorusGeometry(0.56, 0.036, 10, 28);
-      const saddleMesh = new THREE.Mesh(saddleGeo, saddleMat);
-      const rSaddle = 5.05;
-      saddleMesh.position.set(
-        rSaddle * Math.cos(angle),
-        0,
-        rSaddle * Math.sin(angle)
-      );
-      saddleMesh.lookAt(0, 0, 0);
-      saddleGroup.add(saddleMesh);
+    const saddleGeo = new THREE.TorusGeometry(0.54, 0.042, 8, 24);
+    const saddleInst = new THREE.InstancedMesh(saddleGeo, saddleMat, 6);
+    const dummyObj = new THREE.Object3D();
+    for (let i = 0; i < 6; i++) {
+      const ang = VV_PHI_START + 0.16 + (i / 5) * (VV_PHI_LEN - 0.32);
+      dummyObj.position.set(Math.cos(ang) * 4.92, 0, Math.sin(ang) * 4.92);
+      dummyObj.lookAt(0, 0, 0);
+      dummyObj.updateMatrix();
+      saddleInst.setMatrixAt(i, dummyObj.matrix);
     }
-    tokamakGroup.add(saddleGroup);
+    saddleInst.instanceMatrix.needsUpdate = true;
+    tokamakGroup.add(saddleInst);
 
-    // Lower Tungsten Divertor Cassette Ring
-    const divertorMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.22,
-      metalness: 0.72,
-      roughness: 0.35,
+    // -----------------------------------------------------------------------
+    // 6. 54 Faceted Tungsten-Armored Divertor Cassettes (1 InstancedMesh)
+    //    Shader 3: TungstenDivertorThermalGLSL
+    // -----------------------------------------------------------------------
+    const divertorMat = createTungstenDivertorMaterial();
+    const divertorGeo = buildDivertorCassetteGeometry();
+    const divertorInst = new THREE.InstancedMesh(divertorGeo, divertorMat, NUM_DIVERTOR_CASSETTES);
+    for (let i = 0; i < NUM_DIVERTOR_CASSETTES; i++) {
+      const phi = (i / NUM_DIVERTOR_CASSETTES) * Math.PI * 2;
+      const rDiv = MAJOR_SCALE * 0.93;
+      dummyObj.position.set(Math.cos(phi) * rDiv, -2.02, Math.sin(phi) * rDiv);
+      dummyObj.rotation.set(0, -phi, 0);
+      dummyObj.scale.set(0.85, 0.85, 0.85);
+      dummyObj.updateMatrix();
+      divertorInst.setMatrixAt(i, dummyObj.matrix);
+    }
+    divertorInst.instanceMatrix.needsUpdate = true;
+    divertorInst.userData.pickId = "divertor" satisfies PickableComponentId;
+    pickableTargets.push(divertorInst);
+    tokamakGroup.add(divertorInst);
+
+    // -----------------------------------------------------------------------
+    // 7. Burning D-Shaped Volumetric D-T Plasma Core & Separatrix
+    //    Shader 4: TokamakMhdPlasmaGLSL | Shader 5: VolumetricFieldGLSL:separatrix
+    // -----------------------------------------------------------------------
+    const plasmaCoreMat = createTokamakMhdPlasmaMaterial({
+      coreLayer: 1.0,
+      opacity: 0.96,
+      shaderTag: "TokamakMhdPlasmaGLSL",
     });
-    const divertorRing = new THREE.Mesh(
-      new THREE.TorusGeometry(MAJOR_SCALE * 0.92, 0.24, 14, 72),
-      divertorMat
+    const plasmaMantleMat = createTokamakMhdPlasmaMaterial({
+      coreLayer: 0.3,
+      opacity: 0.68,
+      shaderTag: "TokamakMhdPlasmaGLSL",
+    });
+    const separatrixMat = createVolumetricFieldMaterial({
+      mode: "separatrix",
+      primaryColorHex: "#9b6dff",
+      accentColorHex: "#26d9e8",
+      opacity: 0.28,
+    });
+
+    const coreMesh = new THREE.Mesh(
+      buildMillerPlasmaGeometry(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, 0.64, 56, 20),
+      plasmaCoreMat,
     );
-    divertorRing.rotation.x = Math.PI / 2;
-    divertorRing.position.y = -2.18;
-    tokamakGroup.add(divertorRing);
+    const mantleMesh = new THREE.Mesh(
+      buildMillerPlasmaGeometry(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, 0.98, 60, 22),
+      plasmaMantleMat,
+    );
+    mantleMesh.userData.pickId = "plasma" satisfies PickableComponentId;
+    coreMesh.userData.pickId = "plasma" satisfies PickableComponentId;
+    pickableTargets.push(mantleMesh, coreMesh);
 
-    // Dynamic geometry containers (rebuilt cleanly if elongation/aspect/q95 shifts)
-    const minorAInit = MAJOR_SCALE * liveRef.current.aspect;
+    const separatrixMesh = new THREE.Mesh(
+      buildMillerPlasmaGeometry(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, 1.08, 48, 16),
+      separatrixMat,
+    );
+    tokamakGroup.add(coreMesh, mantleMesh, separatrixMesh);
 
-    // 18 Superconducting D-Shaped Toroidal Field (TF) Coils
-    const tfCoilGroups: Array<{ group: THREE.Group; phi: number }> = [];
-    const tfCasingMat = new THREE.MeshStandardMaterial({
-      color: 0x2c3a56,
-      metalness: 0.74,
-      roughness: 0.3,
+    // Helical Magnetic Field Lines (1 pre-allocated THREE.LineSegments!)
+    const FIELD_SEGS_PER_LINE = 160;
+    const fieldLineBuf = new Float32Array(4 * FIELD_SEGS_PER_LINE * 2 * 3);
+    writeHelicalFieldSegments(
+      fieldLineBuf,
+      MAJOR_SCALE,
+      minorAInit,
+      params.elongation,
+      params.triangularity,
+      result.safetyFactorQ95,
+      FIELD_SEGS_PER_LINE,
+    );
+    const fieldLineGeo = new THREE.BufferGeometry();
+    fieldLineGeo.setAttribute("position", new THREE.BufferAttribute(fieldLineBuf, 3));
+    const fieldLineMat = new THREE.LineBasicMaterial({
+      color: 0x38e8ff,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
     });
-    const tfSuperMat = new THREE.MeshStandardMaterial({
-      color: 0x06b6d4,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 0.85,
+    const fieldLinesMesh = new THREE.LineSegments(fieldLineGeo, fieldLineMat);
+    tokamakGroup.add(fieldLinesMesh);
+
+    // -----------------------------------------------------------------------
+    // 8. Neutral-Beam Injector (NBI) Port + Cryogenic Neon MGI/SPI Valve Assembly
+    //    Mounted radially onto solid 270 deg cryostat exterior (zero clipping!)
+    //    Shader 6: VolumetricFieldGLSL:beam
+    // -----------------------------------------------------------------------
+    const NBI_PHI = (114 * Math.PI) / 180;
+    const nbiGroup = new THREE.Group();
+    nbiGroup.rotation.y = -NBI_PHI;
+
+    const nbiFlange = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.56, 1.48), obsidianSteelMat);
+    nbiFlange.position.set(5.96, 0.05, 0);
+    nbiGroup.add(nbiFlange);
+
+    const nbiDuct = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.18, 1.08), titaniumMat);
+    nbiDuct.position.set(7.35, 0.05, 0);
+    nbiDuct.castShadow = true;
+    nbiDuct.userData.pickId = "nbi_port" satisfies PickableComponentId;
+    pickableTargets.push(nbiDuct);
+    nbiGroup.add(nbiDuct);
+
+    // Grounded support stanchion meeting floorDeck at y = -3.35 (Rule 4)
+    const nbiLeg = new THREE.Mesh(new THREE.BoxGeometry(0.48, 2.86, 0.88), obsidianSteelMat);
+    nbiLeg.position.set(7.85, -1.92, 0);
+    nbiGroup.add(nbiLeg);
+
+    // 1 MeV D0 Tangential Neutral Beam Plume (VolumetricFieldGLSL:beam)
+    const nbiBeamMat = createVolumetricFieldMaterial({
+      mode: "beam",
+      primaryColorHex: "#ff9b42",
+      accentColorHex: "#f45d9b",
+      opacity: 0.76,
+    });
+    const nbiBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.34, 3.6, 14, 1, true),
+      nbiBeamMat,
+    );
+    nbiBeam.position.set(4.35, 0.05, 0);
+    nbiBeam.rotation.z = Math.PI / 2;
+    nbiGroup.add(nbiBeam);
+    tokamakGroup.add(nbiGroup);
+
+    // Clickable Cryogenic Neon MGI/SPI Valve bolted to upper-right solid cryostat wall
+    const MGI_PHI = (-26 * Math.PI) / 180;
+    const mgiGroup = new THREE.Group();
+    mgiGroup.rotation.y = -MGI_PHI;
+
+    const mgiFlange = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.02, 1.02), obsidianSteelMat);
+    mgiFlange.position.set(5.94, 1.52, 0);
+    mgiGroup.add(mgiFlange);
+
+    const mgiManifold = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 1.18, 18), titaniumMat);
+    mgiManifold.position.set(6.34, 1.66, 0);
+    mgiManifold.rotation.z = Math.PI * 0.36;
+    mgiManifold.userData.pickId = "mgi_valve" satisfies PickableComponentId;
+    pickableTargets.push(mgiManifold);
+    mgiGroup.add(mgiManifold);
+
+    const mgiCollarMat = new THREE.MeshStandardMaterial({
+      color: 0x26d9e8,
+      emissive: 0x26d9e8,
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
       metalness: 0.5,
-      roughness: 0.16,
     });
+    const mgiStatusRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.058, 8, 22), mgiCollarMat);
+    mgiStatusRing.rotation.y = Math.PI / 2;
+    mgiStatusRing.position.set(6.05, 1.54, 0);
+    mgiStatusRing.userData.pickId = "mgi_valve" satisfies PickableComponentId;
+    pickableTargets.push(mgiStatusRing);
+    mgiGroup.add(mgiStatusRing);
 
-    const tfContainer = new THREE.Group();
-    tokamakGroup.add(tfContainer);
+    const mgiCanister = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.94, 14), copperCoilMat);
+    mgiCanister.position.set(6.78, 2.08, 0);
+    mgiCanister.userData.pickId = "mgi_valve" satisfies PickableComponentId;
+    pickableTargets.push(mgiCanister);
+    mgiGroup.add(mgiCanister);
 
-    const buildCoils = (minorA: number, kappa: number, delta: number) => {
-      while (tfContainer.children.length > 0) {
-        const ch = tfContainer.children[0];
-        ch.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.geometry.dispose();
-          }
-        });
-        tfContainer.remove(ch);
-      }
-      tfCoilGroups.length = 0;
-
-      for (let i = 0; i < NUM_TF_COILS; i++) {
-        const phi = (i / NUM_TF_COILS) * Math.PI * 2;
-        const curve = buildDCoilCurve(phi, MAJOR_SCALE, minorA, kappa, delta);
-        const coilSub = new THREE.Group();
-        const outerTube = new THREE.Mesh(
-          new THREE.TubeGeometry(curve, 52, 0.11, 10, true),
-          tfCasingMat
-        );
-        const innerStripCurve = buildDCoilCurve(
-          phi,
-          MAJOR_SCALE,
-          minorA * 0.95,
-          kappa * 0.97,
-          delta
-        );
-        const superRibbon = new THREE.Mesh(
-          new THREE.TubeGeometry(innerStripCurve, 48, 0.032, 8, true),
-          tfSuperMat
-        );
-        coilSub.add(outerTube);
-        coilSub.add(superRibbon);
-        tfContainer.add(coilSub);
-        tfCoilGroups.push({ group: coilSub, phi });
-      }
-    };
-    buildCoils(minorAInit, liveRef.current.elongation, liveRef.current.triangularity);
-
-    // Luminous D-T Plasma Torus (Inner Incandescent Magenta Core + Outer Violet Confinement Shell + MGI Shroud)
-    let coreMeta = buildMillerTorusGeometry(
-      MAJOR_SCALE,
-      minorAInit,
-      liveRef.current.elongation,
-      liveRef.current.triangularity,
-      0.56
-    );
-    let shellMeta = buildMillerTorusGeometry(
-      MAJOR_SCALE,
-      minorAInit,
-      liveRef.current.elongation,
-      liveRef.current.triangularity,
-      0.98
-    );
-    let mgiMeta = buildMillerTorusGeometry(
-      MAJOR_SCALE,
-      minorAInit,
-      liveRef.current.elongation,
-      liveRef.current.triangularity,
-      1.12
-    );
-
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xec4899,
-      transparent: true,
-      opacity: 0.56,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.FrontSide,
-    });
-    const shellMat = new THREE.MeshBasicMaterial({
-      color: 0xa855f7,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.26,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.FrontSide,
-    });
-    const mgiMat = new THREE.MeshBasicMaterial({
-      color: 0x06b6d4,
-      transparent: true,
+    // Cryogenic Neon Radiative Quench Puff Cone (blazes emerald-cyan during MGI/SPI!)
+    const mgiJetMat = createVolumetricFieldMaterial({
+      mode: "beam",
+      primaryColorHex: "#14e8d2",
+      accentColorHex: "#2ef2a4",
       opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.FrontSide,
     });
-
-    const coreMesh = new THREE.Mesh(coreMeta.geometry, coreMat);
-    const shellMesh = new THREE.Mesh(shellMeta.geometry, shellMat);
-    const mgiMesh = new THREE.Mesh(mgiMeta.geometry, mgiMat);
-    tokamakGroup.add(coreMesh);
-    tokamakGroup.add(shellMesh);
-    tokamakGroup.add(mgiMesh);
-
-    // Helical Magnetic Field Lines (exact 1/q95 twist pitch)
-    const fieldLinesGroup = new THREE.Group();
-    tokamakGroup.add(fieldLinesGroup);
-    const fieldLineMatPrimary = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-    });
-    const fieldLineMatSecondary = new THREE.LineBasicMaterial({
-      color: 0xf472b6,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-    });
-
-    const rebuildFieldLines = (
-      minorA: number,
-      kappa: number,
-      delta: number,
-      q95: number
-    ) => {
-      while (fieldLinesGroup.children.length > 0) {
-        const line = fieldLinesGroup.children[0] as THREE.Line;
-        line.geometry.dispose();
-        fieldLinesGroup.remove(line);
-      }
-      const phases = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
-      phases.forEach((phase, idx) => {
-        const geo = new THREE.BufferGeometry();
-        const pts = buildHelicalFieldLinePositions(
-          MAJOR_SCALE,
-          minorA,
-          kappa,
-          delta,
-          q95,
-          phase
-        );
-        geo.setAttribute("position", new THREE.BufferAttribute(pts, 3));
-        const mat = idx % 2 === 0 ? fieldLineMatPrimary : fieldLineMatSecondary;
-        fieldLinesGroup.add(new THREE.Line(geo, mat));
-      });
-    };
-    rebuildFieldLines(
-      minorAInit,
-      liveRef.current.elongation,
-      liveRef.current.triangularity,
-      liveRef.current.q95
+    const mgiJet = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.78, 0.14, 2.7, 14, 1, true),
+      mgiJetMat,
     );
+    mgiJet.position.set(4.65, 0.92, 0);
+    mgiJet.rotation.z = Math.PI * 0.36;
+    mgiGroup.add(mgiJet);
+    tokamakGroup.add(mgiGroup);
 
-    // Streaming D-T Plasma & Alpha Particles orbiting along helical flux lines
-    const particlePhis = new Float32Array(PARTICLE_COUNT);
-    const particleThetas = new Float32Array(PARTICLE_COUNT);
-    const particleRadii = new Float32Array(PARTICLE_COUNT);
-    const particleSpeeds = new Float32Array(PARTICLE_COUNT);
-    const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
-    const particleColors = new Float32Array(PARTICLE_COUNT * 3);
-
-    // Deterministic seeded PRNG so visual frame is crisp & reproducible
-    let seed = 134173;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 0xffffffff;
-    };
-
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      particlePhis[i] = rand() * Math.PI * 2;
-      particleThetas[i] = rand() * Math.PI * 2;
-      particleRadii[i] = 0.25 + rand() * 0.72;
-      particleSpeeds[i] = 0.9 + rand() * 1.4;
-
+    // -----------------------------------------------------------------------
+    // 9. Wave 12 Dual-Tier WebGPU 50K MHD Plasma Compute + Seamless WebGL2 Fallback
+    // -----------------------------------------------------------------------
+    const fallbackParticleCount = isSwiftShader ? 320 : 2400;
+    const particleStateBuf = seedTokamakParticleBuffer(
+      fallbackParticleCount,
+      MAJOR_SCALE,
+      minorAInit * 0.88,
+      0x20261205,
+    );
+    const particlePosArr = new Float32Array(fallbackParticleCount * 3);
+    const particleColArr = new Float32Array(fallbackParticleCount * 3);
+    for (let i = 0; i < fallbackParticleCount; i++) {
+      const base = i * 8;
+      particlePosArr[i * 3] = particleStateBuf[base];
+      particlePosArr[i * 3 + 1] = particleStateBuf[base + 1] * params.elongation;
+      particlePosArr[i * 3 + 2] = particleStateBuf[base + 2];
       const kind = i % 3;
       if (kind === 0) {
-        particleColors[i * 3] = 0.93;
-        particleColors[i * 3 + 1] = 0.28;
-        particleColors[i * 3 + 2] = 0.6;
+        particleColArr[i * 3] = 0.96;
+        particleColArr[i * 3 + 1] = 0.36;
+        particleColArr[i * 3 + 2] = 0.62;
       } else if (kind === 1) {
-        particleColors[i * 3] = 0.66;
-        particleColors[i * 3 + 1] = 0.33;
-        particleColors[i * 3 + 2] = 0.97;
+        particleColArr[i * 3] = 0.68;
+        particleColArr[i * 3 + 1] = 0.45;
+        particleColArr[i * 3 + 2] = 1.0;
       } else {
-        particleColors[i * 3] = 0.02;
-        particleColors[i * 3 + 1] = 0.71;
-        particleColors[i * 3 + 2] = 0.83;
+        particleColArr[i * 3] = 0.15;
+        particleColArr[i * 3 + 1] = 0.88;
+        particleColArr[i * 3 + 2] = 0.92;
       }
     }
 
     const particleGeo = new THREE.BufferGeometry();
-    particleGeo.setAttribute(
-      "position",
-      new THREE.BufferAttribute(particlePositions, 3)
-    );
-    particleGeo.setAttribute(
-      "color",
-      new THREE.BufferAttribute(particleColors, 3)
-    );
+    const particlePosAttr = new THREE.BufferAttribute(particlePosArr, 3);
+    particleGeo.setAttribute("position", particlePosAttr);
+    particleGeo.setAttribute("color", new THREE.BufferAttribute(particleColArr, 3));
     const particleMat = new THREE.PointsMaterial({
-      size: 0.13,
+      size: 0.11,
       vertexColors: true,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const particleCloud = new THREE.Points(particleGeo, particleMat);
     tokamakGroup.add(particleCloud);
 
-    const applyKinkDeformation = (
-      meta: PlasmaGeometryMeta,
-      timeSec: number,
-      wobble: number
-    ) => {
-      const posAttr = meta.geometry.getAttribute(
-        "position"
-      ) as THREE.BufferAttribute;
-      const arr = posAttr.array as Float32Array;
-      const base = meta.basePositions;
-      const phis = meta.toroidalAngles;
-      const thetas = meta.poloidalAngles;
-      const amp = wobble * 0.52;
-      const breathe = 1.0 + 0.018 * Math.sin(timeSec * 3.4);
-
-      for (let i = 0; i < phis.length; i++) {
-        const phi = phis[i];
-        const theta = thetas[i];
-        // Coupled m=2/n=1 and m=3/n=1 external kink helical instability wave
-        const kinkRadial =
-          amp *
-          (0.68 * Math.sin(2.0 * theta - phi - timeSec * 5.2) +
-            0.32 * Math.cos(3.0 * theta - 2.0 * phi + timeSec * 3.8));
-        const kinkVert =
-          amp * 0.65 * Math.cos(2.0 * theta - phi - timeSec * 4.9);
-
-        const bx = base[i * 3];
-        const by = base[i * 3 + 1];
-        const bz = base[i * 3 + 2];
-        const cosPhi = Math.cos(phi);
-        const sinPhi = Math.sin(phi);
-
-        arr[i * 3] = bx * breathe + kinkRadial * cosPhi;
-        arr[i * 3 + 1] = by * breathe + kinkVert;
-        arr[i * 3 + 2] = bz * breathe + kinkRadial * sinPhi;
+    // Asynchronous non-blocking WebGPU capability probe (0 ms T=0 stall!)
+    let webgpuRunner: TokamakWebGpuComputeRunner | null = null;
+    let unmounted = false;
+    if (computeBadgeRef?.current) {
+      computeBadgeRef.current.textContent = "WebGL2 · Fallback";
+    }
+    void detectComputeBackend().then(async (det) => {
+      if (unmounted) return;
+      if (det.backend === "webgpu" && !isSwiftShader) {
+        const runner = await TokamakWebGpuComputeRunner.tryCreate(MAJOR_SCALE, minorAInit * 0.88);
+        if (unmounted) {
+          runner?.dispose();
+          return;
+        }
+        if (runner) {
+          webgpuRunner = runner;
+          if (computeBadgeRef?.current) {
+            computeBadgeRef.current.textContent = "WebGPU · 50K MHD";
+          }
+          return;
+        }
       }
-      posAttr.needsUpdate = true;
+      if (computeBadgeRef?.current) {
+        computeBadgeRef.current.textContent = `WebGL2 · ${fallbackParticleCount} MHD`;
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // 10. Direct 3D Raycasting + Dynamic Hover Callouts (Rule 7.2)
+    // -----------------------------------------------------------------------
+    const calloutManager = new HoverCalloutManager();
+    const buildDynamicAnchor = (id: PickableComponentId): CalloutAnchor => {
+      const st = liveRef.current;
+      const r = st.result;
+      const p = st.params;
+      switch (id) {
+        case "mgi_valve":
+          return {
+            id,
+            worldPos: [5.71, 2.35, -2.78],
+            title: "Neon MGI / SPI Valve",
+            subtitle: `Mode ${p.mitigationMode.replace(/_/g, " ")} · Risk ${r.disruptionRiskScore.toFixed(0)}%`,
+            badge: "CLICK TO QUENCH",
+          };
+        case "divertor":
+          return {
+            id,
+            worldPos: [2.36, -1.96, 1.72],
+            title: "Tungsten Divertor (54x)",
+            subtitle: `q_div ${r.divertorHeatLoadMwM2.toFixed(2)} / 10.0 MW/m^2 · X-Point`,
+            badge: r.divertorHeatLoadMwM2 > 10 ? "OVER LIMIT" : "NOMINAL",
+          };
+        case "nbi_port":
+          return {
+            id,
+            worldPos: [-2.77, 0.95, 6.21],
+            title: "1 MeV D0 Neutral Beam",
+            subtitle: `P_aux ${p.auxHeatingMw.toFixed(0)} MW · P_fus ${r.fusionPowerMw.toFixed(0)} MW`,
+            badge: "NBI PORT",
+          };
+        case "tf_coils":
+          return {
+            id,
+            worldPos: [3.5, 2.35, -0.75],
+            title: "18x Nb3Sn D-Coils (4.5K)",
+            subtitle: `B_T ${p.toroidalFieldT.toFixed(1)} T · q95 = ${r.safetyFactorQ95.toFixed(2)}`,
+            badge: "SUPERCONDUCTOR",
+          };
+        case "plasma":
+        default:
+          return {
+            id: "plasma",
+            worldPos: [2.55, 0.58, 1.85],
+            title: "D-T Burning Plasma Core",
+            subtitle: `Q=${r.energyGainQ.toFixed(2)} · T_i=${p.coreTempKev.toFixed(1)} keV · f_G=${r.greenwaldFraction.toFixed(2)}`,
+            badge: r.mhdStabilityStatus.replace(/_/g, " "),
+          };
+      }
     };
 
-    let activePreset: CameraPreset = liveRef.current.cameraPreset;
+    const raycastAtPointer = (ev: PointerEvent): PickableComponentId | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      runtime.scratch.vec2A.set(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      runtime.scratch.raycaster.setFromCamera(runtime.scratch.vec2A, camera);
+      const hits = runtime.scratch.raycaster.intersectObjects(pickableTargets, false);
+      if (hits.length === 0) return null;
+      return (hits[0].object.userData.pickId as PickableComponentId | undefined) ?? null;
+    };
+
+    let downX = 0;
+    let downY = 0;
+    const onPointerDown = (ev: PointerEvent) => {
+      downX = ev.clientX;
+      downY = ev.clientY;
+    };
+    const onPointerMove = (ev: PointerEvent) => {
+      const hit = raycastAtPointer(ev);
+      liveRef.current.hoveredId = hit;
+      renderer.domElement.style.cursor = hit ? "pointer" : "grab";
+    };
+    const onPointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 7) return;
+      const hit = raycastAtPointer(ev);
+      if (hit) {
+        liveRef.current.selectedId = hit;
+        onPickRef.current?.(hit);
+      }
+    };
+    const onPointerLeave = () => {
+      liveRef.current.hoveredId = null;
+    };
+
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
+
+    // -----------------------------------------------------------------------
+    // 11. State Synchronization & Smooth Camera Presets (Zero Alloc in rAF!)
+    // -----------------------------------------------------------------------
+    let activePreset = liveRef.current.cameraPreset;
     let lastResetToken = liveRef.current.resetCameraToken;
+    let lastZoomToken = liveRef.current.zoomStepToken;
+    let lastQ95ForLines = result.safetyFactorQ95;
     let camTransitioning = false;
     let camTarget = getCameraTarget(activePreset);
     controls.addEventListener("start", () => {
       camTransitioning = false;
     });
 
-    let animId = 0;
-    let isRunning = false;
-    let isTabHidden = document.hidden;
-    let isInView = true;
-    let lastFrameMs = performance.now();
-    let simTime = 0;
-    let fpsSampleStart = lastFrameMs;
-    let fpsFrameCount = 0;
+    const syncStateToScene = () => {
+      const st = liveRef.current;
+      const r = st.result;
+      const p = st.params;
 
-    const colViolet = new THREE.Color(0xa855f7);
-    const colMagenta = new THREE.Color(0xec4899);
-    const colAmber = new THREE.Color(0xf59e0b);
-    const colQuenchRed = new THREE.Color(0xf43f5e);
-    const colCyan = new THREE.Color(0x06b6d4);
-    const colSlate = new THREE.Color(0x334155);
+      // Toggle removable 90 deg cryostat cutaway sector & front-coil retraction for close views
+      removableSectorGroup.visible = !st.cryostatCutaway;
+      updateTfCoilInstances(st.cameraPreset === "POLOIDAL" || st.cameraPreset === "DIVERTOR");
 
-    const updateTelemetryBadge = (text: string) => {
-      if (fpsRef?.current) {
-        fpsRef.current.textContent = text;
+      // Update lighting preset (dirty-checked shadow invalidation!)
+      if (st.lightingPreset === "HALL_INSPECTION") {
+        scene.background = runtime.scratch.colorA.setHex(0x28243f);
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.setHex(0x2c2745);
+          scene.fog.density = 0.008;
+        }
+        keyLight.color.setHex(0xffffff);
+        keyLight.intensity = 4.2;
+        rimLight.color.setHex(0xc4ddff);
+        rimLight.intensity = 2.45;
+        warmKicker.color.setHex(0xffc07a);
+        warmKicker.intensity = 1.65;
+        hemiLight.color.setHex(0xe8f0ff);
+        hemiLight.groundColor.setHex(0x4b4166);
+        hemiLight.intensity = 2.0;
+        pmremRig.applyToScene(scene, 1.52);
+        renderer.toneMappingExposure = 1.38;
+        domeMat.uniforms.uZenithColor.value.set("#363058");
+        domeMat.uniforms.uWallColor.value.set("#4c4270");
+        domeMat.uniforms.uInspectionBoost.value = 1.0;
+      } else if (st.lightingPreset === "CRYO_QUENCH") {
+        scene.background = runtime.scratch.colorA.setHex(0x061924);
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.setHex(0x08202e);
+          scene.fog.density = 0.015;
+        }
+        keyLight.color.setHex(0x8ff6ff);
+        keyLight.intensity = 2.95;
+        rimLight.color.setHex(0x26f0c0);
+        rimLight.intensity = 2.65;
+        warmKicker.color.setHex(0x38bdf8);
+        warmKicker.intensity = 1.35;
+        hemiLight.color.setHex(0x8af5fc);
+        hemiLight.groundColor.setHex(0x0d2836);
+        hemiLight.intensity = 1.35;
+        pmremRig.applyToScene(scene, 1.24);
+        renderer.toneMappingExposure = 1.22;
+        domeMat.uniforms.uZenithColor.value.set("#082430");
+        domeMat.uniforms.uWallColor.value.set("#0d3444");
+        domeMat.uniforms.uInspectionBoost.value = 0.6;
+      } else {
+        scene.background = runtime.scratch.colorA.setHex(0x0c0914);
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.color.setHex(0x0e0a19);
+          scene.fog.density = 0.017;
+        }
+        keyLight.color.setHex(0xf6e6ff);
+        keyLight.intensity = 2.45;
+        rimLight.color.setHex(0x38d9eb);
+        rimLight.intensity = 1.55;
+        warmKicker.color.setHex(0xff8c42);
+        warmKicker.intensity = 1.05;
+        hemiLight.color.setHex(0xb99cff);
+        hemiLight.groundColor.setHex(0x1b1429);
+        hemiLight.intensity = 1.02;
+        pmremRig.applyToScene(scene, 1.12);
+        renderer.toneMappingExposure = 1.15;
+        domeMat.uniforms.uZenithColor.value.set("#130d24");
+        domeMat.uniforms.uWallColor.value.set("#1d1530");
+        domeMat.uniforms.uInspectionBoost.value = 0.0;
       }
+
+      // Sync helical magnetic field lines if q95 shifted meaningfully
+      if (Math.abs(lastQ95ForLines - r.safetyFactorQ95) > 0.05) {
+        lastQ95ForLines = r.safetyFactorQ95;
+        writeHelicalFieldSegments(
+          fieldLineBuf,
+          MAJOR_SCALE,
+          minorAInit,
+          p.elongation,
+          p.triangularity,
+          r.safetyFactorQ95,
+          FIELD_SEGS_PER_LINE,
+        );
+        (fieldLineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+      }
+
+      // Sync Saddle Coil AI feedback luminance
+      const saddleActive =
+        p.mitigationMode === "MAGNETIC_FEEDBACK" || p.mitigationMode === "HYBRID_AI_MGI";
+      saddleMat.emissiveIntensity = saddleActive ? 1.4 : 0.14;
+      saddleMat.color.setHex(saddleActive ? 0x26d9e8 : 0x3b3654);
+
+      // Sync Separatrix cage & Field lines visibility for Flux-Surface mode
+      const isFluxMode = st.visualMode === "FLUX_SURFACES";
+      separatrixMat.uniforms.uOpacity.value = isFluxMode ? 0.62 : 0.18;
+      fieldLineMat.opacity = isFluxMode ? 0.98 : 0.62;
+
+      // Sync Divertor heat flux shader uniforms
+      divertorMat.uniforms.uDivertorHeat.value = r.divertorHeatLoadMwM2;
+      divertorMat.uniforms.uLimitHeat.value = r.divertorLimitMwM2;
+
+      // Sync NBI beam intensity proportional to P_aux
+      nbiBeamMat.uniforms.uOpacity.value = Math.min(0.9, 0.35 + (p.auxHeatingMw / 100) * 0.55);
+
+      // Sync Plasma core temperature & safety factor
+      const tempNorm = Math.min(1.0, Math.max(0.15, (p.coreTempKev - 4) / 22));
+      plasmaCoreMat.uniforms.uSafetyFactorQ.value = r.safetyFactorQ95;
+      plasmaMantleMat.uniforms.uSafetyFactorQ.value = r.safetyFactorQ95;
+      plasmaCoreMat.uniforms.uTempNorm.value = tempNorm;
+      plasmaMantleMat.uniforms.uTempNorm.value = tempNorm;
+
+      // Refresh cached shadow map once on state mutation (Rule 10)
+      runtime.invalidateShadows();
+      st.dirty = false;
     };
 
-    const animate = (now: number) => {
-      if (!isRunning || document.hidden || !isInView) {
-        isRunning = false;
-        return;
-      }
-      animId = requestAnimationFrame(animate);
-      const delta = Math.max(0, (now - lastFrameMs) / 1000);
-      lastFrameMs = now;
-      const dt = Math.min(delta, 0.05);
-      const motionScale = reducedMotionRef.current ? 0.18 : 1.0;
-      const simDt = isPlayingRef.current ? dt * motionScale : 0;
-      simTime += simDt;
-      const elapsed = simTime;
-      const state = liveRef.current;
+    syncStateToScene();
 
-      // Smoothly damp kink wobble when AI+MGI mitigation engages
-      state.wobbleCurrent +=
-        (state.wobbleTarget - state.wobbleCurrent) * (1 - Math.exp(-4.5 * dt));
+    let simTime = 0;
+    runtime.start((dt, _elapsed) => {
+      const st = liveRef.current;
 
-      // Rebuild geometry cleanly if machine shaping or q95 changed
-      if (state.rebuildGeometry) {
-        state.rebuildGeometry = false;
-        const minorA = MAJOR_SCALE * state.aspect;
-        buildCoils(minorA, state.elongation, state.triangularity);
-
-        coreMeta.geometry.dispose();
-        shellMeta.geometry.dispose();
-        mgiMeta.geometry.dispose();
-
-        coreMeta = buildMillerTorusGeometry(
-          MAJOR_SCALE,
-          minorA,
-          state.elongation,
-          state.triangularity,
-          0.56
-        );
-        shellMeta = buildMillerTorusGeometry(
-          MAJOR_SCALE,
-          minorA,
-          state.elongation,
-          state.triangularity,
-          0.98
-        );
-        mgiMeta = buildMillerTorusGeometry(
-          MAJOR_SCALE,
-          minorA,
-          state.elongation,
-          state.triangularity,
-          1.12
-        );
-
-        coreMesh.geometry = coreMeta.geometry;
-        shellMesh.geometry = shellMeta.geometry;
-        mgiMesh.geometry = mgiMeta.geometry;
-
-        rebuildFieldLines(minorA, state.elongation, state.triangularity, state.q95);
-      }
-
-      // Silky frame-rate-independent exponential camera transition on preset change or reset
-      if (state.cameraPreset !== activePreset || state.resetCameraToken !== lastResetToken) {
-        activePreset = state.cameraPreset;
-        lastResetToken = state.resetCameraToken;
+      if (st.cameraPreset !== activePreset || st.resetCameraToken !== lastResetToken) {
+        activePreset = st.cameraPreset;
+        lastResetToken = st.resetCameraToken;
         camTarget = getCameraTarget(activePreset);
-        camTransitioning = true;
-      }
-      if (camTransitioning) {
-        const alpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
-        camera.position.lerp(camTarget.pos, alpha);
-        controls.target.lerp(camTarget.look, alpha);
-        if (
-          camera.position.distanceToSquared(camTarget.pos) < 0.0004 &&
-          controls.target.distanceToSquared(camTarget.look) < 0.0004
-        ) {
+        if (isSwiftShader) {
           camera.position.copy(camTarget.pos);
           controls.target.copy(camTarget.look);
           camTransitioning = false;
+        } else {
+          camTransitioning = true;
+        }
+        st.dirty = true;
+      }
+
+      if (st.zoomStepToken !== lastZoomToken) {
+        lastZoomToken = st.zoomStepToken;
+        camTransitioning = false;
+        applyCameraZoomFactor(st.zoomStepDir > 0 ? 0.85 : 1.18);
+      }
+
+      if (st.dirty) {
+        syncStateToScene();
+      }
+
+      const motionScale = reducedMotionRef.current ? 0.18 : 1.0;
+      const simDt = isPlayingRef.current ? dt * motionScale : 0;
+      simTime += simDt;
+
+      // Smoothly damp camera toward preset target (framerate-independent exponential damping)
+      if (camTransitioning) {
+        const alpha = 1 - Math.exp(-5.4 * dt);
+        camera.position.lerp(camTarget.pos, alpha);
+        controls.target.lerp(camTarget.look, alpha);
+        if (
+          camera.position.distanceTo(camTarget.pos) < 0.04 &&
+          controls.target.distanceTo(camTarget.look) < 0.04
+        ) {
+          camTransitioning = false;
         }
       }
-
-      // Toggle front sector TF coils in CUTAWAY / POLOIDAL modes to expose glowing D-shaped core
-      const hideSector = activePreset === "CUTAWAY" || activePreset === "POLOIDAL";
-      for (const coil of tfCoilGroups) {
-        const frontArc = coil.phi > 0.15 && coil.phi < Math.PI * 0.62;
-        coil.group.visible = !(hideSector && frontArc);
-      }
-
-      // Apply live helical MHD kink deformation
-      applyKinkDeformation(coreMeta, elapsed, state.wobbleCurrent * 0.72);
-      applyKinkDeformation(shellMeta, elapsed, state.wobbleCurrent);
-
-      // Dynamic Plasma Colorimetry: Burning Violet/Magenta vs Quench Amber/Crimson on Disruption
-      const stressT = Math.min(1, Math.max(0, (state.disruptionRisk - 25) / 65));
-      coreMat.color.copy(colMagenta).lerp(colAmber, stressT * 0.85);
-      shellMat.color.copy(colViolet).lerp(colQuenchRed, stressT * 0.72);
-      plasmaLight.color.copy(colMagenta).lerp(colAmber, stressT * 0.8);
-      plasmaLight.intensity =
-        4.6 + Math.min(3.0, state.energyGainQ * 0.14) + 0.55 * Math.sin(elapsed * 4.0);
-
-      // 3D Saddle-Coil Magnetic Feedback glow
-      const magActive =
-        state.mitigationMode === "MAGNETIC_FEEDBACK" ||
-        state.mitigationMode === "HYBRID_AI_MGI";
-      saddleMat.emissiveIntensity = magActive
-        ? 1.15 + 0.35 * Math.sin(elapsed * 6.0)
-        : 0.12;
-      saddleMat.color.copy(magActive ? colCyan : colSlate);
-
-      // MGI/SPI Neon Radiative Shield Shroud pulse
-      const mgiActive =
-        state.mitigationMode === "MGI_SHATTERED_PELLET" ||
-        state.mitigationMode === "HYBRID_AI_MGI";
-      mgiMat.opacity = mgiActive
-        ? 0.075 + 0.03 * Math.sin(elapsed * 5.0)
-        : 0.0;
-
-      // Divertor tungsten heat load thermal glow
-      const divGlow = Math.min(1.8, Math.max(0.15, state.divertorHeat / 8.0));
-      divertorMat.emissiveIntensity = divGlow;
-      divertorMat.emissive
-        .copy(colAmber)
-        .lerp(colQuenchRed, Math.min(1, Math.max(0, (state.divertorHeat - 8) / 15)));
-
-      // Helical magnetic field lines subtle drift
-      fieldLinesGroup.rotation.y = elapsed * 0.14;
-
-      // Animate streaming fusion plasma particles along helical flux paths
-      const minorA = MAJOR_SCALE * state.aspect;
-      const asinDelta = Math.asin(Math.min(0.85, state.triangularity));
-      const safeQ = Math.max(1.2, state.q95);
-      const pAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
-      const pArr = pAttr.array as Float32Array;
-      for (let i = 0; i < PARTICLE_COUNT; i++) {
-        const dPhi = simDt * particleSpeeds[i] * 1.45;
-        particlePhis[i] = (particlePhis[i] + dPhi) % (Math.PI * 2);
-        particleThetas[i] = (particleThetas[i] + dPhi / safeQ) % (Math.PI * 2);
-
-        const phi = particlePhis[i];
-        const theta = particleThetas[i];
-        const sinT = Math.sin(theta);
-        const rSub = minorA * particleRadii[i];
-        const kinkR =
-          state.wobbleCurrent * 0.35 * Math.sin(2 * theta - phi - elapsed * 5.2);
-        const rLocal =
-          MAJOR_SCALE + rSub * Math.cos(theta + asinDelta * sinT) + kinkR;
-        const yLocal = state.elongation * rSub * sinT;
-
-        pArr[i * 3] = rLocal * Math.cos(phi);
-        pArr[i * 3 + 1] = yLocal;
-        pArr[i * 3 + 2] = rLocal * Math.sin(phi);
-      }
-      pAttr.needsUpdate = true;
-
       controls.update();
-      renderer!.render(scene, camera);
 
-      fpsFrameCount += 1;
-      const sampleElapsed = now - fpsSampleStart;
-      if (sampleElapsed >= 500) {
-        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
-        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
-        const modeTag = !isPlayingRef.current ? "PAUSED" : reducedMotionRef.current ? "REDUCED" : "LIVE";
-        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
-        fpsSampleStart = now;
-        fpsFrameCount = 0;
+      // Smoothly damp MHD physics shader targets
+      const targetKink =
+        st.visualMode === "ELM_INSTABILITY"
+          ? Math.max(0.65, st.result.kinkWobbleAmplitude)
+          : st.result.kinkWobbleAmplitude;
+      const targetElm =
+        st.visualMode === "ELM_INSTABILITY"
+          ? 0.95
+          : st.result.disruptionRiskScore > 45
+            ? 0.45
+            : 0.1;
+      const mgiActive =
+        st.visualMode === "MGI_QUENCH" ||
+        st.lightingPreset === "CRYO_QUENCH" ||
+        st.params.mitigationMode === "MGI_SHATTERED_PELLET" ||
+        (st.params.mitigationMode === "HYBRID_AI_MGI" && st.result.disruptionRiskScore > 25);
+      const targetQuench =
+        st.visualMode === "MGI_QUENCH" || st.lightingPreset === "CRYO_QUENCH"
+          ? 1.0
+          : mgiActive
+            ? 0.58
+            : 0.0;
+
+      st.wobbleCurrent = dampValue(st.wobbleCurrent, targetKink, 4.5, dt);
+      st.elmCurrent = dampValue(st.elmCurrent, targetElm, 4.5, dt);
+      st.quenchCurrent = dampValue(st.quenchCurrent, targetQuench, 4.2, dt);
+
+      // Update GLSL uniforms (0 heap allocations)
+      plasmaCoreMat.uniforms.uTime.value = simTime;
+      plasmaCoreMat.uniforms.uKinkAmp.value = st.wobbleCurrent;
+      plasmaCoreMat.uniforms.uElmAmp.value = st.elmCurrent;
+      plasmaCoreMat.uniforms.uQuenchWave.value = st.quenchCurrent;
+
+      plasmaMantleMat.uniforms.uTime.value = simTime;
+      plasmaMantleMat.uniforms.uKinkAmp.value = st.wobbleCurrent;
+      plasmaMantleMat.uniforms.uElmAmp.value = st.elmCurrent;
+      plasmaMantleMat.uniforms.uQuenchWave.value = st.quenchCurrent;
+
+      divertorMat.uniforms.uTime.value = simTime;
+      divertorMat.uniforms.uQuenchWave.value = st.quenchCurrent;
+
+      separatrixMat.uniforms.uTime.value = simTime;
+      nbiBeamMat.uniforms.uTime.value = simTime;
+      mgiJetMat.uniforms.uTime.value = simTime;
+      mgiJetMat.uniforms.uOpacity.value = st.quenchCurrent * 0.85;
+      mgiCollarMat.emissiveIntensity = 0.8 + st.quenchCurrent * 1.4 + 0.25 * Math.sin(simTime * 4.0);
+
+      // Step Wave 12 MHD plasma compute particles (WebGPU 50K or zero-alloc WebGL2 fallback)
+      if (simDt > 0) {
+        if (webgpuRunner) {
+          webgpuRunner.dispatchStep(
+            {
+              majorRadiusM: st.params.majorRadiusM,
+              minorRadiusM: st.params.minorRadiusM,
+              toroidalFieldT: st.params.toroidalFieldT,
+              kinkPerturbation: st.wobbleCurrent,
+            },
+            st.result.safetyFactorQ95,
+            simDt,
+          );
+        }
+        stepTokamakParticlesInPlace(
+          particleStateBuf,
+          fallbackParticleCount,
+          {
+            dt: simDt,
+            majorRadiusR0: MAJOR_SCALE,
+            minorRadiusA: minorAInit * 0.88,
+            safetyFactorQ: st.result.safetyFactorQ95,
+            toroidalOmega: 0.45 * Math.max(1.0, st.params.toroidalFieldT),
+            radialConfinement: Math.max(0.97, 1.0 - st.wobbleCurrent * 0.02),
+          },
+          particlePosArr,
+          st.params.elongation,
+        );
+        particlePosAttr.needsUpdate = true;
       }
-    };
 
-    const startLoop = () => {
-      if (isRunning || isTabHidden || !isInView) return;
-      isRunning = true;
-      lastFrameMs = performance.now();
-      fpsSampleStart = lastFrameMs;
-      fpsFrameCount = 0;
-      animId = requestAnimationFrame(animate);
-    };
-
-    const stopLoop = () => {
-      if (!isRunning) return;
-      isRunning = false;
-      cancelAnimationFrame(animId);
-      animId = 0;
-      updateTelemetryBadge("0 FPS · IDLE");
-    };
-
-    const handleVisibilityChange = () => {
-      isTabHidden = document.hidden;
-      if (isTabHidden) {
-        stopLoop();
-      } else {
-        startLoop();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    let observer: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== "undefined") {
-      observer = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          isInView = entry.isIntersecting;
-          if (!isInView) {
-            stopLoop();
-          } else {
-            startLoop();
-          }
-        },
-        { threshold: 0.05 }
+      // Update dynamic 3D callout pin via direct DOM refs (ZERO React setState in rAF! Rule 7.2 + 9)
+      const activeCalloutId = st.hoveredId ?? st.selectedId;
+      const vw = container.clientWidth || 960;
+      const vh = container.clientHeight || 600;
+      const pin = calloutManager.projectActivePin(
+        buildDynamicAnchor(activeCalloutId),
+        camera,
+        vw,
+        vh,
       );
-      observer.observe(container);
-    }
-
-    startLoop();
-
-    const handleResize = () => {
-      if (!container || !renderer) return;
-      const w = Math.max(280, container.clientWidth);
-      const h = Math.max(300, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-    window.addEventListener("resize", handleResize);
+      if (calloutCardRef.current) {
+        if (pin && pin.visible) {
+          calloutCardRef.current.style.opacity = "1";
+          calloutCardRef.current.style.transform = `translate3d(${pin.cardX.toFixed(0)}px, ${pin.cardY.toFixed(0)}px, 0)`;
+          if (calloutTitleRef.current) calloutTitleRef.current.textContent = pin.title;
+          if (calloutSubRef.current) calloutSubRef.current.textContent = pin.subtitle;
+          if (calloutBadgeRef.current) calloutBadgeRef.current.textContent = pin.badge;
+        } else {
+          calloutCardRef.current.style.opacity = "0";
+        }
+      }
+    });
 
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      observer?.disconnect();
-      window.removeEventListener("resize", handleResize);
-      stopLoop();
+      unmounted = true;
+      webgpuRunner?.dispose();
+      webgpuRunner = null;
+      renderer.domElement.removeEventListener("wheel", onCanvasWheel);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       controls.dispose();
-      disposeThreeScene(scene);
-      renderer?.dispose();
-      container.replaceChildren();
+      runtime.dispose();
     };
-  }, [fpsRef]);
+  }, []);
 
   if (webglFailed) {
     return (
       <div className="tokamak-fallback" role="img" aria-label={t.sceneHud.fallbackTitle}>
-        <svg viewBox="0 0 640 400" className="fallback-svg">
-          <defs>
-            <radialGradient id="plasmaCoreGrad" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#EC4899" stopOpacity="0.95" />
-              <stop offset="55%" stopColor="#A855F7" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#07080F" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <rect width="640" height="400" fill="#07080F" />
-          <ellipse cx="320" cy="200" rx="225" ry="125" fill="none" stroke="#06B6D4" strokeWidth="2.5" strokeDasharray="8 6" opacity="0.65" />
-          <ellipse cx="320" cy="200" rx="175" ry="96" fill="none" stroke="url(#plasmaCoreGrad)" strokeWidth="44" />
-          <ellipse cx="320" cy="200" rx="175" ry="96" fill="none" stroke="#EC4899" strokeWidth="5" opacity="0.9" />
-          <ellipse cx="320" cy="200" rx="72" ry="42" fill="#07080F" stroke="#06B6D4" strokeWidth="2" />
-          <text x="320" y="34" textAnchor="middle" fill="#E2E8F0" fontSize="14" fontWeight="600">
-            {t.sceneHud.fallbackTitle} | q95 = {result.safetyFactorQ95.toFixed(2)} | Q = {result.energyGainQ.toFixed(2)}
-          </text>
-          <text x="320" y="376" textAnchor="middle" fill="#94A3B8" fontSize="12">
-            {t.sceneHud.fallbackSub}
-          </text>
-        </svg>
+        <div className="fallback-copy">
+          <strong>{t.sceneHud.fallbackTitle}</strong>
+          <span>{t.sceneHud.fallbackSub}</span>
+        </div>
       </div>
     );
   }
@@ -1052,11 +1666,33 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
   return (
     <div className="tokamak-canvas-shell">
       <div ref={mountRef} className="tokamak-canvas-mount" />
+
+      {/* Dynamic 3D-projected component callout (Rule 11: solid architectural fill, 0 backdrop-blur!) */}
+      <div ref={calloutCardRef} className="stage-callout-card" aria-live="polite">
+        <div className="callout-head">
+          <div ref={calloutTitleRef} className="callout-title">
+            D-T Burning Plasma Core
+          </div>
+          <span ref={calloutBadgeRef} className="callout-badge">
+            MHD STABLE
+          </span>
+        </div>
+        <div ref={calloutSubRef} className="callout-sub mono">
+          Q={result.energyGainQ.toFixed(2)} | T_i={params.coreTempKev.toFixed(1)} keV
+        </div>
+      </div>
+
+      {/* Bottom Viewport Telemetry Bar (Rule 11: zero backdrop-blur!) */}
       <div className="tokamak-hud-bottom">
-        <span className="hud-chip hud-chip-cyan">
-          {t.sceneHud.helicalPitch}: <strong>{result.safetyFactorQ95.toFixed(2)}</strong>
+        <span className="hud-chip hud-chip-violet">
+          {t.sceneHud.helicalPitch}: {result.safetyFactorQ95.toFixed(2)}
         </span>
-        <span className="hud-chip hud-chip-violet">{t.sceneHud.coilsLabel}</span>
+        <span className="hud-chip hud-chip-orange">
+          q_div: {result.divertorHeatLoadMwM2.toFixed(2)} MW/m^2
+        </span>
+        <span className="hud-chip hud-chip-cyan">
+          {t.sceneHud.coilsLabel}
+        </span>
         <span className="hud-chip hud-chip-muted">{t.sceneHud.dragHint}</span>
       </div>
     </div>

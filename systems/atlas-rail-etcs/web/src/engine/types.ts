@@ -1,8 +1,29 @@
 export type AdhesionMode = 'dry' | 'wet' | 'frost';
 export type EtcsLevel = 'L2' | 'L3';
 export type Locale = 'en' | 'vi';
-export type CameraPreset = 'corridor' | 'cab' | 'topdown';
-export type TabId = 'corridor' | 'braking' | 'regen' | 'timetable';
+export type CameraPreset = 'viaduct' | 'cab' | 'portal' | 'gorge';
+export type DrawerTabId = 'braking' | 'regen' | 'timetable' | 'export';
+export type TrackClickTool = 'inspect' | 'ebi' | 'frost' | 'tsr';
+export type DiurnalPreset = 'noon' | 'dusk' | 'night';
+export type ApiRuntimeMode = 'deterministic-twin' | 'live';
+
+export interface InjectedIncident {
+  readonly id: string;
+  readonly kind: 'ebi' | 'frost' | 'tsr';
+  readonly targetId: string;
+  readonly targetLabel: string;
+  readonly kmPosition: number;
+  readonly speedLimitKmh?: number;
+}
+
+export interface SelectedSceneEntity {
+  readonly id: string;
+  readonly kind: 'train' | 'viaduct' | 'portal' | 'substation';
+  readonly title: string;
+  readonly subtitle: string;
+  readonly badge: string;
+  readonly trackLabel: string;
+}
 
 export interface RollingStockProfile {
   id: string;
@@ -238,6 +259,7 @@ export interface RailMlExportResponse {
 export interface CorridorSimulationConfig {
   trainId: string;
   etcsLevel: EtcsLevel;
+  abSplitCompare: boolean;
   cruiseSpeedKmh: number;
   targetSpeedKmh: number;
   gradePermille: number;
@@ -253,4 +275,21 @@ export interface CorridorSimulationConfig {
   disruptedTrainIndex: number;
   disruptionStationIndex: number;
   regenPulseActive: boolean;
+  timeOfDayHours: number;
+  showContours: boolean;
+}
+
+export interface FleetComparisonRow {
+  readonly id: string;
+  readonly name: string;
+  readonly operator: string;
+  readonly massTonnes: number;
+  readonly maxSpeedKmh: number;
+  readonly evalSpeedKmh: number;
+  readonly serviceBrakeM: number;
+  readonly l3Tph: number;
+  readonly boostPct: number;
+  readonly dailyRegenMwh: number;
+  readonly catenaryKv: number;
+  readonly tractionPowerMw: number;
 }

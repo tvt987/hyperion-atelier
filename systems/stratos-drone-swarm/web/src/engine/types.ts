@@ -4,7 +4,7 @@ export type NavMode = 'GPS_FUSED' | 'UWB_SLAM_FALLBACK' | 'DEAD_RECKONING_GUARD'
 
 export type ConsensusRole = 'LEADER' | 'FOLLOWER' | 'CANDIDATE' | 'QUARANTINED';
 
-export type CameraPreset = 'AIRSPACE' | 'CHASE' | 'TOP-DOWN';
+export type CameraPreset = 'CANYON_HERO' | 'CHASE' | 'JAMMER_MACRO' | 'TOP_DOWN';
 
 export type Language = 'en' | 'vi';
 
@@ -34,6 +34,7 @@ export interface SwarmSimulationRequest {
   uwb_range_m: number;
   jamming: JammingConfig;
   byzantine_count: number;
+  forced_byzantine_indices?: number[];
   seed: number;
 }
 
@@ -161,6 +162,20 @@ export interface ConsensusSummary {
   events: ConsensusEvent[];
 }
 
+export interface SwarmAnalyticsSummary {
+  algebraic_connectivity_lambda2: number;
+  mesh_connected: boolean;
+  avg_uwb_degree: number;
+  hungarian_total_cost_m: number;
+  naive_assignment_cost_m: number;
+  hungarian_savings_pct: number;
+  cbf_min_barrier_h: number;
+  cbf_safe_pairs_pct: number;
+  hover_endurance_min: number;
+  cruise_endurance_min: number;
+  cruise_range_km: number;
+}
+
 export interface SwarmSimulationResponse {
   engine_version: string;
   formation: FormationType;
@@ -178,6 +193,7 @@ export interface SwarmSimulationResponse {
   uwb_improvement_ratio: number;
   avg_battery_pct: number;
   fleet_endurance_min: number;
+  analytics: SwarmAnalyticsSummary;
   uwb_covariance: CovarianceSummary;
   consensus: ConsensusSummary;
   drones: DroneState[];

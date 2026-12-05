@@ -201,5 +201,37 @@ class ExportQuakeMLResponse(BaseModel):
     mmi_roman: str
     pga_g: float
     sha256_digest: str
+    quakeml_sha256: str
     quakeml_xml: str
     geojson_shakemap: dict
+
+
+class OptimizeIsolationRequest(BaseModel):
+    pga_g: float = Field(default=0.278, ge=0.01, le=2.5)
+    moment_magnitude: float = Field(default=7.31, ge=4.0, le=9.5)
+    vs30_m_s: float = Field(default=260.0, ge=120.0, le=1500.0)
+    stories: int = Field(default=10, ge=3, le=24)
+    story_height_m: float = Field(default=3.6, ge=2.8, le=5.0)
+    story_mass_tons: float = Field(default=420.0, ge=100.0, le=2000.0)
+    max_moat_clearance_cm: float = Field(default=48.0, ge=10.0, le=180.0)
+
+
+class OptimizeIsolationPoint(BaseModel):
+    period_s: float
+    damping_ratio: float
+    isolated_peak_drift_pct: float
+    drift_reduction_pct: float
+    isolator_displacement_cm: float
+    moat_clearance_required_cm: float
+    feasible: bool
+
+
+class OptimizeIsolationResponse(BaseModel):
+    max_moat_clearance_cm: float
+    optimal_period_s: float
+    optimal_damping_ratio: float
+    optimal_drift_pct: float
+    optimal_drift_reduction_pct: float
+    optimal_moat_clearance_cm: float
+    feasible_count: int
+    candidates: list[OptimizeIsolationPoint]

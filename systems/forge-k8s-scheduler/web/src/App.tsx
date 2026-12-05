@@ -1,39 +1,52 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AVAILABLE_SCENARIOS, DEFAULT_SCENARIO_ID } from "./engine/clusterPresets";
-import { compareGangDeadlock, consolidateCluster } from "./engine/gangConsolidatorTwin";
-import { scheduleWorkload } from "./engine/schedulerTwin";
-import type { ScoringStrategy } from "./engine/types";
+import { consolidateCluster } from "./engine/gangConsolidatorTwin";
+import { computeStrandingMetrics, evaluateNodeDrain } from "./engine/pdbDrainTwin";
+import type { EvaluateNodeDrainResponse } from "./engine/types";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
-import type { CameraPreset } from "./components/ClusterScene3D";
+import type {
+  CameraPreset,
+  ClusterSceneControlsApi,
+} from "./components/ClusterScene3D";
+import type { WorkbenchLabId } from "./components/WorkbenchDeep";
+import type { StudioLightingPreset } from "./graphics/proceduralPmrem";
 
 const ClusterScene3D = lazy(() => import("./components/ClusterScene3D"));
-const ClusterChartsSvg = lazy(() => import("./components/ClusterChartsSvg"));
-const BinPackingMigTab = lazy(() => import("./components/BinPackingMigTab"));
-const GangKarpenterTab = lazy(() => import("./components/GangKarpenterTab"));
-const YamlExportTab = lazy(() => import("./components/YamlExportTab"));
+const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
 
-type ActiveTab = "rack3d" | "binPacking" | "gangKarpenter" | "yamlExport";
-const TAB_ORDER: readonly ActiveTab[] = ["rack3d", "binPacking", "gangKarpenter", "yamlExport"];
+const CAMERA_KEYS: readonly CameraPreset[] = ["HERO", "SLED", "MIG", "TOPDOWN"];
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
-  const [activeTab, setActiveTab] = useState<ActiveTab>("rack3d");
   const [scenarioId, setScenarioId] = useState<string>(DEFAULT_SCENARIO_ID);
-
-  // Tab 01 mode state: Fragmented vs Karpenter Consolidated
   const [isConsolidatedMode, setIsConsolidatedMode] = useState<boolean>(true);
   const [enableSpotRightSizing, setEnableSpotRightSizing] = useState<boolean>(true);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("CLUSTER");
+  const [selectedNodeId, setSelectedNodeId] = useState<string>("gpu-h100-b2");
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("HERO");
+  const [lightingPreset, setLightingPreset] = useState<StudioLightingPreset>("daylight");
+  const [showTaintFields, setShowTaintFields] = useState<boolean>(true);
+  const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [resetCameraToken, setResetCameraToken] = useState<number>(0);
+  const [drainState, setDrainState] = useState<EvaluateNodeDrainResponse | null>(null);
+  const [activeLab, setActiveLab] = useState<WorkbenchLabId>("filter");
+  const [workbenchReady, setWorkbenchReady] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+
   const fpsRef = useRef<HTMLSpanElement | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string>("gpu-h100-b1");
+  const controlsApiRef = useRef<ClusterSceneControlsApi | null>(null);
+
+  // Rule 5: Defer below-the-fold workbench-deep chunk by +200ms so T=0 <= 4 chunks
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setWorkbenchReady(true);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleResetCamera = useCallback(() => {
-    setCameraPreset("CLUSTER");
-    setResetCameraToken((n) => n + 1);
+    setCameraPreset("HERO");
+    controlsApiRef.current?.resetCamera();
   }, []);
 
   useEffect(() => {
@@ -51,7 +64,6 @@ export default function App() {
       ) {
         return;
       }
-
       if (e.key === "Escape") {
         setShowShortcuts(false);
         return;
@@ -62,7 +74,7 @@ export default function App() {
         return;
       }
       if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
-        setActiveTab(TAB_ORDER[Number(e.key) - 1]);
+        setCameraPreset(CAMERA_KEYS[Number(e.key) - 1]);
         return;
       }
       if (e.code === "Space" || e.key === " ") {
@@ -78,20 +90,9 @@ export default function App() {
         setLocale((prev) => (prev === "en" ? "vi" : "en"));
       }
     };
-
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleResetCamera]);
-
-  // Tab 02 interactive scheduler plugin controls
-  const [scoringStrategy, setScoringStrategy] = useState<ScoringStrategy>("MostAllocated");
-  const [enableMigPacking, setEnableMigPacking] = useState<boolean>(true);
-  const [enableGangScheduling, setEnableGangScheduling] = useState<boolean>(true);
-  const [enforceNvLink, setEnforceNvLink] = useState<boolean>(true);
-
-  // Tab 03 gang deadlock controls
-  const [gangNodes, setGangNodes] = useState<number>(4);
-  const [allowPreemption, setAllowPreemption] = useState<boolean>(true);
 
   const t = TRANSLATIONS[locale];
 
@@ -100,112 +101,98 @@ export default function App() {
       consolidateCluster({
         scenarioId,
         enableSpotRightSizing,
-        enforceNvLinkTopology: enforceNvLink,
+        enforceNvLinkTopology: true,
       }),
-    [scenarioId, enableSpotRightSizing, enforceNvLink]
+    [scenarioId, enableSpotRightSizing]
   );
 
-  const activeCluster3D = isConsolidatedMode
+  const activeCluster = isConsolidatedMode
     ? consolidation.afterConsolidated
     : consolidation.beforeFragmented;
 
-  const customSchedule = useMemo(
-    () =>
-      scheduleWorkload({
-        scenarioId,
-        strategy: scoringStrategy,
-        enableGangScheduling,
-        enableMigPacking,
-        enforceNvLinkTopology: enforceNvLink,
-      }),
-    [scenarioId, scoringStrategy, enableGangScheduling, enableMigPacking, enforceNvLink]
-  );
-
-  const migCompare = useMemo(() => {
-    const packed = scheduleWorkload({
-      scenarioId,
-      strategy: "MostAllocated",
-      enableGangScheduling: true,
-      enableMigPacking: true,
-    });
-    const unpacked = scheduleWorkload({
-      scenarioId,
-      strategy: "LeastAllocated",
-      enableGangScheduling: false,
-      enableMigPacking: false,
-    });
-    const packedMigSlots = packed.nodes.reduce(
-      (sum, n) => sum + n.gpuSlots.filter((s) => s.mode.startsWith("Mig")).length,
-      0
-    );
-    const unpackedMigSlots = unpacked.nodes.reduce(
-      (sum, n) => sum + n.gpuSlots.filter((s) => s.mode.startsWith("Mig")).length,
-      0
-    );
-    return { packedMigSlots, unpackedMigSlots };
-  }, [scenarioId]);
-
-  const gangCompare = useMemo(
-    () =>
-      compareGangDeadlock({
-        scenarioId,
-        availableH100Nodes: gangNodes,
-        allowPreemption,
-      }),
-    [scenarioId, gangNodes, allowPreemption]
+  const stranding = useMemo(
+    () => computeStrandingMetrics(activeCluster.nodes),
+    [activeCluster.nodes]
   );
 
   const inspectedNode =
-    activeCluster3D.nodes.find((n) => n.nodeId === selectedNodeId) ??
-    activeCluster3D.nodes[0];
+    activeCluster.nodes.find((n) => n.nodeId === selectedNodeId) ??
+    activeCluster.nodes[0];
 
-  const summary = activeCluster3D.summary;
+  const handleSelectNode = useCallback((nodeId: string) => {
+    setSelectedNodeId(nodeId);
+    setDrainState((prev) => (prev && prev.targetNodeId === nodeId ? prev : null));
+  }, []);
+
+  const handleTriggerNodeDrain = useCallback(
+    (nodeId: string) => {
+      setSelectedNodeId(nodeId);
+      const res = evaluateNodeDrain({
+        scenarioId,
+        targetNodeId: nodeId,
+        strategy: isConsolidatedMode ? "MostAllocated" : "LeastAllocated",
+        enableGangScheduling: isConsolidatedMode,
+        enableMigPacking: isConsolidatedMode,
+        enforceNvLinkTopology: true,
+      });
+      setDrainState(res);
+    },
+    [scenarioId, isConsolidatedMode]
+  );
+
+  const handleOpenWorkbench = () => {
+    setWorkbenchReady(true);
+    setActiveLab("gangPdb");
+    const el = document.getElementById("engineering-workbench");
+    el?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const summary = activeCluster.summary;
+  const lightingLabel =
+    lightingPreset === "daylight"
+      ? t.controls.lightDaylight
+      : lightingPreset === "inspection"
+        ? t.controls.lightInspection
+        : t.controls.lightTwilight;
+  const cameraLabel =
+    cameraPreset === "HERO"
+      ? t.controls.camHero
+      : cameraPreset === "SLED"
+        ? t.controls.camSled
+        : cameraPreset === "MIG"
+          ? t.controls.camMig
+          : t.controls.camTopDown;
 
   return (
-    <div className="app-shell">
-      {/* Control Plane Top Navigation Bar */}
-      <header className="topbar">
-        <div className="topbar-left">
-          <div className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="28" height="28">
-              <rect
-                x="2"
-                y="2"
-                width="28"
-                height="28"
-                rx="6"
-                fill="#151B26"
-                stroke="#3B82F6"
-                strokeWidth="1.8"
-              />
-              <rect x="7" y="7" width="7" height="7" rx="1.5" fill="#3B82F6" />
-              <rect x="18" y="7" width="7" height="7" rx="1.5" fill="#10B981" />
-              <rect x="7" y="18" width="7" height="7" rx="1.5" fill="#F59E0B" />
-              <rect x="18" y="18" width="7" height="7" rx="1.5" fill="#10B981" />
+    <div className="studio-shell">
+      {/* Slim Swiss Daylight Architectural Header (50px) */}
+      <header className="studio-topbar">
+        <div className="brand-cluster">
+          <div className="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="24" height="24">
+              <rect x="2" y="2" width="24" height="24" rx="5" fill="#0f172a" />
+              <rect x="6" y="6" width="6.5" height="6.5" rx="1.2" fill="#3b82f6" />
+              <rect x="15.5" y="6" width="6.5" height="6.5" rx="1.2" fill="#10b981" />
+              <rect x="6" y="15.5" width="6.5" height="6.5" rx="1.2" fill="#f59e0b" />
+              <rect x="15.5" y="15.5" width="6.5" height="6.5" rx="1.2" fill="#38bdf8" />
             </svg>
           </div>
-          <div className="brand-copy">
-            <div className="brand-title-row">
-              <h1 className="brand-title">{t.brandTitle}</h1>
-              <span className="milestone-badge">{t.milestoneBadge}</span>
-            </div>
-            <p className="brand-subtitle">{t.brandSubtitle}</p>
-          </div>
+          <h1 className="brand-name">{t.brandTitle}</h1>
+          <span className="brand-sub mono">{t.brandSubtitle}</span>
         </div>
 
-        <div className="topbar-right">
-          <button
-            type="button"
-            className={`shortcut-trigger ${showShortcuts ? "active" : ""}`}
-            onClick={() => setShowShortcuts((v) => !v)}
-            aria-expanded={showShortcuts}
-            aria-label={t.shortcuts.title}
-            title={`${t.shortcuts.title} (?)`}
+        <div className="topbar-actions">
+          <span className="top-pill twin mono">{t.twinBadge}</span>
+          <span
+            className={
+              isConsolidatedMode ? "top-pill emerald mono" : "top-pill crimson mono"
+            }
           >
-            <kbd>?</kbd>
-            <span>{t.shortcuts.buttonLabel}</span>
-          </button>
-          <div className="lang-toggle" role="group" aria-label="Language switch">
+            {isConsolidatedMode
+              ? `KARPENTER -${consolidation.costSavingsPct.toFixed(1)}%`
+              : `FRAGMENTED ${summary.fragmentationIndex.toFixed(2)}`}
+          </span>
+          <div className="lang-switch" role="group" aria-label="Locale switch">
             <button
               type="button"
               className={locale === "en" ? "lang-btn active" : "lang-btn"}
@@ -221,484 +208,435 @@ export default function App() {
               VI
             </button>
           </div>
+          <button
+            type="button"
+            className="key-btn mono"
+            onClick={() => setShowShortcuts((v) => !v)}
+            aria-expanded={showShortcuts}
+            aria-label={t.shortcuts.title}
+          >
+            ?
+          </button>
         </div>
       </header>
 
-      {/* Primary 4-Tab Bar */}
-      <nav className="tab-nav" aria-label="Primary workbench views">
-        <button
-          type="button"
-          className={activeTab === "rack3d" ? "tab-btn active" : "tab-btn"}
-          onClick={() => setActiveTab("rack3d")}
-        >
-          {t.tabs.rack3d}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "binPacking" ? "tab-btn active" : "tab-btn"}
-          onClick={() => setActiveTab("binPacking")}
-        >
-          {t.tabs.binPacking}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "gangKarpenter" ? "tab-btn active" : "tab-btn"}
-          onClick={() => setActiveTab("gangKarpenter")}
-        >
-          {t.tabs.gangKarpenter}
-        </button>
-        <button
-          type="button"
-          className={activeTab === "yamlExport" ? "tab-btn active" : "tab-btn"}
-          onClick={() => setActiveTab("yamlExport")}
-        >
-          {t.tabs.yamlExport}
-        </button>
-      </nav>
+      {/* Primary Above-the-Fold 3D Daylight Multi-AZ Observatory + Right Control Rail */}
+      <main className="hero-stage-grid">
+        <section className="stage-viewport-card" aria-label="3D Multi-AZ Kubernetes Sled Observatory">
+          {/* Top-Left HUD Overlay: Mode Telemetry + Single Unified FPS Pill */}
+          <div className="hud-top-left">
+            <span className="hud-pill strong mono">
+              {cameraLabel} · {lightingLabel}
+            </span>
+            <span className="hud-pill fps mono" aria-label="WebGL Frame Telemetry">
+              <i className={isPlaying ? "live-dot on" : "live-dot"} />
+              <span ref={fpsRef}>60 FPS · 2.4ms | SW</span>
+            </span>
+          </div>
 
-      {/* Global Scenario & Mode Command Strip */}
-      <section className="command-bar">
-        <div className="command-group">
-          <label htmlFor="scenario-select" className="control-label">
-            {t.controls.scenarioLabel}
-          </label>
-          <select
-            id="scenario-select"
-            className="select-input"
-            value={scenarioId}
-            onChange={(e) => setScenarioId(e.target.value)}
-          >
-            {AVAILABLE_SCENARIOS.map((sc) => (
-              <option key={sc} value={sc}>
-                {t.scenarios[sc]?.label ?? sc}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="command-group">
-          <span className="control-label">{t.controls.clusterModeLabel}</span>
-          <div className="segmented-group">
+          {/* Top-Right HUD Controls: Explicit + / - Zoom (Rule 12), Pause, Reset */}
+          <div className="hud-top-right">
             <button
               type="button"
-              className={!isConsolidatedMode ? "seg-btn active warn" : "seg-btn"}
-              onClick={() => setIsConsolidatedMode(false)}
+              className="hud-btn mono"
+              onClick={() => controlsApiRef.current?.zoomStep(0.84)}
+              aria-label="Zoom In"
             >
-              {t.controls.modeFragmented}
+              +
             </button>
             <button
               type="button"
-              className={isConsolidatedMode ? "seg-btn active emerald" : "seg-btn"}
-              onClick={() => setIsConsolidatedMode(true)}
+              className="hud-btn mono"
+              onClick={() => controlsApiRef.current?.zoomStep(1.18)}
+              aria-label="Zoom Out"
             >
-              {t.controls.modeConsolidated}
+              -
+            </button>
+            <button
+              type="button"
+              className={autoOrbit ? "hud-btn active" : "hud-btn"}
+              onClick={() => setAutoOrbit((v) => !v)}
+            >
+              {t.controls.orbitBtn}
+            </button>
+            <button
+              type="button"
+              className="hud-btn"
+              onClick={() => setIsPlaying((v) => !v)}
+            >
+              {isPlaying ? t.controls.pauseBtn : t.controls.playBtn}
+            </button>
+            <button type="button" className="hud-btn" onClick={handleResetCamera}>
+              {t.controls.resetBtn}
             </button>
           </div>
-        </div>
 
-        <div className="command-group compact">
-          <label className="switch-pill">
-            <input
-              type="checkbox"
-              checked={enableSpotRightSizing}
-              onChange={(e) => setEnableSpotRightSizing(e.target.checked)}
-            />
-            <span>{t.controls.spotRightSizing}</span>
-          </label>
-        </div>
-      </section>
-
-      {/* KPI Telemetry Strip */}
-      <section className="kpi-grid" aria-label="Cluster KPI summary">
-        <div className="kpi-card">
-          <span className="kpi-label">{t.kpis.activeNodes}</span>
-          <div className="kpi-value-row">
-            <strong className="kpi-value mono">
-              {summary.activeNodes}/{summary.totalNodes}
-            </strong>
-            <span className={summary.poweredDownNodes > 0 ? "kpi-tag emerald" : "kpi-tag muted"}>
-              {summary.poweredDownNodes} {t.kpis.poweredDown}
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{t.kpis.gpuPackingUtil}</span>
-          <div className="kpi-value-row">
-            <strong className="kpi-value mono azure-text">
-              {summary.clusterGpuUtilizationPct.toFixed(1)}%
-            </strong>
-            <span className="kpi-tag azure">
-              {summary.scheduledPods} {t.kpis.scheduledPods}
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{t.kpis.hourlyFinOps}</span>
-          <div className="kpi-value-row">
-            <strong
-              className={`kpi-value mono ${
-                isConsolidatedMode ? "emerald-text" : "crimson-text"
-              }`}
-            >
-              ${summary.totalHourlyCostUsd.toFixed(2)}/hr
-            </strong>
-            {isConsolidatedMode && (
-              <span className="kpi-tag emerald">
-                -{consolidation.costSavingsPct.toFixed(1)}%
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{t.kpis.monthlySavings}</span>
-          <div className="kpi-value-row">
-            <strong className="kpi-value mono emerald-text">
-              ${consolidation.monthlySavingsUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
-            </strong>
-            <span className="kpi-tag amber">
-              {summary.spotNodeCount} {t.kpis.spotNodes}
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{t.kpis.fragmentation}</span>
-          <div className="kpi-value-row">
-            <strong
-              className={`kpi-value mono ${
-                summary.fragmentationIndex > 0.35 ? "crimson-text" : "emerald-text"
-              }`}
-            >
-              {summary.fragmentationIndex.toFixed(3)}
-            </strong>
-            <span className="kpi-tag muted">
-              {summary.fragmentationIndex > 0.35 ? "HIGH" : "PACKED"}
-            </span>
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <span className="kpi-label">{t.kpis.nvLinkLocality}</span>
-          <div className="kpi-value-row">
-            <strong className="kpi-value mono emerald-text">
-              {summary.nvLinkLocalityPct.toFixed(0)}%
-            </strong>
-            <span className="kpi-tag emerald">900-1800 GB/s</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Active Tab Content */}
-      <main className="main-workspace">
-        {activeTab === "rack3d" && (
-          <div className="tab-stack">
-            <div className="rack-main-grid">
-              {/* Left: Three.js 3D GPU Cluster Scene */}
-              <div className="panel-card scene-panel">
-                <div className="scene-topbar">
-                  <div>
-                    <h2 className="panel-title">{t.scene.title}</h2>
-                    <p className="panel-sub">{t.scene.subtitle}</p>
-                  </div>
-                  <div className="camera-bar">
-                    <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
-                      <span className={`telemetry-dot ${isPlaying ? "live" : "paused"}`} />
-                      <span ref={fpsRef} className="mono">
-                        {isPlaying ? "60 FPS · 16.7ms · LIVE" : "0 FPS · PAUSED"}
-                      </span>
-                    </div>
-                    <div className="segmented-group compact">
-                      <button
-                        type="button"
-                        className={cameraPreset === "CLUSTER" ? "seg-btn active" : "seg-btn"}
-                        onClick={() => setCameraPreset("CLUSTER")}
-                      >
-                        {t.controls.camCluster}
-                      </button>
-                      <button
-                        type="button"
-                        className={cameraPreset === "NVLINK" ? "seg-btn active" : "seg-btn"}
-                        onClick={() => setCameraPreset("NVLINK")}
-                      >
-                        {t.controls.camNvLink}
-                      </button>
-                      <button
-                        type="button"
-                        className={cameraPreset === "TOPDOWN" ? "seg-btn active" : "seg-btn"}
-                        onClick={() => setCameraPreset("TOPDOWN")}
-                      >
-                        {t.controls.camTopDown}
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      className={autoOrbit ? "orbit-btn active" : "orbit-btn"}
-                      onClick={() => setAutoOrbit((v) => !v)}
-                    >
-                      {t.controls.autoOrbit}
-                    </button>
-                    <button
-                      type="button"
-                      className="orbit-btn"
-                      onClick={() => setIsPlaying((v) => !v)}
-                      aria-pressed={!isPlaying}
-                    >
-                      {isPlaying ? t.controls.btnPause : t.controls.btnPlay}
-                    </button>
-                    <button
-                      type="button"
-                      className="orbit-btn"
-                      onClick={handleResetCamera}
-                    >
-                      {t.controls.btnResetCam}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="viewport-frame">
-                  <Suspense
-                    fallback={
-                      <div className="lazy-loader">Initializing 3D NVLink Cluster Engine...</div>
-                    }
-                  >
-                    <ClusterScene3D
-                      nodes={activeCluster3D.nodes}
-                      selectedNodeId={selectedNodeId}
-                      onSelectNode={setSelectedNodeId}
-                      isConsolidatedMode={isConsolidatedMode}
-                      cameraPreset={cameraPreset}
-                      autoOrbit={autoOrbit}
-                      isPlaying={isPlaying}
-                      resetCameraToken={resetCameraToken}
-                      fpsRef={fpsRef}
-                      t={t}
-                    />
-                  </Suspense>
-                </div>
-
-                <div className="scene-legend">
-                  <span className="legend-item">
-                    <i className="swatch azure" /> {t.scene.legendTraining}
-                  </span>
-                  <span className="legend-item">
-                    <i className="swatch emerald" /> {t.scene.legendNvLink}
-                  </span>
-                  <span className="legend-item">
-                    <i className="swatch amber" /> {t.scene.legendMig}
-                  </span>
-                  <span className="legend-item">
-                    <i className="swatch slate" /> {t.scene.legendIdle}
-                  </span>
-                  <span className="legend-item">
-                    <i className="swatch off" /> {t.scene.legendPoweredDown}
-                  </span>
-                  <span className="legend-item">
-                    <i className="swatch crimson" /> {t.scene.legendFragmented}
-                  </span>
-                </div>
-              </div>
-
-              {/* Right: Node Telemetry & 8-GPU NVSwitch Socket Matrix */}
-              <aside className="panel-card inspector-panel">
-                <div className="inspector-head">
-                  <div>
-                    <h3 className="panel-title">{t.scene.inspectorTitle}</h3>
-                    <p className="panel-sub">{t.scene.inspectorHint}</p>
-                  </div>
-                  <span
-                    className={
-                      inspectedNode.powerState === "PoweredDown"
-                        ? "pill-slate"
-                        : "pill-emerald"
-                    }
-                  >
-                    {inspectedNode.powerState === "PoweredDown"
-                      ? t.scene.nodeStatusOff
-                      : t.scene.nodeStatusActive}
-                  </span>
-                </div>
-
-                {/* Quick 8-Node Selector Grid */}
-                <div className="node-selector-grid">
-                  {activeCluster3D.nodes.map((node) => {
-                    const isOff = node.powerState === "PoweredDown";
-                    const isSelected = node.nodeId === inspectedNode.nodeId;
-                    return (
-                      <button
-                        key={node.nodeId}
-                        type="button"
-                        className={`node-chip ${isSelected ? "selected" : ""} ${isOff ? "off" : ""}`}
-                        onClick={() => setSelectedNodeId(node.nodeId)}
-                      >
-                        <span className="mono">{node.nodeId.replace("gpu-", "")}</span>
-                        <span className="mono chip-pct">
-                          {isOff ? "OFF" : `${Math.round(node.gpuUtilizationPct)}%`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Node Metadata */}
-                <div className="node-detail-meta">
-                  <div className="meta-row">
-                    <span>Node / Instance</span>
-                    <strong className="mono">
-                      {inspectedNode.nodeId} ({inspectedNode.instanceType})
-                    </strong>
-                  </div>
-                  <div className="meta-row">
-                    <span>NVLink / Zone</span>
-                    <strong className="mono emerald-text">
-                      {inspectedNode.nvLinkDomain} · {inspectedNode.zone}
-                    </strong>
-                  </div>
-                  <div className="meta-row">
-                    <span>Capacity / Rate</span>
-                    <strong
-                      className={`mono ${
-                        inspectedNode.capacityType === "Spot" ? "amber-text" : "azure-text"
-                      }`}
-                    >
-                      {inspectedNode.capacityType} · ${inspectedNode.hourlyCostUsd.toFixed(2)}/hr
-                    </strong>
-                  </div>
-                  <div className="meta-row">
-                    <span>Vector Load</span>
-                    <strong className="mono">
-                      CPU {inspectedNode.cpuUtilizationPct.toFixed(0)}% · RAM{" "}
-                      {inspectedNode.ramUtilizationPct.toFixed(0)}% · GPU{" "}
-                      {inspectedNode.gpuUtilizationPct.toFixed(0)}%
-                    </strong>
-                  </div>
-                </div>
-
-                {/* 8-GPU Physical SXM Matrix */}
-                <div className="slots-section">
-                  <div className="control-label">{t.scene.slotsTitle}</div>
-                  <div className="gpu-slot-matrix">
-                    {inspectedNode.gpuSlots.map((slot) => {
-                      const cls =
-                        inspectedNode.powerState === "PoweredDown"
-                          ? "slot-cell off"
-                          : slot.mode === "Idle"
-                            ? "slot-cell idle"
-                            : slot.mode === "FullGpu"
-                              ? inspectedNode.gpuArch === "B200_192GB"
-                                ? "slot-cell emerald"
-                                : "slot-cell azure"
-                              : "slot-cell amber";
-                      return (
-                        <div key={slot.slotIndex} className={cls}>
-                          <div className="slot-top mono">
-                            <span>GPU-{slot.slotIndex}</span>
-                            <span>
-                              {slot.mode === "Idle"
-                                ? "FREE"
-                                : slot.mode === "FullGpu"
-                                  ? "FULL"
-                                  : `${slot.usedSlices}/${slot.maxSlices}`}
-                            </span>
-                          </div>
-                          <div className="slot-pod mono">
-                            {slot.podIds.length === 0
-                              ? "--"
-                              : slot.podIds.length === 1
-                                ? slot.podIds[0]
-                                : `${slot.podIds.length} MIG pods`}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </aside>
-            </div>
-
-            {/* Dual Analytical SVG Charts */}
+          {/* Persistent Live WebGL2 3D Canvas */}
+          <div className="stage-canvas-box">
             <Suspense
-              fallback={<div className="lazy-loader">Loading Cluster Telemetry Charts...</div>}
+              fallback={
+                <div className="stage-loader mono">
+                  Initializing ClinicalDaylight Multi-AZ Observatory...
+                </div>
+              }
             >
-              <ClusterChartsSvg
-                activeCluster={activeCluster3D}
-                consolidation={consolidation}
-                t={t}
+              <ClusterScene3D
+                nodes={activeCluster.nodes}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={handleSelectNode}
+                isConsolidatedMode={isConsolidatedMode}
+                showTaintFields={showTaintFields}
+                showHeatmap={showHeatmap}
+                drainState={drainState}
+                cameraPreset={cameraPreset}
+                lightingPreset={lightingPreset}
+                autoOrbit={autoOrbit}
+                isPlaying={isPlaying}
+                fpsRef={fpsRef}
+                controlsApiRef={controlsApiRef}
+                fallbackTitle={t.hud.fallbackTitle}
               />
             </Suspense>
           </div>
-        )}
 
-        {activeTab === "binPacking" && (
-          <Suspense fallback={<div className="lazy-loader">Loading Bin-Packing & MIG Inspector...</div>}>
-            <BinPackingMigTab
-              strategy={scoringStrategy}
-              onStrategyChange={setScoringStrategy}
-              enableMigPacking={enableMigPacking}
-              onMigPackingChange={setEnableMigPacking}
-              enableGangScheduling={enableGangScheduling}
-              onGangSchedulingChange={setEnableGangScheduling}
-              enforceNvLink={enforceNvLink}
-              onNvLinkChange={setEnforceNvLink}
-              scheduleResult={customSchedule}
-              migPackedNodesUsed={migCompare.packedMigSlots}
-              migUnpackedNodesUsed={migCompare.unpackedMigSlots}
-              t={t}
-            />
-          </Suspense>
-        )}
+          {/* Bottom-Inside Canvas Status & Legend Strip (Zero Fixed Bottom Dock!) */}
+          <div className="hud-bottom-bar">
+            <span className="hud-pill mono">
+              {inspectedNode.nodeId} ·{" "}
+              {inspectedNode.powerState === "PoweredDown"
+                ? t.hud.standbyGlass
+                : `${t.hud.slidOut} · ${inspectedNode.allocatedPhysicalGpus}/${inspectedNode.totalGpus} GPU`}
+            </span>
+            <div className="hud-legend-cluster">
+              <span className="leg-chip">
+                <i className="sw azure" /> {t.legend.fsdp}
+              </span>
+              <span className="leg-chip">
+                <i className="sw emerald" /> {t.legend.b200}
+              </span>
+              <span className="leg-chip">
+                <i className="sw amber" /> {t.legend.mig}
+              </span>
+              <span className="leg-chip">
+                <i className="sw standby" /> {t.legend.standby}
+              </span>
+              <span className="leg-hint mono">{t.controls.ctrlZoomHint}</span>
+            </div>
+          </div>
+        </section>
 
-        {activeTab === "gangKarpenter" && (
-          <Suspense fallback={<div className="lazy-loader">Loading Gang Scheduler & Karpenter Ledger...</div>}>
-            <GangKarpenterTab
-              gangNodes={gangNodes}
-              onGangNodesChange={setGangNodes}
-              allowPreemption={allowPreemption}
-              onAllowPreemptionChange={setAllowPreemption}
-              gangCompare={gangCompare}
-              consolidation={consolidation}
-              t={t}
-            />
-          </Suspense>
-        )}
+        {/* Right Swiss Daylight Telemetry & Direct-Mutation Control Rail */}
+        <aside className="control-rail" aria-label="Cluster Scheduler Control Rail">
+          {/* 4 High-Contrast Telemetry KPI Cards (2x2) */}
+          <div className="rail-kpi-grid">
+            <div className="rail-kpi">
+              <span className="rk-label">{t.kpis.hourlyBurn}</span>
+              <strong
+                className={`rk-val mono ${isConsolidatedMode ? "emerald-ink" : "crimson-ink"}`}
+              >
+                ${summary.totalHourlyCostUsd.toFixed(0)}/hr
+              </strong>
+              <span className="rk-sub mono">
+                {isConsolidatedMode
+                  ? `-$${(consolidation.monthlySavingsUsd / 1000).toFixed(0)}k/mo`
+                  : `${summary.activeNodes}/8 On-Demand`}
+              </span>
+            </div>
 
-        {activeTab === "yamlExport" && (
-          <Suspense fallback={<div className="lazy-loader">Loading Kubernetes YAML Exporter...</div>}>
-            <YamlExportTab
-              scenarioId={scenarioId}
-              scoringStrategy={scoringStrategy}
-              t={t}
-            />
-          </Suspense>
-        )}
+            <div className="rail-kpi">
+              <span className="rk-label">{t.kpis.gpuPacking}</span>
+              <strong className="rk-val mono azure-ink">
+                {summary.clusterGpuUtilizationPct.toFixed(1)}%
+              </strong>
+              <span className="rk-sub mono">
+                {summary.activeNodes}/8 ON · {summary.poweredDownNodes} OFF
+              </span>
+            </div>
+
+            <div className="rail-kpi">
+              <span className="rk-label">{t.kpis.strandingRatio}</span>
+              <strong
+                className={`rk-val mono ${
+                  stranding.strandingRatio > 0.3 ? "crimson-ink" : "emerald-ink"
+                }`}
+              >
+                {stranding.strandingRatio.toFixed(3)}
+              </strong>
+              <span className="rk-sub mono">
+                MIG {isConsolidatedMode ? "8->2 (-75%)" : "8->8 (0%)"}
+              </span>
+            </div>
+
+            <div className="rail-kpi">
+              <span className="rk-label">{t.kpis.nvLinkLocality}</span>
+              <strong className="rk-val mono emerald-ink">
+                {summary.nvLinkLocalityPct.toFixed(0)}%
+              </strong>
+              <span className="rk-sub mono">900-1800 GB/s</span>
+            </div>
+          </div>
+
+          {/* Workload Scenario Selector */}
+          <div className="rail-group">
+            <label htmlFor="scenario-picker" className="rail-heading">
+              {t.controls.scenario}
+            </label>
+            <select
+              id="scenario-picker"
+              className="rail-select"
+              value={scenarioId}
+              onChange={(e) => {
+                setScenarioId(e.target.value);
+                setDrainState(null);
+              }}
+            >
+              {AVAILABLE_SCENARIOS.map((sc) => (
+                <option key={sc} value={sc}>
+                  {t.scenarios[sc]?.label ?? sc}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Scheduler Mode Toggle + Spot Right-Sizing */}
+          <div className="rail-group">
+            <div className="rail-heading-row">
+              <span className="rail-heading">{t.controls.schedulerMode}</span>
+              <label className="spot-check">
+                <input
+                  type="checkbox"
+                  checked={enableSpotRightSizing}
+                  onChange={(e) => setEnableSpotRightSizing(e.target.checked)}
+                />
+                <span>{t.controls.spotToggle}</span>
+              </label>
+            </div>
+            <div className="rail-btn-grid two">
+              <button
+                type="button"
+                className={isConsolidatedMode ? "rail-btn active emerald" : "rail-btn"}
+                onClick={() => {
+                  setIsConsolidatedMode(true);
+                  setDrainState(null);
+                }}
+              >
+                {t.controls.modeConsolidated}
+              </button>
+              <button
+                type="button"
+                className={!isConsolidatedMode ? "rail-btn active crimson" : "rail-btn"}
+                onClick={() => {
+                  setIsConsolidatedMode(false);
+                  setDrainState(null);
+                }}
+              >
+                {t.controls.modeFragmented}
+              </button>
+            </div>
+          </div>
+
+          {/* 4 Camera Cutaways */}
+          <div className="rail-group">
+            <span className="rail-heading">{t.controls.cameraViews}</span>
+            <div className="rail-btn-grid two">
+              {(
+                [
+                  ["HERO", t.controls.camHero],
+                  ["SLED", t.controls.camSled],
+                  ["MIG", t.controls.camMig],
+                  ["TOPDOWN", t.controls.camTopDown],
+                ] as const
+              ).map(([preset, label]) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={cameraPreset === preset ? "rail-btn active azure" : "rail-btn"}
+                  onClick={() => setCameraPreset(preset)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3 Studio Lighting Presets (ClinicalDaylightPMREM default) */}
+          <div className="rail-group">
+            <span className="rail-heading">{t.controls.lightingTitle}</span>
+            <div className="rail-btn-grid three">
+              {(
+                [
+                  ["daylight", t.controls.lightDaylight],
+                  ["inspection", t.controls.lightInspection],
+                  ["twilight", t.controls.lightTwilight],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={lightingPreset === mode ? "rail-btn active dark" : "rail-btn"}
+                  onClick={() => setLightingPreset(mode)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 8 Clickable Sleds + Live Drain (PDB) + Visual Overlays */}
+          <div className="rail-group">
+            <span className="rail-heading">{t.controls.sledSelect}</span>
+            <div className="sled-chip-grid">
+              {activeCluster.nodes.map((node) => {
+                const isOff = node.powerState === "PoweredDown";
+                const isSel = node.nodeId === selectedNodeId;
+                return (
+                  <button
+                    key={node.nodeId}
+                    type="button"
+                    className={`sled-chip ${isSel ? "selected" : ""} ${isOff ? "off" : ""}`}
+                    onClick={() => handleSelectNode(node.nodeId)}
+                  >
+                    <span className="mono">{node.nodeId.replace("gpu-", "")}</span>
+                    <span className="mono chip-load">
+                      {isOff ? "OFF" : `${Math.round(node.gpuUtilizationPct)}%`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rail-btn-grid three mt-xs">
+              <button
+                type="button"
+                className={
+                  drainState?.targetNodeId === selectedNodeId
+                    ? drainState.drainAllowed
+                      ? "rail-btn active emerald"
+                      : "rail-btn active crimson"
+                    : "rail-btn"
+                }
+                onClick={() =>
+                  drainState?.targetNodeId === selectedNodeId
+                    ? setDrainState(null)
+                    : handleTriggerNodeDrain(selectedNodeId)
+                }
+              >
+                {drainState?.targetNodeId === selectedNodeId
+                  ? t.controls.clearDrainBtn
+                  : t.controls.drainNodeBtn}
+              </button>
+              <button
+                type="button"
+                className={showTaintFields ? "rail-btn active azure" : "rail-btn"}
+                onClick={() => setShowTaintFields((v) => !v)}
+              >
+                {t.controls.taintFieldsBtn}
+              </button>
+              <button
+                type="button"
+                className={showHeatmap ? "rail-btn active amber" : "rail-btn"}
+                onClick={() => setShowHeatmap((v) => !v)}
+              >
+                {t.controls.heatmapBtn}
+              </button>
+            </div>
+          </div>
+
+          {/* Selected Sled Live Inspection Card + Workbench Shortcut */}
+          <div className="sled-mini-card">
+            <div className="sled-mini-head">
+              <strong className="mono">{inspectedNode.nodeId}</strong>
+              <span className="mono muted-ink">
+                {inspectedNode.zone} · {inspectedNode.capacityType}
+              </span>
+            </div>
+            <div className="slot-mini-strip">
+              {inspectedNode.gpuSlots.map((slot) => {
+                const cls =
+                  inspectedNode.powerState === "PoweredDown"
+                    ? "slot-pip off"
+                    : slot.mode === "Idle"
+                      ? "slot-pip idle"
+                      : slot.mode === "FullGpu"
+                        ? inspectedNode.gpuArch === "B200_192GB"
+                          ? "slot-pip emerald"
+                          : "slot-pip azure"
+                        : "slot-pip amber";
+                return (
+                  <span key={slot.slotIndex} className={`${cls} mono`} title={`GPU-${slot.slotIndex}: ${slot.mode}`}>
+                    {slot.slotIndex}
+                  </span>
+                );
+              })}
+            </div>
+            {drainState && (
+              <div
+                className={`drain-alert mono ${drainState.drainAllowed ? "ok" : "blocked"}`}
+              >
+                {drainState.drainAllowed
+                  ? `${t.hud.pdbApproved}: ${drainState.evictedAndRescheduled} ${locale === "vi" ? "ĐÃ DỜI" : "MIGRATED"}`
+                  : `${t.hud.pdbBlocked}: ${drainState.pdbBlockedPods} ${locale === "vi" ? "BẢO VỆ" : "PROTECTED"}`}
+              </div>
+            )}
+            <button
+              type="button"
+              className="workbench-jump-btn"
+              onClick={handleOpenWorkbench}
+            >
+              {t.controls.workbenchBtn}
+            </button>
+          </div>
+        </aside>
       </main>
 
-      <footer className="app-footer">
+      {/* Deferred Below-the-Fold Deep Engineering Workbench (1 Single Chunk @ +200ms) */}
+      {workbenchReady ? (
+        <Suspense
+          fallback={
+            <div className="wb-placeholder mono">
+              Loading Kubernetes Filter, MIG, Gang/PDB & FinOps Workbench...
+            </div>
+          }
+        >
+          <WorkbenchDeep
+            scenarioId={scenarioId}
+            activeCluster={activeCluster}
+            consolidation={consolidation}
+            selectedNodeId={selectedNodeId}
+            drainState={drainState}
+            onTriggerNodeDrain={handleTriggerNodeDrain}
+            activeLab={activeLab}
+            onLabChange={setActiveLab}
+            t={t}
+          />
+        </Suspense>
+      ) : (
+        <div className="wb-placeholder mono">Preparing Engineering Workbench...</div>
+      )}
+
+      {/* Clean Architectural Footer (Zero Fixed Dock Overlap) */}
+      <footer className="studio-footer">
         <span className="mono">{t.footer.engineNote}</span>
         <span>{t.footer.stackNote}</span>
       </footer>
 
       {showShortcuts && (
-        <aside className="shortcut-popover" role="dialog" aria-label={t.shortcuts.title}>
-          <div className="shortcut-popover-head">
+        <aside className="shortcut-dialog" role="dialog" aria-label={t.shortcuts.title}>
+          <div className="shortcut-head">
             <strong>{t.shortcuts.title}</strong>
             <button
               type="button"
-              className="shortcut-close-btn"
+              className="hud-btn mono"
               onClick={() => setShowShortcuts(false)}
-              aria-label="Close"
             >
               ESC
             </button>
           </div>
-          <ul className="shortcut-list">
-            <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
+          <ul className="shortcut-items">
+            <li><kbd>1-4</kbd><span>{t.shortcuts.cameras}</span></li>
             <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
             <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
             <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
-            <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>
           </ul>
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>

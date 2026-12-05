@@ -570,3 +570,136 @@ describe("Extended Parametric & Equilibrium Edge Coverage", () => {
   });
 });
 
+interface GoldenVectorFile {
+  boschHale: Array<{ tempKev: number; reactivityM3S: number }>;
+  lawson: Array<{ tempKev: number; zEff: number; q1: number; q10: number; ignition: number }>;
+  presets: Record<
+    ReactorPresetId,
+    {
+      plasmaVolumeM3: number;
+      fusionPowerMw: number;
+      alphaPowerMw: number;
+      bremsstrahlungMw: number;
+      energyGainQ: number;
+      ignitionRegime: string;
+      tauEIpb98S: number;
+      lawsonTripleProductKevSM3: number;
+      safetyFactorQ95: number;
+      greenwaldLimit1e20: number;
+      greenwaldFraction: number;
+      normalizedBetaN: number;
+      troyonLimitBetaN: number;
+      divertorHeatLoadMwM2: number;
+      divertorLimitMwM2: number;
+      disruptionRiskScore: number;
+      mhdStabilityStatus: string;
+    }
+  >;
+  mitigationCases: Array<{
+    preset: ReactorPresetId;
+    mitigationMode: MitigationMode;
+    mgiNeonKpaM3: number;
+    saddleCoilCurrentKa: number;
+    responseLatencyMs: number;
+    mitigatedRiskScore: number;
+    mitigatedDivertorHeatMwM2: number;
+    mitigatedHaloForceMn: number;
+    unmitigatedHaloForceMn: number;
+    baselineDivertorHeatMwM2: number;
+    vesselIntegrityVerdict: string;
+  }>;
+  imasChecksums: Array<{
+    preset: ReactorPresetId;
+    shotNumber: number;
+    runId: number;
+    mgiNeonKpaM3: number;
+    saddleCoilCurrentKa: number;
+    dischargeSha256: string;
+  }>;
+}
+
+const GOLDEN_VECTORS: GoldenVectorFile = JSON.parse(
+  fs.readFileSync(path.resolve(WEB_ROOT, "..", "tests", "golden_vectors.json"), "utf8"),
+);
+
+describe("Shared tests/golden_vectors.json Cross-Language Parity (TS === Python FastAPI)", () => {
+  it.each(GOLDEN_VECTORS.boschHale)(
+    "matches golden Bosch-Hale reactivity at T=$tempKev keV",
+    ({ tempKev, reactivityM3S }) => {
+      const sv = boschHaleDtReactivity(tempKev);
+      expect(Math.abs(sv - reactivityM3S) / Math.max(reactivityM3S, 1e-30)).toBeLessThan(1e-5);
+    },
+  );
+
+  it.each(GOLDEN_VECTORS.lawson)(
+    "matches golden Lawson triple product at T=$tempKev keV (Z_eff=$zEff)",
+    ({ tempKev, zEff, q1, q10, ignition }) => {
+      expect(Math.abs(lawsonTripleProductForQ(tempKev, 1.0, zEff) - q1) / q1).toBeLessThan(1e-3);
+      expect(Math.abs(lawsonTripleProductForQ(tempKev, 10.0, zEff) - q10) / q10).toBeLessThan(1e-3);
+      expect(Math.abs(lawsonTripleProductForQ(tempKev, null, zEff) - ignition) / ignition).toBeLessThan(1e-3);
+    },
+  );
+
+  it.each(Object.entries(GOLDEN_VECTORS.presets) as Array<[ReactorPresetId, GoldenVectorFile["presets"][ReactorPresetId]]>)(
+    "matches golden full equilibrium & MHD telemetry for preset %s",
+    (presetId, exp) => {
+      const r = simulatePlasma(REACTOR_PRESETS[presetId].params);
+      expect(r.plasmaVolumeM3).toBeCloseTo(exp.plasmaVolumeM3, 2);
+      expect(r.fusionPowerMw).toBeCloseTo(exp.fusionPowerMw, 2);
+      expect(r.alphaPowerMw).toBeCloseTo(exp.alphaPowerMw, 2);
+      expect(r.bremsstrahlungMw).toBeCloseTo(exp.bremsstrahlungMw, 2);
+      expect(r.energyGainQ).toBeCloseTo(exp.energyGainQ, 3);
+      expect(r.ignitionRegime).toBe(exp.ignitionRegime);
+      expect(r.tauEIpb98S).toBeCloseTo(exp.tauEIpb98S, 3);
+      expect(Math.abs(r.lawsonTripleProductKevSM3 - exp.lawsonTripleProductKevSM3) / exp.lawsonTripleProductKevSM3).toBeLessThan(1e-3);
+      expect(r.safetyFactorQ95).toBeCloseTo(exp.safetyFactorQ95, 3);
+      expect(r.greenwaldLimit1e20).toBeCloseTo(exp.greenwaldLimit1e20, 3);
+      expect(r.greenwaldFraction).toBeCloseTo(exp.greenwaldFraction, 3);
+      expect(r.normalizedBetaN).toBeCloseTo(exp.normalizedBetaN, 3);
+      expect(r.troyonLimitBetaN).toBeCloseTo(exp.troyonLimitBetaN, 3);
+      expect(r.divertorHeatLoadMwM2).toBeCloseTo(exp.divertorHeatLoadMwM2, 2);
+      expect(r.disruptionRiskScore).toBeCloseTo(exp.disruptionRiskScore, 2);
+      expect(r.mhdStabilityStatus).toBe(exp.mhdStabilityStatus);
+    },
+  );
+
+  it.each(GOLDEN_VECTORS.mitigationCases)(
+    "matches golden disruption mitigation & >=45% halo/thermal load reduction for $mitigationMode",
+    (c) => {
+      const res = mitigateDisruption({
+        plasma: {
+          ...REACTOR_PRESETS[c.preset].params,
+          mitigationMode: c.mitigationMode,
+        },
+        mgiNeonKpaM3: c.mgiNeonKpaM3,
+        saddleCoilCurrentKa: c.saddleCoilCurrentKa,
+        responseLatencyMs: c.responseLatencyMs,
+      });
+      expect(res.mitigatedRiskScore).toBeCloseTo(c.mitigatedRiskScore, 2);
+      expect(res.mitigatedDivertorHeatMwM2).toBeCloseTo(c.mitigatedDivertorHeatMwM2, 2);
+      expect(res.mitigatedHaloForceMn).toBeCloseTo(c.mitigatedHaloForceMn, 2);
+      expect(res.vesselIntegrityVerdict).toBe(c.vesselIntegrityVerdict);
+      if (c.mitigationMode === "MGI_SHATTERED_PELLET" || c.mitigationMode === "HYBRID_AI_MGI") {
+        const haloReduction = (res.unmitigatedHaloForceMn - res.mitigatedHaloForceMn) / res.unmitigatedHaloForceMn;
+        const heatReduction = (res.baselineDivertorHeatMwM2 - res.mitigatedDivertorHeatMwM2) / res.baselineDivertorHeatMwM2;
+        expect(haloReduction).toBeGreaterThanOrEqual(0.45);
+        expect(heatReduction).toBeGreaterThanOrEqual(0.45);
+      }
+    },
+  );
+
+  it.each(GOLDEN_VECTORS.imasChecksums)(
+    "matches golden IMAS IDS 3.41.0 SHA-256 checksum for $preset shot #$shotNumber",
+    (row) => {
+      const ex = exportImasDischarge(
+        REACTOR_PRESETS[row.preset].params,
+        row.shotNumber,
+        row.runId,
+        row.mgiNeonKpaM3,
+        row.saddleCoilCurrentKa,
+      );
+      expect(ex.dischargeSha256).toBe(row.dischargeSha256);
+    },
+  );
+});
+

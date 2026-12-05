@@ -91,6 +91,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PolicyExportResponse"
+  /api/v1/evaluate-policy:
+    post:
+      summary: Evaluate RBAC/ABAC + Zanzibar ReBAC precedence (explicit deny overrides allow)
+      operationId: evaluatePolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Policy precedence decision with matched deny/allow rules
+  /api/v1/verify-svid-chain:
+    post:
+      summary: Verify SPIFFE X.509 SVID URI, TTL ceiling, revocation, and root CA chain
+      operationId: verifySvidChain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Deterministic mTLS SVID chain verification verdict
 components:
   schemas:
     RelationTuple:

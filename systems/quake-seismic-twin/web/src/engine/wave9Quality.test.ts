@@ -18,13 +18,17 @@ describe('Wave 9 VIP Pro Ultra & 60 FPS Smoothness Regressions (quake-seismic-tw
 
   it('pauses rAF on document.visibilitychange and IntersectionObserver with clamped dt and full dispose', () => {
     const vpSrc = readWeb('src/components/Seismic3DViewport.tsx');
-    expect(vpSrc).toContain('visibilitychange');
-    expect(vpSrc).toContain('document.hidden');
-    expect(vpSrc).toContain('IntersectionObserver');
-    expect(vpSrc).toMatch(/threshold:\s*0\.05/);
-    expect(vpSrc).toMatch(/Math\.min\([^)]*0\.05\)/);
-    expect(vpSrc).toMatch(/devicePixelRatio[^)]*2/);
-    expect(vpSrc).toMatch(/scene\.traverse\s*\(/);
+    const rtSrc = readWeb('src/graphics/studioStageRuntime.ts');
+    const combined = `${vpSrc}\n${rtSrc}`;
+    expect(combined).toContain('visibilitychange');
+    expect(combined).toContain('document.hidden');
+    expect(combined).toContain('IntersectionObserver');
+    expect(combined).toMatch(/threshold:\s*0\.05/);
+    expect(combined).toMatch(/Math\.min\([^)]*0\.05\)/);
+    expect(combined).toMatch(/devicePixelRatio/);
+    expect(combined).toMatch(/scene\.traverse\s*\(/);
+    expect(rtSrc).toContain('swiftshaderMaxDpr');
+    expect(rtSrc).toMatch(/renderer\.setSize\([^,]+,\s*[^,]+,\s*false\)/);
   });
 
   it('supports prefers-reduced-motion in CSS and JS plus GPU compositing rules', () => {
@@ -60,7 +64,7 @@ describe('Wave 9 VIP Pro Ultra & 60 FPS Smoothness Regressions (quake-seismic-tw
 
     expect(html).toContain('Content-Security-Policy');
     expect(html.toLowerCase()).not.toContain('unsafe-eval');
-    expect(viteCfg).toContain("base: '/quake-seismic-twin/'");
+    expect(viteCfg).toContain("base: './'");
 
     for (const blob of [html, appSrc, vpSrc, JSON.stringify(TRANSLATIONS)]) {
       expect(blob).not.toMatch(emojiRe);

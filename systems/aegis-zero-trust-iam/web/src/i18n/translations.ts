@@ -4,14 +4,17 @@ export interface TranslationPack {
   brandTitle: string;
   brandSubtitle: string;
   vaultBadge: string;
+  twinModeBadge: string;
   tabs: {
     graph3d: string;
     rebac: string;
+    precedence: string;
     breach: string;
     policyExport: string;
   };
   kpis: {
     blastReduction: string;
+    assetsReachedShort: string;
     crownJewelsSafe: string;
     svidTtl: string;
     passkeyScore: string;
@@ -30,10 +33,24 @@ export interface TranslationPack {
     modeZeroTrust: string;
     modePartialRbac: string;
     modeFlatVpn: string;
+    modeZeroTrustShort: string;
+    modePartialShort: string;
+    modeFlatShort: string;
     cameraGraph: string;
     cameraBreachRing: string;
     cameraCrownVault: string;
+    cameraTopDown: string;
+    lightDaylight: string;
+    lightDusk: string;
+    cutawayBtn: string;
     resetView: string;
+    zoomIn: string;
+    zoomOut: string;
+    ctrlWheelHint: string;
+    clickNodeHint: string;
+    selectedNodeTitle: string;
+    simulateFromNode: string;
+    inspectInWorkbench: string;
     legendEdge: string;
     legendGateway: string;
     legendService: string;
@@ -71,6 +88,17 @@ export interface TranslationPack {
     visitedNodes: string;
     evalLatency: string;
   };
+  precedence: {
+    title: string;
+    subtitle: string;
+    presetExplicitDeny: string;
+    presetAllowHsm: string;
+    presetStaleTtl: string;
+    presetRevokedChain: string;
+    policyResultTitle: string;
+    svidChainTitle: string;
+    blastRiskScoreLabel: string;
+  };
   breach: {
     title: string;
     subtitle: string;
@@ -101,6 +129,7 @@ export interface TranslationPack {
     copyBtn: string;
     copiedBtn: string;
     downloadBtn: string;
+    printAuditPdf: string;
     tabOpenFga: string;
     tabRego: string;
     tabSpiffe: string;
@@ -110,6 +139,8 @@ export interface TranslationPack {
     subtitle: string;
     tabs: string;
     toggleBreach: string;
+    toggleCutaway: string;
+    toggleLighting: string;
     resetCamera: string;
     toggleLang: string;
     openHelp: string;
@@ -125,28 +156,30 @@ export interface TranslationPack {
 export const TRANSLATIONS: Record<Locale, TranslationPack> = {
   en: {
     brandTitle: "Aegis Zero-Trust IAM",
-    brandSubtitle:
-      "3D SPIFFE mTLS Identity Graph, Google Zanzibar ReBAC Engine & Lateral-Movement Blast-Radius Containment Twin",
-    vaultBadge: "SWISS VAULT v3.0",
+    brandSubtitle: "SPIFFE mTLS Citadel & Zanzibar ReBAC Policy Mesh",
+    vaultBadge: "CITADEL v11",
+    twinModeBadge: "DETERMINISTIC TWIN",
     tabs: {
-      graph3d: "01 3D Identity & Trust Graph",
-      rebac: "02 Zanzibar ReBAC Evaluator",
-      breach: "03 Breach & Blast Radius",
-      policyExport: "04 Rego / OpenFGA Export",
+      graph3d: "Citadel Stage",
+      rebac: "Zanzibar ReBAC",
+      precedence: "Policy & SVID Chain",
+      breach: "Blast & Phishing",
+      policyExport: "Rego / OpenFGA / PDF",
     },
     kpis: {
-      blastReduction: "Blast-Radius Reduction",
-      crownJewelsSafe: "Crown Jewels Contained",
-      svidTtl: "SPIFFE X.509 SVID TTL",
-      passkeyScore: "FIDO2 Phishing Resistance",
-      avoidedLoss: "Avoided Breach Exposure",
-      containmentTime: "Mean Containment Time",
+      blastReduction: "Blast Reduction",
+      assetsReachedShort: "Assets Hit",
+      crownJewelsSafe: "Crown Vaults Safe",
+      svidTtl: "SVID TTL",
+      passkeyScore: "FIDO2 Score",
+      avoidedLoss: "Avoided Loss",
+      containmentTime: "Containment",
     },
     scene: {
       injectStolenCred: "Inject Stolen Credential",
       clearBreach: "Restore Steady mTLS",
-      breachActive: "ACTIVE LATERAL ATTACK SIMULATION",
-      steadyMtls: "VERIFIED SPIFFE mTLS MESH",
+      breachActive: "ACTIVE LATERAL BREACH",
+      steadyMtls: "VERIFIED SPIFFE mTLS",
       compromisedIdentity: "Compromised Identity",
       architectureMode: "Security Architecture",
       authFactor: "Stolen Auth Factor",
@@ -154,229 +187,287 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       modeZeroTrust: "Zero-Trust (SPIFFE + ReBAC)",
       modePartialRbac: "Partial RBAC (No ReBAC)",
       modeFlatVpn: "Flat Perimeter VPN (Legacy)",
-      cameraGraph: "GRAPH",
-      cameraBreachRing: "BREACH RING",
-      cameraCrownVault: "CROWN VAULT",
-      resetView: "Reset Camera",
-      legendEdge: "Edge Identity",
-      legendGateway: "Zero-Trust PEP",
-      legendService: "SPIFFE Service",
+      modeZeroTrustShort: "Zero-Trust",
+      modePartialShort: "Partial RBAC",
+      modeFlatShort: "Flat VPN",
+      cameraGraph: "Citadel Hero",
+      cameraBreachRing: "Breach Ring",
+      cameraCrownVault: "Crown HSM",
+      cameraTopDown: "Top-Down",
+      lightDaylight: "Daylight",
+      lightDusk: "Audit Dusk",
+      cutawayBtn: "Cutaway",
+      resetView: "Reset",
+      zoomIn: "Zoom In",
+      zoomOut: "Zoom Out",
+      ctrlWheelHint: "Ctrl+Scroll",
+      clickNodeHint: "Click any 3D monolith to mutate breach or inspect ReBAC",
+      selectedNodeTitle: "Selected Monolith",
+      simulateFromNode: "Breach From Node",
+      inspectInWorkbench: "Policy Workbench",
+      legendEdge: "Edge ID",
+      legendGateway: "PEP Gateway",
+      legendService: "SPIFFE Mesh",
       legendVault: "Crown Vault",
       legendHsm: "Citadel HSM",
-      legendBlocked: "Containment Block",
-      blockedEventsTitle: "SPIFFE / ReBAC Containment Intercepts",
+      legendBlocked: "Bulkhead Block",
+      blockedEventsTitle: "Containment Intercepts",
       noBlockedFlatVpn:
-        "Flat Perimeter VPN active: 0 internal intercepts. Attacker pivots freely across all 22 infrastructure assets and 11 crown-jewel vaults.",
-      webglFallbackTitle: "Swiss Vault Architectural Topology (SVG Fallback)",
-      webglFallbackSub:
-        "Hardware WebGL context unavailable; displaying deterministic concentric identity graph.",
+        "Flat VPN active: 0 internal blocks. Lateral movement reaches all 22 assets and 11 crown vaults.",
+      webglFallbackTitle: "Swiss Citadel Topology (SVG Fallback)",
+      webglFallbackSub: "Hardware WebGL unavailable; rendering deterministic concentric vault.",
     },
     rebac: {
-      title: "Google Zanzibar / OpenFGA ReBAC Relation-Tuple Evaluator",
+      title: "Google Zanzibar / OpenFGA ReBAC Evaluator",
       subtitle:
-        "Deterministic DFS/BFS tuple traversal with userset rewriting, computed relation hierarchy, TTU inheritance, cryptographic caveats, and cycle guard.",
-      subjectLabel: "Subject (Principal)",
+        "Deterministic tuple graph check (direct -> userset -> computed -> TTU) with cryptographic caveats and cycle guard.",
+      subjectLabel: "Subject",
       relationLabel: "Relation",
       objectLabel: "Target Object",
       mtlsVerified: "SPIFFE mTLS Verified",
-      passkeyAal3: "FIDO2 Passkey AAL3 Verified",
+      passkeyAal3: "FIDO2 Passkey AAL3",
       svidTtlLabel: "SVID TTL (min)",
       evaluateBtn: "Evaluate Check()",
-      presetCycleTest: "Test Cycle Guard",
-      presetContractorDeny: "Contractor -> KMS (Deny)",
-      presetBobTransitive: "Bob -> Ledger DB (Transitive)",
-      presetAliceHsm: "Alice -> Root HSM (Passkey)",
-      addTupleTitle: "Inject Custom Relation Tuple",
+      presetCycleTest: "Cycle Guard Test",
+      presetContractorDeny: "Contractor -> HSM",
+      presetBobTransitive: "Bob -> Ledger DB",
+      presetAliceHsm: "Alice -> Root HSM",
+      addTupleTitle: "Inject Relation Tuple",
       addTupleBtn: "Add Tuple",
       resetTuplesBtn: "Reset Defaults",
       decisionAllowed: "ALLOWED",
       decisionDenied: "DENIED",
-      proofTraceTitle: "Cryptographic Derivation Proof Trace",
-      activeTuplesTitle: "Active Zanzibar Relation Tuple Store",
-      cycleGuardActive: "CYCLE DETECTED & BROKEN",
+      proofTraceTitle: "Cryptographic Proof Trace",
+      activeTuplesTitle: "Active Zanzibar Tuple Store",
+      cycleGuardActive: "CYCLE BROKEN",
       cycleGuardClean: "ACYCLIC GRAPH",
-      visitedNodes: "Visited Nodes",
-      evalLatency: "Eval Latency",
+      visitedNodes: "Visited",
+      evalLatency: "Latency",
+    },
+    precedence: {
+      title: "RBAC/ABAC Explicit-Deny Matrix & SPIFFE X.509 SVID Chain Verifier",
+      subtitle:
+        "Strict Explicit Deny > Allow > Default Deny precedence and X.509 mTLS root-pinning verified 1:1 with .NET 10.",
+      presetExplicitDeny: "Explicit Deny Override",
+      presetAllowHsm: "HSM Quorum AAL3 Allow",
+      presetStaleTtl: "Stale TTL Ceiling Block",
+      presetRevokedChain: "Revoked SVID Chain",
+      policyResultTitle: "Policy Precedence Verdict",
+      svidChainTitle: "SPIFFE mTLS Chain Verification",
+      blastRiskScoreLabel: "Weighted Graph Risk Score",
     },
     breach: {
-      title: "Lateral-Movement Attack-Graph BFS & SVID Exposure Analytics",
+      title: "Lateral-Movement Blast Radius & SVID Exposure Analytics",
       subtitle:
-        "Quantitative comparison between Flat Perimeter VPN (90d static keys) and Zero-Trust Micro-Segmented SPIFFE mTLS + Zanzibar ReBAC (15m SVID).",
-      blastChartTitle: "Reachable Asset Blast Radius: Flat VPN vs Zero-Trust SPIFFE+ReBAC",
-      svidChartTitle: "SPIFFE SVID Rotation Exposure Window (15m vs 60m vs 24h vs 90d)",
-      flatVpnLabel: "Flat Perimeter VPN",
-      zeroTrustLabel: "Zero-Trust SPIFFE+ReBAC",
-      assetsReached: "Infrastructure Assets",
-      crownJewelsReached: "Crown-Jewel Vaults",
-      phishingTableTitle: "NIST SP 800-63B Phishing-Resistance & Origin-Binding Matrix",
-      colMethod: "Authentication Method",
-      colNist: "NIST Assurance",
-      colPhishing: "Phishing Score",
-      colAitm: "AiTM Resistance",
+        "Flat Perimeter VPN (90d static keys) vs Zero-Trust SPIFFE mTLS + Zanzibar ReBAC (15m rotating SVID).",
+      blastChartTitle: "Reachable Blast Radius: Flat VPN vs Zero-Trust",
+      svidChartTitle: "SPIFFE SVID Rotation Exposure (15m vs 60m vs 24h vs 90d)",
+      flatVpnLabel: "Flat VPN",
+      zeroTrustLabel: "Zero-Trust",
+      assetsReached: "Infra Assets",
+      crownJewelsReached: "Crown Vaults",
+      phishingTableTitle: "NIST SP 800-63B Phishing-Resistance Matrix",
+      colMethod: "Auth Method",
+      colNist: "NIST Level",
+      colPhishing: "Phish Score",
+      colAitm: "AiTM Resist",
       colOriginBound: "Origin Bound",
-      yesOrigin: "TLS ORIGIN BOUND",
+      yesOrigin: "TLS BOUND",
       noOrigin: "PHISHABLE",
-      attackTraceTitle: "Reachable Blast-Radius Paths (Active Mode)",
-      blockedGatesTitle: "Policy Enforcement Blocks (Active Mode)",
+      attackTraceTitle: "Reachable Paths",
+      blockedGatesTitle: "Blocked Containment Gates",
     },
     exportTab: {
-      title: "Executable Policy-as-Code Exporter (OPA Rego v1, OpenFGA 1.1, SPIFFE Bundle)",
+      title: "Policy-as-Code Exporter & A4 Zero-Trust Audit Dossier",
       subtitle:
-        "Live GitOps-ready policy artifacts synchronized with your trust domain, X.509 SVID rotation ceiling, FIDO2 step-up enforcement, and Zanzibar tuple store.",
+        "GitOps-ready OPA Rego v1, OpenFGA 1.1 DSL, SPIFFE Trust Bundle JSON, and printable A4 Audit PDF.",
       trustDomainLabel: "SPIFFE Trust Domain",
-      maxSvidTtlLabel: "Max X.509 SVID TTL (min)",
-      requireFido2Label: "Require FIDO2 Passkey AAL3 on Crown Jewels",
-      enforceMtlsLabel: "Enforce SPIFFE mTLS on All East-West Hops",
-      copyBtn: "Copy Artifact",
+      maxSvidTtlLabel: "Max X.509 SVID TTL",
+      requireFido2Label: "Require FIDO2 AAL3 on Crown Vaults",
+      enforceMtlsLabel: "Enforce SPIFFE mTLS East-West",
+      copyBtn: "Copy Code",
       copiedBtn: "Copied",
-      downloadBtn: "Download File",
+      downloadBtn: "Download",
+      printAuditPdf: "Print A4 Audit PDF",
       tabOpenFga: "OpenFGA 1.1 DSL",
       tabRego: "OPA Rego v1",
-      tabSpiffe: "SPIFFE Trust Bundle JSON",
+      tabSpiffe: "SPIFFE Bundle JSON",
     },
     shortcuts: {
-      title: "Vault Console Keyboard Shortcuts",
-      subtitle: "Input-guarded controls active across all tabs",
-      tabs: "Switch between Tabs 01 - 04",
-      toggleBreach: "Toggle Stolen Credential Breach Simulation",
-      resetCamera: "Reset 3D Vault Camera Preset",
+      title: "Citadel Console Shortcuts",
+      subtitle: "Input-guarded hotkeys active across the studio",
+      tabs: "Switch 3D Camera Presets (1-4)",
+      toggleBreach: "Toggle Lateral Breach Simulation",
+      toggleCutaway: "Toggle Architectural Bulkhead Cutaway",
+      toggleLighting: "Toggle Daylight / Audit Dusk Lighting",
+      resetCamera: "Reset 3D Citadel Camera",
       toggleLang: "Switch Language (EN / VI)",
-      openHelp: "Toggle Keyboard Shortcut Legend",
-      closeHelp: "Close Active Overlay",
+      openHelp: "Toggle Shortcut Overlay",
+      closeHelp: "Close Active Dialog",
       closeBtn: "Close",
     },
     footer: {
       specLine:
-        "Aegis Zero-Trust IAM v3.0 | .NET 10 Policy Engine + React 19 / Three.js Digital Twin | 0 Static Secrets | SPIFFE + Zanzibar ReBAC",
-      keyboardHint: "Press ? for shortcuts",
+        "Aegis Zero-Trust IAM | .NET 10 Policy Engine + React 19 / WebGL2 Citadel Twin | SPIFFE mTLS + Zanzibar ReBAC",
+      keyboardHint: "Shortcuts (?)",
     },
   },
   vi: {
     brandTitle: "Aegis Zero-Trust IAM",
-    brandSubtitle:
-      "Đồ thị Danh tính 3D SPIFFE mTLS, Bộ quy tắc Google Zanzibar ReBAC & Mô phỏng Cô lập Bán kính Tấn công Ngang",
-    vaultBadge: "KHO BẢO MẬT THỤY SĨ v3.0",
+    brandSubtitle: "Pháo đài SPIFFE mTLS & Đồ thị Quyền Zanzibar ReBAC",
+    vaultBadge: "PHÁO ĐÀI v11",
+    twinModeBadge: "BẢN SAO XÁC ĐỊNH",
     tabs: {
-      graph3d: "01 Đồ thị Danh tính 3D",
-      rebac: "02 Bộ kiểm định Zanzibar ReBAC",
-      breach: "03 Bán kính Tấn công & SVID",
-      policyExport: "04 Xuất Rego / OpenFGA",
+      graph3d: "Pháo đài 3D",
+      rebac: "Zanzibar ReBAC",
+      precedence: "Ưu tiên & SVID",
+      breach: "Bán kính & FIDO2",
+      policyExport: "Xuất Rego / PDF",
     },
     kpis: {
-      blastReduction: "Giảm bán kính tấn công",
-      crownJewelsSafe: "Kho báu được bảo vệ",
-      svidTtl: "Vòng đời SPIFFE SVID",
-      passkeyScore: "Chống Lừa đảo FIDO2",
-      avoidedLoss: "Thiệt hại ngăn chặn được",
-      containmentTime: "Thời gian cô lập trung bình",
+      blastReduction: "Giảm bán kính",
+      assetsReachedShort: "Tài sản lộ",
+      crownJewelsSafe: "Kho lõi an toàn",
+      svidTtl: "Vòng đời SVID",
+      passkeyScore: "Điểm FIDO2",
+      avoidedLoss: "Tránh thiệt hại",
+      containmentTime: "Thời gian cô lập",
     },
     scene: {
-      injectStolenCred: "Tiêm Chứng thực Bị đánh cắp",
-      clearBreach: "Khôi phục Lưới mTLS Ổn định",
-      breachActive: "ĐANG MÔ PHỎNG TẤN CÔNG DI CHUYỂN NGANG",
-      steadyMtls: "LƯỚI SPIFFE mTLS ĐÃ XÁC THỰC",
+      injectStolenCred: "Tiêm Khóa Bị Lộ",
+      clearBreach: "Khôi phục mTLS",
+      breachActive: "ĐANG TẤN CÔNG NGANG",
+      steadyMtls: "LƯỚI SPIFFE mTLS SẠCH",
       compromisedIdentity: "Danh tính bị xâm nhập",
       architectureMode: "Kiến trúc Bảo mật",
-      authFactor: "Phương thức Xác thực bị lộ",
-      svidRotationTtl: "Chu kỳ Xoay vòng SVID",
+      authFactor: "Yếu tố Xác thực",
+      svidRotationTtl: "Chu kỳ Xoay SVID",
       modeZeroTrust: "Zero-Trust (SPIFFE + ReBAC)",
       modePartialRbac: "RBAC Một phần (Không ReBAC)",
-      modeFlatVpn: "VPN Vành đai Phẳng (Cũ)",
-      cameraGraph: "TOÀN CẢNH",
-      cameraBreachRing: "VÒNG CHẶN",
-      cameraCrownVault: "KHO LÕI HSM",
-      resetView: "Đặt lại Camera",
-      legendEdge: "Danh tính Biên",
-      legendGateway: "Cổng Kiểm soát PEP",
-      legendService: "Dịch vụ SPIFFE",
-      legendVault: "Kho Dữ liệu Lõi",
-      legendHsm: "HSM Mật mã Gốc",
-      legendBlocked: "Điểm Chặn Chính sách",
-      blockedEventsTitle: "Các điểm chặn SPIFFE / ReBAC",
+      modeFlatVpn: "VPN Phẳng (Di sản)",
+      modeZeroTrustShort: "Zero-Trust",
+      modePartialShort: "RBAC 1 phần",
+      modeFlatShort: "VPN Phẳng",
+      cameraGraph: "Toàn cảnh",
+      cameraBreachRing: "Vòng chặn",
+      cameraCrownVault: "Kho HSM",
+      cameraTopDown: "Đồ thị trên",
+      lightDaylight: "Ban ngày",
+      lightDusk: "Kiểm toán tối",
+      cutawayBtn: "Mặt cắt",
+      resetView: "Đặt lại",
+      zoomIn: "Phóng to",
+      zoomOut: "Thu nhỏ",
+      ctrlWheelHint: "Ctrl+Cuộn",
+      clickNodeHint: "Nhấn khối 3D để mô phỏng xâm nhập hoặc kiểm định ReBAC",
+      selectedNodeTitle: "Khối đang chọn",
+      simulateFromNode: "Tấn công từ nút",
+      inspectInWorkbench: "Bàn kiểm định",
+      legendEdge: "Biên",
+      legendGateway: "Cổng PEP",
+      legendService: "Dịch vụ",
+      legendVault: "Kho lõi",
+      legendHsm: "HSM Gốc",
+      legendBlocked: "Vách chặn",
+      blockedEventsTitle: "Điểm chặn Chính sách",
       noBlockedFlatVpn:
-        "Chế độ VPN Phẳng đang bật: 0 điểm chặn nội bộ. Kẻ tấn công di chuyển tự do qua toàn bộ 22 tài sản hạ tầng và 11 kho dữ liệu lõi.",
-      webglFallbackTitle: "Sơ đồ Kiến trúc Kho Bảo mật (Dự phòng SVG)",
-      webglFallbackSub:
-        "WebGL phần cứng không khả dụng; hiển thị đồ thị danh tính đồng tâm xác định.",
+        "VPN Phẳng đang bật: 0 điểm chặn. Tấn công ngang xâm nhập đủ 22 tài sản và 11 kho lõi.",
+      webglFallbackTitle: "Sơ đồ Pháo đài (Dự phòng SVG)",
+      webglFallbackSub: "WebGL không khả dụng; hiển thị sơ đồ đồng tâm xác định.",
     },
     rebac: {
-      title: "Bộ đánh giá Quan hệ Google Zanzibar / OpenFGA ReBAC",
+      title: "Bộ đánh giá Google Zanzibar / OpenFGA ReBAC",
       subtitle:
-        "Duyệt đồ thị bộ quan hệ xác định với userset rewrite, phân cấp quyền suy diễn, kế thừa TTU, điều kiện mật mã và chống lặp vô hạn.",
-      subjectLabel: "Chủ thể (Principal)",
-      relationLabel: "Quan hệ (Relation)",
-      objectLabel: "Đối tượng Mục tiêu",
-      mtlsVerified: "Đã xác thực SPIFFE mTLS",
-      passkeyAal3: "Đã xác thực FIDO2 Passkey AAL3",
-      svidTtlLabel: "TTL của SVID (phút)",
+        "Duyệt đồ thị quyền xác định (trực tiếp -> userset -> suy diễn -> TTU) có điều kiện mTLS và chống vòng lặp.",
+      subjectLabel: "Chủ thể",
+      relationLabel: "Quan hệ",
+      objectLabel: "Đối tượng",
+      mtlsVerified: "Đã xác thực mTLS",
+      passkeyAal3: "Passkey FIDO2 AAL3",
+      svidTtlLabel: "TTL SVID (phút)",
       evaluateBtn: "Kiểm tra Check()",
-      presetCycleTest: "Thử Chống Vòng lặp",
-      presetContractorDeny: "Nhà thầu -> HSM (Từ chối)",
-      presetBobTransitive: "Bob -> Ledger DB (Bắc cầu)",
-      presetAliceHsm: "Alice -> Root HSM (Passkey)",
-      addTupleTitle: "Thêm Bộ Quan hệ Tùy chỉnh",
+      presetCycleTest: "Thử Chống Lặp",
+      presetContractorDeny: "Nhà thầu -> HSM",
+      presetBobTransitive: "Bob -> Ledger DB",
+      presetAliceHsm: "Alice -> HSM Gốc",
+      addTupleTitle: "Thêm Quan hệ Tùy chỉnh",
       addTupleBtn: "Thêm Bộ",
-      resetTuplesBtn: "Khôi phục Mặc định",
+      resetTuplesBtn: "Mặc định",
       decisionAllowed: "CHO PHÉP",
       decisionDenied: "TỪ CHỐI",
-      proofTraceTitle: "Chuỗi Bằng chứng Suy diễn Mật mã",
-      activeTuplesTitle: "Kho Bộ Quan hệ Zanzibar Hiện hành",
-      cycleGuardActive: "ĐÃ PHÁT HIỆN & NGẮT VÒNG LẶP",
-      cycleGuardClean: "ĐỒ THỊ PHI CHU TRÌNH",
-      visitedNodes: "Nút đã duyệt",
-      evalLatency: "Độ trễ Đánh giá",
+      proofTraceTitle: "Chuỗi Bằng chứng Suy diễn",
+      activeTuplesTitle: "Kho Quan hệ Zanzibar",
+      cycleGuardActive: "ĐÃ NGẮT VÒNG LẶP",
+      cycleGuardClean: "PHI CHU TRÌNH",
+      visitedNodes: "Nút duyệt",
+      evalLatency: "Độ trễ",
+    },
+    precedence: {
+      title: "Ma trận Ưu tiên Từ chối Tường minh & Kiểm định Chuỗi SPIFFE SVID",
+      subtitle:
+        "Ưu tiên Explicit Deny > Allow > Default Deny và ghim gốc X.509 mTLS đồng bộ 1:1 với .NET 10.",
+      presetExplicitDeny: "Ghi đè Explicit Deny",
+      presetAllowHsm: "Cho phép HSM AAL3",
+      presetStaleTtl: "Chặn TTL quá hạn",
+      presetRevokedChain: "Chặn SVID thu hồi",
+      policyResultTitle: "Phán quyết Ưu tiên Chính sách",
+      svidChainTitle: "Kiểm định Chuỗi Chứng chỉ mTLS",
+      blastRiskScoreLabel: "Điểm Rủi ro Đồ thị",
     },
     breach: {
-      title: "Phân tích Đồ thị Tấn công BFS & Cửa sổ Phơi bày SVID",
+      title: "Phân tích Bán kính Tấn công & Cửa sổ Phơi bày SVID",
       subtitle:
-        "So sánh định lượng giữa VPN Vành đai Phẳng (khóa tĩnh 90 ngày) và Zero-Trust Vi phân đoạn SPIFFE mTLS + Zanzibar ReBAC (SVID 15 phút).",
-      blastChartTitle: "Bán kính Tài sản bị Xâm nhập: VPN Phẳng vs Zero-Trust SPIFFE+ReBAC",
-      svidChartTitle: "Cửa sổ Phơi bày Chứng chỉ SPIFFE SVID (15p vs 60p vs 24g vs 90n)",
-      flatVpnLabel: "VPN Vành đai Phẳng",
-      zeroTrustLabel: "Zero-Trust SPIFFE+ReBAC",
+        "So sánh VPN Phẳng (khóa 90 ngày) với Zero-Trust SPIFFE mTLS + Zanzibar ReBAC (SVID 15 phút).",
+      blastChartTitle: "Bán kính Xâm nhập: VPN Phẳng vs Zero-Trust",
+      svidChartTitle: "Cửa sổ Phơi bày SVID (15p vs 60p vs 24g vs 90n)",
+      flatVpnLabel: "VPN Phẳng",
+      zeroTrustLabel: "Zero-Trust",
       assetsReached: "Tài sản Hạ tầng",
       crownJewelsReached: "Kho Dữ liệu Lõi",
-      phishingTableTitle: "Ma trận Chống Lừa đảo & Ràng buộc Nguồn NIST SP 800-63B",
-      colMethod: "Phương thức Xác thực",
+      phishingTableTitle: "Ma trận Chống Lừa đảo NIST SP 800-63B",
+      colMethod: "Phương thức",
       colNist: "Cấp NIST",
-      colPhishing: "Điểm Chống Phish",
+      colPhishing: "Chống Phish",
       colAitm: "Chống AiTM",
       colOriginBound: "Ràng buộc TLS",
-      yesOrigin: "RÀNG BUỘC GỐC TLS",
-      noOrigin: "DỄ BỊ LỪA ĐẢO",
-      attackTraceTitle: "Đường tấn công đến được (Chế độ hiện tại)",
-      blockedGatesTitle: "Các cổng Chính sách đã chặn (Chế độ hiện tại)",
+      yesOrigin: "RÀNG BUỘC TLS",
+      noOrigin: "DỄ LỪA ĐẢO",
+      attackTraceTitle: "Đường xâm nhập",
+      blockedGatesTitle: "Cổng đã chặn",
     },
     exportTab: {
-      title: "Trình xuất Chính sách Thực thi (OPA Rego v1, OpenFGA 1.1, SPIFFE Bundle)",
+      title: "Trình xuất Chính sách & Hồ sơ Kiểm toán A4",
       subtitle:
-        "Xuất mã chính sách sẵn sàng cho GitOps đồng bộ trực tiếp với miền tin cậy, trần TTL X.509 SVID, bắt buộc FIDO2 và kho bộ quan hệ Zanzibar.",
+        "Mã thực thi OPA Rego v1, OpenFGA 1.1 DSL, SPIFFE Trust Bundle JSON và bản in kiểm toán A4 PDF.",
       trustDomainLabel: "Miền Tin cậy SPIFFE",
-      maxSvidTtlLabel: "Trần TTL X.509 SVID (phút)",
-      requireFido2Label: "Bắt buộc FIDO2 Passkey AAL3 cho Kho lõi",
-      enforceMtlsLabel: "Bắt buộc SPIFFE mTLS cho mọi kết nối nội bộ",
-      copyBtn: "Sao chép Mã",
-      copiedBtn: "Đã sao chép",
-      downloadBtn: "Tải xuống Tệp",
+      maxSvidTtlLabel: "Trần TTL X.509 SVID",
+      requireFido2Label: "Bắt buộc FIDO2 AAL3 cho Kho lõi",
+      enforceMtlsLabel: "Bắt buộc SPIFFE mTLS nội bộ",
+      copyBtn: "Sao chép",
+      copiedBtn: "Đã chép",
+      downloadBtn: "Tải xuống",
+      printAuditPdf: "In Hồ sơ A4 PDF",
       tabOpenFga: "OpenFGA 1.1 DSL",
       tabRego: "OPA Rego v1",
-      tabSpiffe: "SPIFFE Trust Bundle JSON",
+      tabSpiffe: "SPIFFE Bundle JSON",
     },
     shortcuts: {
-      title: "Phím tắt Bàn điều khiển Kho Bảo mật",
-      subtitle: "Tự động bỏ qua khi đang nhập liệu trong ô input",
-      tabs: "Chuyển giữa các Tab 01 - 04",
-      toggleBreach: "Bật / Tắt Mô phỏng Chứng thực bị đánh cắp",
-      resetCamera: "Đặt lại Góc nhìn Camera 3D",
-      toggleLang: "Chuyển đổi Ngôn ngữ (EN / VI)",
-      openHelp: "Mở / Đóng Bảng Phím tắt",
-      closeHelp: "Đóng Lớp phủ đang mở",
+      title: "Phím tắt Bàn điều khiển",
+      subtitle: "Tự động bỏ qua khi đang nhập liệu",
+      tabs: "Đổi góc nhìn Camera 3D (1-4)",
+      toggleBreach: "Bật / Tắt Mô phỏng Xâm nhập",
+      toggleCutaway: "Bật / Tắt Mặt cắt Vách chặn",
+      toggleLighting: "Đổi Ánh sáng Ban ngày / Kiểm toán tối",
+      resetCamera: "Đặt lại Camera 3D",
+      toggleLang: "Đổi Ngôn ngữ (EN / VI)",
+      openHelp: "Mở / Đóng Phím tắt",
+      closeHelp: "Đóng Hộp thoại",
       closeBtn: "Đóng",
     },
     footer: {
       specLine:
-        "Aegis Zero-Trust IAM v3.0 | Bộ Chính sách .NET 10 + Bản sao số React 19 / Three.js | 0 Khóa tĩnh | SPIFFE + Zanzibar ReBAC",
-      keyboardHint: "Nhấn ? để xem phím tắt",
+        "Aegis Zero-Trust IAM | .NET 10 Policy Engine + React 19 / WebGL2 | SPIFFE mTLS + Zanzibar ReBAC",
+      keyboardHint: "Phím tắt (?)",
     },
   },
 };

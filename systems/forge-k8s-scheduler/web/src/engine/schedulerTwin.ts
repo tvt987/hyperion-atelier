@@ -746,3 +746,66 @@ export function scheduleWorkload(
     decisions
   );
 }
+
+export function rescheduleEvictedPods(
+  nodeSpecs: ClusterNodeSpec[],
+  allPods: WorkloadPodSpec[],
+  currentSchedule: ScheduleWorkloadResponse,
+  drainingNodeId: string,
+  request: ScheduleWorkloadRequest
+): { nodes: NodeAllocationSnapshot[]; evictionDecisions: PodPlacementDecision[] } {
+  const strategy: ScoringStrategy = request.strategy ?? "MostAllocated";
+  const enableMig = request.enableMigPacking ?? true;
+  const enforceNvLink = request.enforceNvLinkTopology ?? true;
+
+  const podLookup = new Map(allPods.map((p) => [p.podId, p]));
+  const states = nodeSpecs.map(createMutableNode);
+  const stateLookup = new Map(states.map((s) => [s.spec.nodeId, s]));
+
+  for (const snap of currentSchedule.nodes) {
+    const st = stateLookup.get(snap.nodeId);
+    if (!st) continue;
+    st.capacityType = snap.capacityType;
+    if (snap.nodeId.toLowerCase() === drainingNodeId.toLowerCase()) {
+      st.powerState = "Draining";
+      continue;
+    }
+    st.powerState = snap.powerState;
+    st.usedCpuCores = snap.usedCpuCores;
+    st.usedRamGiB = snap.usedRamGiB;
+    st.assignedPodIds.push(...snap.assignedPodIds);
+    for (const pid of snap.assignedPodIds) {
+      const pSpec = podLookup.get(pid);
+      if (pSpec) st.assignedPods.push(pSpec);
+    }
+    for (let i = 0; i < Math.min(st.gpuSlots.length, snap.gpuSlots.length); i++) {
+      st.gpuSlots[i].mode = snap.gpuSlots[i].mode;
+      st.gpuSlots[i].usedSlices = snap.gpuSlots[i].usedSlices;
+      st.gpuSlots[i].maxSlices = snap.gpuSlots[i].maxSlices;
+      st.gpuSlots[i].podIds.push(...snap.gpuSlots[i].podIds);
+    }
+  }
+
+  const targetSnap = currentSchedule.nodes.find(
+    (n) => n.nodeId.toLowerCase() === drainingNodeId.toLowerCase()
+  );
+  const evictedPods = (targetSnap?.assignedPodIds ?? [])
+    .map((pid) => podLookup.get(pid))
+    .filter((p): p is WorkloadPodSpec => p !== undefined)
+    .sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      return a.podId < b.podId ? -1 : a.podId > b.podId ? 1 : 0;
+    });
+
+  const evictionDecisions: PodPlacementDecision[] = [];
+  for (const pod of evictedPods) {
+    evictionDecisions.push(
+      tryScheduleSinglePod(states, pod, strategy, enableMig, enforceNvLink, null)
+    );
+  }
+
+  return {
+    nodes: states.map(toSnapshot),
+    evictionDecisions,
+  };
+}

@@ -101,6 +101,7 @@ export const GOTTHARD_STATIONS: readonly StationNode[] = [
 export const DEFAULT_CONFIG: CorridorSimulationConfig = {
   trainId: 'FRECCIAROSSA-1000',
   etcsLevel: 'L3',
+  abSplitCompare: false,
   cruiseSpeedKmh: 300.0,
   targetSpeedKmh: 0.0,
   gradePermille: 0.0,
@@ -116,6 +117,8 @@ export const DEFAULT_CONFIG: CorridorSimulationConfig = {
   disruptedTrainIndex: 1,
   disruptionStationIndex: 1,
   regenPulseActive: true,
+  timeOfDayHours: 12.5,
+  showContours: false,
 };
 
 function clamp(value: number, min: number, max: number): number {

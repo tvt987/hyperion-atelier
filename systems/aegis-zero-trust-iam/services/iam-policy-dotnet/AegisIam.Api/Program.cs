@@ -7,6 +7,7 @@ builder.Services.AddSingleton<ZanzibarRebacEngine>();
 builder.Services.AddSingleton<SpiffeAuthEngine>();
 builder.Services.AddSingleton<BreachGraphEngine>();
 builder.Services.AddSingleton<PolicyExporter>();
+builder.Services.AddSingleton<PolicyPrecedenceEngine>();
 
 var app = builder.Build();
 
@@ -26,6 +27,8 @@ app.MapGet("/api/v1/health", () => Results.Ok(new HealthResponse(
         "POST /api/v1/simulate-breach",
         "POST /api/v1/svid-rotation",
         "POST /api/v1/export-policy",
+        "POST /api/v1/evaluate-policy",
+        "POST /api/v1/verify-svid-chain",
     ])));
 
 app.MapPost("/api/v1/check-rebac", (RebacCheckRequest request, ZanzibarRebacEngine engine) =>
@@ -49,6 +52,18 @@ app.MapPost("/api/v1/svid-rotation", (SvidRotationRequest request, SpiffeAuthEng
 app.MapPost("/api/v1/export-policy", (PolicyExportRequest request, PolicyExporter exporter) =>
 {
     var response = exporter.Export(request);
+    return Results.Ok(response);
+});
+
+app.MapPost("/api/v1/evaluate-policy", (PolicyEvaluationRequest request, PolicyPrecedenceEngine engine) =>
+{
+    var response = engine.Evaluate(request);
+    return Results.Ok(response);
+});
+
+app.MapPost("/api/v1/verify-svid-chain", (SvidChainVerificationRequest request, SpiffeAuthEngine engine) =>
+{
+    var response = engine.VerifySvidChain(request);
     return Results.Ok(response);
 });
 

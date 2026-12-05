@@ -1,21 +1,20 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { simulateBreach } from "./engine/breachGraphTwin";
-import { ENTERPRISE_NODES } from "./engine/presets";
+import { ENTERPRISE_NODES, findTopologyNode } from "./engine/presets";
 import { evaluateSvidRotation } from "./engine/spiffeAuthTwin";
 import type {
   ArchitectureMode,
   AuthMethodId,
   CameraPreset,
+  IdentityNode,
+  LightingAtmosphere,
   RelationTuple,
 } from "./engine/types";
+import type { WorkbenchSection } from "./components/WorkbenchDeep";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
 
-const IdentityGraph3D = lazy(() => import("./components/IdentityGraph3D"));
-const ZanzibarRebacTab = lazy(() => import("./components/ZanzibarRebacTab"));
-const BreachBlastRadiusTab = lazy(() => import("./components/BreachBlastRadiusTab"));
-const PolicyExportTab = lazy(() => import("./components/PolicyExportTab"));
-
-type ActiveTab = 1 | 2 | 3 | 4;
+const CitadelStage3D = lazy(() => import("./components/CitadelStage3D"));
+const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
 
 const EDGE_IDENTITIES = ENTERPRISE_NODES.filter((n) => n.ring === 0);
 
@@ -27,20 +26,36 @@ function formatCompactUsd(amount: number): string {
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
-  const [activeTab, setActiveTab] = useState<ActiveTab>(1);
   const [breachActive, setBreachActive] = useState<boolean>(true);
   const [compromisedId, setCompromisedId] = useState<string>("user:dave");
+  const [selectedNodeId, setSelectedNodeId] = useState<string>("user:dave");
   const [architectureMode, setArchitectureMode] = useState<ArchitectureMode>(
-    "zero-trust-spiffe-rebac"
+    "zero-trust-spiffe-rebac",
   );
   const [authMethod, setAuthMethod] = useState<AuthMethodId>("sms-otp");
   const [svidTtlMinutes, setSvidTtlMinutes] = useState<number>(15);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("graph");
   const [cameraResetNonce, setCameraResetNonce] = useState<number>(0);
+  const [lightingMode, setLightingMode] = useState<LightingAtmosphere>("daylight");
+  const [cutawayEnabled, setCutawayEnabled] = useState<boolean>(false);
   const [customTuples, setCustomTuples] = useState<RelationTuple[]>([]);
+  const [workbenchSection, setWorkbenchSection] = useState<WorkbenchSection>("rebac");
+  const [workbenchMounted, setWorkbenchMounted] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
+
+  // Rule 5: Defer workbench-deep chunk strictly until after initial hero paint (<= 4 T=0 chunks)
+  useEffect(() => {
+    let timerId = 0;
+    const rafId = requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => setWorkbenchMounted(true), 220);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, []);
 
   const simulation = useMemo(
     () =>
@@ -54,7 +69,7 @@ export default function App() {
         enforcePasskeyStepUp: architectureMode === "zero-trust-spiffe-rebac",
         customTuples,
       }),
-    [compromisedId, architectureMode, authMethod, svidTtlMinutes, customTuples]
+    [compromisedId, architectureMode, authMethod, svidTtlMinutes, customTuples],
   );
 
   const svidRotation = useMemo(
@@ -64,7 +79,12 @@ export default function App() {
         staticKeyTtlDays: 90,
         attackerMedianPivotMinutes: 45,
       }),
-    [svidTtlMinutes]
+    [svidTtlMinutes],
+  );
+
+  const selectedNode = useMemo(
+    () => findTopologyNode(selectedNodeId) ?? ENTERPRISE_NODES[0],
+    [selectedNodeId],
   );
 
   const handleResetCamera = useCallback(() => {
@@ -80,7 +100,26 @@ export default function App() {
     setCustomTuples([]);
   }, []);
 
-  // VIP Pro Studio Keyboard Shortcuts (1-4, Space, R, L, ?, Esc) — strictly input-guarded
+  const handleNodeClick = useCallback((node: IdentityNode) => {
+    setSelectedNodeId(node.id);
+    if (node.ring === 0) {
+      setCompromisedId(node.id);
+      setBreachActive(true);
+    }
+  }, []);
+
+  const handleJumpToWorkbench = useCallback((section: WorkbenchSection) => {
+    setWorkbenchMounted(true);
+    setWorkbenchSection(section);
+    window.setTimeout(() => {
+      const target = document.getElementById("deep-workbench");
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 60);
+  }, []);
+
+  // Input-guarded studio keyboard shortcuts (1-4, Space, C, D, R, L, ?, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -93,22 +132,19 @@ export default function App() {
       ) {
         return;
       }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.metaKey || e.ctrlKey || e.altKey) {
-        return;
-      }
-
-      if (e.key === "1") {
-        setActiveTab(1);
-      } else if (e.key === "2") {
-        setActiveTab(2);
-      } else if (e.key === "3") {
-        setActiveTab(3);
-      } else if (e.key === "4") {
-        setActiveTab(4);
-      } else if (e.code === "Space") {
+      if (e.key === "1") setCameraPreset("graph");
+      else if (e.key === "2") setCameraPreset("breach-ring");
+      else if (e.key === "3") setCameraPreset("crown-vault");
+      else if (e.key === "4") setCameraPreset("top-down");
+      else if (e.code === "Space") {
         e.preventDefault();
         setBreachActive((prev) => !prev);
+      } else if (e.key === "c" || e.key === "C") {
+        setCutawayEnabled((prev) => !prev);
+      } else if (e.key === "d" || e.key === "D") {
+        setLightingMode((prev) => (prev === "daylight" ? "audit-dusk" : "daylight"));
       } else if (e.key === "r" || e.key === "R") {
         handleResetCamera();
       } else if (e.key === "l" || e.key === "L") {
@@ -124,24 +160,18 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleResetCamera]);
 
-  const safeCrownJewels =
-    simulation.activeMetrics.totalCrownJewels -
-    simulation.activeMetrics.reachableCrownJewels;
-
-  const containmentLabel =
-    simulation.activeMetrics.meanContainmentSeconds < 60
-      ? `${simulation.activeMetrics.meanContainmentSeconds.toFixed(1)}s`
-      : simulation.activeMetrics.meanContainmentSeconds < 86_400
-        ? `${Math.round(simulation.activeMetrics.meanContainmentSeconds / 3600)}h`
-        : `${Math.round(simulation.activeMetrics.meanContainmentSeconds / 86_400)}d`;
+  const selectedIsCompromised =
+    breachActive &&
+    (selectedNode.id === simulation.compromisedIdentityId ||
+      simulation.activeMetrics.compromisedNodes.some((n) => n.nodeId === selectedNode.id));
 
   return (
     <div className="aegis-shell">
-      {/* Institutional Swiss Vault Header */}
-      <header className="vault-header">
-        <div className="brand-cluster">
+      {/* Slim Swiss Alabaster & Brushed Brass Studio Masthead (<= 52px) */}
+      <header className="studio-masthead">
+        <div className="masthead-brand">
           <div className="vault-emblem" aria-hidden="true">
-            <svg viewBox="0 0 36 36" width="32" height="32">
+            <svg viewBox="0 0 36 36" width="24" height="24">
               <path
                 d="M18 3 L31 8.5 V18 C31 25.5 25.4 31 18 33 C10.6 31 5 25.5 5 18 V8.5 Z"
                 fill="#1E3A8A"
@@ -149,22 +179,70 @@ export default function App() {
               <path
                 d="M18 8.5 L25.5 11.8 V17.8 C25.5 22.5 22.2 26.2 18 27.6 C13.8 26.2 10.5 22.5 10.5 17.8 V11.8 Z"
                 fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="1.75"
+                stroke="#D4B26F"
+                strokeWidth="1.8"
               />
-              <circle cx="18" cy="17.5" r="3.4" fill="#047857" stroke="#FFFFFF" strokeWidth="1.5" />
+              <circle cx="18" cy="17.5" r="3.4" fill="#047857" stroke="#FFFFFF" strokeWidth="1.4" />
             </svg>
           </div>
-          <div className="brand-text">
-            <div className="brand-title-row">
-              <h1>{t.brandTitle}</h1>
-              <span className="vault-tag">{t.vaultBadge}</span>
-            </div>
-            <p className="brand-subtitle">{t.brandSubtitle}</p>
+          <div className="brand-inline">
+            <h1>{t.brandTitle}</h1>
+            <span className="vault-tag">{t.vaultBadge}</span>
+            <span className="twin-tag">{t.twinModeBadge}</span>
           </div>
         </div>
 
-        <div className="header-actions">
+        {/* Camera & Atmosphere Studio Controls */}
+        <div className="masthead-controls">
+          <div className="preset-pill-bar" role="group" aria-label="3D camera views">
+            <button
+              type="button"
+              className={`pill-btn ${cameraPreset === "graph" ? "active" : ""}`}
+              onClick={() => setCameraPreset("graph")}
+            >
+              {t.scene.cameraGraph}
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${cameraPreset === "breach-ring" ? "active" : ""}`}
+              onClick={() => setCameraPreset("breach-ring")}
+            >
+              {t.scene.cameraBreachRing}
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${cameraPreset === "crown-vault" ? "active" : ""}`}
+              onClick={() => setCameraPreset("crown-vault")}
+            >
+              {t.scene.cameraCrownVault}
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${cameraPreset === "top-down" ? "active" : ""}`}
+              onClick={() => setCameraPreset("top-down")}
+            >
+              {t.scene.cameraTopDown}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={`atmos-btn ${lightingMode === "audit-dusk" ? "active" : ""}`}
+            onClick={() =>
+              setLightingMode((prev) => (prev === "daylight" ? "audit-dusk" : "daylight"))
+            }
+          >
+            {lightingMode === "daylight" ? t.scene.lightDusk : t.scene.lightDaylight}
+          </button>
+
+          <button
+            type="button"
+            className="workbench-jump-btn"
+            onClick={() => handleJumpToWorkbench("precedence")}
+          >
+            {t.scene.inspectInWorkbench}
+          </button>
+
           <div className="lang-switch" role="group" aria-label="Language switcher">
             <button
               type="button"
@@ -181,6 +259,7 @@ export default function App() {
               VI
             </button>
           </div>
+
           <button
             type="button"
             className="shortcut-trigger-btn"
@@ -193,285 +272,195 @@ export default function App() {
         </div>
       </header>
 
-      {/* Executive Swiss Telemetry KPI Strip */}
-      <section className="kpi-strip" aria-label="Zero-Trust security telemetry">
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpis.blastReduction}</span>
-          <strong className="kpi-value val-emerald">
-            -{simulation.totalAssetReductionPercent.toFixed(1)}%
-          </strong>
-          <span className="kpi-sub mono-text">
-            {simulation.zeroTrustComparison.reachableAssets}/
-            {simulation.zeroTrustComparison.totalInfrastructureAssets} vs{" "}
-            {simulation.flatVpnBaseline.reachableAssets}/
-            {simulation.flatVpnBaseline.totalInfrastructureAssets} VPN
-          </span>
-        </article>
+      {/* Primary Above-the-Fold 3D Citadel Rotunda + Right Tactical Containment Rail */}
+      <main className="hero-stage-grid">
+        <Suspense
+          fallback={
+            <div className="citadel-stage-card loading-stage">
+              Initializing Swiss Alabaster Zero-Trust Identity Citadel...
+            </div>
+          }
+        >
+          <CitadelStage3D
+            breachActive={breachActive}
+            simulation={simulation}
+            cameraPreset={cameraPreset}
+            cameraResetNonce={cameraResetNonce}
+            lightingMode={lightingMode}
+            cutawayEnabled={cutawayEnabled}
+            selectedNodeId={selectedNodeId}
+            svidTtlMinutes={svidTtlMinutes}
+            onCameraPresetChange={setCameraPreset}
+            onNodeClick={handleNodeClick}
+            onToggleCutaway={() => {
+              setCutawayEnabled((prev) => {
+                const nextVal = !prev;
+                setCameraPreset(nextVal ? "crown-vault" : "graph");
+                return nextVal;
+              });
+            }}
+            t={t}
+          />
+        </Suspense>
 
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpis.crownJewelsSafe}</span>
-          <strong
-            className={`kpi-value ${
-              safeCrownJewels === simulation.activeMetrics.totalCrownJewels
-                ? "val-emerald"
-                : safeCrownJewels >= 9
-                  ? "val-teal"
-                  : "val-crimson"
-            }`}
+        <aside className="vault-card control-rail" aria-label="Containment controls">
+          <button
+            type="button"
+            className={`breach-cta-btn ${breachActive ? "cta-restore" : "cta-inject"}`}
+            onClick={() => setBreachActive((prev) => !prev)}
           >
-            {safeCrownJewels}/{simulation.activeMetrics.totalCrownJewels}
-          </strong>
-          <span className="kpi-sub mono-text">
-            -{simulation.crownJewelReductionPercent.toFixed(1)}% Crown Risk
-          </span>
-        </article>
+            {breachActive ? t.scene.clearBreach : t.scene.injectStolenCred}
+          </button>
 
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpis.svidTtl}</span>
-          <strong className="kpi-value val-teal">
-            {svidTtlMinutes >= 1440
-              ? `${Math.round(svidTtlMinutes / 1440)}d`
-              : `${svidTtlMinutes}m`}
-          </strong>
-          <span className="kpi-sub mono-text">
-            {svidRotation.activeReductionFactorVsStatic.toLocaleString()}x vs 90d Key
-          </span>
-        </article>
-
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpis.passkeyScore}</span>
-          <strong className="kpi-value val-navy">99.4 / 100</strong>
-          <span className="kpi-sub mono-text">
-            Active: {simulation.phishingResistanceScore.toFixed(1)} ({simulation.authMethod})
-          </span>
-        </article>
-
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpis.avoidedLoss}</span>
-          <strong className="kpi-value val-emerald">
-            {formatCompactUsd(simulation.avoidedLossUsd)}
-          </strong>
-          <span className="kpi-sub mono-text">
-            Active Exposure: {formatCompactUsd(simulation.activeMetrics.estimatedBreachCostUsd)}
-          </span>
-        </article>
-
-        <article className="kpi-card">
-          <span className="kpi-label">{t.kpis.containmentTime}</span>
-          <strong
-            className={`kpi-value ${
-              simulation.activeMetrics.meanContainmentSeconds < 60
-                ? "val-emerald"
-                : "val-crimson"
-            }`}
-          >
-            {containmentLabel}
-          </strong>
-          <span className="kpi-sub mono-text">vs 212d Flat VPN Dwell</span>
-        </article>
-      </section>
-
-      {/* 4-Tab Swiss Navigation */}
-      <nav className="vault-tab-nav" role="tablist" aria-label="Primary console views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 1}
-          className={`vault-tab-btn ${activeTab === 1 ? "active" : ""}`}
-          onClick={() => setActiveTab(1)}
-        >
-          {t.tabs.graph3d}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 2}
-          className={`vault-tab-btn ${activeTab === 2 ? "active" : ""}`}
-          onClick={() => setActiveTab(2)}
-        >
-          {t.tabs.rebac}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 3}
-          className={`vault-tab-btn ${activeTab === 3 ? "active" : ""}`}
-          onClick={() => setActiveTab(3)}
-        >
-          {t.tabs.breach}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 4}
-          className={`vault-tab-btn ${activeTab === 4 ? "active" : ""}`}
-          onClick={() => setActiveTab(4)}
-        >
-          {t.tabs.policyExport}
-        </button>
-      </nav>
-
-      {/* Main Content Stage */}
-      <main className="vault-main">
-        {activeTab === 1 && (
-          <div className="graph-workspace-grid">
-            <Suspense
-              fallback={
-                <div className="vault-card loading-stage">
-                  Initializing 3D SPIFFE Trust Vault...
-                </div>
-              }
+          {/* 1-Click Architecture Comparison Switch (collapses blast radius -90.9%) */}
+          <div className="arch-segment-group" role="group" aria-label={t.scene.architectureMode}>
+            <button
+              type="button"
+              className={`arch-seg-btn ${
+                architectureMode === "zero-trust-spiffe-rebac" ? "active" : ""
+              }`}
+              onClick={() => setArchitectureMode("zero-trust-spiffe-rebac")}
             >
-              <IdentityGraph3D
-                breachActive={breachActive}
-                simulation={simulation}
-                cameraPreset={cameraPreset}
-                cameraResetNonce={cameraResetNonce}
-                onCameraPresetChange={setCameraPreset}
-                t={t}
-              />
-            </Suspense>
-
-            {/* Interactive Breach & Containment Control Rail */}
-            <aside className="vault-card control-rail">
-              <button
-                type="button"
-                className={`breach-cta-btn ${breachActive ? "cta-restore" : "cta-inject"}`}
-                onClick={() => setBreachActive((prev) => !prev)}
-              >
-                {breachActive ? t.scene.clearBreach : t.scene.injectStolenCred}
-              </button>
-
-              <div className="control-fields">
-                <label className="field-block">
-                  <span>{t.scene.compromisedIdentity}</span>
-                  <select
-                    value={compromisedId}
-                    onChange={(e) => setCompromisedId(e.target.value)}
-                  >
-                    {EDGE_IDENTITIES.map((node) => (
-                      <option key={node.id} value={node.id}>
-                        {node.id} — {node.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="field-block">
-                  <span>{t.scene.architectureMode}</span>
-                  <select
-                    value={architectureMode}
-                    onChange={(e) =>
-                      setArchitectureMode(e.target.value as ArchitectureMode)
-                    }
-                  >
-                    <option value="zero-trust-spiffe-rebac">
-                      {t.scene.modeZeroTrust}
-                    </option>
-                    <option value="partial-rbac">{t.scene.modePartialRbac}</option>
-                    <option value="flat-vpn">{t.scene.modeFlatVpn}</option>
-                  </select>
-                </label>
-
-                <div className="control-row-2">
-                  <label className="field-block">
-                    <span>{t.scene.authFactor}</span>
-                    <select
-                      value={authMethod}
-                      onChange={(e) => setAuthMethod(e.target.value as AuthMethodId)}
-                    >
-                      <option value="sms-otp">SMS OTP (18.5)</option>
-                      <option value="totp">App TOTP (46.0)</option>
-                      <option value="platform-passkey">Platform Passkey (97.2)</option>
-                      <option value="fido2-hardware-passkey">
-                        FIDO2 Hardware (99.4)
-                      </option>
-                      <option value="spiffe-svid">SPIFFE SVID (99.7)</option>
-                    </select>
-                  </label>
-
-                  <label className="field-block">
-                    <span>{t.scene.svidRotationTtl}</span>
-                    <select
-                      value={svidTtlMinutes}
-                      onChange={(e) => setSvidTtlMinutes(Number(e.target.value))}
-                    >
-                      <option value={15}>15m SPIFFE</option>
-                      <option value={60}>60m OIDC</option>
-                      <option value={1440}>24h Cloud IAM</option>
-                      <option value={129600}>90d Static Key</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div className="intercept-panel">
-                <div className="intercept-head">
-                  <h3>{t.scene.blockedEventsTitle}</h3>
-                  <span className="mono-badge">
-                    {simulation.activeMetrics.blockedEdges.length} BLOCKED
-                  </span>
-                </div>
-
-                {simulation.activeMetrics.blockedEdges.length === 0 ? (
-                  <div className="alert-flat-vpn">{t.scene.noBlockedFlatVpn}</div>
-                ) : (
-                  <ul className="intercept-list">
-                    {simulation.activeMetrics.blockedEdges.slice(0, 6).map((edge) => (
-                      <li key={`${edge.from}-${edge.to}`} className="intercept-item">
-                        <div className="intercept-edge-row">
-                          <span className="mono-text">
-                            {edge.from} -&gt; {edge.to}
-                          </span>
-                          <span className="gate-chip">{edge.policyGate}</span>
-                        </div>
-                        <p className="intercept-reason">{edge.blockReason}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </aside>
+              {t.scene.modeZeroTrustShort}
+            </button>
+            <button
+              type="button"
+              className={`arch-seg-btn ${architectureMode === "partial-rbac" ? "active" : ""}`}
+              onClick={() => setArchitectureMode("partial-rbac")}
+            >
+              {t.scene.modePartialShort}
+            </button>
+            <button
+              type="button"
+              className={`arch-seg-btn ${
+                architectureMode === "flat-vpn" ? "active-danger" : ""
+              }`}
+              onClick={() => setArchitectureMode("flat-vpn")}
+            >
+              {t.scene.modeFlatShort}
+            </button>
           </div>
-        )}
 
-        {activeTab === 2 && (
-          <Suspense
-            fallback={<div className="vault-card loading-stage">Loading ReBAC Engine...</div>}
-          >
-            <ZanzibarRebacTab
-              customTuples={customTuples}
-              onAddTuple={handleAddTuple}
-              onResetTuples={handleResetTuples}
-              t={t}
-            />
-          </Suspense>
-        )}
+          <div className="control-fields">
+            <label className="field-block">
+              <span>{t.scene.compromisedIdentity}</span>
+              <select
+                value={compromisedId}
+                onChange={(e) => {
+                  setCompromisedId(e.target.value);
+                  setSelectedNodeId(e.target.value);
+                }}
+              >
+                {EDGE_IDENTITIES.map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.id} - {node.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        {activeTab === 3 && (
-          <Suspense
-            fallback={<div className="vault-card loading-stage">Loading Breach Analytics...</div>}
-          >
-            <BreachBlastRadiusTab
-              simulation={simulation}
-              svidRotation={svidRotation}
-              t={t}
-            />
-          </Suspense>
-        )}
+            <div className="control-row-2">
+              <label className="field-block">
+                <span>{t.scene.authFactor}</span>
+                <select
+                  value={authMethod}
+                  onChange={(e) => setAuthMethod(e.target.value as AuthMethodId)}
+                >
+                  <option value="sms-otp">SMS OTP (18.5)</option>
+                  <option value="totp">App TOTP (46.0)</option>
+                  <option value="platform-passkey">Passkey (97.2)</option>
+                  <option value="fido2-hardware-passkey">FIDO2 HW (99.4)</option>
+                  <option value="spiffe-svid">SPIFFE (99.7)</option>
+                </select>
+              </label>
 
-        {activeTab === 4 && (
-          <Suspense
-            fallback={<div className="vault-card loading-stage">Loading Policy Exporter...</div>}
-          >
-            <PolicyExportTab
-              svidTtlMinutes={svidTtlMinutes}
-              customTuples={customTuples}
-              t={t}
-            />
-          </Suspense>
-        )}
+              <label className="field-block">
+                <span>{t.scene.svidRotationTtl}</span>
+                <select
+                  value={svidTtlMinutes}
+                  onChange={(e) => setSvidTtlMinutes(Number(e.target.value))}
+                >
+                  <option value={15}>15m SPIFFE</option>
+                  <option value={60}>60m OIDC</option>
+                  <option value={1440}>24h IAM</option>
+                  <option value={129600}>90d Static</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {/* Direct 3D Selected Monolith Inspector */}
+          <div className="selected-node-card">
+            <div className="selected-node-head">
+              <span className="selected-node-kicker">{t.scene.selectedNodeTitle}</span>
+              <span
+                className={`mono-badge ${
+                  selectedIsCompromised ? "badge-crimson" : "badge-emerald"
+                }`}
+              >
+                {selectedIsCompromised ? "EXPOSED" : "CONTAINED"}
+              </span>
+            </div>
+            <div className="selected-node-name">{selectedNode.label}</div>
+            <div className="selected-node-uri mono-text">{selectedNode.spiffeId}</div>
+            <div className="selected-node-stats mono-text">
+              <span>Req: {selectedNode.requiredRelation}</span>
+              <span>Avoided: {formatCompactUsd(simulation.avoidedLossUsd)}</span>
+            </div>
+          </div>
+
+          {/* Live Containment Intercept Feed */}
+          <div className="intercept-panel">
+            <div className="intercept-head">
+              <h3>{t.scene.blockedEventsTitle}</h3>
+              <span className="mono-badge badge-emerald">
+                {simulation.activeMetrics.blockedEdges.length} BLOCKED
+              </span>
+            </div>
+
+            {simulation.activeMetrics.blockedEdges.length === 0 ? (
+              <div className="alert-flat-vpn">{t.scene.noBlockedFlatVpn}</div>
+            ) : (
+              <ul className="intercept-list scroll-contain">
+                {simulation.activeMetrics.blockedEdges.slice(0, 6).map((edge) => (
+                  <li key={`${edge.from}-${edge.to}`} className="intercept-item">
+                    <div className="intercept-edge-row">
+                      <span className="mono-text">
+                        {edge.from} -&gt; {edge.to}
+                      </span>
+                      <span className="gate-chip">{edge.policyGate}</span>
+                    </div>
+                    <p className="intercept-reason">{edge.blockReason}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
       </main>
+
+      {/* Deferred Single-Chunk Deep Engineering Workbench (Below the Fold) */}
+      {workbenchMounted && (
+        <Suspense
+          fallback={
+            <div className="vault-card loading-workbench">
+              Loading Zanzibar ReBAC, Policy Precedence &amp; SVID Chain Workbench...
+            </div>
+          }
+        >
+          <WorkbenchDeep
+            activeSection={workbenchSection}
+            onSectionChange={setWorkbenchSection}
+            simulation={simulation}
+            svidRotation={svidRotation}
+            svidTtlMinutes={svidTtlMinutes}
+            customTuples={customTuples}
+            onAddTuple={handleAddTuple}
+            onResetTuples={handleResetTuples}
+            t={t}
+          />
+        </Suspense>
+      )}
 
       <footer className="vault-footer">
         <span>{t.footer.specLine}</span>
@@ -484,7 +473,6 @@ export default function App() {
         </button>
       </footer>
 
-      {/* VIP Keyboard Shortcuts Modal Overlay */}
       {showShortcuts && (
         <div
           className="shortcut-backdrop"
@@ -515,6 +503,14 @@ export default function App() {
               <li>
                 <kbd>Space</kbd>
                 <span>{t.shortcuts.toggleBreach}</span>
+              </li>
+              <li>
+                <kbd>C</kbd>
+                <span>{t.shortcuts.toggleCutaway}</span>
+              </li>
+              <li>
+                <kbd>D</kbd>
+                <span>{t.shortcuts.toggleLighting}</span>
               </li>
               <li>
                 <kbd>R</kbd>

@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  base: '/quake-seismic-twin/',
+  base: './',
   plugins: [react()],
   build: {
     target: 'es2022',
@@ -10,21 +10,35 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) {
+          const n = id.replace(/\\/g, '/');
+          if (n.includes('node_modules/three')) {
             return 'three-vendor';
           }
           if (
-            id.includes('node_modules/react') ||
-            id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/scheduler')
+            n.includes('node_modules/react') ||
+            n.includes('node_modules/react-dom') ||
+            n.includes('node_modules/scheduler')
           ) {
             return 'react-vendor';
           }
-          if (id.includes('/src/i18n/') || id.includes('\\src\\i18n\\')) {
-            return 'i18n-dict';
+          if (
+            n.includes('/src/graphics/') ||
+            n.includes('/src/engine/seismicBasin3dEngine') ||
+            n.includes('/src/engine/seismicGeometryBuilders') ||
+            n.includes('/src/engine/seismicUrbanContext') ||
+            n.includes('/src/components/Seismic3DViewport')
+          ) {
+            return 'graphics-aaa';
           }
-          if (id.includes('/src/engine/') || id.includes('\\src\\engine\\')) {
-            return 'seismic-engine';
+          if (
+            n.includes('/src/components/ObservatoryWorkbenchDrawer') ||
+            n.includes('/src/components/SeismogramEewTab') ||
+            n.includes('/src/components/BaseIsolationTab') ||
+            n.includes('/src/components/QuakeMLExportTab') ||
+            n.includes('/src/components/HistoricalComparePanel') ||
+            n.includes('/src/engine/seismicAnalytics')
+          ) {
+            return 'workbench-deep';
           }
           return undefined;
         },

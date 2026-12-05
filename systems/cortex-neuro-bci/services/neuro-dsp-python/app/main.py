@@ -8,6 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.dsp_engine import (
     MONTAGE_64,
     analyze_eeg,
+    analyze_spike_sorting,
+    butterworth_bandpass_response,
+    decode_kalman_cursor,
     decode_motor_imagery,
     export_bids_metadata,
     run_p300_speller,
@@ -15,13 +18,19 @@ from app.dsp_engine import (
 from app.models import (
     AnalyzeEegRequest,
     AnalyzeEegResponse,
+    ButterworthRequest,
+    ButterworthResponse,
     ExportBidsRequest,
     ExportBidsResponse,
     HealthResponse,
+    KalmanCursorRequest,
+    KalmanCursorResponse,
     MotorImageryRequest,
     MotorImageryResponse,
     P300SpellerRequest,
     P300SpellerResponse,
+    SpikeSortingRequest,
+    SpikeSortingResponse,
 )
 
 app = FastAPI(
@@ -84,8 +93,45 @@ def post_analyze_eeg(payload: AnalyzeEegRequest) -> AnalyzeEegResponse:
         noise_level=payload.noise_level,
         line_noise_uv=payload.line_noise_uv,
         seed=payload.seed,
+        artifact_channels=payload.artifact_channels,
     )
     return AnalyzeEegResponse(**result)
+
+
+@app.post("/api/v1/butterworth-response", response_model=ButterworthResponse, tags=["Spectral DSP"])
+def post_butterworth_response(payload: ButterworthRequest) -> ButterworthResponse:
+    result = butterworth_bandpass_response(
+        low_hz=payload.low_hz,
+        high_hz=payload.high_hz,
+        fs=payload.sampling_rate_hz,
+        notch_hz=payload.notch_hz,
+    )
+    return ButterworthResponse(**result)
+
+
+@app.post("/api/v1/kalman-cursor", response_model=KalmanCursorResponse, tags=["Prosthetic Decoder"])
+def post_kalman_cursor(payload: KalmanCursorRequest) -> KalmanCursorResponse:
+    result = decode_kalman_cursor(
+        target_angle_deg=payload.target_angle_deg,
+        target_radius_mm=payload.target_radius_mm,
+        steps=payload.steps,
+        dt_sec=payload.dt_sec,
+        noise_level=payload.noise_level,
+        seed=payload.seed,
+    )
+    return KalmanCursorResponse(**result)
+
+
+@app.post("/api/v1/spike-sorting", response_model=SpikeSortingResponse, tags=["Intracortical Array"])
+def post_spike_sorting(payload: SpikeSortingRequest) -> SpikeSortingResponse:
+    result = analyze_spike_sorting(
+        mental_state=payload.mental_state,
+        noise_level=payload.noise_level,
+        thread_count=payload.thread_count,
+        sites_per_thread=payload.sites_per_thread,
+        seed=payload.seed,
+    )
+    return SpikeSortingResponse(**result)
 
 
 @app.post("/api/v1/decode-motor-imagery", response_model=MotorImageryResponse, tags=["Motor Imagery CSP"])

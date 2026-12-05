@@ -384,6 +384,77 @@ export const ACESCG_TO_RGB: Record<ColorSpaceId, Mat3> = {
 };
 
 // ---------------------------------------------------------------------------
+// ACES2065-1 (AP0) <-> ACEScg (AP1) <-> Display Gamut 3x3 Matrices
+// ---------------------------------------------------------------------------
+export const AP0_PRIMARIES_XY: Readonly<{
+  R: readonly [number, number];
+  G: readonly [number, number];
+  B: readonly [number, number];
+}> = {
+  R: [0.7347, 0.2653],
+  G: [0.0, 1.0],
+  B: [0.0001, -0.077],
+};
+
+export const AP0_TO_XYZ: Mat3 = deriveRgbToXyz(
+  AP0_PRIMARIES_XY.R,
+  AP0_PRIMARIES_XY.G,
+  AP0_PRIMARIES_XY.B,
+  WHITE_D60_XYZ,
+);
+export const XYZ_TO_AP0: Mat3 = mat3Inv(AP0_TO_XYZ);
+export const AP0_TO_AP1: Mat3 = mat3Mul(XYZ_TO_RGB.ACEScg, AP0_TO_XYZ);
+export const AP1_TO_AP0: Mat3 = mat3Mul(XYZ_TO_AP0, RGB_TO_XYZ.ACEScg);
+
+export const RGB_TO_AP0: Record<ColorSpaceId, Mat3> = {
+  sRGB: mat3Mul(AP1_TO_AP0, RGB_TO_ACESCG.sRGB),
+  DisplayP3: mat3Mul(AP1_TO_AP0, RGB_TO_ACESCG.DisplayP3),
+  Rec2020: mat3Mul(AP1_TO_AP0, RGB_TO_ACESCG.Rec2020),
+  ACEScg: mat3Mul(AP1_TO_AP0, RGB_TO_ACESCG.ACEScg),
+};
+
+export const AP0_TO_RGB: Record<ColorSpaceId, Mat3> = {
+  sRGB: mat3Mul(ACESCG_TO_RGB.sRGB, AP0_TO_AP1),
+  DisplayP3: mat3Mul(ACESCG_TO_RGB.DisplayP3, AP0_TO_AP1),
+  Rec2020: mat3Mul(ACESCG_TO_RGB.Rec2020, AP0_TO_AP1),
+  ACEScg: mat3Mul(ACESCG_TO_RGB.ACEScg, AP0_TO_AP1),
+};
+
+// ---------------------------------------------------------------------------
+// ACEScct Log Encoding / Decoding (AMPAS S-2016-001)
+// ---------------------------------------------------------------------------
+export const ACESCCT_CUT1 = 0.0078125;
+export const ACESCCT_A = 10.5402377416545;
+export const ACESCCT_B = 0.0729055341958355;
+export const ACESCCT_CUT2 = ACESCCT_A * ACESCCT_CUT1 + ACESCCT_B;
+export const ACESCCT_MAX_LOG = (Math.log2(65504.0) + 9.72) / 17.52;
+
+export function acescctEncode(lin: number): number {
+  if (lin <= ACESCCT_CUT1) {
+    return ACESCCT_A * lin + ACESCCT_B;
+  }
+  return (Math.log2(lin) + 9.72) / 17.52;
+}
+
+export function acescctDecode(cct: number): number {
+  if (cct <= ACESCCT_CUT2) {
+    return (cct - ACESCCT_B) / ACESCCT_A;
+  }
+  if (cct < ACESCCT_MAX_LOG) {
+    return Math.pow(2.0, cct * 17.52 - 9.72);
+  }
+  return 65504.0;
+}
+
+export function acescctEncodeRgb(rgb: Vec3): [number, number, number] {
+  return [acescctEncode(rgb[0]), acescctEncode(rgb[1]), acescctEncode(rgb[2])];
+}
+
+export function acescctDecodeRgb(rgb: Vec3): [number, number, number] {
+  return [acescctDecode(rgb[0]), acescctDecode(rgb[1]), acescctDecode(rgb[2])];
+}
+
+// ---------------------------------------------------------------------------
 // Transfer functions: sRGB & SMPTE ST 2084 PQ
 // ---------------------------------------------------------------------------
 const PQ_M1 = 2610.0 / 16384.0;
@@ -1561,4 +1632,109 @@ export function rgbToCssHex(rgb: readonly [number, number, number]): string {
     .toString(16)
     .padStart(2, "0");
   return `#${r}${g}${b}`.toUpperCase();
+}
+
+// ---------------------------------------------------------------------------
+// .cube 3D LUT Parser & Exact Trilinear Interpolation
+// ---------------------------------------------------------------------------
+export interface ParsedCubeLut {
+  readonly lutSize: number;
+  readonly table: readonly Vec3[];
+}
+
+export function parseCubeLut(cubeText: string): ParsedCubeLut {
+  let lutSize = 0;
+  const table: [number, number, number][] = [];
+  const lines = cubeText.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (line.startsWith("LUT_3D_SIZE")) {
+      lutSize = Number.parseInt(line.split(/\s+/)[1] ?? "0", 10);
+      continue;
+    }
+    if (
+      line.startsWith("TITLE") ||
+      line.startsWith("DOMAIN_MIN") ||
+      line.startsWith("DOMAIN_MAX") ||
+      line.startsWith("LUT_1D_SIZE")
+    ) {
+      continue;
+    }
+    const parts = line.split(/\s+/);
+    if (parts.length === 3) {
+      table.push([Number(parts[0]), Number(parts[1]), Number(parts[2])]);
+    }
+  }
+  if (lutSize < 2 || table.length !== lutSize * lutSize * lutSize) {
+    throw new Error(`Invalid .cube 3D LUT payload: size=${lutSize}, entries=${table.length}`);
+  }
+  return { lutSize, table };
+}
+
+export function trilinearLutEval(
+  table: readonly Vec3[],
+  lutSize: number,
+  rgb: Vec3,
+): [number, number, number] {
+  if (lutSize < 2 || table.length !== lutSize * lutSize * lutSize) {
+    throw new Error("LUT table length must equal lutSize ** 3");
+  }
+  const scale = lutSize - 1;
+  const rx = clamp(rgb[0], 0.0, 1.0) * scale;
+  const gx = clamp(rgb[1], 0.0, 1.0) * scale;
+  const bx = clamp(rgb[2], 0.0, 1.0) * scale;
+
+  const r0 = Math.floor(rx);
+  const g0 = Math.floor(gx);
+  const b0 = Math.floor(bx);
+  const r1 = Math.min(r0 + 1, lutSize - 1);
+  const g1 = Math.min(g0 + 1, lutSize - 1);
+  const b1 = Math.min(b0 + 1, lutSize - 1);
+
+  const fr = rx - r0;
+  const fg = gx - g0;
+  const fb = bx - b0;
+
+  const strideG = lutSize;
+  const strideB = lutSize * lutSize;
+  const sample = (ir: number, ig: number, ib: number): Vec3 =>
+    table[ib * strideB + ig * strideG + ir];
+
+  const c000 = sample(r0, g0, b0);
+  const c100 = sample(r1, g0, b0);
+  const c010 = sample(r0, g1, b0);
+  const c110 = sample(r1, g1, b0);
+  const c001 = sample(r0, g0, b1);
+  const c101 = sample(r1, g0, b1);
+  const c011 = sample(r0, g1, b1);
+  const c111 = sample(r1, g1, b1);
+
+  const out: [number, number, number] = [0, 0, 0];
+  for (let ch = 0; ch < 3; ch++) {
+    const c00 = c000[ch] + (c100[ch] - c000[ch]) * fr;
+    const c10 = c010[ch] + (c110[ch] - c010[ch]) * fr;
+    const c01 = c001[ch] + (c101[ch] - c001[ch]) * fr;
+    const c11 = c011[ch] + (c111[ch] - c011[ch]) * fr;
+    const c0 = c00 + (c10 - c00) * fg;
+    const c1 = c01 + (c11 - c01) * fg;
+    out[ch] = c0 + (c1 - c0) * fb;
+  }
+  return out;
+}
+
+export function evaluateAnalyticalDisplayRgb(
+  encodedInput: Vec3,
+  grade: GradeParameters,
+): [number, number, number] {
+  const [slope, offset, power, sat] = computeCdlFromGrade(grade);
+  const linIn: Vec3 = [
+    srgbEotf(clamp(encodedInput[0], 0.0, 1.0)),
+    srgbEotf(clamp(encodedInput[1], 0.0, 1.0)),
+    srgbEotf(clamp(encodedInput[2], 0.0, 1.0)),
+  ];
+  const acesIn = mat3MulVec(RGB_TO_ACESCG[grade.workingSpace], linIn);
+  const grdAces = applyCdlAcescg(acesIn, slope, offset, power, sat);
+  const [dispEnc] = aces20ToneMapRgb(grdAces, grade.targetDisplay);
+  return [dispEnc[0], dispEnc[1], dispEnc[2]];
 }

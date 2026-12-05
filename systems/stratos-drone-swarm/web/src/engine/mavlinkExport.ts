@@ -357,3 +357,121 @@ export function exportMavlinkMission(req: ExportMavlinkRequest): ExportMavlinkRe
     qgc_plan: qgcPlan,
   };
 }
+
+export interface SwarmGeoJsonCollection {
+  type: 'FeatureCollection';
+  properties: {
+    engineVersion: string;
+    formation: string;
+    droneCount: number;
+    leaderId: string;
+    lambda2: number;
+    uwbSlamRmseCm: number;
+  };
+  features: Array<{
+    type: 'Feature';
+    geometry:
+      | { type: 'Point'; coordinates: [number, number, number] }
+      | { type: 'LineString'; coordinates: Array<[number, number, number]> }
+      | { type: 'Polygon'; coordinates: Array<Array<[number, number]>> };
+    properties: Record<string, string | number | boolean>;
+  }>;
+}
+
+/**
+ * Exports RFC 7946 GeoJSON FeatureCollection containing WGS-84 UAV tracks,
+ * active UWB DS-TWR mesh links, and the RF Jamming NFZ exclusion polygon.
+ */
+export function exportSwarmGeoJson(req: ExportMavlinkRequest): SwarmGeoJsonCollection {
+  const sim = runSwarmSimulation({
+    drone_count: req.drone_count,
+    formation: req.formation,
+    steps: 36,
+    dt: 0.15,
+    safety_radius_m: req.safety_radius_m,
+    jamming: req.jamming,
+    byzantine_count: req.byzantine_count,
+    seed: req.seed,
+  });
+
+  const features: SwarmGeoJsonCollection['features'] = [];
+  const droneWgs = new Map<string, [number, number, number]>();
+
+  for (const d of sim.drones) {
+    const [lat, lon, alt] = enuToWgs84(
+      d.position.x,
+      d.position.y,
+      d.position.z,
+      req.home_lat,
+      req.home_lon,
+      req.home_alt_m,
+    );
+    const coord: [number, number, number] = [lon, lat, alt];
+    droneWgs.set(d.id, coord);
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: coord },
+      properties: {
+        kind: 'uav',
+        id: d.id,
+        role: d.role,
+        nav_mode: d.nav_mode,
+        uwb_rmse_cm: d.uwb_rmse_cm,
+        battery_pct: d.battery_pct,
+        is_jammed: d.is_jammed,
+      },
+    });
+  }
+
+  for (const lk of sim.uwb_links.slice(0, 64)) {
+    const a = droneWgs.get(lk.source_id);
+    const b = droneWgs.get(lk.target_id);
+    if (!a || !b) continue;
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: [a, b] },
+      properties: {
+        kind: 'uwb_link',
+        source: lk.source_id,
+        target: lk.target_id,
+        distance_m: lk.distance_m,
+        rssi_dbm: lk.rssi_dbm,
+        healthy: lk.healthy,
+      },
+    });
+  }
+
+  if (req.jamming.enabled) {
+    const ring: Array<[number, number]> = [];
+    const segs = 24;
+    for (let i = 0; i <= segs; i++) {
+      const theta = (i / segs) * Math.PI * 2;
+      const e = req.jamming.center.x + Math.cos(theta) * req.jamming.radius_m;
+      const n = req.jamming.center.z + Math.sin(theta) * req.jamming.radius_m;
+      const [lat, lon] = enuToWgs84(e, 0, n, req.home_lat, req.home_lon, req.home_alt_m);
+      ring.push([lon, lat]);
+    }
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [ring] },
+      properties: {
+        kind: 'rf_jamming_nfz',
+        power_dbm: req.jamming.power_dbm,
+        radius_m: req.jamming.radius_m,
+      },
+    });
+  }
+
+  return {
+    type: 'FeatureCollection',
+    properties: {
+      engineVersion: sim.engine_version,
+      formation: req.formation,
+      droneCount: req.drone_count,
+      leaderId: sim.consensus.leader_id,
+      lambda2: sim.analytics.algebraic_connectivity_lambda2,
+      uwbSlamRmseCm: sim.uwb_slam_rmse_final_cm,
+    },
+    features,
+  };
+}

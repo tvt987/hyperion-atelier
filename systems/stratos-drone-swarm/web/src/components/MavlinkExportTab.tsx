@@ -7,6 +7,7 @@ import {
   MAV_CMD_NAV_TAKEOFF,
   MAV_CMD_NAV_WAYPOINT,
   exportMavlinkMission,
+  exportSwarmGeoJson,
 } from '../engine/mavlinkExport';
 import type { SwarmSimulationRequest } from '../engine/types';
 import type { Translations } from '../i18n/translations';
@@ -17,9 +18,9 @@ interface MavlinkExportTabProps {
 }
 
 const AIRFIELD_PRESETS = [
+  { id: 'alpine', label: 'Nordic Fjord SAR (NO)', lat: 62.4722, lon: 6.1495, alt: 410.0 },
   { id: 'moffett', label: 'Moffett Sector (CA)', lat: 37.4275, lon: -122.1697, alt: 12.0 },
   { id: 'hcm', label: 'Saigon Corridor (VN)', lat: 10.7769, lon: 106.7009, alt: 8.0 },
-  { id: 'edwards', label: 'Edwards Range (CA)', lat: 34.9054, lon: -117.8839, alt: 702.0 },
 ];
 
 const CMD_NAMES: Record<number, string> = {
@@ -32,9 +33,9 @@ const CMD_NAMES: Record<number, string> = {
 };
 
 export default function MavlinkExportTab({ config, t }: MavlinkExportTabProps) {
-  const [homeLat, setHomeLat] = useState(37.4275);
-  const [homeLon, setHomeLon] = useState(-122.1697);
-  const [homeAlt, setHomeAlt] = useState(12.0);
+  const [homeLat, setHomeLat] = useState(62.4722);
+  const [homeLon, setHomeLon] = useState(6.1495);
+  const [homeAlt, setHomeAlt] = useState(410.0);
   const [cruiseSpeed, setCruiseSpeed] = useState(12.0);
   const [copied, setCopied] = useState(false);
 
@@ -95,6 +96,36 @@ export default function MavlinkExportTab({ config, t }: MavlinkExportTabProps) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadGeoJson = () => {
+    const geo = exportSwarmGeoJson({
+      drone_count: config.drone_count,
+      formation: config.formation,
+      home_lat: homeLat,
+      home_lon: homeLon,
+      home_alt_m: homeAlt,
+      cruise_speed_mps: cruiseSpeed,
+      jamming: config.jamming,
+      safety_radius_m: config.safety_radius_m,
+      byzantine_count: config.byzantine_count,
+      seed: config.seed,
+    });
+    const blob = new Blob([JSON.stringify(geo, null, 2)], { type: 'application/geo+json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stratos-${config.formation}-${config.drone_count}uav.geojson`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrintDebrief = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
   };
 
   return (
@@ -213,12 +244,18 @@ export default function MavlinkExportTab({ config, t }: MavlinkExportTabProps) {
             <div className="checksum-strip">{exported.checksum_sha256}</div>
           </div>
 
-          <div className="toggle-row">
+          <div className="toggle-row export-btn-grid">
             <button type="button" className="tac-btn cyan" onClick={handleCopy}>
               {copied ? t.mavlinkTab.copied : t.mavlinkTab.copyJson}
             </button>
             <button type="button" className="tac-btn lime" onClick={handleDownload}>
               {t.mavlinkTab.downloadPlan}
+            </button>
+            <button type="button" className="tac-btn" onClick={handleDownloadGeoJson}>
+              {t.mavlinkTab.downloadGeoJson}
+            </button>
+            <button type="button" className="tac-btn amber" onClick={handlePrintDebrief}>
+              {t.mavlinkTab.printDebriefPdf}
             </button>
           </div>
         </section>

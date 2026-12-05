@@ -8,11 +8,23 @@ import { TranslationStrings } from "../i18n/translations";
 
 interface ColorCheckerTabProps {
   pipeline: GradePipelineResult;
+  selectedIdx?: number;
+  onSelectIdx?: (idx: number) => void;
   t: TranslationStrings;
 }
 
-const ColorCheckerTab: React.FC<ColorCheckerTabProps> = ({ pipeline, t }) => {
-  const [selectedIdx, setSelectedIdx] = useState<number>(0);
+const ColorCheckerTab: React.FC<ColorCheckerTabProps> = ({
+  pipeline,
+  selectedIdx: controlledIdx,
+  onSelectIdx,
+  t,
+}) => {
+  const [internalIdx, setInternalIdx] = useState<number>(1);
+  const selectedIdx = controlledIdx ?? internalIdx;
+  const setSelectedIdx = (idx: number) => {
+    setInternalIdx(idx);
+    onSelectIdx?.(idx);
+  };
 
   const selectedPatch = pipeline.patches[selectedIdx] ?? pipeline.patches[0];
 

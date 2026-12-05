@@ -2,6 +2,41 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
+  CANYON_WATER_Y,
+  HoverCalloutManager,
+  SkyDiurnalPMREM,
+  StudioStageRuntime,
+  bakeAlpineTerrainDataTexture,
+  buildAlpineCanyonTerrainGeometry,
+  buildAlpineRiverGeometry,
+  buildBlurredRotorDiscGeometry,
+  buildForwardRadarOutpostGroup,
+  buildMobileEwJammerTruckGroup,
+  buildMultiTierConiferGeometry,
+  buildNavStrobeHaloGeometry,
+  buildSculptedTiltrotorUavGeometry,
+  buildUwbAnchorTowersGroup,
+  buildWindShearRibbonGeometry,
+  createAlpineGlacialWaterMaterial,
+  createArchitecturalConcretePbr,
+  createAtmosphericSkyMaterial,
+  createBrushedMetalPbr,
+  createCopperPcbPbr,
+  createForgedCarbonPbr,
+  createTerrainHeightSplatPbr,
+  createTerrainSplatFogMaterial,
+  createVioFailoverCutawayMaterial,
+  createVolumetricFieldMaterial,
+  createWindShearLidarMaterial,
+  evaluateAlpineTacticalAtmosphere,
+  sampleAlpineCanyonHeight,
+  sampleCanyonRiverCenterX,
+  updateSkyUniforms,
+  updateVolumetricFieldUniforms,
+  type AlpineAtmospherePreset,
+  type CalloutAnchor,
+} from '../graphics';
+import {
   adjustSlotAroundJamming,
   computeOrcaVelocity3d,
   generateFormationSlots,
@@ -12,11 +47,12 @@ import type {
   FormationType,
   JammingConfig,
   UwbMeshLink,
+  Vec3,
 } from '../engine/types';
 import { UWB_GROUND_ANCHORS, type Tuple3 } from '../engine/uwbSlam';
 import type { Translations } from '../i18n/translations';
 
-interface TacticalAirspaceSceneProps {
+export interface TacticalAirspaceSceneProps {
   drones: DroneState[];
   uwbLinks: UwbMeshLink[];
   formation: FormationType;
@@ -25,116 +61,35 @@ interface TacticalAirspaceSceneProps {
   uwbRangeM: number;
   liveMotion: boolean;
   showUwbLinks: boolean;
+  showLidarAndWind: boolean;
+  vioCutawayActive: boolean;
+  atmospherePreset: AlpineAtmospherePreset;
   cameraPreset: CameraPreset;
+  selectedDroneIdx: number | null;
   cameraResetSignal?: number;
   onCameraPresetChange: (preset: CameraPreset) => void;
+  onAtmosphereChange: (preset: AlpineAtmospherePreset) => void;
+  onVioCutawayToggle: () => void;
+  onRepositionJammer: (center: Vec3) => void;
+  onToggleDroneByzantine: (droneIdx: number) => void;
   t: Translations;
 }
 
-const COLOR_LIME = 0x22c55e;
-const COLOR_CYAN = 0x06b6d4;
-const COLOR_AMBER = 0xf59e0b;
-const COLOR_RED = 0xef4444;
+const MAX_DRONES = 64;
+const MAX_ROTORS = MAX_DRONES * 4;
+const MAX_LINE_SEGMENTS = 640;
 
-function buildQuadrotorMesh(drone: DroneState): {
-  group: THREE.Group;
-  rotors: THREE.Mesh[];
-  coreMat: THREE.MeshBasicMaterial;
-  haloMesh: THREE.Mesh;
-} {
-  const group = new THREE.Group();
+const COLOR_EMERALD = 0x34d399;
+const COLOR_ICE_CYAN = 0x38bdf8;
+const COLOR_GOLD = 0xfbbf24;
+const COLOR_CRIMSON = 0xf43f5e;
 
-  const statusHex =
-    drone.role === 'QUARANTINED'
-      ? COLOR_RED
-      : drone.nav_mode === 'UWB_SLAM_FALLBACK'
-        ? COLOR_CYAN
-        : drone.orca_adjusted
-          ? COLOR_AMBER
-          : COLOR_LIME;
-
-  // Central carbon fuselage
-  const bodyGeo = new THREE.BoxGeometry(1.35, 0.42, 1.55);
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    metalness: 0.65,
-    roughness: 0.3,
-  });
-  const body = new THREE.Mesh(bodyGeo, bodyMat);
-  group.add(body);
-
-  // Diagonal X-frame arms
-  const armGeo = new THREE.BoxGeometry(3.2, 0.14, 0.22);
-  const armMat = new THREE.MeshStandardMaterial({
-    color: 0x475569,
-    metalness: 0.5,
-    roughness: 0.4,
-  });
-  const arm1 = new THREE.Mesh(armGeo, armMat);
-  arm1.rotation.y = Math.PI / 4;
-  group.add(arm1);
-
-  const arm2 = new THREE.Mesh(armGeo, armMat);
-  arm2.rotation.y = -Math.PI / 4;
-  group.add(arm2);
-
-  // Glowing tactical status core
-  const coreGeo = new THREE.SphereGeometry(0.48, 12, 10);
-  const coreMat = new THREE.MeshBasicMaterial({ color: statusHex });
-  const core = new THREE.Mesh(coreGeo, coreMat);
-  core.position.y = 0.28;
-  group.add(core);
-
-  // 4 spinning rotor discs
-  const rotors: THREE.Mesh[] = [];
-  const rotorGeo = new THREE.RingGeometry(0.32, 0.85, 16);
-  const rotorMat = new THREE.MeshBasicMaterial({
-    color: statusHex,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.58,
-  });
-  const offsets: Array<[number, number]> = [
-    [1.08, 1.08],
-    [-1.08, 1.08],
-    [1.08, -1.08],
-    [-1.08, -1.08],
-  ];
-  for (const [rx, rz] of offsets) {
-    const disc = new THREE.Mesh(rotorGeo, rotorMat);
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.set(rx, 0.18, rz);
-    group.add(disc);
-    rotors.push(disc);
-  }
-
-  // Leader or Quarantined ring halo
-  const haloGeo = new THREE.TorusGeometry(2.15, 0.11, 8, 28);
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: drone.role === 'QUARANTINED' ? COLOR_RED : COLOR_AMBER,
-    transparent: true,
-    opacity: drone.role === 'LEADER' || drone.role === 'QUARANTINED' ? 0.92 : 0.0,
-  });
-  const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-  haloMesh.rotation.x = Math.PI / 2;
-  group.add(haloMesh);
-
-  group.position.set(drone.position.x, drone.position.y, drone.position.z);
-  group.scale.setScalar(1.32);
-  return { group, rotors, coreMat, haloMesh };
-}
-
-function createRadarCircle(radius: number, color: number, opacity: number): THREE.LineLoop {
-  const pts: THREE.Vector3[] = [];
-  const segments = 96;
-  for (let i = 0; i < segments; i++) {
-    const theta = (i / segments) * Math.PI * 2;
-    pts.push(new THREE.Vector3(Math.cos(theta) * radius, 0.15, Math.sin(theta) * radius));
-  }
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
-  return new THREE.LineLoop(geo, mat);
-}
+const ROTOR_LOCAL_OFFSETS: ReadonlyArray<readonly [number, number, number]> = [
+  [-1.18, 0.3, -1.12],
+  [1.18, 0.3, -1.12],
+  [-1.18, 0.3, 1.16],
+  [1.18, 0.3, 1.16],
+];
 
 function SvgRadarFallback({
   drones,
@@ -157,15 +112,26 @@ function SvgRadarFallback({
   }, [drones]);
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#06090D' }}>
-      <svg viewBox="0 0 440 440" style={{ width: '100%', height: '100%', maxHeight: '460px' }} role="img" aria-label={t.scene.webglFallbackNote}>
-        <rect width="440" height="440" fill="#06090D" />
+    <div className="radar-fallback-box">
+      <svg
+        viewBox="0 0 440 440"
+        style={{ width: '100%', height: '100%', maxHeight: '460px' }}
+        role="img"
+        aria-label={t.scene.webglFallbackNote}
+      >
+        <rect width="440" height="440" fill="#0B0E0C" />
         {[55, 110, 165].map((r) => (
-          <circle key={r} cx="220" cy="220" r={r} fill="none" stroke="#06B6D4" strokeOpacity="0.22" strokeDasharray="4 4" />
+          <circle
+            key={r}
+            cx="220"
+            cy="220"
+            r={r}
+            fill="none"
+            stroke="#34D399"
+            strokeOpacity="0.22"
+            strokeDasharray="4 4"
+          />
         ))}
-        <line x1="20" y1="220" x2="420" y2="220" stroke="#94A3B8" strokeOpacity="0.16" />
-        <line x1="220" y1="20" x2="220" y2="420" stroke="#94A3B8" strokeOpacity="0.16" />
-
         {UWB_GROUND_ANCHORS.map((a, idx) => (
           <rect
             key={idx}
@@ -173,28 +139,24 @@ function SvgRadarFallback({
             y={mapCoord(a[2]) - 4}
             width="8"
             height="8"
-            fill="#06B6D4"
+            fill="#38BDF8"
             fillOpacity="0.85"
           />
         ))}
-
         {jamming.enabled && (
-          <g>
-            <circle
-              cx={mapCoord(jamming.center.x)}
-              cy={mapCoord(jamming.center.z)}
-              r={jamming.radius_m * 2.15}
-              fill="#EF4444"
-              fillOpacity="0.16"
-              stroke="#EF4444"
-              strokeWidth="1.5"
-              strokeDasharray="6 4"
-            />
-          </g>
+          <circle
+            cx={mapCoord(jamming.center.x)}
+            cy={mapCoord(jamming.center.z)}
+            r={jamming.radius_m * 2.15}
+            fill="#F43F5E"
+            fillOpacity="0.18"
+            stroke="#F43F5E"
+            strokeWidth="1.5"
+            strokeDasharray="6 4"
+          />
         )}
-
         {showUwbLinks &&
-          uwbLinks.slice(0, 180).map((lk, idx) => {
+          uwbLinks.slice(0, 140).map((lk, idx) => {
             const s = droneMap.get(lk.source_id);
             const d = droneMap.get(lk.target_id);
             if (!s || !d) return null;
@@ -205,34 +167,27 @@ function SvgRadarFallback({
                 y1={mapCoord(s.position.z)}
                 x2={mapCoord(d.position.x)}
                 y2={mapCoord(d.position.z)}
-                stroke={lk.healthy ? '#06B6D4' : '#EF4444'}
-                strokeOpacity={lk.healthy ? 0.28 : 0.18}
+                stroke={lk.healthy ? '#38BDF8' : '#F43F5E'}
+                strokeOpacity={0.28}
                 strokeWidth="0.9"
               />
             );
           })}
-
-        {drones.map((d) => {
-          const cx = mapCoord(d.position.x);
-          const cy = mapCoord(d.position.z);
-          const fill =
-            d.role === 'QUARANTINED'
-              ? '#EF4444'
-              : d.nav_mode === 'UWB_SLAM_FALLBACK'
-                ? '#06B6D4'
-                : '#22C55E';
-          return (
-            <g key={d.id}>
-              {d.role === 'LEADER' && (
-                <circle cx={cx} cy={cy} r="7.5" fill="none" stroke="#F59E0B" strokeWidth="1.5" />
-              )}
-              <circle cx={cx} cy={cy} r="3.8" fill={fill} />
-            </g>
-          );
-        })}
-        <text x="220" y="428" textAnchor="middle" fill="#94A3B8" fontSize="10" fontFamily="monospace">
-          {t.scene.webglFallbackNote}
-        </text>
+        {drones.map((d) => (
+          <circle
+            key={d.id}
+            cx={mapCoord(d.position.x)}
+            cy={mapCoord(d.position.z)}
+            r="3.8"
+            fill={
+              d.role === 'QUARANTINED'
+                ? '#F43F5E'
+                : d.nav_mode === 'UWB_SLAM_FALLBACK'
+                  ? '#38BDF8'
+                  : '#34D399'
+            }
+          />
+        ))}
       </svg>
     </div>
   );
@@ -247,242 +202,859 @@ export default function TacticalAirspaceScene({
   uwbRangeM,
   liveMotion,
   showUwbLinks,
+  showLidarAndWind,
+  vioCutawayActive,
+  atmospherePreset,
   cameraPreset,
+  selectedDroneIdx,
   cameraResetSignal = 0,
   onCameraPresetChange,
+  onAtmosphereChange,
+  onVioCutawayToggle,
+  onRepositionJammer,
+  onToggleDroneByzantine,
   t,
 }: TacticalAirspaceSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const liveReadoutRef = useRef<HTMLSpanElement | null>(null);
+  const calloutCardRef = useRef<HTMLDivElement | null>(null);
+  const calloutTitleRef = useRef<HTMLDivElement | null>(null);
+  const calloutSubRef = useRef<HTMLDivElement | null>(null);
+  const calloutBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
-  // Mutable live refs so animation loop updates seamlessly without rebuilding WebGL context
+  const callbacksRef = useRef({
+    onRepositionJammer,
+    onToggleDroneByzantine,
+  });
+  callbacksRef.current = {
+    onRepositionJammer,
+    onToggleDroneByzantine,
+  };
+
   const liveConfigRef = useRef({
+    drones,
     formation,
     jamming,
     safetyRadiusM,
     uwbRangeM,
     liveMotion,
     showUwbLinks,
+    showLidarAndWind,
+    vioCutawayActive,
+    atmospherePreset,
     cameraPreset,
+    selectedDroneIdx,
   });
   liveConfigRef.current = {
+    drones,
     formation,
     jamming,
     safetyRadiusM,
     uwbRangeM,
     liveMotion,
     showUwbLinks,
+    showLidarAndWind,
+    vioCutawayActive,
+    atmospherePreset,
     cameraPreset,
+    selectedDroneIdx,
   };
 
   const presetChangedRef = useRef(true);
+  const syncSceneRef = useRef<(() => void) | null>(null);
+  const zoomCameraRef = useRef<((scaleFactor: number) => void) | null>(null);
+
   useEffect(() => {
     presetChangedRef.current = true;
   }, [cameraPreset, cameraResetSignal]);
 
   useEffect(() => {
+    syncSceneRef.current?.();
+  }, [
+    drones,
+    formation,
+    jamming,
+    safetyRadiusM,
+    uwbRangeM,
+    showUwbLinks,
+    showLidarAndWind,
+    vioCutawayActive,
+    atmospherePreset,
+    selectedDroneIdx,
+  ]);
+
+  useEffect(() => {
     const container = hostRef.current;
     if (!container) return;
 
-    let renderer: THREE.WebGLRenderer;
+    const scene = new THREE.Scene();
+    const fog = new THREE.FogExp2('#668fa8', 0.0025);
+    scene.fog = fog;
+
+    const initW = Math.max(320, container.clientWidth);
+    const initH = Math.max(320, container.clientHeight);
+    const camera = new THREE.PerspectiveCamera(44, initW / initH, 0.5, 920);
+    camera.position.set(92, 68, 108);
+
+    let runtime: StudioStageRuntime;
     try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: false,
-        powerPreference: 'high-performance',
-        preserveDrawingBuffer: true,
+      runtime = new StudioStageRuntime({
+        container,
+        scene,
+        camera,
+        hasRaycast: true,
+        preserveDrawingBuffer: false,
+        swiftshaderMinFrameIntervalMs: 140,
+        swiftshaderMaxDpr: 1.0,
+        enablePostBloomOnHighGpu: false,
       });
     } catch {
       setWebglFailed(true);
       return;
     }
 
+    const renderer = runtime.renderer;
     const gl = renderer.getContext();
     if (!gl) {
-      renderer.dispose();
+      runtime.dispose();
       setWebglFailed(true);
       return;
     }
 
     setWebglFailed(false);
-    const width = Math.max(300, container.clientWidth);
-    const height = Math.max(300, container.clientHeight);
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.setClearColor(0x070b10, 1);
+    // Clean single-node DOM mount satisfying OWASP SAST replaceChildren() discipline
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
     container.replaceChildren(renderer.domElement);
 
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x070b10, 0.0021);
-
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 650);
-    camera.position.set(104, 86, 118);
+    const reg = runtime.registry;
+    const isSwiftShader = runtime.renderTier === 'balanced-swiftshader';
+    const shadowRes = isSwiftShader ? 512 : 2048;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.485;
-    controls.minDistance = 26;
-    controls.maxDistance = 260;
-    controls.target.set(0, 32, 6);
+    controls.dampingFactor = 0.075;
+    // Rule 12 Anti-Scroll-Trap: disable OrbitControls bare wheel capture so page scrolls natively!
+    controls.enableZoom = false;
+    controls.maxPolarAngle = Math.PI * 0.482;
+    controls.minDistance = 20;
+    controls.maxDistance = 240;
+    controls.target.set(4, 28, -2);
     controls.update();
+
+    const applyCameraZoom = (scaleFactor: number) => {
+      presetChangedRef.current = false;
+      const offset = camera.position.clone().sub(controls.target);
+      const nextDist = THREE.MathUtils.clamp(
+        offset.length() * scaleFactor,
+        controls.minDistance,
+        controls.maxDistance,
+      );
+      offset.setLength(nextDist);
+      camera.position.copy(controls.target).add(offset);
+      controls.update();
+    };
+    zoomCameraRef.current = applyCameraZoom;
+
+    const handleCanvasWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) {
+        ev.preventDefault();
+        applyCameraZoom(ev.deltaY > 0 ? 1.12 : 0.89);
+      }
+    };
+    renderer.domElement.addEventListener('wheel', handleCanvasWheel, { passive: false });
 
     const handleControlsStart = () => {
       presetChangedRef.current = false;
     };
     controls.addEventListener('start', handleControlsStart);
 
-    // Tactical lighting
-    const ambient = new THREE.AmbientLight(0xb8d4f0, 0.72);
-    scene.add(ambient);
-    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.15);
-    keyLight.position.set(55, 110, 40);
-    scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x22c55e, 0.45);
-    rimLight.position.set(-70, 45, -60);
-    scene.add(rimLight);
+    // -----------------------------------------------------------------------
+    // 1. PMREM Environment IBL + Atmospheric Sky + Zero-PointLight Lighting Rig
+    // -----------------------------------------------------------------------
+    const pmrem = new SkyDiurnalPMREM(renderer, 'winter');
+    reg.track(pmrem);
 
-    // Tactical Airspace Floor Grid & Radar Rings
-    const grid = new THREE.GridHelper(180, 24, 0x164e63, 0x112031);
-    grid.position.y = 0;
-    scene.add(grid);
+    const sunLight = new THREE.DirectionalLight('#d4ecff', 2.35);
+    sunLight.position.set(130, 74, -95);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    sunLight.shadow.camera.near = 20;
+    sunLight.shadow.camera.far = 360;
+    sunLight.shadow.camera.left = -115;
+    sunLight.shadow.camera.right = 115;
+    sunLight.shadow.camera.top = 115;
+    sunLight.shadow.camera.bottom = -115;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
 
-    scene.add(createRadarCircle(28, COLOR_CYAN, 0.30));
-    scene.add(createRadarCircle(54, COLOR_CYAN, 0.24));
-    scene.add(createRadarCircle(80, COLOR_LIME, 0.22));
+    const moonLight = new THREE.DirectionalLight('#9ac4e8', 0.35);
+    moonLight.position.set(-90, 96, 110);
+    scene.add(moonLight);
 
-    // Perimeter UWB Base Anchors (4 beacons + vertical scan lines)
-    const anchorGroup = new THREE.Group();
-    const anchorConeGeo = new THREE.OctahedronGeometry(1.75, 0);
-    const anchorMat = new THREE.MeshBasicMaterial({ color: COLOR_CYAN });
-    const pylonGeo = new THREE.CylinderGeometry(0.16, 0.24, 4.0, 8);
-    const pylonMat = new THREE.MeshStandardMaterial({ color: 0x334155 });
-    for (const [ax, ay, az] of UWB_GROUND_ANCHORS) {
-      const pylon = new THREE.Mesh(pylonGeo, pylonMat);
-      pylon.position.set(ax, ay * 0.5, az);
-      anchorGroup.add(pylon);
-      const beacon = new THREE.Mesh(anchorConeGeo, anchorMat);
-      beacon.position.set(ax, ay + 1.2, az);
-      anchorGroup.add(beacon);
+    const hemiLight = new THREE.HemisphereLight('#79a7c7', '#25332d', 0.88);
+    scene.add(hemiLight);
 
-      const beamPts = [new THREE.Vector3(ax, ay + 1.2, az), new THREE.Vector3(ax, 58, az)];
-      const beamGeo = new THREE.BufferGeometry().setFromPoints(beamPts);
-      const beamMat = new THREE.LineBasicMaterial({
-        color: COLOR_CYAN,
-        transparent: true,
-        opacity: 0.14,
-      });
-      anchorGroup.add(new THREE.Line(beamGeo, beamMat));
-    }
-    scene.add(anchorGroup);
+    // Shader #1: AtmosphericSkyGLSL
+    const skyGeo = reg.track(new THREE.SphereGeometry(460, 24, 14));
+    const skyMat = reg.track(createAtmosphericSkyMaterial());
+    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    skyMesh.name = 'alpine-sky-dome';
+    scene.add(skyMesh);
 
-    // Pulsing Crimson RF Jamming Sphere Group
-    const jamGroup = new THREE.Group();
-    const jamOuterGeo = new THREE.IcosahedronGeometry(1.0, 2);
-    const jamOuterMat = new THREE.MeshBasicMaterial({
-      color: COLOR_RED,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.44,
+    // -----------------------------------------------------------------------
+    // 2. Six Procedural PBR Material Stacks (>= 23 Unique Textures, Rule 2 Capped)
+    // -----------------------------------------------------------------------
+    const normCap = new THREE.Vector2(0.24, 0.24);
+    const carbonPbr = createForgedCarbonPbr({ size: 256, normalStrength: 0.52, registry: reg });
+    const obsidianPbr = createBrushedMetalPbr({
+      preset: 'anodized-obsidian',
+      size: 256,
+      normalStrength: 0.54,
+      registry: reg,
     });
-    const jamOuter = new THREE.Mesh(jamOuterGeo, jamOuterMat);
-    jamGroup.add(jamOuter);
-
-    const jamInnerGeo = new THREE.SphereGeometry(0.92, 24, 18);
-    const jamInnerMat = new THREE.MeshBasicMaterial({
-      color: COLOR_RED,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
+    const titaniumPbr = createBrushedMetalPbr({
+      preset: 'brushed-titanium',
+      size: 256,
+      normalStrength: 0.5,
+      registry: reg,
     });
-    const jamInner = new THREE.Mesh(jamInnerGeo, jamInnerMat);
-    jamGroup.add(jamInner);
-
-    const jamPulseRingGeo = new THREE.TorusGeometry(1.04, 0.025, 8, 64);
-    const jamPulseRingMat = new THREE.MeshBasicMaterial({
-      color: 0xf87171,
-      transparent: true,
-      opacity: 0.78,
+    const concretePbr = createArchitecturalConcretePbr({
+      size: 256,
+      normalStrength: 0.58,
+      registry: reg,
     });
-    const jamPulseRing = new THREE.Mesh(jamPulseRingGeo, jamPulseRingMat);
-    jamPulseRing.rotation.x = Math.PI / 2;
-    jamGroup.add(jamPulseRing);
-    scene.add(jamGroup);
-
-    // Ground NFZ footprint ring under jammer
-    const jamFloorRing = createRadarCircle(1.0, COLOR_RED, 0.65);
-    scene.add(jamFloorRing);
-
-    // Build Quadrotor Meshes
-    const droneCount = drones.length;
-    const droneMeshes = drones.map((d) => {
-      const built = buildQuadrotorMesh(d);
-      scene.add(built.group);
-      return built;
+    const pcbPbr = createCopperPcbPbr({
+      solderMask: 'emerald',
+      size: 256,
+      normalStrength: 0.56,
+      registry: reg,
+    });
+    const outcropPbr = createTerrainHeightSplatPbr({
+      biome: 'alpine-fjord',
+      size: 256,
+      normalStrength: 0.6,
+      registry: reg,
     });
 
-    // Live kinetic state buffers initialized from deterministic simulation output
-    const livePos: Tuple3[] = drones.map((d) => [d.position.x, d.position.y, d.position.z]);
-    const liveVel: Tuple3[] = drones.map((d) => [d.velocity.x, d.velocity.y, d.velocity.z]);
-    const quarantinedFlags: boolean[] = drones.map((d) => d.role === 'QUARANTINED');
-    const leaderIndex = Math.max(
-      0,
-      drones.findIndex((d) => d.role === 'LEADER')
+    const uavCarbonMat = reg.track(
+      new THREE.MeshStandardMaterial({
+        map: carbonPbr.map,
+        normalMap: carbonPbr.normalMap,
+        normalScale: normCap,
+        roughnessMap: carbonPbr.roughnessMap,
+        metalnessMap: carbonPbr.metalnessMap,
+        color: 0xd9e4ec,
+        metalness: 0.62,
+        roughness: 0.34,
+      }),
     );
 
-    // Dynamic Altitude Drop-lines (1 vertical line per UAV)
-    const dropPositions = new Float32Array(droneCount * 2 * 3);
-    const dropGeo = new THREE.BufferGeometry();
-    dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPositions, 3));
-    const dropMat = new THREE.LineBasicMaterial({
-      color: 0x334155,
-      transparent: true,
-      opacity: 0.36,
-    });
-    const dropLines = new THREE.LineSegments(dropGeo, dropMat);
-    scene.add(dropLines);
+    const propMats = {
+      obsidianMetal: reg.track(
+        new THREE.MeshStandardMaterial({
+          map: obsidianPbr.map,
+          normalMap: obsidianPbr.normalMap,
+          normalScale: normCap,
+          roughnessMap: obsidianPbr.roughnessMap,
+          metalnessMap: obsidianPbr.metalnessMap,
+          color: 0x5c6e5c,
+          metalness: 0.56,
+          roughness: 0.42,
+        }),
+      ),
+      brushedTitanium: reg.track(
+        new THREE.MeshStandardMaterial({
+          map: titaniumPbr.map,
+          normalMap: titaniumPbr.normalMap,
+          normalScale: normCap,
+          roughnessMap: titaniumPbr.roughnessMap,
+          metalnessMap: titaniumPbr.metalnessMap,
+          color: 0xcbd5df,
+          metalness: 0.78,
+          roughness: 0.28,
+        }),
+      ),
+      concrete: reg.track(
+        new THREE.MeshStandardMaterial({
+          map: concretePbr.map,
+          normalMap: concretePbr.normalMap,
+          normalScale: normCap,
+          roughnessMap: concretePbr.roughnessMap,
+          color: 0xaab4b8,
+          metalness: 0.05,
+          roughness: 0.84,
+        }),
+      ),
+      pcbEmitter: reg.track(
+        new THREE.MeshStandardMaterial({
+          map: pcbPbr.map,
+          normalMap: pcbPbr.normalMap,
+          normalScale: normCap,
+          roughnessMap: pcbPbr.roughnessMap,
+          metalnessMap: pcbPbr.metalnessMap,
+          emissiveMap: pcbPbr.emissiveMap,
+          emissive: new THREE.Color(0x34d399),
+          emissiveIntensity: 0.9,
+          metalness: 0.55,
+          roughness: 0.34,
+        }),
+      ),
+      tireRubber: reg.track(
+        new THREE.MeshStandardMaterial({
+          color: 0x1a1f1e,
+          roughness: 0.88,
+          metalness: 0.08,
+        }),
+      ),
+      darkGlass: reg.track(
+        new THREE.MeshStandardMaterial({
+          color: 0x0f2533,
+          roughness: 0.14,
+          metalness: 0.86,
+        }),
+      ),
+      crimsonEmissive: reg.track(
+        new THREE.MeshStandardMaterial({
+          color: COLOR_CRIMSON,
+          emissive: new THREE.Color(COLOR_CRIMSON),
+          emissiveIntensity: 1.6,
+          roughness: 0.25,
+        }),
+      ),
+      cyanEmissive: reg.track(
+        new THREE.MeshStandardMaterial({
+          color: COLOR_ICE_CYAN,
+          emissive: new THREE.Color(COLOR_ICE_CYAN),
+          emissiveIntensity: 1.45,
+          roughness: 0.25,
+        }),
+      ),
+      amberEmissive: reg.track(
+        new THREE.MeshStandardMaterial({
+          color: COLOR_GOLD,
+          emissive: new THREE.Color(COLOR_GOLD),
+          emissiveIntensity: 1.35,
+          roughness: 0.3,
+        }),
+      ),
+      shadowDiscMat: reg.track(
+        new THREE.MeshBasicMaterial({
+          color: 0x050807,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        }),
+      ),
+    };
 
-    // Dynamic Glowing UWB Mesh Links
-    const maxLinks = 420;
-    const linkPositions = new Float32Array(maxLinks * 2 * 3);
-    const linkGeo = new THREE.BufferGeometry();
-    linkGeo.setAttribute('position', new THREE.BufferAttribute(linkPositions, 3));
-    const linkMat = new THREE.LineBasicMaterial({
-      color: COLOR_CYAN,
-      transparent: true,
-      opacity: 0.36,
-      blending: THREE.AdditiveBlending,
-    });
-    const uwbLines = new THREE.LineSegments(linkGeo, linkMat);
-    scene.add(uwbLines);
+    // -----------------------------------------------------------------------
+    // 3. 112x112 Alpine SAR Canyon Terrain + Baked 512x512 DataTexture + Glacial River
+    // -----------------------------------------------------------------------
+    const bakedTerrainTex = reg.track(bakeAlpineTerrainDataTexture(512));
+    const terrainGeo = reg.track(buildAlpineCanyonTerrainGeometry(112));
+    // Shader #2: TerrainSplatFogGLSL
+    const terrainMat = reg.track(createTerrainSplatFogMaterial(bakedTerrainTex));
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    terrainMesh.name = 'alpine-canyon-terrain';
+    terrainMesh.receiveShadow = true;
+    scene.add(terrainMesh);
 
-    // Leader Gossip Broadcast Links (Radar Lime)
-    const gossipPositions = new Float32Array(droneCount * 2 * 3);
-    const gossipGeo = new THREE.BufferGeometry();
-    gossipGeo.setAttribute('position', new THREE.BufferAttribute(gossipPositions, 3));
-    const gossipMat = new THREE.LineBasicMaterial({
-      color: COLOR_LIME,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-    });
-    const gossipLines = new THREE.LineSegments(gossipGeo, gossipMat);
-    scene.add(gossipLines);
+    // Shader #3: AlpineGlacialWaterGLSL (Analytic partial derivatives — Rule 10.2)
+    const riverGeo = reg.track(buildAlpineRiverGeometry(CANYON_WATER_Y));
+    const riverMat = reg.track(createAlpineGlacialWaterMaterial());
+    const riverMesh = new THREE.Mesh(riverGeo, riverMat);
+    riverMesh.name = 'alpine-glacial-river';
+    scene.add(riverMesh);
 
-    let simTime = 7.2;
-    let simAnimMs = 0;
-    let frameId = 0;
-    let isRunning = false;
-    let isDisposed = false;
-    let isDocumentVisible = !document.hidden;
-    let isViewportVisible = true;
-    let lastTs = performance.now();
-    let fpsFrames = 0;
-    let fpsLastSample = performance.now();
-    let avgFrameMs = 16.7;
+    // Smooth subdivided granite canyon boulders (Rule 4: detail >= 2, instanced 1 draw call)
+    const boulderGeo = reg.track(new THREE.IcosahedronGeometry(2.1, 2));
+    const boulderMat = reg.track(
+      new THREE.MeshStandardMaterial({
+        map: outcropPbr.map,
+        normalMap: outcropPbr.normalMap,
+        normalScale: normCap,
+        roughnessMap: outcropPbr.roughnessMap,
+        color: 0x7c8a92,
+        roughness: 0.86,
+        metalness: 0.06,
+      }),
+    );
+    const boulderCount = 14;
+    const boulderInstanced = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
+    boulderInstanced.receiveShadow = true;
+    const tmpMat = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpScale = new THREE.Vector3();
+    const tmpEuler = new THREE.Euler();
 
+    for (let i = 0; i < boulderCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const bz = -98 + i * 15.0;
+      const riverX = sampleCanyonRiverCenterX(bz);
+      const bx = riverX + side * (16 + ((i * 37) % 34));
+      const by = sampleAlpineCanyonHeight(bx, bz);
+      tmpPos.set(bx, by - 0.55, bz);
+      tmpEuler.set((i * 1.1) % 3, (i * 2.3) % 6, (i * 0.7) % 3);
+      tmpQuat.setFromEuler(tmpEuler);
+      const sx = 0.95 + ((i * 19) % 10) * 0.14;
+      const sy = 0.62 + ((i * 13) % 8) * 0.1;
+      const sz = 0.95 + ((i * 29) % 10) * 0.12;
+      tmpScale.set(sx, sy, sz);
+      tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      boulderInstanced.setMatrixAt(i, tmpMat);
+    }
+    boulderInstanced.instanceMatrix.needsUpdate = true;
+    scene.add(boulderInstanced);
+
+    // Multi-tier jittered instanced alpine conifers clustered along canyon treeline groves (Rule 8)
+    const coniferGeo = reg.track(buildMultiTierConiferGeometry());
+    const coniferMat = reg.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.86,
+        metalness: 0.04,
+      }),
+    );
+    const coniferCount = 42;
+    const coniferInstanced = new THREE.InstancedMesh(coniferGeo, coniferMat, coniferCount);
+    coniferInstanced.castShadow = true;
+    coniferInstanced.receiveShadow = true;
+    const treeColor = new THREE.Color();
+    // 6 natural treeline groves flanking the fjord river corridor (avoiding bare upper snow crests & outpost pad)
+    const groveCenters: ReadonlyArray<readonly [number, number]> = [
+      [-28, -56],
+      [34, -44],
+      [-34, -10],
+      [40, 26],
+      [-24, 24],
+      [30, 62],
+    ];
+    for (let i = 0; i < coniferCount; i++) {
+      const grove = groveCenters[i % groveCenters.length];
+      const angle = (i * 2.39996) % (Math.PI * 2);
+      const rad = 4.5 + ((i * 7) % 15);
+      const tx = Math.max(-118, Math.min(118, grove[0] + Math.cos(angle) * rad));
+      const tz = Math.max(-118, Math.min(118, grove[1] + Math.sin(angle) * rad));
+      const riverX = sampleCanyonRiverCenterX(tz);
+      const safeX = Math.abs(tx - riverX) < 17 ? tx + (tx >= riverX ? 14 : -14) : tx;
+      const dPad = Math.hypot(safeX + 56, tz - 48);
+      const finalX = dPad < 20 ? safeX + 26 : safeX;
+      const finalY = sampleAlpineCanyonHeight(finalX, tz);
+      tmpPos.set(finalX, finalY - 0.5, tz);
+      tmpEuler.set(0, (i * 1.71) % 6.28, 0);
+      tmpQuat.setFromEuler(tmpEuler);
+      const s = 0.78 + ((i * 17) % 10) * 0.065;
+      tmpScale.set(s, s * (0.95 + ((i * 11) % 5) * 0.08), s);
+      tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      coniferInstanced.setMatrixAt(i, tmpMat);
+      treeColor.setHSL(0.40 + ((i % 7) - 3) * 0.012, 0.34, 0.28 + (i % 5) * 0.032);
+      coniferInstanced.setColorAt(i, treeColor);
+    }
+    coniferInstanced.instanceMatrix.needsUpdate = true;
+    if (coniferInstanced.instanceColor) coniferInstanced.instanceColor.needsUpdate = true;
+    scene.add(coniferInstanced);
+
+    // -----------------------------------------------------------------------
+    // 4. Sculpted Forward Radar Outpost, 4 UWB Ground Anchors & 8x8 Mobile EW Truck
+    // -----------------------------------------------------------------------
+    const outpostBuilt = buildForwardRadarOutpostGroup(propMats);
+    const outpostY = sampleAlpineCanyonHeight(-56, 48);
+    outpostBuilt.group.position.set(-56, outpostY, 48);
+    scene.add(outpostBuilt.group);
+
+    const anchorTowers = buildUwbAnchorTowersGroup(UWB_GROUND_ANCHORS, propMats);
+    scene.add(anchorTowers);
+
+    const truckBuilt = buildMobileEwJammerTruckGroup(propMats);
+    scene.add(truckBuilt.group);
+
+    // Shader #4: VolumetricFieldGLSL:fresnel-barrier (Fresnel Hex RF Jamming Dome)
+    const jamDomeGeo = reg.track(new THREE.SphereGeometry(1.0, 32, 22));
+    const jamDomeMat = reg.track(
+      createVolumetricFieldMaterial({
+        mode: 'fresnel-barrier',
+        primaryColorHex: '#f43f5e',
+        accentColorHex: '#fbbf24',
+        opacity: 0.62,
+        additive: false,
+      }),
+    );
+    const jamDomeMesh = new THREE.Mesh(jamDomeGeo, jamDomeMat);
+    jamDomeMesh.name = 'ew-jammer-rf-dome';
+    scene.add(jamDomeMesh);
+
+    // -----------------------------------------------------------------------
+    // 5. Wind-Shear Streamline Ribbons, LiDAR Cones & GPS-Denied VIO Cutaway
+    // -----------------------------------------------------------------------
+    // Shader #5: WindShearLidarGLSL (wind-shear mode + lidar-cone mode)
+    const windMat = reg.track(createWindShearLidarMaterial('wind-shear', '#38bdf8', '#a7f3d0', 0.42));
+    const windGroup = new THREE.Group();
+    windGroup.name = 'alpine-wind-shear-ribbons';
+    const windTracks: THREE.Vector3[][] = [
+      [
+        new THREE.Vector3(-42, 34, -95),
+        new THREE.Vector3(-18, 40, -32),
+        new THREE.Vector3(6, 44, 24),
+        new THREE.Vector3(-12, 38, 92),
+      ],
+      [
+        new THREE.Vector3(38, 46, -90),
+        new THREE.Vector3(24, 52, -25),
+        new THREE.Vector3(44, 48, 35),
+        new THREE.Vector3(26, 44, 96),
+      ],
+      [
+        new THREE.Vector3(-8, 26, -88),
+        new THREE.Vector3(-22, 30, -18),
+        new THREE.Vector3(-6, 33, 42),
+        new THREE.Vector3(14, 29, 94),
+      ],
+    ];
+    for (const pts of windTracks) {
+      const rGeo = reg.track(buildWindShearRibbonGeometry(pts, 1.8, 34));
+      windGroup.add(new THREE.Mesh(rGeo, windMat));
+    }
+    scene.add(windGroup);
+
+    const lidarMat = reg.track(createWindShearLidarMaterial('lidar-cone', '#34d399', '#38bdf8', 0.48));
+    const lidarConeGeo = reg.track(new THREE.ConeGeometry(8.5, 22, 20, 1, true));
+    lidarConeGeo.translate(0, -11, 0);
+    const lidarCones: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const cone = new THREE.Mesh(lidarConeGeo, lidarMat);
+      scene.add(cone);
+      lidarCones.push(cone);
+    }
+
+    // Shader #6: VioFailoverCutawayGLSL (GPS-Denied VIO optical-flow cutaway dome around leader/selected UAV)
+    const vioDomeGeo = reg.track(new THREE.SphereGeometry(7.2, 28, 18));
+    const vioDomeMat = reg.track(createVioFailoverCutawayMaterial());
+    const vioDomeMesh = new THREE.Mesh(vioDomeGeo, vioDomeMat);
+    vioDomeMesh.name = 'gps-denied-vio-cutaway';
+    scene.add(vioDomeMesh);
+
+    // -----------------------------------------------------------------------
+    // 6. SwiftShader-Locked 4-DrawCall Swarm Architecture (Section 0.2 & 3.5)
+    //    Draw 1: Sculpted Carbon Tiltrotor UAV Bodies (InstancedMesh)
+    //    Draw 2: 4*N Spinning Rotor Discs (InstancedMesh)
+    //    Draw 3: N State LED Nav Strobes + Halos (InstancedMesh)
+    //    Draw 4: Pre-allocated LineSegments (200+ UWB Mesh + ORCA + Drop Lines)
+    // -----------------------------------------------------------------------
+    const uavBodyGeo = reg.track(buildSculptedTiltrotorUavGeometry());
+    const uavBodyInstanced = new THREE.InstancedMesh(uavBodyGeo, uavCarbonMat, MAX_DRONES);
+    uavBodyInstanced.name = 'uav-fleet-bodies';
+    uavBodyInstanced.castShadow = true;
+    uavBodyInstanced.receiveShadow = true;
+    uavBodyInstanced.frustumCulled = false;
+    scene.add(uavBodyInstanced);
+
+    const rotorGeo = reg.track(buildBlurredRotorDiscGeometry());
+    const rotorMat = reg.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xdbeafe,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.46,
+        depthWrite: false,
+      }),
+    );
+    const rotorInstanced = new THREE.InstancedMesh(rotorGeo, rotorMat, MAX_ROTORS);
+    rotorInstanced.name = 'uav-fleet-rotors';
+    rotorInstanced.frustumCulled = false;
+    scene.add(rotorInstanced);
+
+    const strobeGeo = reg.track(buildNavStrobeHaloGeometry());
+    const strobeMat = reg.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+    const strobeInstanced = new THREE.InstancedMesh(strobeGeo, strobeMat, MAX_DRONES);
+    strobeInstanced.name = 'uav-fleet-strobes';
+    strobeInstanced.frustumCulled = false;
+    scene.add(strobeInstanced);
+
+    const linePositions = new Float32Array(MAX_LINE_SEGMENTS * 2 * 3);
+    const lineColors = new Float32Array(MAX_LINE_SEGMENTS * 2 * 3);
+    const swarmLinesGeo = reg.track(new THREE.BufferGeometry());
+    swarmLinesGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+    swarmLinesGeo.setAttribute('color', new THREE.BufferAttribute(lineColors, 3));
+    const swarmLinesMat = reg.track(
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.56,
+      }),
+    );
+    const swarmLines = new THREE.LineSegments(swarmLinesGeo, swarmLinesMat);
+    swarmLines.name = 'uwb-mesh-and-orca-lines';
+    swarmLines.frustumCulled = false;
+    scene.add(swarmLines);
+
+    // -----------------------------------------------------------------------
+    // 7. Mutable Live Kinematic Buffers & Zero-Allocation Scratch Pool
+    // -----------------------------------------------------------------------
+    let activeDroneCount = liveConfigRef.current.drones.length;
+    const livePos: Tuple3[] = Array.from({ length: MAX_DRONES }, () => [0, 38, 0]);
+    const liveVel: Tuple3[] = Array.from({ length: MAX_DRONES }, () => [0, 0, 2]);
+    const quarantinedFlags: boolean[] = Array(MAX_DRONES).fill(false);
+    let leaderIndex = 0;
+
+    let lastAppliedAtmosphere: AlpineAtmospherePreset | null = null;
+    let currentAtmo = evaluateAlpineTacticalAtmosphere(liveConfigRef.current.atmospherePreset);
+    let hoveredAnchorId: string | null = null;
+    const calloutManager = new HoverCalloutManager();
+    let calloutAnchors: CalloutAnchor[] = [];
+
+    // Pre-allocated scratch objects (ZERO new THREE.* in onFrame!)
+    const scratchDronePos = new THREE.Vector3();
+    const scratchRotorPos = new THREE.Vector3();
+    const scratchRotorOffset = new THREE.Vector3();
+    const scratchDroneQuat = new THREE.Quaternion();
+    const scratchRotorQuat = new THREE.Quaternion();
+    const scratchRotorSpin = new THREE.Quaternion();
+    const scratchDroneEuler = new THREE.Euler();
+    const scratchScale = new THREE.Vector3(1.42, 1.42, 1.42);
+    const scratchRotorScale = new THREE.Vector3(1.42, 1.42, 1.42);
+    const scratchStrobeScale = new THREE.Vector3(1.42, 1.42, 1.42);
+    const scratchMat = new THREE.Matrix4();
+    const scratchColor = new THREE.Color();
+    const scratchDesiredPos = new THREE.Vector3();
+    const scratchDesiredTarget = new THREE.Vector3();
+    const scratchCentroid = new THREE.Vector3();
+    const scratchNdc = new THREE.Vector2();
+    const scratchRaycaster = new THREE.Raycaster();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+
+    const syncStateToScene = () => {
+      const cfg = liveConfigRef.current;
+      const prevCount = activeDroneCount;
+      activeDroneCount = Math.min(MAX_DRONES, cfg.drones.length);
+
+      for (let i = 0; i < activeDroneCount; i++) {
+        const d = cfg.drones[i];
+        // Re-seed positions if count changed or newly activated
+        if (prevCount !== activeDroneCount || (livePos[i][0] === 0 && livePos[i][2] === 0)) {
+          livePos[i][0] = d.position.x;
+          livePos[i][1] = d.position.y;
+          livePos[i][2] = d.position.z;
+          liveVel[i][0] = d.velocity.x;
+          liveVel[i][1] = d.velocity.y;
+          liveVel[i][2] = d.velocity.z;
+        }
+        quarantinedFlags[i] = d.role === 'QUARANTINED';
+      }
+      leaderIndex = Math.max(
+        0,
+        cfg.drones.findIndex((d) => d.role === 'LEADER'),
+      );
+
+      uavBodyInstanced.count = activeDroneCount;
+      rotorInstanced.count = activeDroneCount * 4;
+      strobeInstanced.count = activeDroneCount;
+
+      // Ground 8x8 Mobile EW Jammer Truck flush on exact alpine terrain height
+      const jx = Math.max(-110, Math.min(110, cfg.jamming.center.x));
+      const jz = Math.max(-110, Math.min(110, cfg.jamming.center.z));
+      const truckGroundY = Math.max(CANYON_WATER_Y + 0.35, sampleAlpineCanyonHeight(jx, jz));
+      truckBuilt.group.position.set(jx, truckGroundY, jz);
+
+      // Update TerrainSplatFogGLSL RF ground footprint uniforms
+      (terrainMat.uniforms.uJamCenter.value as THREE.Vector3).set(
+        cfg.jamming.center.x,
+        cfg.jamming.center.y,
+        cfg.jamming.center.z,
+      );
+      terrainMat.uniforms.uJamRadius.value = cfg.jamming.radius_m;
+      terrainMat.uniforms.uJamEnabled.value = cfg.jamming.enabled ? 1.0 : 0.0;
+
+      // Apply atmosphere / diurnal PMREM only when preset changes (Rule 10.3 dirty-check!)
+      if (lastAppliedAtmosphere !== cfg.atmospherePreset) {
+        lastAppliedAtmosphere = cfg.atmospherePreset;
+        currentAtmo = evaluateAlpineTacticalAtmosphere(cfg.atmospherePreset);
+        pmrem.applyToScene(scene, renderer, currentAtmo.hours, 'winter', {
+          sunLight,
+          moonLight,
+          hemiLight,
+          fog,
+          sunDistance: 170,
+        });
+        // Override colors with crisp Nordic/Alpine atmosphere state (zero pink-orange sunset bias)
+        sunLight.color.set(currentAtmo.sunColorHex);
+        sunLight.intensity = currentAtmo.sunIntensity;
+        sunLight.position.set(
+          currentAtmo.sunDirection[0] * 170,
+          Math.max(16, currentAtmo.sunDirection[1] * 170),
+          currentAtmo.sunDirection[2] * 170,
+        );
+        moonLight.color.set(currentAtmo.moonColorHex);
+        moonLight.intensity = currentAtmo.moonIntensity;
+        hemiLight.color.set(currentAtmo.ambientSkyHex);
+        hemiLight.groundColor.set(currentAtmo.ambientGroundHex);
+        hemiLight.intensity = currentAtmo.hemiIntensity;
+        fog.color.set(currentAtmo.fogColorHex);
+        fog.density = currentAtmo.fogDensity;
+        scene.environmentIntensity = currentAtmo.envIntensity;
+        renderer.toneMappingExposure = currentAtmo.exposure;
+
+        (terrainMat.uniforms.uSunDirection.value as THREE.Vector3).set(
+          currentAtmo.sunDirection[0],
+          currentAtmo.sunDirection[1],
+          currentAtmo.sunDirection[2],
+        );
+        (terrainMat.uniforms.uSunColor.value as THREE.Color).set(currentAtmo.sunColorHex);
+        (terrainMat.uniforms.uAmbientSky.value as THREE.Color).set(currentAtmo.ambientSkyHex);
+        (terrainMat.uniforms.uAmbientGround.value as THREE.Color).set(currentAtmo.ambientGroundHex);
+        (terrainMat.uniforms.uHorizonColor.value as THREE.Color).set(currentAtmo.horizonColorHex);
+        terrainMat.uniforms.uNightFactor.value = currentAtmo.nightFactor;
+
+        (riverMat.uniforms.uSunDirection.value as THREE.Vector3).set(
+          currentAtmo.sunDirection[0],
+          currentAtmo.sunDirection[1],
+          currentAtmo.sunDirection[2],
+        );
+        (riverMat.uniforms.uSunColor.value as THREE.Color).set(currentAtmo.sunColorHex);
+        (riverMat.uniforms.uHorizonColor.value as THREE.Color).set(currentAtmo.horizonColorHex);
+        (riverMat.uniforms.uZenithColor.value as THREE.Color).set(currentAtmo.zenithColorHex);
+        (riverMat.uniforms.uWaterDeep.value as THREE.Color).set(currentAtmo.waterDeepHex);
+        (riverMat.uniforms.uWaterShallow.value as THREE.Color).set(currentAtmo.waterShallowHex);
+
+        runtime.invalidateShadows();
+      } else {
+        runtime.invalidateShadows();
+      }
+
+      // Refresh dynamic 3D callout anchors (Field-Hardening Rule 7.2)
+      const anchors: CalloutAnchor[] = [
+        {
+          id: 'ew-truck',
+          worldPos: [jx, truckGroundY + 11.2, jz],
+          title: 'EW-JAMMER 8x8',
+          subtitle: cfg.jamming.enabled
+            ? `${cfg.jamming.power_dbm.toFixed(0)} dBm · R=${cfg.jamming.radius_m.toFixed(0)}m (${jx.toFixed(0)}, ${jz.toFixed(0)})`
+            : `STANDBY · (${jx.toFixed(0)}, ${jz.toFixed(0)})`,
+          badge: cfg.jamming.enabled ? 'RF ACTIVE' : 'CLEAR',
+          widthPx: 210,
+          heightPx: 50,
+        },
+        {
+          id: 'radar-outpost',
+          worldPos: [-56, outpostY + 15.5, 48],
+          title: 'ALPINE C2 OUTPOST',
+          subtitle: `${cfg.drones.length} UAVs · ORCA ${cfg.safetyRadiusM.toFixed(1)}m · ${cfg.formation.toUpperCase()}`,
+          badge: 'UWB BASE',
+          widthPx: 215,
+          heightPx: 50,
+        },
+      ];
+      const focusIdx = cfg.selectedDroneIdx ?? leaderIndex;
+      const focusDrone = cfg.drones[focusIdx];
+      if (focusDrone) {
+        anchors.push({
+          id: `uav-${focusIdx}`,
+          worldPos: [livePos[focusIdx][0], livePos[focusIdx][1] + 4.5, livePos[focusIdx][2]],
+          title: `${focusDrone.id} // ${focusDrone.role}`,
+          subtitle:
+            focusDrone.role === 'QUARANTINED'
+              ? `BYZANTINE ISOLATED · ORCA 1.00 · Res ${focusDrone.uwb_residual_m.toFixed(2)}m`
+              : `${focusDrone.nav_mode.replace(/_/g, ' ')} · UWB ${focusDrone.uwb_rmse_cm.toFixed(1)}cm · Bat ${focusDrone.battery_pct.toFixed(0)}%`,
+          badge: focusDrone.role === 'QUARANTINED' ? 'BFT BLOCK' : focusDrone.is_jammed ? 'VIO/UWB' : 'LOCKED',
+          widthPx: 238,
+          heightPx: 50,
+        });
+      }
+      calloutAnchors = anchors;
+    };
+    syncSceneRef.current = syncStateToScene;
+    syncStateToScene();
+
+    // -----------------------------------------------------------------------
+    // 8. Direct 3D Pointer Picking & Click-to-Mutate (Terrain -> Move Jammer, UAV -> Byzantine)
+    // -----------------------------------------------------------------------
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+
+    const getNdcFromPointer = (ev: PointerEvent): boolean => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+      scratchNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      scratchNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      return true;
+    };
+
+    const handlePointerDown = (ev: PointerEvent) => {
+      pointerDownX = ev.clientX;
+      pointerDownY = ev.clientY;
+    };
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      if (!getNdcFromPointer(ev)) return;
+      scratchRaycaster.setFromCamera(scratchNdc, camera);
+      const uavHits = scratchRaycaster.intersectObject(uavBodyInstanced, false);
+      if (uavHits.length > 0 && uavHits[0].instanceId !== undefined) {
+        const hitIdx = uavHits[0].instanceId;
+        hoveredAnchorId = `uav-${hitIdx}`;
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+      const truckHits = scratchRaycaster.intersectObject(truckBuilt.group, true);
+      if (truckHits.length > 0) {
+        hoveredAnchorId = 'ew-truck';
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+      const outpostHits = scratchRaycaster.intersectObject(outpostBuilt.group, true);
+      if (outpostHits.length > 0) {
+        hoveredAnchorId = 'radar-outpost';
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+      hoveredAnchorId = null;
+      renderer.domElement.style.cursor = 'grab';
+    };
+
+    const handlePointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - pointerDownX, ev.clientY - pointerDownY) > 6) {
+        return; // Orbit drag — do not fire click-to-mutate
+      }
+      if (!getNdcFromPointer(ev)) return;
+      scratchRaycaster.setFromCamera(scratchNdc, camera);
+
+      // 1. Click UAV -> Inject / toggle Byzantine fault on that exact UAV
+      const uavHits = scratchRaycaster.intersectObject(uavBodyInstanced, false);
+      if (uavHits.length > 0 && uavHits[0].instanceId !== undefined) {
+        callbacksRef.current.onToggleDroneByzantine(uavHits[0].instanceId);
+        return;
+      }
+
+      // 2. Click Alpine Canyon Terrain -> Reposition 8x8 Mobile EW Jammer Truck & RF Dome live
+      const terrHits = scratchRaycaster.intersectObject(terrainMesh, false);
+      if (terrHits.length > 0) {
+        const pt = terrHits[0].point;
+        const clampedX = Math.max(-72, Math.min(72, Math.round(pt.x)));
+        const clampedZ = Math.max(-72, Math.min(72, Math.round(pt.z)));
+        const groundY = sampleAlpineCanyonHeight(clampedX, clampedZ);
+        callbacksRef.current.onRepositionJammer({
+          x: clampedX,
+          y: Math.max(28, Math.round(groundY + 26)),
+          z: clampedZ,
+        });
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
+    renderer.domElement.addEventListener('pointerup', handlePointerUp);
+
+    // Reduced-motion preference listener
     const reducedMotionQuery =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -493,97 +1065,71 @@ export default function TacticalAirspaceScene({
     };
     reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
 
-    const shouldRun = () => !isDisposed && isDocumentVisible && isViewportVisible;
+    // -----------------------------------------------------------------------
+    // 9. Zero-Allocation Studio Frame Loop (Zero setState in rAF! Rule 9)
+    // -----------------------------------------------------------------------
+    let simTime = 7.2;
+    let rotorAngle = 0;
+    let lastHudUpdateMs = 0;
 
-    const stopLoop = () => {
-      if (frameId) {
-        cancelAnimationFrame(frameId);
-        frameId = 0;
-      }
-      isRunning = false;
-      if (fpsPillRef.current && !isDisposed) {
-        fpsPillRef.current.textContent = isDocumentVisible ? 'IDLE | OFFSCREEN' : 'PAUSED | HIDDEN';
-      }
-    };
-
-    const startLoop = () => {
-      if (isRunning || !shouldRun()) return;
-      isRunning = true;
-      lastTs = performance.now();
-      fpsLastSample = lastTs;
-      fpsFrames = 0;
-      frameId = requestAnimationFrame(animate);
-    };
-
-    const animate = (now: number) => {
-      if (!shouldRun()) {
-        stopLoop();
-        return;
-      }
-      frameId = requestAnimationFrame(animate);
-      const rawDeltaMs = Math.max(0, now - lastTs);
-      const dt = Math.min(rawDeltaMs / 1000, 0.05);
-      const rawDt = Math.max(0.001, dt);
-      lastTs = now;
-
-      fpsFrames += 1;
-      if (rawDeltaMs > 0 && rawDeltaMs < 250) {
-        avgFrameMs = avgFrameMs * 0.88 + rawDeltaMs * 0.12;
-      }
-      const sampleElapsed = now - fpsLastSample;
-      if (sampleElapsed >= 500) {
-        const fps = Math.min(240, Math.round((fpsFrames * 1000) / sampleElapsed));
-        if (fpsPillRef.current) {
-          fpsPillRef.current.textContent = `${fps} FPS | ${avgFrameMs.toFixed(1)} ms`;
-        }
-        fpsFrames = 0;
-        fpsLastSample = now;
-      }
-
+    runtime.start((dt, elapsedSec) => {
       const cfg = liveConfigRef.current;
-      const motionScale = prefersReducedMotion ? 0.18 : 1.0;
-      if (cfg.liveMotion) {
-        simAnimMs += dt * 1000 * motionScale;
-      }
+      const motionScale = prefersReducedMotion ? 0.16 : 1.0;
       const jamC: Tuple3 = [cfg.jamming.center.x, cfg.jamming.center.y, cfg.jamming.center.z];
 
-      // Update Jamming Sphere transform + pulse animation
-      jamGroup.visible = cfg.jamming.enabled;
-      jamFloorRing.visible = cfg.jamming.enabled;
-      if (cfg.jamming.enabled) {
-        const pulse = prefersReducedMotion ? 1.0 : 1.0 + 0.035 * Math.sin(simAnimMs * 0.0042);
-        jamGroup.position.set(jamC[0], jamC[1], jamC[2]);
-        jamGroup.scale.setScalar(cfg.jamming.radius_m * pulse);
-        jamOuter.rotation.y = simAnimMs * 0.00045;
-        jamOuter.rotation.x = simAnimMs * 0.00022;
-        jamPulseRing.scale.setScalar(0.85 + 0.35 * ((simAnimMs * 0.0007) % 1));
-        jamPulseRingMat.opacity = 0.85 * (1.0 - ((simAnimMs * 0.0007) % 1));
+      // Update custom GLSL uniforms
+      updateSkyUniforms(skyMat, currentAtmo, elapsedSec);
+      terrainMat.uniforms.uTime.value = elapsedSec;
+      riverMat.uniforms.uTime.value = elapsedSec;
+      windMat.uniforms.uTime.value = elapsedSec;
+      lidarMat.uniforms.uTime.value = elapsedSec;
+      vioDomeMat.uniforms.uTime.value = elapsedSec;
+      vioDomeMat.uniforms.uJamRatio.value = cfg.jamming.enabled ? 0.85 : 0.12;
 
-        jamFloorRing.position.set(jamC[0], 0.22, jamC[2]);
-        jamFloorRing.scale.set(cfg.jamming.radius_m, 1, cfg.jamming.radius_m);
+      // Rotate outpost radar & EW phased-array dish smoothly
+      outpostBuilt.radarDish.rotation.y = elapsedSec * 1.15 * motionScale;
+      truckBuilt.antennaHead.rotation.y = Math.sin(elapsedSec * 0.72) * 0.65;
+
+      // Update Fresnel Hex RF Jamming Dome anchored over the 8x8 Truck phased-array emitter
+      jamDomeMesh.visible = cfg.jamming.enabled;
+      if (cfg.jamming.enabled) {
+        const pulse = 1.0 + 0.02 * Math.sin(elapsedSec * 3.1);
+        const truckBaseY = Math.max(CANYON_WATER_Y + 0.35, sampleAlpineCanyonHeight(jamC[0], jamC[2]));
+        const domeCenterY = Math.max(truckBaseY + cfg.jamming.radius_m * 0.62, jamC[1] - 6.0);
+        jamDomeMesh.position.set(jamC[0], domeCenterY, jamC[2]);
+        jamDomeMesh.scale.setScalar(cfg.jamming.radius_m * pulse);
+        const waveR = (elapsedSec * 9.5) % (cfg.jamming.radius_m * 1.4);
+        updateVolumetricFieldUniforms(jamDomeMat, elapsedSec, {
+          pulseOrigin: [jamC[0], truckBaseY + 8.4, jamC[2]],
+          pulseRadius: waveR,
+        });
       }
 
+      // Live deterministic 3D ORCA + Boids kinematics step
       if (cfg.liveMotion) {
-        simTime += rawDt * motionScale;
-        const stepDt = Math.min(0.12, rawDt * 1.45 * motionScale);
-        const rawSlots = generateFormationSlots(cfg.formation, droneCount, simTime);
+        const stepDt = Math.min(0.08, Math.max(0.012, dt * 1.35 * motionScale));
+        simTime += stepDt;
+        const rawSlots = generateFormationSlots(cfg.formation, activeDroneCount, simTime);
         const targets = rawSlots.map((slot) =>
-          adjustSlotAroundJamming(slot, cfg.jamming.enabled, jamC, cfg.jamming.radius_m)
+          adjustSlotAroundJamming(slot, cfg.jamming.enabled, jamC, cfg.jamming.radius_m),
         );
 
-        const nextVel: Tuple3[] = [];
-        for (let i = 0; i < droneCount; i++) {
-          const pi = livePos[i];
-          const vi = liveVel[i];
+        const posSlice = livePos.slice(0, activeDroneCount);
+        const velSlice = liveVel.slice(0, activeDroneCount);
+        const blend = 1 - Math.exp(-12.0 * dt);
+
+        for (let i = 0; i < activeDroneCount; i++) {
+          const pi = posSlice[i];
+          const vi = velSlice[i];
           const ti = targets[i];
 
           const dx = ti[0] - pi[0];
           const dy = ti[1] - pi[1];
           const dz = ti[2] - pi[2];
           const dT = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          let vpx = dT > 0.01 ? (dx / dT) * Math.min(14.0, dT * 1.05) : 0;
-          let vpy = dT > 0.01 ? (dy / dT) * Math.min(14.0, dT * 1.05) : 0;
-          let vpz = dT > 0.01 ? (dz / dT) * Math.min(14.0, dT * 1.05) : 0;
+          let vpx = dT > 0.01 ? (dx / dT) * Math.min(14.0, dT * 1.08) : 0;
+          let vpy = dT > 0.01 ? (dy / dT) * Math.min(14.0, dT * 1.08) : 0;
+          let vpz = dT > 0.01 ? (dz / dT) * Math.min(14.0, dT * 1.08) : 0;
 
           if (cfg.jamming.enabled) {
             const fx = pi[0] - jamC[0];
@@ -596,247 +1142,322 @@ export default function TacticalAirspaceScene({
               const uy = fy / dJ;
               const uz = fz / dJ;
               const urg = (guardR - dJ) / guardR;
-              vpx += ux * (11 * urg + 3.5) - uz * (5.2 * urg + 1.5);
-              vpy += uy * (11 * urg + 3.5) + 2.0 * urg;
-              vpz += uz * (11 * urg + 3.5) + ux * (5.2 * urg + 1.5);
+              vpx += ux * (11.5 * urg + 3.5) - uz * (5.2 * urg + 1.5);
+              vpy += uy * (11.5 * urg + 3.5) + 2.4 * urg;
+              vpz += uz * (11.5 * urg + 3.5) + ux * (5.2 * urg + 1.5);
             }
           }
 
           if (quarantinedFlags[i]) {
-            vpx = Math.sin(simTime * 0.8 + i) * 1.8;
-            vpy = (18.0 - pi[1]) * 0.4;
-            vpz = Math.cos(simTime * 0.8 + i) * 1.8;
+            vpx = Math.sin(simTime * 0.8 + i) * 2.2;
+            vpy = (20.0 - pi[1]) * 0.45;
+            vpz = Math.cos(simTime * 0.8 + i) * 2.2;
           }
 
           const orca = computeOrcaVelocity3d(
             i,
-            livePos,
-            liveVel,
+            posSlice,
+            velSlice,
             [vpx, vpy, vpz],
             quarantinedFlags,
             cfg.safetyRadiusM,
             14.5,
-            stepDt
+            stepDt,
           );
 
-          const blend = 1 - Math.exp(-15 * rawDt);
-          nextVel.push([
-            vi[0] + (orca.velocity[0] - vi[0]) * blend,
-            vi[1] + (orca.velocity[1] - vi[1]) * blend,
-            vi[2] + (orca.velocity[2] - vi[2]) * blend,
-          ]);
+          liveVel[i][0] = vi[0] + (orca.velocity[0] - vi[0]) * blend;
+          liveVel[i][1] = vi[1] + (orca.velocity[1] - vi[1]) * blend;
+          liveVel[i][2] = vi[2] + (orca.velocity[2] - vi[2]) * blend;
         }
 
-        for (let i = 0; i < droneCount; i++) {
-          liveVel[i] = nextVel[i];
-          livePos[i] = [
-            livePos[i][0] + nextVel[i][0] * stepDt,
-            Math.max(8.5, livePos[i][1] + nextVel[i][1] * stepDt),
-            livePos[i][2] + nextVel[i][2] * stepDt,
-          ];
+        for (let i = 0; i < activeDroneCount; i++) {
+          livePos[i][0] += liveVel[i][0] * stepDt;
+          const groundFloor = Math.max(8.5, sampleAlpineCanyonHeight(livePos[i][0], livePos[i][2]) + 6.5);
+          livePos[i][1] = Math.max(groundFloor, livePos[i][1] + liveVel[i][1] * stepDt);
+          livePos[i][2] += liveVel[i][2] * stepDt;
         }
       }
 
-      // Sync drone meshes, spinning rotors, status colors, and drop lines
+      // Sync 3 InstancedMeshes (Bodies, Rotors, Strobes) in-place
+      rotorAngle += dt * 26.0 * motionScale;
       let cx = 0;
       let cy = 0;
       let cz = 0;
-      for (let i = 0; i < droneCount; i++) {
+      let uwbFallbackLiveCount = 0;
+
+      for (let i = 0; i < activeDroneCount; i++) {
         const p = livePos[i];
         const v = liveVel[i];
         cx += p[0];
         cy += p[1];
         cz += p[2];
 
-        const dm = droneMeshes[i];
-        dm.group.position.set(p[0], p[1], p[2]);
-        // Subtle pitch/bank tilt into velocity vector
-        dm.group.rotation.z = THREE.MathUtils.clamp(-v[0] * 0.025, -0.32, 0.32);
-        dm.group.rotation.x = THREE.MathUtils.clamp(v[2] * 0.025, -0.32, 0.32);
+        const yaw = Math.atan2(-v[0], -v[2]);
+        const pitch = THREE.MathUtils.clamp(v[2] * 0.022, -0.28, 0.28);
+        const roll = THREE.MathUtils.clamp(-v[0] * 0.026, -0.34, 0.34);
 
-        const rotorStep = cfg.liveMotion ? 24 * dt * motionScale : 0;
-        for (let r = 0; r < dm.rotors.length; r++) {
-          dm.rotors[r].rotation.z += (r % 2 === 0 ? 1 : -1) * rotorStep;
-        }
+        scratchDronePos.set(p[0], p[1], p[2]);
+        scratchDroneEuler.set(pitch, yaw, roll, 'YXZ');
+        scratchDroneQuat.setFromEuler(scratchDroneEuler);
 
-        // Dynamic live UWB fallback color transition near jamming dome
+        // Draw 1: UAV Carbon Body
+        scratchMat.compose(scratchDronePos, scratchDroneQuat, scratchScale);
+        uavBodyInstanced.setMatrixAt(i, scratchMat);
+
+        // State color coding
+        let hex = COLOR_EMERALD;
         if (quarantinedFlags[i]) {
-          dm.coreMat.color.setHex(COLOR_RED);
-          dm.haloMesh.rotation.z = simAnimMs * 0.002;
+          hex = COLOR_CRIMSON;
+        } else if (i === leaderIndex) {
+          hex = COLOR_GOLD;
         } else if (cfg.jamming.enabled) {
           const dj = Math.hypot(p[0] - jamC[0], p[1] - jamC[1], p[2] - jamC[2]);
           if (dj < cfg.jamming.radius_m * 1.48) {
-            dm.coreMat.color.setHex(COLOR_CYAN);
-          } else {
-            dm.coreMat.color.setHex(COLOR_LIME);
+            hex = COLOR_ICE_CYAN;
+            uwbFallbackLiveCount += 1;
           }
-        } else {
-          dm.coreMat.color.setHex(COLOR_LIME);
         }
+        scratchColor.setHex(hex);
+        strobeInstanced.setColorAt(i, scratchColor);
 
-        const base = i * 6;
-        dropPositions[base] = p[0];
-        dropPositions[base + 1] = p[1];
-        dropPositions[base + 2] = p[2];
-        dropPositions[base + 3] = p[0];
-        dropPositions[base + 4] = 0.05;
-        dropPositions[base + 5] = p[2];
+        // Draw 3: Strobe + Halo (emphasize Leader & Quarantined & Selected)
+        const isFeatured =
+          i === leaderIndex || quarantinedFlags[i] || i === cfg.selectedDroneIdx;
+        const haloScale = isFeatured ? 1.55 : 0.95;
+        scratchStrobeScale.set(haloScale, haloScale, haloScale);
+        scratchMat.compose(scratchDronePos, scratchDroneQuat, scratchStrobeScale);
+        strobeInstanced.setMatrixAt(i, scratchMat);
+
+        // Draw 2: 4 Spinning Rotors packed into single InstancedMesh
+        for (let r = 0; r < 4; r++) {
+          const off = ROTOR_LOCAL_OFFSETS[r];
+          scratchRotorOffset.set(off[0] * 1.42, off[1] * 1.42, off[2] * 1.42);
+          scratchRotorOffset.applyQuaternion(scratchDroneQuat);
+          scratchRotorPos.copy(scratchDronePos).add(scratchRotorOffset);
+          const dir = r % 2 === 0 ? 1 : -1;
+          scratchRotorSpin.setFromAxisAngle(yAxis, dir * rotorAngle + i * 0.7);
+          scratchRotorQuat.copy(scratchDroneQuat).multiply(scratchRotorSpin);
+          scratchMat.compose(scratchRotorPos, scratchRotorQuat, scratchRotorScale);
+          rotorInstanced.setMatrixAt(i * 4 + r, scratchMat);
+        }
       }
-      dropGeo.attributes.position.needsUpdate = true;
 
-      // Update UWB Mesh Links dynamically
-      uwbLines.visible = cfg.showUwbLinks;
-      gossipLines.visible = cfg.showUwbLinks;
+      uavBodyInstanced.instanceMatrix.needsUpdate = true;
+      rotorInstanced.instanceMatrix.needsUpdate = true;
+      strobeInstanced.instanceMatrix.needsUpdate = true;
+      if (strobeInstanced.instanceColor) strobeInstanced.instanceColor.needsUpdate = true;
+
+      // Update LiDAR avoidance cones (under 4 lead/scout UAVs) & wind-shear ribbons
+      windGroup.visible = cfg.showLidarAndWind;
+      for (let k = 0; k < lidarCones.length; k++) {
+        const cone = lidarCones[k];
+        const idx = Math.min(activeDroneCount - 1, k * 4);
+        cone.visible = cfg.showLidarAndWind && idx >= 0;
+        if (cone.visible) {
+          cone.position.set(livePos[idx][0], livePos[idx][1] - 0.6, livePos[idx][2]);
+        }
+      }
+
+      // Update GPS-Denied VIO Cutaway Shell around leader/selected UAV
+      const vioIdx = cfg.selectedDroneIdx ?? leaderIndex;
+      const vp = livePos[vioIdx] ?? livePos[0];
+      vioDomeMesh.position.set(vp[0], vp[1], vp[2]);
+      vioDomeMesh.rotation.y = elapsedSec * 0.45;
+      vioDomeMesh.scale.setScalar(cfg.vioCutawayActive ? 1.55 : 0.72);
+      vioDomeMat.uniforms.uOpacity.value = cfg.vioCutawayActive ? 0.86 : 0.36;
+
+      // Draw 4: Single pre-allocated LineSegments for ALL UWB Mesh + ORCA Avoidance + Drop Lines
+      let segIdx = 0;
+      const writeSegment = (
+        ax: number,
+        ay: number,
+        az: number,
+        bx: number,
+        by: number,
+        bz: number,
+        r: number,
+        g: number,
+        b: number,
+      ) => {
+        if (segIdx >= MAX_LINE_SEGMENTS) return;
+        const o = segIdx * 6;
+        linePositions[o] = ax;
+        linePositions[o + 1] = ay;
+        linePositions[o + 2] = az;
+        linePositions[o + 3] = bx;
+        linePositions[o + 4] = by;
+        linePositions[o + 5] = bz;
+        lineColors[o] = r;
+        lineColors[o + 1] = g;
+        lineColors[o + 2] = b;
+        lineColors[o + 3] = r;
+        lineColors[o + 4] = g;
+        lineColors[o + 5] = b;
+        segIdx += 1;
+      };
+
       if (cfg.showUwbLinks) {
-        let linkIdx = 0;
         const rangeSq = cfg.uwbRangeM * cfg.uwbRangeM;
-        for (let i = 0; i < droneCount && linkIdx < maxLinks; i++) {
+        for (let i = 0; i < activeDroneCount && segIdx < MAX_LINE_SEGMENTS - 90; i++) {
           if (quarantinedFlags[i]) continue;
-          let addedForNode = 0;
-          for (let j = i + 1; j < droneCount && linkIdx < maxLinks && addedForNode < 4; j++) {
+          let perNode = 0;
+          for (let j = i + 1; j < activeDroneCount && perNode < 4; j++) {
             if (quarantinedFlags[j]) continue;
             const dx = livePos[i][0] - livePos[j][0];
             const dy = livePos[i][1] - livePos[j][1];
             const dz = livePos[i][2] - livePos[j][2];
             if (dx * dx + dy * dy + dz * dz <= rangeSq) {
-              const offset = linkIdx * 6;
-              linkPositions[offset] = livePos[i][0];
-              linkPositions[offset + 1] = livePos[i][1];
-              linkPositions[offset + 2] = livePos[i][2];
-              linkPositions[offset + 3] = livePos[j][0];
-              linkPositions[offset + 4] = livePos[j][1];
-              linkPositions[offset + 5] = livePos[j][2];
-              linkIdx += 1;
-              addedForNode += 1;
+              writeSegment(
+                livePos[i][0],
+                livePos[i][1],
+                livePos[i][2],
+                livePos[j][0],
+                livePos[j][1],
+                livePos[j][2],
+                0.22,
+                0.76,
+                0.96,
+              );
+              perNode += 1;
             }
           }
         }
-        linkGeo.setDrawRange(0, linkIdx * 2);
-        linkGeo.attributes.position.needsUpdate = true;
 
-        // Leader gossip fan-out to nearest healthy followers
-        const lp = livePos[leaderIndex] ?? [0, 40, 0];
-        let gIdx = 0;
-        for (let i = 0; i < droneCount; i++) {
+        // Leader gossip links (phosphor emerald)
+        const lp = livePos[leaderIndex] ?? livePos[0];
+        for (let i = 0; i < activeDroneCount && segIdx < MAX_LINE_SEGMENTS - 64; i += 2) {
           if (i === leaderIndex || quarantinedFlags[i]) continue;
-          const off = gIdx * 6;
-          gossipPositions[off] = lp[0];
-          gossipPositions[off + 1] = lp[1];
-          gossipPositions[off + 2] = lp[2];
-          gossipPositions[off + 3] = livePos[i][0];
-          gossipPositions[off + 4] = livePos[i][1];
-          gossipPositions[off + 5] = livePos[i][2];
-          gIdx += 1;
+          writeSegment(
+            lp[0],
+            lp[1],
+            lp[2],
+            livePos[i][0],
+            livePos[i][1],
+            livePos[i][2],
+            0.22,
+            0.84,
+            0.55,
+          );
         }
-        gossipGeo.setDrawRange(0, gIdx * 2);
-        gossipGeo.attributes.position.needsUpdate = true;
       }
 
-      // Smooth Frame-Rate-Independent Camera Preset Positioning
-      const invN = 1 / Math.max(1, droneCount);
-      const centroid = new THREE.Vector3(cx * invN, cy * invN, cz * invN);
-      if (presetChangedRef.current) {
-        let desiredPos: THREE.Vector3;
-        let desiredTarget: THREE.Vector3;
-        if (cfg.cameraPreset === 'TOP-DOWN') {
-          desiredPos = new THREE.Vector3(0, 152, 6);
-          desiredTarget = new THREE.Vector3(0, 26, 0);
-        } else if (cfg.cameraPreset === 'CHASE') {
-          const lp = livePos[leaderIndex] ?? [0, 42, -30];
-          desiredPos = new THREE.Vector3(lp[0] - 28, lp[1] + 18, lp[2] - 42);
-          desiredTarget = centroid.clone();
+      // Ground elevation drop-lines + velocity ORCA vectors for crisp spatial legibility
+      for (let i = 0; i < activeDroneCount && segIdx < MAX_LINE_SEGMENTS; i++) {
+        const p = livePos[i];
+        const gy = Math.max(CANYON_WATER_Y, sampleAlpineCanyonHeight(p[0], p[2]));
+        if (quarantinedFlags[i]) {
+          writeSegment(p[0], p[1], p[2], p[0], gy, p[2], 0.95, 0.25, 0.36);
         } else {
-          desiredPos = new THREE.Vector3(104, 86, 118);
-          desiredTarget = new THREE.Vector3(0, 32, 6);
+          writeSegment(p[0], p[1], p[2], p[0], gy, p[2], 0.26, 0.42, 0.44);
+        }
+      }
+
+      swarmLinesGeo.setDrawRange(0, segIdx * 2);
+      (swarmLinesGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      (swarmLinesGeo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+
+      // Smooth exponential camera preset transitions
+      const invN = 1 / Math.max(1, activeDroneCount);
+      scratchCentroid.set(cx * invN, cy * invN, cz * invN);
+      if (presetChangedRef.current) {
+        if (cfg.cameraPreset === 'TOP_DOWN') {
+          scratchDesiredPos.set(0, 148, 12);
+          scratchDesiredTarget.set(0, 24, 0);
+        } else if (cfg.cameraPreset === 'CHASE') {
+          const lp = livePos[leaderIndex] ?? [0, 42, -26];
+          scratchDesiredPos.set(lp[0] - 26, lp[1] + 15, lp[2] - 34);
+          scratchDesiredTarget.copy(scratchCentroid);
+        } else if (cfg.cameraPreset === 'JAMMER_MACRO') {
+          const truckY = Math.max(1.0, sampleAlpineCanyonHeight(jamC[0], jamC[2]));
+          scratchDesiredPos.set(jamC[0] + 34, truckY + 26, jamC[2] + 38);
+          scratchDesiredTarget.set(jamC[0], truckY + 12, jamC[2]);
+        } else {
+          // CANYON_HERO: sculpted alpine gorge arrival framing UAV fleet + 8x8 EW Truck + Outpost
+          scratchDesiredPos.set(92, 68, 108);
+          scratchDesiredTarget.set(4, 28, -2);
         }
 
-        const camAlpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-8.0 * dt);
-        camera.position.lerp(desiredPos, camAlpha);
-        controls.target.lerp(desiredTarget, camAlpha);
+        const alpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(scratchDesiredPos, alpha);
+        controls.target.lerp(scratchDesiredTarget, alpha);
         if (
-          camera.position.distanceTo(desiredPos) < 0.8 &&
-          controls.target.distanceTo(desiredTarget) < 0.8
+          camera.position.distanceTo(scratchDesiredPos) < 0.7 &&
+          controls.target.distanceTo(scratchDesiredTarget) < 0.7
         ) {
           presetChangedRef.current = false;
         }
       } else if (cfg.cameraPreset === 'CHASE') {
-        controls.target.lerp(centroid, 1 - Math.exp(-3.5 * dt));
+        controls.target.lerp(scratchCentroid, 1 - Math.exp(-3.5 * dt));
       }
 
       controls.update();
-      renderer.render(scene, camera);
-    };
 
-    const handleVisibilityChange = () => {
-      isDocumentVisible = !document.hidden;
-      if (isDocumentVisible) {
-        startLoop();
-      } else {
-        stopLoop();
+      // Update projected 3D Hover/Selected Callout Pin via direct DOM refs (ZERO setState!)
+      const cardEl = calloutCardRef.current;
+      if (cardEl) {
+        const activeSelectedId =
+          cfg.selectedDroneIdx !== null ? `uav-${cfg.selectedDroneIdx}` : null;
+        const pins = calloutManager.projectVisiblePins(
+          calloutAnchors,
+          { hoveredId: hoveredAnchorId, selectedId: activeSelectedId },
+          camera,
+          container.clientWidth || initW,
+          container.clientHeight || initH,
+        );
+        const pin = pins[0];
+        if (pin) {
+          cardEl.style.opacity = '1';
+          cardEl.style.transform = `translate3d(${Math.round(pin.cardX)}px, ${Math.round(pin.cardY)}px, 0)`;
+          if (calloutTitleRef.current) calloutTitleRef.current.textContent = pin.title;
+          if (calloutSubRef.current) calloutSubRef.current.textContent = pin.subtitle ?? '';
+          if (calloutBadgeRef.current) calloutBadgeRef.current.textContent = pin.badge ?? '';
+        } else {
+          cardEl.style.opacity = '0';
+        }
       }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    let intersectionObserver: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== 'undefined') {
-      intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          isViewportVisible = entry ? entry.isIntersecting : true;
-          if (isViewportVisible) {
-            startLoop();
-          } else {
-            stopLoop();
-          }
-        },
-        { threshold: 0.05 }
-      );
-      intersectionObserver.observe(container);
-    }
-
-    startLoop();
-
-    const resizeObserver = new ResizeObserver(() => {
-      if (!container) return;
-      const w = Math.max(300, container.clientWidth);
-      const h = Math.max(300, container.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      // Direct DOM mutation for credible <= 60 FPS telemetry pill (Rule 3 & Rule 9)
+      const nowMs = performance.now();
+      if (nowMs - lastHudUpdateMs >= 420) {
+        lastHudUpdateMs = nowMs;
+        const stats = runtime.getFrameStats();
+        if (fpsPillRef.current) {
+          const tierTag = stats.tier === 'high-gpu' ? 'GPU' : 'SW';
+          fpsPillRef.current.textContent = `${stats.fps} FPS · ${stats.cpuWorkMs.toFixed(1)}ms | ${tierTag}`;
+        }
+        if (liveReadoutRef.current) {
+          liveReadoutRef.current.textContent = `${activeDroneCount} UAV · ${uwbFallbackLiveCount} UWB-VIO · ${segIdx} LINKS`;
+        }
+      }
     });
-    resizeObserver.observe(container);
 
     return () => {
-      isDisposed = true;
-      stopLoop();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      intersectionObserver?.disconnect();
+      syncSceneRef.current = null;
+      zoomCameraRef.current = null;
       reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
-      resizeObserver.disconnect();
       controls.removeEventListener('start', handleControlsStart);
+      renderer.domElement.removeEventListener('wheel', handleCanvasWheel);
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       controls.dispose();
-      scene.traverse((obj) => {
-        if (
-          obj instanceof THREE.Mesh ||
-          obj instanceof THREE.Line ||
-          obj instanceof THREE.LineSegments ||
-          obj instanceof THREE.LineLoop ||
-          obj instanceof THREE.Points
-        ) {
-          obj.geometry?.dispose();
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material?.dispose();
-          }
-        }
-      });
-      renderer.dispose();
-      container.replaceChildren();
+      runtime.dispose();
     };
-  }, [drones]);
+  }, []);
 
-  const presets: CameraPreset[] = ['AIRSPACE', 'CHASE', 'TOP-DOWN'];
+  const cameraPresets: CameraPreset[] = ['CANYON_HERO', 'CHASE', 'JAMMER_MACRO', 'TOP_DOWN'];
+  const atmoPresets: Array<{ id: AlpineAtmospherePreset; label: string }> = [
+    { id: 'predawn', label: t.atmosphere.predawn },
+    { id: 'noon', label: t.atmosphere.noon },
+    { id: 'nvg-night', label: t.atmosphere.nvgNight },
+  ];
+
+  const activeAtmoLabel =
+    atmospherePreset === 'noon'
+      ? t.atmosphere.noon
+      : atmospherePreset === 'nvg-night'
+        ? t.atmosphere.nvgNight
+        : t.atmosphere.predawn;
 
   return (
     <div className="viewport-frame">
@@ -849,36 +1470,99 @@ export default function TacticalAirspaceScene({
           t={t}
         />
       ) : (
-        <div ref={hostRef} className="viewport-canvas-host" aria-label={t.scene.viewportTag} />
+        <div
+          ref={hostRef}
+          className="viewport-canvas-host"
+          aria-label="Interactive 3D Alpine Canyon UAV Swarm Airspace"
+        />
       )}
 
+      {/* Projected 3D Hover / Click Callout Pin (direct DOM ref, zero setState in rAF) */}
+      <div
+        ref={calloutCardRef}
+        className="spatial-callout-pin"
+        style={{ opacity: 0 }}
+        aria-hidden="true"
+      >
+        <div className="spatial-callout-head">
+          <div ref={calloutTitleRef} className="spatial-callout-title" />
+          <span ref={calloutBadgeRef} className="spatial-callout-badge" />
+        </div>
+        <div ref={calloutSubRef} className="spatial-callout-sub" />
+      </div>
+
+      {/* Top HUD Bar: Crisp Semi-Opaque Tactical Olive-Charcoal (ZERO backdrop-blur, Rule 11) */}
       <div className="viewport-hud-top">
-        <div className="hud-top-left">
-          <div className="hud-tag">{t.scene.viewportTag}</div>
+        <div className="hud-left-cluster">
+          <div className="hud-tag" data-testid="hud-mode-status">
+            {t.scene.viewportTag} // {t.cameras[cameraPreset]} · {activeAtmoLabel}
+            {vioCutawayActive ? ' · VIO CUTAWAY' : ''}
+          </div>
           <span
+            ref={fpsPillRef}
             className="fps-telemetry-pill"
             data-testid="fps-telemetry-pill"
-            aria-label={t.shortcuts.fpsLabel}
+            title={t.shortcuts.fpsLabel}
           >
-            <span className="fps-dot" />
-            <span ref={fpsPillRef}>60 FPS | 16.7 ms</span>
+            60 FPS · 2.1ms | SW
           </span>
         </div>
-        <div className="camera-bar" role="group" aria-label="Camera Presets">
-          <span className="cam-prefix">{t.scene.cameraLabel}</span>
-          {presets.map((p) => (
+
+        <div className="hud-right-cluster">
+          <div className="camera-bar" role="group" aria-label={t.scene.cameraLabel}>
+            {cameraPresets.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`cam-btn ${cameraPreset === preset ? 'active' : ''}`}
+                onClick={() => onCameraPresetChange(preset)}
+              >
+                {t.cameras[preset]}
+              </button>
+            ))}
             <button
-              key={p}
               type="button"
-              className={`cam-btn ${cameraPreset === p ? 'active' : ''}`}
-              onClick={() => onCameraPresetChange(p)}
+              className="cam-btn"
+              onClick={() => zoomCameraRef.current?.(0.84)}
+              aria-label="Zoom In 3D Camera"
+              title="Zoom In (Ctrl + Scroll)"
             >
-              {t.cameras[p]}
+              +
             </button>
-          ))}
+            <button
+              type="button"
+              className="cam-btn"
+              onClick={() => zoomCameraRef.current?.(1.18)}
+              aria-label="Zoom Out 3D Camera"
+              title="Zoom Out (Ctrl + Scroll)"
+            >
+              -
+            </button>
+          </div>
+
+          <div className="camera-bar" role="group" aria-label="Atmosphere Lighting">
+            {atmoPresets.map((ap) => (
+              <button
+                key={ap.id}
+                type="button"
+                className={`cam-btn ${atmospherePreset === ap.id ? 'active-atmo' : ''}`}
+                onClick={() => onAtmosphereChange(ap.id)}
+              >
+                {ap.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`cam-btn ${vioCutawayActive ? 'active-vio' : ''}`}
+              onClick={onVioCutawayToggle}
+            >
+              {t.scene.vioCutawayBtn}
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* Bottom HUD Bar: Color Legend + Interactive Click Hint + Live Ref Counter */}
       <div className="viewport-hud-bottom">
         <div className="hud-legend">
           <span className="legend-item">
@@ -898,9 +1582,16 @@ export default function TacticalAirspaceScene({
             {t.scene.legendQuarantined}
           </span>
           <span className="legend-item">
-            <span className="dot red" style={{ opacity: 0.45 }} />
+            <span className="dot red-ring" />
             {t.scene.legendJammer}
           </span>
+        </div>
+
+        <div className="hud-right-hint">
+          <span ref={liveReadoutRef} className="hud-live-counter">
+            {drones.length} UAV · LIVE ORCA
+          </span>
+          <span className="hud-click-hint">{t.scene.clickHint}</span>
         </div>
       </div>
     </div>

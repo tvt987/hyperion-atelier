@@ -4,12 +4,19 @@ import {
   stepConsensusRound,
   type ConsensusEngineState,
 } from './consensus';
+import {
+  assignFormationSlotsHungarian,
+  computeAlgebraicConnectivityLambda2,
+  evaluateBatteryEndurance,
+  evaluateCbfBarrierMargins,
+} from './swarmAnalytics';
 import type {
   ConsensusRole,
   DroneState,
   FormationType,
   InjectJammingRequest,
   InjectJammingResponse,
+  SwarmAnalyticsSummary,
   SwarmSimulationRequest,
   SwarmSimulationResponse,
   TelemetryStep,
@@ -320,6 +327,13 @@ export function runSwarmSimulation(
   const n = req.drone_count;
   const droneIds = Array.from({ length: n }, (_, i) => `UAV-${String(i + 1).padStart(2, '0')}`);
   const byzantineIndices = selectByzantineIndices(n, req.byzantine_count);
+  if (req.forced_byzantine_indices && req.forced_byzantine_indices.length > 0) {
+    for (const idx of req.forced_byzantine_indices) {
+      if (idx >= 0 && idx < n) {
+        byzantineIndices.add(idx);
+      }
+    }
+  }
 
   const initCols = Math.ceil(Math.sqrt(n));
   let positions: Tuple3[] = [];
@@ -641,6 +655,49 @@ export function runSwarmSimulation(
   const finalStep = telemetry[telemetry.length - 1];
   const uwbGain = roundTo(finalStep.gps_rmse_cm / Math.max(1.0, finalStep.uwb_slam_rmse_cm), 2);
 
+  // Wave 11 shared analytics: Algebraic Connectivity lambda_2, Hungarian cost, CBF barrier & endurance
+  const idToIdx = new Map<string, number>();
+  for (let i = 0; i < n; i++) idToIdx.set(droneIds[i], i);
+  const healthyEdges: Array<[number, number]> = [];
+  const activeIndices: number[] = [];
+  const activeMap = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    if (!consensusState.quarantined[i]) {
+      activeMap.set(i, activeIndices.length);
+      activeIndices.push(i);
+    }
+  }
+  for (const lk of finalSlam.links) {
+    if (!lk.healthy) continue;
+    const u = idToIdx.get(lk.source_id);
+    const v = idToIdx.get(lk.target_id);
+    if (u === undefined || v === undefined) continue;
+    const au = activeMap.get(u);
+    const av = activeMap.get(v);
+    if (au !== undefined && av !== undefined) {
+      healthyEdges.push([au, av]);
+    }
+  }
+  const graphConn = computeAlgebraicConnectivityLambda2(activeIndices.length, healthyEdges);
+  const hungarianSummary = assignFormationSlotsHungarian(positions, lastTargets);
+  const cbfSummary = evaluateCbfBarrierMargins(positions, velocities, req.safety_radius_m);
+  const hoverEnd = evaluateBatteryEndurance(0.0, finalStep.avg_battery_pct, finalJam);
+  const cruiseEnd = evaluateBatteryEndurance(10.0, finalStep.avg_battery_pct, finalJam);
+
+  const analytics: SwarmAnalyticsSummary = {
+    algebraic_connectivity_lambda2: graphConn.lambda2,
+    mesh_connected: graphConn.connected,
+    avg_uwb_degree: graphConn.avg_degree,
+    hungarian_total_cost_m: hungarianSummary.hungarian_total_cost_m,
+    naive_assignment_cost_m: hungarianSummary.naive_total_cost_m,
+    hungarian_savings_pct: hungarianSummary.savings_pct,
+    cbf_min_barrier_h: cbfSummary.min_barrier_h,
+    cbf_safe_pairs_pct: cbfSummary.safe_pairs_pct,
+    hover_endurance_min: hoverEnd.endurance_min,
+    cruise_endurance_min: cruiseEnd.endurance_min,
+    cruise_range_km: cruiseEnd.range_km,
+  };
+
   return {
     engine_version: ENGINE_VERSION,
     formation: req.formation,
@@ -658,6 +715,7 @@ export function runSwarmSimulation(
     uwb_improvement_ratio: uwbGain,
     avg_battery_pct: roundTo(finalStep.avg_battery_pct, 2),
     fleet_endurance_min: roundTo(finalStep.min_endurance_min, 1),
+    analytics,
     uwb_covariance: finalSlam.covariance,
     consensus: consensusSummary,
     drones: droneStates,

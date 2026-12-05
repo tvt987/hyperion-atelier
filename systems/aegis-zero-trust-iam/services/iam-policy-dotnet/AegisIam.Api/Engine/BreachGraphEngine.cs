@@ -305,4 +305,16 @@ public sealed class BreachGraphEngine(ZanzibarRebacEngine rebacEngine)
             "partial-rbac" => "partial-rbac",
             _ => "zero-trust-spiffe-rebac",
         };
+
+    public static double ComputeBlastGraphRiskScore(ModeBlastMetrics metrics)
+    {
+        ArgumentNullException.ThrowIfNull(metrics);
+        var assetRatio = metrics.TotalInfrastructureAssets > 0
+            ? (double)metrics.ReachableAssets / metrics.TotalInfrastructureAssets
+            : 0.0;
+        var crownRatio = metrics.TotalCrownJewels > 0
+            ? (double)metrics.ReachableCrownJewels / metrics.TotalCrownJewels
+            : 0.0;
+        return Math.Round(((assetRatio * 0.45) + (crownRatio * 0.55)) * 100.0, 1, MidpointRounding.AwayFromZero);
+    }
 }

@@ -24,7 +24,7 @@ public sealed class EtcsApiIntegrationTests : IClassFixture<WebApplicationFactor
         Assert.NotNull(body);
         Assert.Equal("healthy", body.Status);
         Assert.Equal("atlas-rail-etcs-api", body.Service);
-        Assert.Equal("3.0.0", body.Version);
+        Assert.Equal("4.0.0", body.Version);
         Assert.Equal(4, body.FleetCount);
         Assert.Equal(5, body.CorridorStations);
         Assert.Contains("SUBSET-026", body.EtcsBaseline);

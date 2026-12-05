@@ -80,6 +80,7 @@ export interface AnalyzeEegParams {
   noise_level?: number;
   line_noise_uv?: number;
   seed?: number;
+  artifact_channels?: ReadonlyArray<string>;
 }
 
 export interface AnalyzeEegResult {
@@ -781,6 +782,7 @@ export function analyzeEeg(params: AnalyzeEegParams = {}): AnalyzeEegResult {
   const noiseLevel = params.noise_level ?? 0.35;
   const lineNoiseUv = params.line_noise_uv ?? 12.0;
   const seed = params.seed ?? 42;
+  const artifactSet = new Set(params.artifact_channels ?? []);
 
   const nSamples = Math.round(samplingRateHz * durationSec);
   const nperseg = samplingRateHz >= 256 ? 256 : 128;
@@ -793,13 +795,16 @@ export function analyzeEeg(params: AnalyzeEegParams = {}): AnalyzeEegResult {
   const filtSignals8: Record<string, number[]> = {};
 
   for (const el of MONTAGE_64) {
+    const hasArtifact = artifactSet.has(el.name);
+    const chNoise = noiseLevel + (hasArtifact ? 0.95 : 0.0);
+    const chLine = lineNoiseUv + (hasArtifact ? 38.0 : 0.0);
     const { samples: raw, erdPct, p300Uv } = synthesizeChannelSignal(
       el,
       mentalState,
       samplingRateHz,
       nSamples,
-      noiseLevel,
-      lineNoiseUv,
+      chNoise,
+      chLine,
       notchHz,
       seed,
     );
@@ -824,7 +829,7 @@ export function analyzeEeg(params: AnalyzeEegParams = {}): AnalyzeEegResult {
     let sqSum = 0.0;
     for (let i = 0; i < proc.length; i += 1) sqSum += proc[i] * proc[i];
     const rms = Math.sqrt(sqSum / Math.max(1, proc.length));
-    const imp = channelImpedanceKohm(el, seed);
+    const imp = roundTo(channelImpedanceKohm(el, seed) + (hasArtifact ? 16.5 : 0.0), 2);
 
     let act = 0.0;
     if (mentalState === "p300_target") {
@@ -1584,4 +1589,465 @@ export function formatEventsTsv(events: ReadonlyArray<BidsEventRow>): string {
   const header = "onset\tduration\ttrial_type\tvalue";
   const rows = events.map((e) => `${e.onset_sec}\t${e.duration_sec}\t${e.trial_type}\t${e.value}`);
   return [header, ...rows].join("\n");
+}
+
+// ---------- Wave 11 Clinical Neuro-BCI Extensions (1:1 Parity w/ Python) ----------
+
+export interface ButterworthPoint {
+  freq_hz: number;
+  magnitude_linear: number;
+  single_pass_db: number;
+  zero_phase_db: number;
+  zero_phase_group_delay_samples: number;
+}
+
+export interface ButterworthParams {
+  low_hz?: number;
+  high_hz?: number;
+  sampling_rate_hz?: number;
+  notch_hz?: number | null;
+  eval_freqs_hz?: ReadonlyArray<number>;
+}
+
+export interface ButterworthResult {
+  order: number;
+  sampling_rate_hz: number;
+  low_hz: number;
+  high_hz: number;
+  notch_hz: number | null;
+  center_freq_hz: number;
+  center_gain_db: number;
+  cutoff_low_single_db: number;
+  cutoff_high_single_db: number;
+  cutoff_low_zero_phase_db: number;
+  cutoff_high_zero_phase_db: number;
+  notch_rejection_db: number;
+  response_curve: ButterworthPoint[];
+}
+
+export interface KalmanCursorParams {
+  target_angle_deg?: number;
+  target_radius_mm?: number;
+  steps?: number;
+  dt_sec?: number;
+  noise_level?: number;
+  seed?: number;
+}
+
+export interface KalmanTrajectoryStep {
+  t_sec: number;
+  true_x: number;
+  true_y: number;
+  decoded_x: number;
+  decoded_y: number;
+  vx: number;
+  vy: number;
+  gain_vel: number;
+}
+
+export interface KalmanCursorResult {
+  target_angle_deg: number;
+  target_x_mm: number;
+  target_y_mm: number;
+  steps: number;
+  dt_sec: number;
+  steady_state_gain_pos: number;
+  steady_state_gain_vel: number;
+  trace_covariance_p: number;
+  trajectory_mse_mm2: number;
+  raw_obs_mse_mm2: number;
+  mse_reduction_pct: number;
+  velocity_r2: number;
+  endpoint_error_mm: number;
+  target_acquired: boolean;
+  trajectory: KalmanTrajectoryStep[];
+}
+
+export interface SpikeSortingParams {
+  mental_state?: MentalState;
+  noise_level?: number;
+  thread_count?: number;
+  sites_per_thread?: number;
+  seed?: number;
+}
+
+export interface SpikePcaPoint {
+  pc1: number;
+  pc2: number;
+}
+
+export interface SortedUnitTelemetry {
+  unit_id: string;
+  cell_class: string;
+  peak_to_peak_uv: number;
+  trough_uv: number;
+  snr_db: number;
+  firing_rate_hz: number;
+  isi_violation_pct: number;
+  isolation_distance: number;
+  mean_waveform_uv: number[];
+  pca_points: SpikePcaPoint[];
+}
+
+export interface SpikeSortingResult {
+  mental_state: MentalState;
+  sampling_rate_hz: number;
+  thread_count: number;
+  sites_per_thread: number;
+  total_sites: number;
+  active_yield_pct: number;
+  noise_sigma_mad_uv: number;
+  detection_threshold_uv: number;
+  mean_snr_db: number;
+  sorted_units_count: number;
+  population_accuracy: number;
+  population_itr_bits_per_min: number;
+  waveform_time_ms: number[];
+  units: SortedUnitTelemetry[];
+}
+
+export const DEFAULT_BUTTERWORTH_FREQS_HZ: ReadonlyArray<number> = [
+  0.5, 2.0, 4.0, 8.0, 10.0, 12.0, 16.0, 20.0, 30.0, 40.0, 50.0, 60.0, 80.0,
+];
+
+function evalBiquadMagSq(coeffs: BiquadCoeffs, freqHz: number, fs: number): number {
+  const [b0, b1, b2, a1, a2] = coeffs;
+  const w = (TWO_PI * freqHz) / fs;
+  const c1 = Math.cos(w);
+  const s1 = Math.sin(w);
+  const c2 = Math.cos(2.0 * w);
+  const s2 = Math.sin(2.0 * w);
+  const numRe = b0 + b1 * c1 + b2 * c2;
+  const numIm = -(b1 * s1 + b2 * s2);
+  const denRe = 1.0 + a1 * c1 + a2 * c2;
+  const denIm = -(a1 * s1 + a2 * s2);
+  const numMag2 = numRe * numRe + numIm * numIm;
+  const denMag2 = Math.max(denRe * denRe + denIm * denIm, 1e-18);
+  return numMag2 / denMag2;
+}
+
+export function butterworthBandpassResponse(params: ButterworthParams = {}): ButterworthResult {
+  const lowHz = params.low_hz ?? 8.0;
+  const highHz = params.high_hz ?? 30.0;
+  const fs = params.sampling_rate_hz ?? 256.0;
+  const notchHz = params.notch_hz === undefined ? 50.0 : params.notch_hz;
+  const evalFreqs = params.eval_freqs_hz ?? DEFAULT_BUTTERWORTH_FREQS_HZ;
+
+  const qButter = 0.7071067811865476;
+  const hp = biquadCoeffs("highpass", lowHz, fs, qButter);
+  const lp = biquadCoeffs("lowpass", highHz, fs, qButter);
+  const nt = notchHz !== null && notchHz > 0 ? biquadCoeffs("notch", notchHz, fs, 6.0) : null;
+
+  const evalPoint = (f: number): ButterworthPoint => {
+    let mag2 = evalBiquadMagSq(hp, f, fs) * evalBiquadMagSq(lp, f, fs);
+    if (nt !== null) {
+      mag2 *= evalBiquadMagSq(nt, f, fs);
+    }
+    const mag = Math.sqrt(Math.max(mag2, 1e-18));
+    const singleDb = 20.0 * Math.log10(Math.max(mag, 1e-9));
+    const zeroPhaseDb = 2.0 * singleDb;
+    return {
+      freq_hz: roundTo(f, 3),
+      magnitude_linear: roundTo(mag, 6),
+      single_pass_db: roundTo(singleDb, 4),
+      zero_phase_db: roundTo(zeroPhaseDb, 4),
+      zero_phase_group_delay_samples: 0.0,
+    };
+  };
+
+  const points = evalFreqs.map((f) => evalPoint(f));
+  const lowPt = evalPoint(lowHz);
+  const highPt = evalPoint(highHz);
+  const midF = Math.sqrt(lowHz * highHz);
+  const midPt = evalPoint(midF);
+  const notchRejDb =
+    notchHz !== null && notchHz > 0 ? roundTo(Math.max(0.0, -evalPoint(notchHz).zero_phase_db), 4) : 0.0;
+
+  return {
+    order: 2,
+    sampling_rate_hz: fs,
+    low_hz: lowHz,
+    high_hz: highHz,
+    notch_hz: notchHz,
+    center_freq_hz: roundTo(midF, 4),
+    center_gain_db: midPt.single_pass_db,
+    cutoff_low_single_db: lowPt.single_pass_db,
+    cutoff_high_single_db: highPt.single_pass_db,
+    cutoff_low_zero_phase_db: lowPt.zero_phase_db,
+    cutoff_high_zero_phase_db: highPt.zero_phase_db,
+    notch_rejection_db: notchRejDb,
+    response_curve: points,
+  };
+}
+
+export function decodeKalmanCursor(params: KalmanCursorParams = {}): KalmanCursorResult {
+  const targetAngleDeg = params.target_angle_deg ?? 45.0;
+  const targetRadiusMm = params.target_radius_mm ?? 80.0;
+  const steps = params.steps ?? 40;
+  const dtSec = params.dt_sec ?? 0.05;
+  const noiseLevel = params.noise_level ?? 0.35;
+  const seed = params.seed ?? 2026;
+
+  const rng = mulberry32((seed * 7331 + Math.round(targetAngleDeg * 17) + steps * 31) >>> 0);
+  const rad = (targetAngleDeg * Math.PI) / 180.0;
+  const tx = targetRadiusMm * Math.cos(rad);
+  const ty = targetRadiusMm * Math.sin(rad);
+
+  const alphaV = 0.96;
+  const wP = 1.2;
+  const wV = 210.0;
+
+  const sigmaPos = 14.0 * (0.45 + noiseLevel);
+  const sigmaVel = 46.0 * (0.45 + noiseLevel);
+  const qP = sigmaPos * sigmaPos;
+  const qV = sigmaVel * sigmaVel;
+
+  let pxEst = 0.0;
+  let pyEst = 0.0;
+  let vxEst = 0.0;
+  let vyEst = 0.0;
+  let p00 = 16.0;
+  let p01 = 0.0;
+  let p11 = 400.0;
+
+  let mseKalmanSum = 0.0;
+  let mseRawSum = 0.0;
+
+  const trueVxList: number[] = [];
+  const trueVyList: number[] = [];
+  const decVxList: number[] = [];
+  const decVyList: number[] = [];
+  const trajectory: KalmanTrajectoryStep[] = [];
+
+  let gainPosFinal = 0.0;
+  let gainVelFinal = 0.0;
+  const totalDur = Math.max(dtSec * steps, 1e-6);
+
+  for (let k = 1; k <= steps; k += 1) {
+    const tau = k / steps;
+    const s = 10.0 * Math.pow(tau, 3) - 15.0 * Math.pow(tau, 4) + 6.0 * Math.pow(tau, 5);
+    const dsDt = (30.0 * Math.pow(tau, 2) - 60.0 * Math.pow(tau, 3) + 30.0 * Math.pow(tau, 4)) / totalDur;
+
+    const trueX = tx * s;
+    const trueY = ty * s;
+    const trueVx = tx * dsDt;
+    const trueVy = ty * dsDt;
+
+    const obsX = trueX + gaussianSample(rng) * sigmaPos;
+    const obsY = trueY + gaussianSample(rng) * sigmaPos;
+    const obsVx = trueVx + gaussianSample(rng) * sigmaVel;
+    const obsVy = trueVy + gaussianSample(rng) * sigmaVel;
+
+    const pxPred = pxEst + dtSec * vxEst;
+    const pyPred = pyEst + dtSec * vyEst;
+    const vxPred = alphaV * vxEst;
+    const vyPred = alphaV * vyEst;
+
+    const pp00 = p00 + 2.0 * dtSec * p01 + dtSec * dtSec * p11 + wP;
+    const pp01 = alphaV * (p01 + dtSec * p11);
+    const pp11 = alphaV * alphaV * p11 + wV;
+
+    const s00 = pp00 + qP;
+    const s01 = pp01;
+    const s11 = pp11 + qV;
+    const det = Math.max(s00 * s11 - s01 * s01, 1e-12);
+    const inv00 = s11 / det;
+    const inv01 = -s01 / det;
+    const inv11 = s00 / det;
+
+    const k00 = pp00 * inv00 + pp01 * inv01;
+    const k01 = pp00 * inv01 + pp01 * inv11;
+    const k10 = pp01 * inv00 + pp11 * inv01;
+    const k11 = pp01 * inv01 + pp11 * inv11;
+
+    gainPosFinal = k00;
+    gainVelFinal = k11;
+
+    const exP = obsX - pxPred;
+    const exV = obsVx - vxPred;
+    const eyP = obsY - pyPred;
+    const eyV = obsVy - vyPred;
+
+    pxEst = pxPred + k00 * exP + k01 * exV;
+    vxEst = vxPred + k10 * exP + k11 * exV;
+    pyEst = pyPred + k00 * eyP + k01 * eyV;
+    vyEst = vyPred + k10 * eyP + k11 * eyV;
+
+    const n00 = (1.0 - k00) * pp00 - k01 * pp01;
+    const n01 = (1.0 - k00) * pp01 - k01 * pp11;
+    const n11 = -k10 * pp01 + (1.0 - k11) * pp11;
+    p00 = n00;
+    p01 = n01;
+    p11 = n11;
+
+    const errK = Math.pow(pxEst - trueX, 2) + Math.pow(pyEst - trueY, 2);
+    const errR = Math.pow(obsX - trueX, 2) + Math.pow(obsY - trueY, 2);
+    mseKalmanSum += errK;
+    mseRawSum += errR;
+
+    trueVxList.push(trueVx);
+    trueVyList.push(trueVy);
+    decVxList.push(vxEst);
+    decVyList.push(vyEst);
+
+    trajectory.push({
+      t_sec: roundTo(k * dtSec, 3),
+      true_x: roundTo(trueX, 3),
+      true_y: roundTo(trueY, 3),
+      decoded_x: roundTo(pxEst, 3),
+      decoded_y: roundTo(pyEst, 3),
+      vx: roundTo(vxEst, 3),
+      vy: roundTo(vyEst, 3),
+      gain_vel: roundTo(gainVelFinal, 5),
+    });
+  }
+
+  const trajMse = mseKalmanSum / Math.max(1, steps);
+  const rawMse = mseRawSum / Math.max(1, steps);
+  const mseRed = Math.max(0.0, ((rawMse - trajMse) / Math.max(rawMse, 1e-9)) * 100.0);
+
+  const meanTvx = trueVxList.reduce((a, b) => a + b, 0) / trueVxList.length;
+  const meanTvy = trueVyList.reduce((a, b) => a + b, 0) / trueVyList.length;
+  let ssTot = 0.0;
+  let ssRes = 0.0;
+  for (let i = 0; i < trueVxList.length; i += 1) {
+    ssTot += Math.pow(trueVxList[i] - meanTvx, 2) + Math.pow(trueVyList[i] - meanTvy, 2);
+    ssRes += Math.pow(decVxList[i] - trueVxList[i], 2) + Math.pow(decVyList[i] - trueVyList[i], 2);
+  }
+  const velR2 = Math.max(0.0, 1.0 - ssRes / Math.max(ssTot, 1e-9));
+
+  const endpointErr = Math.hypot(pxEst - tx, pyEst - ty);
+  const traceP = 2.0 * (p00 + p11);
+
+  return {
+    target_angle_deg: roundTo(targetAngleDeg, 2),
+    target_x_mm: roundTo(tx, 3),
+    target_y_mm: roundTo(ty, 3),
+    steps,
+    dt_sec: dtSec,
+    steady_state_gain_pos: roundTo(gainPosFinal, 5),
+    steady_state_gain_vel: roundTo(gainVelFinal, 5),
+    trace_covariance_p: roundTo(traceP, 4),
+    trajectory_mse_mm2: roundTo(trajMse, 4),
+    raw_obs_mse_mm2: roundTo(rawMse, 4),
+    mse_reduction_pct: roundTo(mseRed, 2),
+    velocity_r2: roundTo(velR2, 4),
+    endpoint_error_mm: roundTo(endpointErr, 3),
+    target_acquired: endpointErr < 18.0,
+    trajectory,
+  };
+}
+
+export function analyzeSpikeSorting(params: SpikeSortingParams = {}): SpikeSortingResult {
+  const mentalState: MentalState = params.mental_state ?? "left_hand";
+  const noiseLevel = params.noise_level ?? 0.35;
+  const threadCount = params.thread_count ?? 64;
+  const sitesPerThread = params.sites_per_thread ?? 16;
+  const seed = params.seed ?? 1024;
+
+  const rng = mulberry32((seed * 2053 + threadCount * 41 + sitesPerThread * 17) >>> 0);
+  const fsHz = 20000;
+  const nPts = 48;
+  const dtMs = 1000.0 / fsHz;
+
+  const bgSamples: number[] = [];
+  for (let i = 0; i < 256; i += 1) {
+    bgSamples.push(Math.abs(gaussianSample(rng) * (6.2 * (0.45 + noiseLevel))));
+  }
+  bgSamples.sort((a, b) => a - b);
+  const medianAbs = 0.5 * (bgSamples[127] + bgSamples[128]);
+  const sigmaMad = Math.max(medianAbs / 0.6745, 0.5);
+  const thresholdUv = roundTo(-4.0 * sigmaMad, 3);
+
+  const rateScaleMap: Record<MentalState, readonly [number, number, number]> = {
+    left_hand: [1.42, 1.15, 0.96],
+    right_hand: [1.38, 1.12, 0.98],
+    p300_target: [1.05, 1.24, 1.18],
+    focus_gamma: [1.22, 1.56, 1.04],
+    rest: [0.76, 0.82, 0.92],
+  };
+  const rateScale = rateScaleMap[mentalState];
+
+  const specs: ReadonlyArray<
+    readonly [string, string, number, number, number, number, number, number, number, number, number]
+  > = [
+    ["Unit-1", "Layer-V Pyramidal (RS)", -96.0, 0.72, 0.14, 38.0, 1.28, 0.24, 24.5 * rateScale[0], 0.28, 28.4],
+    ["Unit-2", "Fast-Spiking Interneuron (FS)", -72.0, 0.64, 0.1, 48.0, 1.02, 0.16, 36.2 * rateScale[1], 0.42, 21.8],
+    ["Unit-3", "Bursting Sensorimotor (IB)", -54.0, 0.86, 0.18, 25.0, 1.48, 0.28, 14.8 * rateScale[2], 0.61, 16.5],
+  ];
+
+  const timeMs = Array.from({ length: nPts }, (_, i) => roundTo(i * dtMs, 3));
+  const unitsOut: SortedUnitTelemetry[] = [];
+  let snrSum = 0.0;
+  const cxArr = [-1.8, 0.4, 1.9];
+  const cyArr = [1.4, -1.5, 0.6];
+
+  specs.forEach(
+    ([uid, label, negAmp, tNeg, wNeg, posAmp, tPos, wPos, baseRate, baseIsi, baseIso], uIdx) => {
+      const waveform: number[] = [];
+      let minV = 1e9;
+      let maxV = -1e9;
+      for (let i = 0; i < nPts; i += 1) {
+        const t = i * dtMs;
+        const depol = negAmp * Math.exp(-Math.pow(t - tNeg, 2) / (2.0 * wNeg * wNeg));
+        const repol = posAmp * Math.exp(-Math.pow(t - tPos, 2) / (2.0 * wPos * wPos));
+        const preBump = 8.0 * Math.exp(-Math.pow(t - (tNeg - 0.22), 2) / (2.0 * 0.09 * 0.09));
+        const v = preBump + depol + repol + gaussianSample(rng) * (sigmaMad * 0.14);
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+        waveform.push(roundTo(v, 3));
+      }
+
+      const p2p = maxV - minV;
+      const snrDb = 20.0 * Math.log10(Math.max(p2p, 0.1) / (2.0 * sigmaMad));
+      snrSum += snrDb;
+      const isoDist = Math.max(4.0, baseIso / (0.65 + noiseLevel));
+      const isiViol = Math.min(4.9, baseIsi * (0.65 + noiseLevel));
+
+      const spread = 0.22 + 0.18 * noiseLevel;
+      const pcaPts: SpikePcaPoint[] = [];
+      for (let p = 0; p < 12; p += 1) {
+        pcaPts.push({
+          pc1: roundTo(cxArr[uIdx] + gaussianSample(rng) * spread, 3),
+          pc2: roundTo(cyArr[uIdx] + gaussianSample(rng) * spread, 3),
+        });
+      }
+
+      unitsOut.push({
+        unit_id: uid,
+        cell_class: label,
+        peak_to_peak_uv: roundTo(p2p, 3),
+        trough_uv: roundTo(minV, 3),
+        snr_db: roundTo(snrDb, 3),
+        firing_rate_hz: roundTo(baseRate, 2),
+        isi_violation_pct: roundTo(isiViol, 3),
+        isolation_distance: roundTo(isoDist, 2),
+        mean_waveform_uv: waveform,
+        pca_points: pcaPts,
+      });
+    },
+  );
+
+  const totalSites = threadCount * sitesPerThread;
+  const meanSnrDb = snrSum / unitsOut.length;
+  const yieldPct = Math.min(98.5, Math.max(58.0, 94.2 - noiseLevel * 14.5));
+  const popAcc = Math.min(0.992, Math.max(0.55, 0.978 - 0.12 * noiseLevel));
+  const popItr = computeWolpawItr(8, popAcc, 1.5);
+
+  return {
+    mental_state: mentalState,
+    sampling_rate_hz: fsHz,
+    thread_count: threadCount,
+    sites_per_thread: sitesPerThread,
+    total_sites: totalSites,
+    active_yield_pct: roundTo(yieldPct, 2),
+    noise_sigma_mad_uv: roundTo(sigmaMad, 4),
+    detection_threshold_uv: thresholdUv,
+    mean_snr_db: roundTo(meanSnrDb, 3),
+    sorted_units_count: unitsOut.length,
+    population_accuracy: roundTo(popAcc, 4),
+    population_itr_bits_per_min: popItr,
+    waveform_time_ms: timeMs,
+    units: unitsOut,
+  };
 }

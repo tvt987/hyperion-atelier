@@ -52,12 +52,15 @@ describe('OWASP Security, Strict CSP & Zero-SAST Compliance', () => {
     expect(html).not.toContain('fonts.googleapis.com');
   });
 
-  it('configures Vite base path to /quake-seismic-twin/ and manualChunks splitting', () => {
+  it('configures Vite relative base path ./ and manualChunks splitting with Windows normalization', () => {
     const viteCfg = fs.readFileSync(path.join(WEB_ROOT, 'vite.config.ts'), 'utf-8');
-    expect(viteCfg).toContain("base: '/quake-seismic-twin/'");
+    expect(viteCfg).toContain("base: './'");
     expect(viteCfg).toContain('manualChunks');
     expect(viteCfg).toContain('three-vendor');
     expect(viteCfg).toContain('react-vendor');
+    expect(viteCfg).toContain('graphics-aaa');
+    expect(viteCfg).toContain('workbench-deep');
+    expect(viteCfg).toContain("id.replace(/\\\\/g, '/')");
   });
 
   it('contains zero dangerous DOM/JS sinks across all source files', () => {
@@ -79,12 +82,13 @@ describe('OWASP Security, Strict CSP & Zero-SAST Compliance', () => {
     }
   });
 
-  it('uses React.lazy code splitting in App.tsx and replaceChildren in 3D viewport', () => {
+  it('uses React.lazy code splitting in App.tsx and replaceChildren in StageRuntime', () => {
     const appSrc = fs.readFileSync(path.join(SRC_ROOT, 'App.tsx'), 'utf-8');
     const vpSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/Seismic3DViewport.tsx'), 'utf-8');
+    const rtSrc = fs.readFileSync(path.join(SRC_ROOT, 'graphics/studioStageRuntime.ts'), 'utf-8');
     expect(appSrc).toContain('lazy(');
     expect(appSrc).toContain('Suspense');
-    expect(vpSrc).toContain('replaceChildren(');
+    expect(rtSrc).toContain('replaceChildren(');
     expect(vpSrc).toContain('OrbitControls');
   });
 });
@@ -124,14 +128,17 @@ describe('Bilingual EN/VI i18n Parity & Zero-Emoji Discipline', () => {
     expect(css).toContain('#d97706');
   });
 
-  it('defines distinct English and Vietnamese tab labels for all 4 tabs', () => {
-    expect(TRANSLATIONS.en.tabs.fault3d).toBe('01 3D Fault & Wavefront');
-    expect(TRANSLATIONS.en.tabs.seismogram).toBe('02 Seismogram & EEW');
-    expect(TRANSLATIONS.en.tabs.isolation).toBe('03 Base Isolation Twin');
-    expect(TRANSLATIONS.en.tabs.quakeml).toBe('04 QuakeML & Export');
-    expect(TRANSLATIONS.vi.tabs.fault3d).not.toBe(TRANSLATIONS.en.tabs.fault3d);
-    expect(TRANSLATIONS.vi.tabs.seismogram).not.toBe(TRANSLATIONS.en.tabs.seismogram);
-    expect(TRANSLATIONS.vi.tabs.isolation).not.toBe(TRANSLATIONS.en.tabs.isolation);
-    expect(TRANSLATIONS.vi.tabs.quakeml).not.toBe(TRANSLATIONS.en.tabs.quakeml);
+  it('defines distinct English and Vietnamese labels for persistent A3 workbench drawers and sky moods', () => {
+    expect(TRANSLATIONS.en.drawerTabs.eew).toBe('EEW');
+    expect(TRANSLATIONS.en.drawerTabs.lrb).toBe('LRB Lab');
+    expect(TRANSLATIONS.en.drawerTabs.compare).toBe('Compare');
+    expect(TRANSLATIONS.en.drawerTabs.export).toBe('Export');
+    expect(TRANSLATIONS.vi.drawerTabs.eew).not.toBe(TRANSLATIONS.en.drawerTabs.eew);
+    expect(TRANSLATIONS.vi.drawerTabs.lrb).not.toBe(TRANSLATIONS.en.drawerTabs.lrb);
+    expect(TRANSLATIONS.vi.drawerTabs.compare).not.toBe(TRANSLATIONS.en.drawerTabs.compare);
+    expect(TRANSLATIONS.vi.drawerTabs.export).not.toBe(TRANSLATIONS.en.drawerTabs.export);
+    expect(TRANSLATIONS.vi.viewport.skyPresets.coastal).not.toBe(
+      TRANSLATIONS.en.viewport.skyPresets.coastal
+    );
   });
 });

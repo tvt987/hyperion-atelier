@@ -587,3 +587,100 @@ def test_api_export_imas_endpoint():
 def test_api_export_imas_rejects_zero_shot():
     resp = client.post("/api/v1/export-imas", json={"shot_number": 0})
     assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# 9. Shared tests/golden_vectors.json Cross-Language Parity & SplitMix32
+# ---------------------------------------------------------------------------
+
+import json
+from pathlib import Path
+from app.splitmix32 import SplitMix32
+
+_GOLDEN_PATH = Path(__file__).resolve().parents[3] / "tests" / "golden_vectors.json"
+_GOLDEN = json.loads(_GOLDEN_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("row", _GOLDEN["boschHale"])
+def test_golden_bosch_hale_reactivity_parity(row: dict):
+    sv = bosch_hale_dt_reactivity(row["tempKev"])
+    assert math.isclose(sv, row["reactivityM3S"], rel_tol=1e-5)
+
+
+@pytest.mark.parametrize("row", _GOLDEN["lawson"])
+def test_golden_lawson_triple_product_parity(row: dict):
+    q1 = lawson_triple_product_for_q(row["tempKev"], 1.0, row["zEff"])
+    q10 = lawson_triple_product_for_q(row["tempKev"], 10.0, row["zEff"])
+    ign = lawson_triple_product_for_q(row["tempKev"], None, row["zEff"])
+    assert math.isclose(q1, row["q1"], rel_tol=1e-3)
+    assert math.isclose(q10, row["q10"], rel_tol=1e-3)
+    assert math.isclose(ign, row["ignition"], rel_tol=1e-3)
+
+
+@pytest.mark.parametrize("preset_name,expected", list(_GOLDEN["presets"].items()))
+def test_golden_preset_full_physics_parity(preset_name: str, expected: dict):
+    res = simulate_plasma(PlasmaSimulationRequest(preset=ReactorPresetId(preset_name)))
+    assert math.isclose(res.plasma_volume_m3, expected["plasmaVolumeM3"], rel_tol=1e-4)
+    assert math.isclose(res.fusion_power_mw, expected["fusionPowerMw"], rel_tol=1e-4)
+    assert math.isclose(res.alpha_power_mw, expected["alphaPowerMw"], rel_tol=1e-4)
+    assert math.isclose(res.bremsstrahlung_mw, expected["bremsstrahlungMw"], rel_tol=1e-4)
+    assert math.isclose(res.energy_gain_q, expected["energyGainQ"], rel_tol=1e-4)
+    assert res.ignition_regime == expected["ignitionRegime"]
+    assert math.isclose(res.tau_e_ipb98_s, expected["tauEIpb98S"], rel_tol=1e-4)
+    assert math.isclose(res.lawson_triple_product_kev_s_m3, expected["lawsonTripleProductKevSM3"], rel_tol=1e-3)
+    assert math.isclose(res.safety_factor_q95, expected["safetyFactorQ95"], rel_tol=1e-4)
+    assert math.isclose(res.greenwald_limit_1e20, expected["greenwaldLimit1e20"], rel_tol=1e-4)
+    assert math.isclose(res.greenwald_fraction, expected["greenwaldFraction"], rel_tol=1e-4)
+    assert math.isclose(res.normalized_beta_n, expected["normalizedBetaN"], rel_tol=1e-4)
+    assert math.isclose(res.troyon_limit_beta_n, expected["troyonLimitBetaN"], rel_tol=1e-4)
+    assert math.isclose(res.divertor_heat_load_mw_m2, expected["divertorHeatLoadMwM2"], rel_tol=1e-4)
+    assert math.isclose(res.disruption_risk_score, expected["disruptionRiskScore"], rel_tol=1e-4)
+    assert res.mhd_stability_status == expected["mhdStabilityStatus"]
+
+
+@pytest.mark.parametrize("case", _GOLDEN["mitigationCases"])
+def test_golden_mhd_mitigation_and_halo_reduction(case: dict):
+    res = mitigate_disruption(
+        DisruptionMitigationRequest(
+            plasma=PlasmaSimulationRequest(
+                preset=ReactorPresetId(case["preset"]),
+                mitigation_mode=MitigationMode(case["mitigationMode"]),
+            ),
+            mgi_neon_kpa_m3=case["mgiNeonKpaM3"],
+            saddle_coil_current_ka=case["saddleCoilCurrentKa"],
+            response_latency_ms=case["responseLatencyMs"],
+        )
+    )
+    assert math.isclose(res.mitigated_risk_score, case["mitigatedRiskScore"], rel_tol=1e-4)
+    assert math.isclose(res.mitigated_divertor_heat_mw_m2, case["mitigatedDivertorHeatMwM2"], rel_tol=1e-4)
+    assert math.isclose(res.mitigated_halo_force_mn, case["mitigatedHaloForceMn"], rel_tol=1e-4)
+    assert res.vessel_integrity_verdict == case["vesselIntegrityVerdict"]
+    if case["mitigationMode"] in ("MGI_SHATTERED_PELLET", "HYBRID_AI_MGI"):
+        halo_red = (res.unmitigated_halo_force_mn - res.mitigated_halo_force_mn) / res.unmitigated_halo_force_mn
+        heat_red = (res.baseline_divertor_heat_mw_m2 - res.mitigated_divertor_heat_mw_m2) / res.baseline_divertor_heat_mw_m2
+        assert halo_red >= 0.45
+        assert heat_red >= 0.45
+
+
+@pytest.mark.parametrize("row", _GOLDEN["imasChecksums"])
+def test_golden_imas_sha256_checksum_parity(row: dict):
+    ex = export_imas_discharge(
+        ImasExportRequest(
+            shot_number=row["shotNumber"],
+            run_id=row["runId"],
+            plasma=PlasmaSimulationRequest(preset=ReactorPresetId(row["preset"])),
+            mgi_neon_kpa_m3=row["mgiNeonKpaM3"],
+            saddle_coil_current_ka=row["saddleCoilCurrentKa"],
+        )
+    )
+    assert ex.discharge_sha256 == row["dischargeSha256"]
+
+
+def test_golden_splitmix32_cross_runtime_parity():
+    expected = _GOLDEN["splitmix32"]
+    digest = SplitMix32.compute_parity_digest(expected["seed"], expected["count"])
+    assert digest.first5_uint32 == expected["first5_uint32"]
+    assert digest.last5_uint32 == expected["last5_uint32"]
+    assert digest.checksum_xor == expected["checksum_xor"]
+    assert digest.sha256_le_hex == expected["sha256_le_hex"]
+

@@ -49,6 +49,7 @@ class SwarmSimulationRequest(BaseModel):
     uwb_range_m: float = Field(default=46.0, ge=20.0, le=90.0)
     jamming: JammingConfig = Field(default_factory=JammingConfig)
     byzantine_count: int = Field(default=2, ge=0, le=12)
+    forced_byzantine_indices: list[int] = Field(default_factory=list)
     seed: int = Field(default=51042, ge=1, le=2_147_483_647)
 
     @field_validator("byzantine_count")
@@ -183,6 +184,20 @@ class ConsensusSummary(BaseModel):
     events: list[ConsensusEvent]
 
 
+class SwarmAnalyticsSummary(BaseModel):
+    algebraic_connectivity_lambda2: float
+    mesh_connected: bool
+    avg_uwb_degree: float
+    hungarian_total_cost_m: float
+    naive_assignment_cost_m: float
+    hungarian_savings_pct: float
+    cbf_min_barrier_h: float
+    cbf_safe_pairs_pct: float
+    hover_endurance_min: float
+    cruise_endurance_min: float
+    cruise_range_km: float
+
+
 class SwarmSimulationResponse(BaseModel):
     engine_version: str
     formation: FormationType
@@ -200,6 +215,7 @@ class SwarmSimulationResponse(BaseModel):
     uwb_improvement_ratio: float
     avg_battery_pct: float
     fleet_endurance_min: float
+    analytics: SwarmAnalyticsSummary
     uwb_covariance: CovarianceSummary
     consensus: ConsensusSummary
     drones: list[DroneState]

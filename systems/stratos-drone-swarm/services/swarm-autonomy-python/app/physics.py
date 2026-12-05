@@ -4,6 +4,12 @@ import math
 from typing import Sequence
 
 from . import __version__
+from .analytics import (
+    assign_formation_slots_hungarian,
+    compute_algebraic_connectivity_lambda2,
+    evaluate_battery_endurance,
+    evaluate_cbf_barrier_margins,
+)
 from .consensus import build_consensus_summary, init_consensus_state, step_consensus_round
 from .models import (
     DroneState,
@@ -14,6 +20,7 @@ from .models import (
     InjectJammingResponse,
     JammingConfig,
     NavMode,
+    SwarmAnalyticsSummary,
     SwarmSimulationRequest,
     SwarmSimulationResponse,
     TelemetryStep,
@@ -350,6 +357,9 @@ def run_swarm_simulation(req: SwarmSimulationRequest) -> SwarmSimulationResponse
             while idx in byzantine_indices:
                 idx = (idx + 1) % n
             byzantine_indices.add(idx)
+    for forced_idx in req.forced_byzantine_indices:
+        if 0 <= forced_idx < n:
+            byzantine_indices.add(forced_idx)
 
     # Initial launch formation: staggered perimeter approach lattice well above safety radius
     init_cols = math.ceil(math.sqrt(n))
@@ -687,6 +697,44 @@ def run_swarm_simulation(req: SwarmSimulationRequest) -> SwarmSimulationResponse
     final_step = telemetry[-1]
     uwb_gain = round(final_step.gps_rmse_cm / max(1.0, final_step.uwb_slam_rmse_cm), 2)
 
+    id_to_idx = {drone_ids[i]: i for i in range(n)}
+    active_map: dict[int, int] = {}
+    for i in range(n):
+        if not consensus_state.quarantined[i]:
+            active_map[i] = len(active_map)
+    healthy_edges: list[tuple[int, int]] = []
+    for lk in last_links:
+        if not lk.healthy:
+            continue
+        u = id_to_idx.get(lk.source_id)
+        v = id_to_idx.get(lk.target_id)
+        if u is None or v is None:
+            continue
+        au = active_map.get(u)
+        av = active_map.get(v)
+        if au is not None and av is not None:
+            healthy_edges.append((au, av))
+
+    graph_conn = compute_algebraic_connectivity_lambda2(len(active_map), healthy_edges)
+    hungarian_summary = assign_formation_slots_hungarian(positions, last_targets)
+    cbf_summary = evaluate_cbf_barrier_margins(positions, velocities, req.safety_radius_m)
+    hover_end = evaluate_battery_endurance(0.0, final_step.avg_battery_pct, final_jam)
+    cruise_end = evaluate_battery_endurance(10.0, final_step.avg_battery_pct, final_jam)
+
+    analytics = SwarmAnalyticsSummary(
+        algebraic_connectivity_lambda2=graph_conn.lambda2,
+        mesh_connected=graph_conn.connected,
+        avg_uwb_degree=graph_conn.avg_degree,
+        hungarian_total_cost_m=hungarian_summary.hungarian_total_cost_m,
+        naive_assignment_cost_m=hungarian_summary.naive_total_cost_m,
+        hungarian_savings_pct=hungarian_summary.savings_pct,
+        cbf_min_barrier_h=cbf_summary.min_barrier_h,
+        cbf_safe_pairs_pct=cbf_summary.safe_pairs_pct,
+        hover_endurance_min=hover_end.endurance_min,
+        cruise_endurance_min=cruise_end.endurance_min,
+        cruise_range_km=cruise_end.range_km,
+    )
+
     assert last_cov is not None
     return SwarmSimulationResponse(
         engine_version=__version__,
@@ -705,6 +753,7 @@ def run_swarm_simulation(req: SwarmSimulationRequest) -> SwarmSimulationResponse
         uwb_improvement_ratio=uwb_gain,
         avg_battery_pct=round(final_step.avg_battery_pct, 2),
         fleet_endurance_min=round(final_step.min_endurance_min, 1),
+        analytics=analytics,
         uwb_covariance=last_cov,
         consensus=consensus_summary,
         drones=drone_states,

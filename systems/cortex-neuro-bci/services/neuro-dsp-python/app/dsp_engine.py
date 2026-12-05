@@ -539,10 +539,12 @@ def analyze_eeg(
     noise_level: float = 0.35,
     line_noise_uv: float = 12.0,
     seed: int = 42,
+    artifact_channels: Sequence[str] = (),
 ) -> Dict[str, object]:
     """Run full 64-channel EEG DSP pipeline (filtering, Welch PSD, topography & 8-lead strip)."""
     n_samples = int(round(sampling_rate_hz * duration_sec))
     nperseg = 256 if sampling_rate_hz >= 256 else 128
+    artifact_set = set(artifact_channels)
 
     channels_out: List[Dict[str, object]] = []
     waveform_leads: List[Dict[str, object]] = []
@@ -554,13 +556,16 @@ def analyze_eeg(
     filt_signals_8: Dict[str, List[float]] = {}
 
     for el in MONTAGE_64:
+        has_artifact = el.name in artifact_set
+        ch_noise = noise_level + (0.95 if has_artifact else 0.0)
+        ch_line = line_noise_uv + (38.0 if has_artifact else 0.0)
         raw, erd_pct, p300_uv = _synthesize_channel_signal(
             el=el,
             mental_state=mental_state,
             fs=sampling_rate_hz,
             n_samples=n_samples,
-            noise_level=noise_level,
-            line_noise_uv=line_noise_uv,
+            noise_level=ch_noise,
+            line_noise_uv=ch_line,
             notch_hz=notch_hz,
             seed=seed,
         )
@@ -583,7 +588,7 @@ def analyze_eeg(
 
         bp = integrate_bandpowers(freqs, psd_proc)
         rms = math.sqrt(sum(v * v for v in proc) / max(1, len(proc)))
-        imp = _channel_impedance_kohm(el, seed)
+        imp = round(_channel_impedance_kohm(el, seed) + (16.5 if has_artifact else 0.0), 2)
 
         # Normalized cortical activation index [0, 1] for 3D topography color mapping
         if mental_state == "p300_target":
@@ -1188,11 +1193,20 @@ def export_bids_metadata(
         "digital_max": 32767,
         "physical_min_uv": -500.0,
         "physical_max_uv": 500.0,
-        "prefiltering": f"HP:{bandpass_low_hz}Hz LP:{bandpass_high_hz}Hz N:{notch_hz}Hz",
+        "prefiltering": f"HP:{bandpass_low_hz:g}Hz LP:{bandpass_high_hz:g}Hz N:{notch_hz}Hz",
     }
 
+    def _canonicalize(val: object) -> object:
+        if isinstance(val, float) and val.is_integer():
+            return int(val)
+        if isinstance(val, list):
+            return [_canonicalize(item) for item in val]
+        if isinstance(val, dict):
+            return {k: _canonicalize(v) for k, v in val.items()}
+        return val
+
     canonical_payload = json.dumps(
-        {"sidecar": eeg_sidecar, "channels": channels, "events": events, "edf": edf_header},
+        _canonicalize({"sidecar": eeg_sidecar, "channels": channels, "events": events, "edf": edf_header}),
         sort_keys=True,
         separators=(",", ":"),
     )
@@ -1211,4 +1225,370 @@ def export_bids_metadata(
         "good_channel_count": good_count,
         "bad_channel_count": bad_count,
         "sha256_checksum": checksum,
+    }
+
+
+# ---------- Wave 11 Clinical Neuro-BCI Extensions (1:1 Parity w/ TS) ----------
+
+DEFAULT_BUTTERWORTH_FREQS_HZ: Tuple[float, ...] = (
+    0.5,
+    2.0,
+    4.0,
+    8.0,
+    10.0,
+    12.0,
+    16.0,
+    20.0,
+    30.0,
+    40.0,
+    50.0,
+    60.0,
+    80.0,
+)
+
+
+def _eval_biquad_mag_sq(coeffs: Tuple[float, float, float, float, float], freq_hz: float, fs: float) -> float:
+    b0, b1, b2, a1, a2 = coeffs
+    w = TWO_PI * freq_hz / fs
+    c1 = math.cos(w)
+    s1 = math.sin(w)
+    c2 = math.cos(2.0 * w)
+    s2 = math.sin(2.0 * w)
+    num_re = b0 + b1 * c1 + b2 * c2
+    num_im = -(b1 * s1 + b2 * s2)
+    den_re = 1.0 + a1 * c1 + a2 * c2
+    den_im = -(a1 * s1 + a2 * s2)
+    num_mag2 = num_re * num_re + num_im * num_im
+    den_mag2 = max(den_re * den_re + den_im * den_im, 1e-18)
+    return num_mag2 / den_mag2
+
+
+def butterworth_bandpass_response(
+    low_hz: float = 8.0,
+    high_hz: float = 30.0,
+    fs: float = 256.0,
+    notch_hz: float | None = 50.0,
+    eval_freqs_hz: Sequence[float] = DEFAULT_BUTTERWORTH_FREQS_HZ,
+) -> Dict[str, object]:
+    """Exact 2nd-order Butterworth bandpass + optional mains notch IIR frequency response."""
+    q_butter = 0.7071067811865476
+    hp = _biquad_coeffs("highpass", low_hz, fs, q_butter)
+    lp = _biquad_coeffs("lowpass", high_hz, fs, q_butter)
+    nt = _biquad_coeffs("notch", notch_hz, fs, 6.0) if (notch_hz is not None and notch_hz > 0.0) else None
+
+    def _point(f: float) -> Dict[str, float]:
+        mag2 = _eval_biquad_mag_sq(hp, f, fs) * _eval_biquad_mag_sq(lp, f, fs)
+        if nt is not None:
+            mag2 *= _eval_biquad_mag_sq(nt, f, fs)
+        mag = math.sqrt(max(mag2, 1e-18))
+        single_db = 20.0 * math.log10(max(mag, 1e-9))
+        zero_phase_db = 2.0 * single_db
+        return {
+            "freq_hz": round(f, 3),
+            "magnitude_linear": round(mag, 6),
+            "single_pass_db": round(single_db, 4),
+            "zero_phase_db": round(zero_phase_db, 4),
+            "zero_phase_group_delay_samples": 0.0,
+        }
+
+    points = [_point(float(f)) for f in eval_freqs_hz]
+    low_pt = _point(low_hz)
+    high_pt = _point(high_hz)
+    mid_f = math.sqrt(low_hz * high_hz)
+    mid_pt = _point(mid_f)
+    notch_rej_db = round(max(0.0, -_point(notch_hz)["zero_phase_db"]), 4) if (notch_hz is not None and notch_hz > 0.0) else 0.0
+
+    return {
+        "order": 2,
+        "sampling_rate_hz": fs,
+        "low_hz": low_hz,
+        "high_hz": high_hz,
+        "notch_hz": notch_hz,
+        "center_freq_hz": round(mid_f, 4),
+        "center_gain_db": mid_pt["single_pass_db"],
+        "cutoff_low_single_db": low_pt["single_pass_db"],
+        "cutoff_high_single_db": high_pt["single_pass_db"],
+        "cutoff_low_zero_phase_db": low_pt["zero_phase_db"],
+        "cutoff_high_zero_phase_db": high_pt["zero_phase_db"],
+        "notch_rejection_db": notch_rej_db,
+        "response_curve": points,
+    }
+
+
+def decode_kalman_cursor(
+    target_angle_deg: float = 45.0,
+    target_radius_mm: float = 80.0,
+    steps: int = 40,
+    dt_sec: float = 0.05,
+    noise_level: float = 0.35,
+    seed: int = 2026,
+) -> Dict[str, object]:
+    """2D State-Space ReFIT Kalman Neural Velocity Decoder for closed-loop prosthetic cursor control."""
+    rng = mulberry32((seed * 7331 + int(round(target_angle_deg * 17)) + steps * 31) & 0xFFFFFFFF)
+    rad = math.radians(target_angle_deg)
+    tx = target_radius_mm * math.cos(rad)
+    ty = target_radius_mm * math.sin(rad)
+
+    alpha_v = 0.96
+    # Decoupled X and Y 2x2 state-space blocks: [p, v]^T
+    # A2 = [[1, dt], [0, alpha_v]], W2 = diag([1.2, 210.0])
+    w_p = 1.2
+    w_v = 210.0
+
+    # Neural population single-bin observation noise (50 ms bin width)
+    sigma_pos = 14.0 * (0.45 + noise_level)
+    sigma_vel = 46.0 * (0.45 + noise_level)
+    q_p = sigma_pos * sigma_pos
+    q_v = sigma_vel * sigma_vel
+
+    # State [px, py, vx, vy] and symmetric 2x2 block covariance P = [[p00, p01], [p01, p11]]
+    px_est, py_est, vx_est, vy_est = 0.0, 0.0, 0.0, 0.0
+    p00, p01, p11 = 16.0, 0.0, 400.0
+
+    mse_kalman_sum = 0.0
+    mse_raw_sum = 0.0
+
+    true_vx_list: List[float] = []
+    true_vy_list: List[float] = []
+    dec_vx_list: List[float] = []
+    dec_vy_list: List[float] = []
+    trajectory: List[Dict[str, float]] = []
+
+    gain_pos_final = 0.0
+    gain_vel_final = 0.0
+    total_dur = max(dt_sec * steps, 1e-6)
+
+    for k in range(1, steps + 1):
+        tau = k / float(steps)
+        # Minimum-jerk 5th-order human reaching profile s(tau) = 10 tau^3 - 15 tau^4 + 6 tau^5
+        s = 10.0 * (tau ** 3) - 15.0 * (tau ** 4) + 6.0 * (tau ** 5)
+        ds_dt = (30.0 * (tau ** 2) - 60.0 * (tau ** 3) + 30.0 * (tau ** 4)) / total_dur
+
+        true_x = tx * s
+        true_y = ty * s
+        true_vx = tx * ds_dt
+        true_vy = ty * ds_dt
+
+        # Noisy single-bin neural population linear readout (position + velocity)
+        obs_x = true_x + gaussian_sample(rng) * sigma_pos
+        obs_y = true_y + gaussian_sample(rng) * sigma_pos
+        obs_vx = true_vx + gaussian_sample(rng) * sigma_vel
+        obs_vy = true_vy + gaussian_sample(rng) * sigma_vel
+
+        # 1. Kalman Predict (exact 2x2 kinematic block per axis)
+        px_pred = px_est + dt_sec * vx_est
+        py_pred = py_est + dt_sec * vy_est
+        vx_pred = alpha_v * vx_est
+        vy_pred = alpha_v * vy_est
+
+        pp00 = p00 + 2.0 * dt_sec * p01 + dt_sec * dt_sec * p11 + w_p
+        pp01 = alpha_v * (p01 + dt_sec * p11)
+        pp11 = alpha_v * alpha_v * p11 + w_v
+
+        # 2. Innovation Covariance S = P_pred + Q (2x2 analytic inverse)
+        s00 = pp00 + q_p
+        s01 = pp01
+        s11 = pp11 + q_v
+        det = max(s00 * s11 - s01 * s01, 1e-12)
+        inv00 = s11 / det
+        inv01 = -s01 / det
+        inv11 = s00 / det
+
+        # 3. Kalman Gain K = P_pred * S^{-1} (2x2)
+        k00 = pp00 * inv00 + pp01 * inv01
+        k01 = pp00 * inv01 + pp01 * inv11
+        k10 = pp01 * inv00 + pp11 * inv01
+        k11 = pp01 * inv01 + pp11 * inv11
+
+        gain_pos_final = k00
+        gain_vel_final = k11
+
+        # 4. State Update
+        ex_p = obs_x - px_pred
+        ex_v = obs_vx - vx_pred
+        ey_p = obs_y - py_pred
+        ey_v = obs_vy - vy_pred
+
+        px_est = px_pred + k00 * ex_p + k01 * ex_v
+        vx_est = vx_pred + k10 * ex_p + k11 * ex_v
+        py_est = py_pred + k00 * ey_p + k01 * ey_v
+        vy_est = vy_pred + k10 * ey_p + k11 * ey_v
+
+        # 5. Covariance Update: P = (I - K) P_pred
+        n00 = (1.0 - k00) * pp00 - k01 * pp01
+        n01 = (1.0 - k00) * pp01 - k01 * pp11
+        n11 = -k10 * pp01 + (1.0 - k11) * pp11
+        p00, p01, p11 = n00, n01, n11
+
+        err_k = (px_est - true_x) ** 2 + (py_est - true_y) ** 2
+        err_r = (obs_x - true_x) ** 2 + (obs_y - true_y) ** 2
+        mse_kalman_sum += err_k
+        mse_raw_sum += err_r
+
+        true_vx_list.append(true_vx)
+        true_vy_list.append(true_vy)
+        dec_vx_list.append(vx_est)
+        dec_vy_list.append(vy_est)
+
+        trajectory.append(
+            {
+                "t_sec": round(k * dt_sec, 3),
+                "true_x": round(true_x, 3),
+                "true_y": round(true_y, 3),
+                "decoded_x": round(px_est, 3),
+                "decoded_y": round(py_est, 3),
+                "vx": round(vx_est, 3),
+                "vy": round(vy_est, 3),
+                "gain_vel": round(gain_vel_final, 5),
+            }
+        )
+
+    traj_mse = mse_kalman_sum / max(1, steps)
+    raw_mse = mse_raw_sum / max(1, steps)
+    mse_red = max(0.0, ((raw_mse - traj_mse) / max(raw_mse, 1e-9)) * 100.0)
+
+    # Compute 2D velocity R^2
+    mean_tvx = sum(true_vx_list) / len(true_vx_list)
+    mean_tvy = sum(true_vy_list) / len(true_vy_list)
+    ss_tot = sum(
+        (vx - mean_tvx) ** 2 + (vy - mean_tvy) ** 2 for vx, vy in zip(true_vx_list, true_vy_list)
+    )
+    ss_res = sum(
+        (dx - vx) ** 2 + (dy - vy) ** 2
+        for dx, dy, vx, vy in zip(dec_vx_list, dec_vy_list, true_vx_list, true_vy_list)
+    )
+    vel_r2 = max(0.0, 1.0 - ss_res / max(ss_tot, 1e-9))
+
+    endpoint_err = math.hypot(px_est - tx, py_est - ty)
+    trace_p = 2.0 * (p00 + p11)
+
+    return {
+        "target_angle_deg": round(target_angle_deg, 2),
+        "target_x_mm": round(tx, 3),
+        "target_y_mm": round(ty, 3),
+        "steps": steps,
+        "dt_sec": dt_sec,
+        "steady_state_gain_pos": round(gain_pos_final, 5),
+        "steady_state_gain_vel": round(gain_vel_final, 5),
+        "trace_covariance_p": round(trace_p, 4),
+        "trajectory_mse_mm2": round(traj_mse, 4),
+        "raw_obs_mse_mm2": round(raw_mse, 4),
+        "mse_reduction_pct": round(mse_red, 2),
+        "velocity_r2": round(vel_r2, 4),
+        "endpoint_error_mm": round(endpoint_err, 3),
+        "target_acquired": endpoint_err < 18.0,
+        "trajectory": trajectory,
+    }
+
+
+def analyze_spike_sorting(
+    mental_state: str = "left_hand",
+    noise_level: float = 0.35,
+    thread_count: int = 64,
+    sites_per_thread: int = 16,
+    seed: int = 1024,
+) -> Dict[str, object]:
+    """Deterministic 1024-ch micro-thread cortical spike sorting, Quiroga MAD SNR & 8-class ITR."""
+    rng = mulberry32((seed * 2053 + thread_count * 41 + sites_per_thread * 17) & 0xFFFFFFFF)
+    fs_hz = 20000
+    n_pts = 48  # 2.4 ms extracellular action potential window
+    dt_ms = 1000.0 / fs_hz
+
+    # Synthesize background noise floor samples and compute exact Quiroga MAD sigma
+    bg_samples = [abs(gaussian_sample(rng) * (6.2 * (0.45 + noise_level))) for _ in range(256)]
+    bg_sorted = sorted(bg_samples)
+    median_abs = 0.5 * (bg_sorted[127] + bg_sorted[128])
+    sigma_mad = max(median_abs / 0.6745, 0.5)
+    threshold_uv = round(-4.0 * sigma_mad, 3)
+
+    # State-modulated cortical firing rates across 3 sorted single-unit classes
+    rate_scale = {
+        "left_hand": (1.42, 1.15, 0.96),
+        "right_hand": (1.38, 1.12, 0.98),
+        "p300_target": (1.05, 1.24, 1.18),
+        "focus_gamma": (1.22, 1.56, 1.04),
+        "rest": (0.76, 0.82, 0.92),
+    }.get(mental_state, (1.0, 1.0, 1.0))
+
+    specs = (
+        ("Unit-1", "Layer-V Pyramidal (RS)", -96.0, 0.72, 0.14, 38.0, 1.28, 0.24, 24.5 * rate_scale[0], 0.28, 28.4),
+        ("Unit-2", "Fast-Spiking Interneuron (FS)", -72.0, 0.64, 0.10, 48.0, 1.02, 0.16, 36.2 * rate_scale[1], 0.42, 21.8),
+        ("Unit-3", "Bursting Sensorimotor (IB)", -54.0, 0.86, 0.18, 25.0, 1.48, 0.28, 14.8 * rate_scale[2], 0.61, 16.5),
+    )
+
+    units_out: List[Dict[str, object]] = []
+    time_ms = [round(i * dt_ms, 3) for i in range(n_pts)]
+    snr_sum = 0.0
+
+    for u_idx, (uid, label, neg_amp, t_neg, w_neg, pos_amp, t_pos, w_pos, base_rate, base_isi, base_iso) in enumerate(specs):
+        waveform: List[float] = []
+        min_v = 1e9
+        max_v = -1e9
+        for i in range(n_pts):
+            t = i * dt_ms
+            depol = neg_amp * math.exp(-((t - t_neg) ** 2) / (2.0 * w_neg * w_neg))
+            repol = pos_amp * math.exp(-((t - t_pos) ** 2) / (2.0 * w_pos * w_pos))
+            pre_bump = 8.0 * math.exp(-((t - (t_neg - 0.22)) ** 2) / (2.0 * 0.09 * 0.09))
+            v = pre_bump + depol + repol + gaussian_sample(rng) * (sigma_mad * 0.14)
+            if v < min_v:
+                min_v = v
+            if v > max_v:
+                max_v = v
+            waveform.append(round(v, 3))
+
+        p2p = max_v - min_v
+        snr_db = 20.0 * math.log10(max(p2p, 0.1) / (2.0 * sigma_mad))
+        snr_sum += snr_db
+        iso_dist = max(4.0, base_iso / (0.65 + noise_level))
+        isi_viol = min(4.9, base_isi * (0.65 + noise_level))
+
+        # 12 deterministic PCA cluster projections per unit for crisp 2D spike-sorting plot
+        cx = (-1.8, 0.4, 1.9)[u_idx]
+        cy = (1.4, -1.5, 0.6)[u_idx]
+        spread = 0.22 + 0.18 * noise_level
+        pca_pts = [
+            {
+                "pc1": round(cx + gaussian_sample(rng) * spread, 3),
+                "pc2": round(cy + gaussian_sample(rng) * spread, 3),
+            }
+            for _ in range(12)
+        ]
+
+        units_out.append(
+            {
+                "unit_id": uid,
+                "cell_class": label,
+                "peak_to_peak_uv": round(p2p, 3),
+                "trough_uv": round(min_v, 3),
+                "snr_db": round(snr_db, 3),
+                "firing_rate_hz": round(base_rate, 2),
+                "isi_violation_pct": round(isi_viol, 3),
+                "isolation_distance": round(iso_dist, 2),
+                "mean_waveform_uv": waveform,
+                "pca_points": pca_pts,
+            }
+        )
+
+    total_sites = thread_count * sites_per_thread
+    mean_snr_db = snr_sum / len(units_out)
+    yield_pct = min(98.5, max(58.0, 94.2 - noise_level * 14.5))
+    # 8-target high-density intracortical BCI Wolpaw ITR (1.5s reach selection)
+    pop_acc = min(0.992, max(0.55, 0.978 - 0.12 * noise_level))
+    pop_itr = compute_wolpaw_itr(8, pop_acc, 1.5)
+
+    return {
+        "mental_state": mental_state,
+        "sampling_rate_hz": fs_hz,
+        "thread_count": thread_count,
+        "sites_per_thread": sites_per_thread,
+        "total_sites": total_sites,
+        "active_yield_pct": round(yield_pct, 2),
+        "noise_sigma_mad_uv": round(sigma_mad, 4),
+        "detection_threshold_uv": threshold_uv,
+        "mean_snr_db": round(mean_snr_db, 3),
+        "sorted_units_count": len(units_out),
+        "population_accuracy": round(pop_acc, 4),
+        "population_itr_bits_per_min": pop_itr,
+        "waveform_time_ms": time_ms,
+        "units": units_out,
     }

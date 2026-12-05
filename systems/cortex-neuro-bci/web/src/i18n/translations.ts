@@ -11,6 +11,12 @@ export interface Translations {
     decoders: string;
     calibration: string;
   };
+  workbenchTabs: {
+    spectral: string;
+    kalman: string;
+    decoders: string;
+    calibration: string;
+  };
   states: {
     rest: string;
     left_hand: string;
@@ -33,7 +39,11 @@ export interface Translations {
     subtitle: string;
     presetCortex: string;
     presetMotor: string;
+    presetConnectome: string;
+    presetCutaway: string;
     presetTopDown: string;
+    lightingDaylight: string;
+    lightingDarkfield: string;
     legendLow: string;
     legendMid: string;
     legendHigh: string;
@@ -43,6 +53,9 @@ export interface Translations {
     alphaPwr: string;
     impedance: string;
     dragHint: string;
+    injectArtifact: string;
+    clearArtifact: string;
+    artifactActive: string;
     fallbackTitle: string;
     fallbackSubtitle: string;
     playSim: string;
@@ -91,6 +104,25 @@ export interface Translations {
     colStatus: string;
     statusGood: string;
     statusWarning: string;
+  };
+  kalman: {
+    title: string;
+    subtitle: string;
+    targetDirection: string;
+    kalmanGainVel: string;
+    trajectoryMse: string;
+    mseReduction: string;
+    endpointErr: string;
+    targetAcquired: string;
+    targetMissed: string;
+    spikeTitle: string;
+    spikeSubtitle: string;
+    arraySites: string;
+    meanSnr: string;
+    madFloor: string;
+    popItr: string;
+    butterTitle: string;
+    butterSubtitle: string;
   };
   decoders: {
     cspTitle: string;
@@ -142,6 +174,7 @@ export interface Translations {
     downloadJson: string;
     downloadChannels: string;
     downloadEvents: string;
+    printReport: string;
     edfHeaderTitle: string;
     checksumLabel: string;
     eventsTitle: string;
@@ -176,14 +209,20 @@ export interface Translations {
 export const TRANSLATIONS: Record<Lang, Translations> = {
   en: {
     appTitle: "CORTEX NEURO BCI",
-    appSubtitle: "64-Channel EEG DSP, 3D Cortical Topography & P300 Speller",
-    montageBadge: "64-CH 10-10 | 256 Hz",
-    dspOnline: "DSP TWIN READY",
+    appSubtitle: "64-Ch 10-10 EEG, 1024-Ch Cortical Micro-Threads & Kalman Decoder",
+    montageBadge: "64-CH EEG | 1024-TH",
+    dspOnline: "DETERMINISTIC TWIN",
     tabs: {
-      cortical: "01 3D Cortical Map",
-      spectral: "02 Spectral FFT & Channels",
-      decoders: "03 Motor Imagery & P300",
-      calibration: "04 Calibration & Export",
+      cortical: "01 3D Cortex",
+      spectral: "02 Spectral FFT",
+      decoders: "03 CSP & P300",
+      calibration: "04 BIDS Export",
+    },
+    workbenchTabs: {
+      spectral: "Spectral FFT & 64-Ch",
+      kalman: "Kalman & 1024-Ch Spikes",
+      decoders: "Motor CSP & P300",
+      calibration: "Impedance & BIDS",
     },
     states: {
       rest: "Resting Alpha",
@@ -199,24 +238,31 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       peakAlpha: "Peak Alpha",
       corticalMarker: "Cortical Marker",
       impedanceMean: "Mean Impedance",
-      bciThroughput: "CSP / P300 ITR",
-      decoderAccuracy: "Decoder Accuracy",
+      bciThroughput: "BCI Wolpaw ITR",
+      decoderAccuracy: "Decoder Acc",
     },
     viewport: {
-      title: "3D Cortical Scalp Topography",
-      subtitle: "64 International 10-10 Electrodes & Inter-Hemispheric Neural Arcs",
-      presetCortex: "CORTEX",
-      presetMotor: "MOTOR STRIP",
-      presetTopDown: "TOP-DOWN",
-      legendLow: "Baseline (Teal)",
-      legendMid: "Rhythmic (Violet)",
-      legendHigh: "ERD / P300 Burst (Coral)",
+      title: "Zurich 3D Cortical Observatory",
+      subtitle: "Sculpted Gyri/Sulci Cortex, 64-Ch 10-10 Cap & White-Matter Connectome",
+      presetCortex: "HERO",
+      presetMotor: "MOTOR C3/C4",
+      presetConnectome: "X-RAY",
+      presetCutaway: "CUTAWAY",
+      presetTopDown: "TOP 10-10",
+      lightingDaylight: "DAYLIGHT",
+      lightingDarkfield: "DARK-FIELD",
+      legendLow: "Baseline",
+      legendMid: "Rhythmic",
+      legendHigh: "ERD / P300 Peak",
       selectedSensor: "Selected Lead",
       lobe: "Region",
       erd: "Mu ERD",
       alphaPwr: "Alpha Power",
       impedance: "Impedance",
-      dragHint: "Orbit / Scroll to inspect 64-ch cap",
+      dragHint: "Drag orbit · Ctrl+Scroll or +/- zoom · Click lead",
+      injectArtifact: "Inject Hum Fault",
+      clearArtifact: "Clear Lead Fault",
+      artifactActive: "FAULT 50/60Hz",
       fallbackTitle: "2D Cortical Topography Projection (SVG Fallback)",
       fallbackSubtitle: "WebGL unavailable — live 64-channel 10-10 dipole projection active",
       playSim: "PLAY",
@@ -224,16 +270,16 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       fpsLabel: "FRAME TELEMETRY",
     },
     controls: {
-      paradigmConsole: "Acquisition & Paradigm Console",
-      mentalState: "Cortical Mental State",
-      dspFilters: "Zero-Phase DSP Filter Chain",
+      paradigmConsole: "Cortical Acquisition Console",
+      mentalState: "BCI Task Paradigm",
+      dspFilters: "Zero-Phase RBJ Biquad Chain",
       filtersOn: "0.5-45 Hz + Notch ON",
       filtersOff: "Raw Unfiltered EEG",
       notchFreq: "Powerline Notch",
-      bandpassRange: "Bandpass High Cutoff",
-      noiseLevel: "Sensor / EMG Noise",
-      lineNoise: "Mains Hum Injection",
-      activeArcs: "Active Cortical Connectivity Arcs",
+      bandpassRange: "Bandpass High",
+      noiseLevel: "EMG / Thermal Noise",
+      lineNoise: "Mains Hum Level",
+      activeArcs: "White-Matter Tracts",
       arcRoute: "Pathway",
       arcBand: "Band",
       arcStrength: "Coherence",
@@ -252,7 +298,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       notchMarker: "Notch",
       bandBreakdown: "Clinical Bandpower Decomposition",
       channelTableTitle: "64-Channel International 10-10 Telemetry Matrix",
-      channelTableSubtitle: "Per-electrode RMS amplitude, Mu/Beta power, ERD%, and Ag/AgCl impedance",
+      channelTableSubtitle: "Click any lead to inspect or inject 50/60 Hz artifact live in 3D",
       filterAll: "All 64",
       colChannel: "Lead",
       colLobe: "Lobe",
@@ -264,7 +310,26 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       colImpedance: "Z (kOhm)",
       colStatus: "Status",
       statusGood: "GOOD",
-      statusWarning: "CHECK",
+      statusWarning: "FAULT",
+    },
+    kalman: {
+      title: "2D ReFIT-Kalman Prosthetic Cursor Decoder",
+      subtitle: "Closed-loop state-space velocity filter vs raw neural firing integration",
+      targetDirection: "Prosthetic Reach Target",
+      kalmanGainVel: "Kalman Velocity Gain",
+      trajectoryMse: "Kalman Trajectory MSE",
+      mseReduction: "MSE Suppression",
+      endpointErr: "Endpoint Error",
+      targetAcquired: "TARGET LOCKED",
+      targetMissed: "DRIFT",
+      spikeTitle: "1024-Ch Micro-Thread Spike Sorting & SNR",
+      spikeSubtitle: "64 polymer threads x 16 cortical sites · 20 kHz extracellular unit isolation",
+      arraySites: "Active Sites",
+      meanSnr: "Mean Unit SNR",
+      madFloor: "Quiroga MAD Floor",
+      popItr: "8-Target Array ITR",
+      butterTitle: "2nd-Order Butterworth IIR & Zero-Phase Response",
+      butterSubtitle: "Exact bilinear transfer magnitude |H(f)| across clinical passband & notch",
     },
     decoders: {
       cspTitle: "Motor Imagery CSP Decoder (Ramoser 8-Ch)",
@@ -304,18 +369,19 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     },
     calibration: {
       impedanceTitle: "64-Channel Cap Impedance Topography",
-      impedanceSubtitle: "Ag/AgCl wet-gel electrode contact audit (clinical threshold <= 12 kOhm)",
+      impedanceSubtitle: "Ag/AgCl dry-cup electrode contact audit (clinical threshold <= 12 kOhm)",
       goodChannels: "Optimal Leads",
-      warningChannels: "Elevated Impedance",
+      warningChannels: "Fault / Elevated Z",
       referenceScheme: "Reference Montage",
-      bidsTitle: "BIDS v1.9.0 & EDF+ Clinical Metadata Exporter",
-      bidsSubtitle: "Generate interoperable neuroimaging sidecars, TSV tables & SHA-256 digest",
+      bidsTitle: "BIDS v1.9.0, EDF+ & Clinical Sign-Off Export",
+      bidsSubtitle: "Generate interoperable sidecar JSON, TSV tables, SHA-256 & A4 calibration sheet",
       subjectId: "Subject ID",
       sessionId: "Session ID",
       taskName: "BIDS Task Paradigm",
       downloadJson: "Download _eeg.json",
       downloadChannels: "Download _channels.tsv",
       downloadEvents: "Download _events.tsv",
+      printReport: "Print A4 Clinical PDF",
       edfHeaderTitle: "EDF+ Technical Header Summary",
       checksumLabel: "SHA-256 Integrity Digest",
       eventsTitle: "BIDS Stimulus Event Markers",
@@ -333,13 +399,13 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       gamma: "Gamma (30-80 Hz)",
     },
     footer: {
-      engineNote: "Cortex Neuro BCI v3.0 — Deterministic Python FastAPI + TypeScript 1:1 DSP Twin",
-      standardsNote: "International 10-10 Montage | BIDS v1.9.0 | Strict OWASP CSP",
+      engineNote: "Cortex Neuro BCI v4.0 — Deterministic FastAPI + TypeScript 1:1 Clinical Neuro-DSP Twin",
+      standardsNote: "International 10-10 Montage | 1024-Ch Micro-Threads | BIDS v1.9.0 | Strict OWASP CSP",
     },
     shortcuts: {
       title: "Studio Shortcuts",
-      tabs: "Switch Clinical Views",
-      playPause: "Play / Pause Pulses",
+      tabs: "Switch Workbench Lab",
+      playPause: "Play / Pause Waves",
       resetCam: "Reset 3D Camera",
       language: "Toggle EN / VI",
       toggleLegend: "Toggle Legend",
@@ -348,86 +414,99 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
   },
   vi: {
     appTitle: "CORTEX NEURO BCI",
-    appSubtitle: "Xử Lý Tín Hiệu EEG 64 Kênh, Bản Đồ Vỏ Não 3D & Bộ Đánh Vần P300",
-    montageBadge: "64 KÊNH 10-10 | 256 Hz",
-    dspOnline: "BỘ DSP SẴN SÀNG",
+    appSubtitle: "EEG 64 Kênh 10-10, Mảng Vi Sợi 1024 Kênh & Giải Mã Kalman",
+    montageBadge: "64 KÊNH | 1024 VI SỢI",
+    dspOnline: "BỘ SONG SINH DSP",
     tabs: {
-      cortical: "01 Bản Đồ Vỏ Não 3D",
-      spectral: "02 Phổ FFT & 64 Kênh",
-      decoders: "03 Tưởng Tượng Vận Động & P300",
-      calibration: "04 Hiệu Chuẩn & Xuất BIDS",
+      cortical: "01 Vỏ Não 3D",
+      spectral: "02 Phổ FFT",
+      decoders: "03 CSP & P300",
+      calibration: "04 Xuất BIDS",
+    },
+    workbenchTabs: {
+      spectral: "Phổ FFT & 64 Kênh",
+      kalman: "Kalman & Xung 1024 Kênh",
+      decoders: "Vận Động CSP & P300",
+      calibration: "Trở Kháng & BIDS",
     },
     states: {
       rest: "Nghỉ Alpha",
       left_hand: "Tay Trái MI",
       right_hand: "Tay Phải MI",
-      p300_target: "Kích Thích P300",
+      p300_target: "Xung P300",
       focus_gamma: "Tập Trung Gamma",
     },
     kpis: {
-      signalQuality: "Chất Lượng Tín Hiệu",
-      notchRejection: "Khử Nhiễu Lưới Điện",
-      dominantRhythm: "Dải Sóng Chủ Đạo",
+      signalQuality: "Chất Lượng",
+      notchRejection: "Khử Lưới Điện",
+      dominantRhythm: "Sóng Chủ Đạo",
       peakAlpha: "Đỉnh Alpha",
       corticalMarker: "Chỉ Dấu Vỏ Não",
       impedanceMean: "Trở Kháng TB",
-      bciThroughput: "Tốc Độ ITR (CSP/P300)",
-      decoderAccuracy: "Độ Chính Xác Giải Mã",
+      bciThroughput: "Tốc Độ ITR",
+      decoderAccuracy: "Chính Xác",
     },
     viewport: {
-      title: "Bản Đồ Địa Hình Vỏ Não 3D",
-      subtitle: "64 Điện Cực Chuẩn 10-10 Quốc Tế & Cung Liên Kết Liên Bán Cầu",
-      presetCortex: "VỎ NÃO",
-      presetMotor: "DẢI VẬN ĐỘNG",
-      presetTopDown: "TỪ TRÊN XUỐNG",
-      legendLow: "Nền (Xanh Ngọc)",
-      legendMid: "Nhịp Sinh Học (Tím)",
-      legendHigh: "Xung ERD / P300 (Đỏ San Hô)",
-      selectedSensor: "Điện Cực Đang Chọn",
+      title: "Đài Quan Sát Vỏ Não 3D Zurich",
+      subtitle: "Hồi Rãnh Vỏ Não 3D, Mũ 64 Kênh 10-10 & Mạng Chất Trắng",
+      presetCortex: "TOÀN CẢNH",
+      presetMotor: "VẬN ĐỘNG",
+      presetConnectome: "X-QUANG",
+      presetCutaway: "MẶT CẮT",
+      presetTopDown: "TRÊN XUỐNG",
+      lightingDaylight: "BAN NGÀY",
+      lightingDarkfield: "TRƯỜNG TỐI",
+      legendLow: "Nền",
+      legendMid: "Nhịp Sóng",
+      legendHigh: "Đỉnh ERD / P300",
+      selectedSensor: "Điện Cực Chọn",
       lobe: "Vùng Não",
-      erd: "Suy Giảm Mu ERD",
+      erd: "Suy Giảm Mu",
       alphaPwr: "Công Suất Alpha",
       impedance: "Trở Kháng",
-      dragHint: "Kéo xoay / Cuộn phóng to mũ 64 kênh",
+      dragHint: "Kéo xoay · Ctrl+Cuộn hoặc +/- thu phóng · Bấm điện cực",
+      injectArtifact: "Tiêm Nhiễu 50/60Hz",
+      clearArtifact: "Gỡ Nhiễu Kênh",
+      artifactActive: "LỖI NHIỄU 50/60Hz",
       fallbackTitle: "Chiếu Địa Hình Vỏ Não 2D (Dự Phòng SVG)",
-      fallbackSubtitle: "WebGL không khả dụng — kích hoạt bản đồ lưỡng cực 64 kênh 10-10",
+      fallbackSubtitle: "WebGL không khả dụng — bản đồ lưỡng cực 64 kênh đang chạy",
       playSim: "CHẠY",
-      pauseSim: "TẠM DỪNG",
+      pauseSim: "DỪNG",
       fpsLabel: "NHỊP KHUNG HÌNH",
     },
     controls: {
-      paradigmConsole: "Bảng Điều Khiển Thu Nhận & Tác Vụ",
-      mentalState: "Trạng Thái Vỏ Não Mô Phỏng",
-      dspFilters: "Chuỗi Bộ Lọc DSP Không Trễ Pha",
-      filtersOn: "Lọc 0.5-45 Hz + Notch BẬT",
-      filtersOff: "Tín Hiệu EEG Thô Chưa Lọc",
-      notchFreq: "Tần Số Lọc Notch",
-      bandpassRange: "Ngưỡng Cắt Trên Thông Dải",
-      noiseLevel: "Nhiễu Cảm Biến / Cơ EMG",
-      lineNoise: "Biên Độ Nhiễu Điện Lưới",
-      activeArcs: "Cung Kết Nối Thần Kinh Đang Phát",
-      arcRoute: "Tuyến Kết Nối",
-      arcBand: "Dải Sóng",
-      arcStrength: "Độ Đồng Bộ",
+      paradigmConsole: "Bảng Điều Khiển Thu Nhận",
+      mentalState: "Tác Vụ BCI Mô Phỏng",
+      dspFilters: "Bộ Lọc RBJ Không Trễ Pha",
+      filtersOn: "0.5-45 Hz + Notch BẬT",
+      filtersOff: "EEG Thô Chưa Lọc",
+      notchFreq: "Tần Số Notch",
+      bandpassRange: "Cắt Trên Thông Dải",
+      noiseLevel: "Nhiễu EMG / Nhiệt",
+      lineNoise: "Nhiễu Điện Lưới",
+      activeArcs: "Tuyến Chất Trắng",
+      arcRoute: "Tuyến",
+      arcBand: "Dải",
+      arcStrength: "Đồng Bộ",
       bandSummary: "Công Suất Phổ Toàn Cục",
-      seedLabel: "Mã Phiên Đo",
+      seedLabel: "Mã Phiên",
       randomizeSeed: "Phiên Mới",
     },
     spectral: {
       waveformTitle: "Dải Sóng EEG Lâm Sàng 8 Chuyển Đạo",
       waveformSubtitle: "Tín hiệu microvolt lọc không trễ pha trên các điện cực chuẩn 10-20",
-      scaleLabel: "Tỉ Lệ Chuẩn: 50 uV / ô | 256 Hz",
+      scaleLabel: "Tỉ Lệ: 50 uV / ô | 256 Hz",
       psdTitle: "Mật Độ Phổ Công Suất Welch FFT (0.5 - 80 Hz)",
       psdSubtitle: "Biến đổi FFT 256 điểm cửa sổ Hann chồng lấp 50% (Delta đến Gamma)",
       filteredTrace: "Phổ Đã Lọc",
-      rawTrace: "Phổ Thô Chưa Lọc",
-      notchMarker: "Lọc Notch",
-      bandBreakdown: "Phân Rã Công Suất 5 Dải Sóng Lâm Sàng",
+      rawTrace: "Phổ Thô",
+      notchMarker: "Notch",
+      bandBreakdown: "Phân Rã 5 Dải Sóng Lâm Sàng",
       channelTableTitle: "Ma Trận Thông Số 64 Điện Cực Quốc Tế 10-10",
-      channelTableSubtitle: "Biên độ RMS, công suất Alpha/Beta, ERD% và trở kháng Ag/AgCl từng kênh",
+      channelTableSubtitle: "Bấm điện cực để xem hoặc tiêm nhiễu 50/60 Hz trực tiếp trên mô hình 3D",
       filterAll: "Tất Cả 64",
       colChannel: "Kênh",
-      colLobe: "Thùy Não",
+      colLobe: "Thùy",
       colHemi: "Bán Cầu",
       colRms: "RMS (uV)",
       colAlpha: "Alpha (uV2)",
@@ -436,58 +515,78 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       colImpedance: "Z (kOhm)",
       colStatus: "Trạng Thái",
       statusGood: "TỐT",
-      statusWarning: "KIỂM TRA",
+      statusWarning: "NHIỄU",
+    },
+    kalman: {
+      title: "Bộ Giải Mã Con Trỏ Giả Lập ReFIT-Kalman 2D",
+      subtitle: "Lọc vận tốc trạng thái vòng kín so với tích phân tín hiệu thần kinh thô",
+      targetDirection: "Hướng Đích Tay Giả",
+      kalmanGainVel: "Hệ Số Lợi Kalman",
+      trajectoryMse: "Sai Số MSE Quỹ Đạo",
+      mseReduction: "Giảm Sai Số MSE",
+      endpointErr: "Lệch Điểm Đích",
+      targetAcquired: "KHÓA ĐÍCH",
+      targetMissed: "TRÔI LỆCH",
+      spikeTitle: "Phân Loại Xung Thần Kinh Vi Sợi 1024 Kênh",
+      spikeSubtitle: "64 vi sợi polymer x 16 điểm đo · Tách đơn vị ngoại bào 20 kHz",
+      arraySites: "Điểm Đo Hoạt Động",
+      meanSnr: "SNR Trung Bình",
+      madFloor: "Ngưỡng Nhiễu MAD",
+      popItr: "ITR Mảng 8 Hướng",
+      butterTitle: "Đáp Ứng Tần Số Butterworth Bậc 2 & Không Trễ Pha",
+      butterSubtitle: "Hàm truyền song tuyến |H(f)| trên dải thông lâm sàng và bộ lọc Notch",
     },
     decoders: {
       cspTitle: "Bộ Giải Mã Tưởng Tượng Vận Động CSP (8 Kênh)",
       cspSubtitle: "Phân tích ERD/ERS đối bên C3/C4 bằng bộ giải trị riêng Jacobi 8x8",
-      intendedTask: "Tác Vụ Tưởng Tượng Mục Tiêu",
-      trialDuration: "Thời Lượng Phiên Thử",
-      predictedClass: "Lớp Giải Mã Được",
-      matchPass: "GIẢI MÃ KHỚP",
-      matchMiss: "LỆCH PHÂN LỚP",
+      intendedTask: "Tác Vụ Mục Tiêu",
+      trialDuration: "Thời Lượng Thử",
+      predictedClass: "Lớp Giải Mã",
+      matchPass: "KHỚP LỚP",
+      matchMiss: "LỆCH LỚP",
       lateralityIndex: "Chỉ Số Đối Bên",
-      c3Erd: "ERD Vận Động Trái C3",
-      c4Erd: "ERD Vận Động Phải C4",
-      classProbabilities: "Xác Suất Hậu Nghiệm Các Lớp",
-      cspWeightsTitle: "Trọng Số Bộ Lọc Không Gian CSP (FC3-CP4)",
+      c3Erd: "ERD Trái C3",
+      c4Erd: "ERD Phải C4",
+      classProbabilities: "Xác Suất Hậu Nghiệm",
+      cspWeightsTitle: "Trọng Số Không Gian CSP (FC3-CP4)",
       colWeightLeft: "W(Tay Trái)",
       colWeightRight: "W(Tay Phải)",
-      wolpawItr: "Tốc Độ Truyền Tin ITR",
+      wolpawItr: "Tốc Độ ITR",
       p300Title: "Bảng Đánh Vần P300 Farwell-Donchin 6x6",
       p300Subtitle: "Chọn ký tự mục tiêu bất kỳ để kích hoạt trung bình hóa ERP và giải mã",
       matrixHint: "Hàng và cột nổi bật thể hiện điểm bộ lọc khớp P300 cao nhất",
-      flashReps: "Số Lần Nháy Trung Bình (K)",
-      soaMs: "Khoảng Cách Kích Thích SOA",
+      flashReps: "Số Lần Nháy (K)",
+      soaMs: "Chu Kỳ Nháy SOA",
       targetChar: "Mục Tiêu",
       decodedChar: "Giải Mã",
-      peakLatency: "Độ Trễ Đỉnh P300",
-      peakAmplitude: "Biên Độ Đỉnh (Pz)",
-      snrLabel: "Tỉ Số SNR ERP",
+      peakLatency: "Độ Trễ P300",
+      peakAmplitude: "Biên Độ (Pz)",
+      snrLabel: "SNR ERP",
       selectionTime: "Thời Gian Chọn",
       erpChartTitle: "Đường Cong Điện Thế Gợi P300 (-200 ms đến +800 ms)",
       erpChartSubtitle: "Xung P300 vùng đỉnh Pz/CPz khi có kích thích mục tiêu so với nền",
-      erpTarget: "Mục Tiêu Oddball",
-      erpNonTarget: "Không Mục Tiêu",
+      erpTarget: "Mục Tiêu",
+      erpNonTarget: "Nền",
       erpWindow: "Cửa Sổ P300 (+250..+400 ms)",
-      spelledBuffer: "Chuỗi Ký Tự Đã Đánh Vần",
+      spelledBuffer: "Chuỗi Đã Đánh Vần",
       appendDecoded: "Thêm Ký Tự",
       clearBuffer: "Xóa",
     },
     calibration: {
       impedanceTitle: "Bản Đồ Trở Kháng Mũ Điện Cực 64 Kênh",
-      impedanceSubtitle: "Kiểm tra tiếp xúc điện cực gel ướt Ag/AgCl (ngưỡng lâm sàng <= 12 kOhm)",
+      impedanceSubtitle: "Kiểm tra tiếp xúc điện cực khô Ag/AgCl (ngưỡng lâm sàng <= 12 kOhm)",
       goodChannels: "Kênh Đạt Chuẩn",
-      warningChannels: "Trở Kháng Cao",
+      warningChannels: "Kênh Lỗi / Cao",
       referenceScheme: "Chuẩn Tham Chiếu",
-      bidsTitle: "Xuất Siêu Dữ Liệu Lâm Sàng BIDS v1.9.0 & EDF+",
-      bidsSubtitle: "Tạo tệp sidecar JSON, bảng kênh TSV, sự kiện TSV và mã kiểm tra SHA-256",
+      bidsTitle: "Xuất Dữ Liệu BIDS v1.9.0, EDF+ & Phiếu Lâm Sàng",
+      bidsSubtitle: "Tạo sidecar JSON, bảng kênh TSV, mã kiểm tra SHA-256 & phiếu hiệu chuẩn A4",
       subjectId: "Mã Đối Tượng",
       sessionId: "Mã Phiên Đo",
-      taskName: "Tên Tác Vụ BIDS",
+      taskName: "Tác Vụ BIDS",
       downloadJson: "Tải _eeg.json",
       downloadChannels: "Tải _channels.tsv",
       downloadEvents: "Tải _events.tsv",
+      printReport: "In Phiếu Lâm Sàng A4",
       edfHeaderTitle: "Tóm Tắt Tiêu Đề Kỹ Thuật EDF+",
       checksumLabel: "Mã Toàn Vẹn SHA-256",
       eventsTitle: "Mốc Sự Kiện Kích Thích BIDS",
@@ -505,16 +604,16 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       gamma: "Gamma (30-80 Hz)",
     },
     footer: {
-      engineNote: "Cortex Neuro BCI v3.0 — Bộ Song Sinh DSP Python FastAPI + TypeScript 1:1",
-      standardsNote: "Chuẩn 10-10 Quốc Tế | BIDS v1.9.0 | Bảo Mật OWASP CSP Nghiêm Ngặt",
+      engineNote: "Cortex Neuro BCI v4.0 — Bộ Song Sinh DSP Lâm Sàng FastAPI + TypeScript 1:1",
+      standardsNote: "Chuẩn 10-10 Quốc Tế | Vi Sợi 1024 Kênh | BIDS v1.9.0 | Bảo Mật OWASP CSP",
     },
     shortcuts: {
       title: "Phím Tắt Studio",
-      tabs: "Chuyển Thẻ Lâm Sàng",
-      playPause: "Chạy / Tạm Dừng Xung",
+      tabs: "Chuyển Mô-Đun Phòng Lab",
+      playPause: "Chạy / Dừng Sóng",
       resetCam: "Đặt Lại Góc Nhìn 3D",
       language: "Đổi Ngôn Ngữ EN / VI",
-      toggleLegend: "Ẩn / Hiện Bảng Phím",
+      toggleLegend: "Ẩn / Hiện Phím Tắt",
       close: "Đóng",
     },
   },

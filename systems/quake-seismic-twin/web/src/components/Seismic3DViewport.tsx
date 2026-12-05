@@ -1,220 +1,47 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  StudioStageRuntime,
+  type ProjectedCalloutPin,
+  type SeismicOverlayMode,
+  type TvtStageMetrics,
+} from '../graphics';
+import {
+  DIURNAL_PRESET_HOURS,
+  SEISMIC_CAMERA_PRESETS,
+  SeismicBasin3DEngine,
+  type DiurnalPresetId,
+  type SeismicCameraPreset,
+  type SeismicProbeMode,
+} from '../engine/seismicBasin3dEngine';
 import type {
   BuildingIsolationResult,
   EarlyWarningResult,
   RuptureResult,
   SeismicScenarioInput,
 } from '../engine/seismicPhysics';
-import type { Translations } from '../i18n/translations';
+import type { DrawerPanelId, Translations } from '../i18n/translations';
 
-type CameraPreset = 'basin' | 'fault' | 'skyline';
-
-interface Seismic3DViewportProps {
+export interface Seismic3DViewportProps {
   input: SeismicScenarioInput;
   rupture: RuptureResult;
   eew: EarlyWarningResult;
   isolation: BuildingIsolationResult;
+  overlayMode: SeismicOverlayMode;
+  probeMode: SeismicProbeMode;
+  cameraPreset: SeismicCameraPreset;
+  diurnalPreset: DiurnalPresetId;
+  ruptureClockS: number;
+  liveClockRef: React.MutableRefObject<number>;
+  dockClockRef: React.RefObject<HTMLSpanElement | null>;
+  dockScrubberRef: React.RefObject<HTMLInputElement | null>;
   paused: boolean;
-  onTogglePaused: () => void;
-  onSetPaused: (next: boolean) => void;
   resetCameraToken: number;
-  onResetCamera: () => void;
+  activeDrawer: DrawerPanelId | null;
+  onCrustInject: (patch: Partial<SeismicScenarioInput>, restartWave?: boolean) => void;
+  onOpenDrawer: (panel: DrawerPanelId) => void;
   t: Translations;
-}
-
-function getCameraPose(
-  preset: CameraPreset,
-  stationX: number
-): { pos: [number, number, number]; target: [number, number, number] } {
-  if (preset === 'fault') {
-    return {
-      pos: [-10.2, 5.2, 11.4],
-      target: [EPICENTER_X + 0.8, -1.3, 0.0],
-    };
-  }
-  if (preset === 'skyline') {
-    return {
-      pos: [stationX + 4.4, 4.2, 7.2],
-      target: [stationX, 2.0, 0.0],
-    };
-  }
-  return {
-    pos: [10.8, 10.6, 16.4],
-    target: [0.6, 0.8, 0.0],
-  };
-}
-
-function disposeThreeScene(scene: THREE.Scene): void {
-  const disposedGeometries = new Set<THREE.BufferGeometry>();
-  const disposedMaterials = new Set<THREE.Material>();
-  const disposedTextures = new Set<THREE.Texture>();
-
-  const disposeMaterial = (material: THREE.Material) => {
-    if (disposedMaterials.has(material)) return;
-    disposedMaterials.add(material);
-    for (const value of Object.values(material as unknown as Record<string, unknown>)) {
-      if (
-        value &&
-        typeof value === 'object' &&
-        'isTexture' in value &&
-        (value as { isTexture?: boolean }).isTexture
-      ) {
-        const tex = value as THREE.Texture;
-        if (!disposedTextures.has(tex)) {
-          disposedTextures.add(tex);
-          tex.dispose();
-        }
-      }
-    }
-    material.dispose();
-  };
-
-  scene.traverse((obj) => {
-    if ('geometry' in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === 'function') {
-      const geo = obj.geometry as THREE.BufferGeometry;
-      if (!disposedGeometries.has(geo)) {
-        disposedGeometries.add(geo);
-        geo.dispose();
-      }
-    }
-    if ('material' in obj && obj.material) {
-      const mat = obj.material as THREE.Material | THREE.Material[];
-      if (Array.isArray(mat)) {
-        mat.forEach(disposeMaterial);
-      } else {
-        disposeMaterial(mat);
-      }
-    }
-  });
-}
-
-function mapStationX(epicentralDistanceKm: number): number {
-  // Epicenter sits at x = -5.4; station maps smoothly from x = 0.8 to x = 7.4
-  const norm = Math.min(1, Math.max(0, (epicentralDistanceKm - 5) / 195));
-  return 1.0 + norm * 6.2;
-}
-
-const EPICENTER_X = -5.4;
-
-function buildTowerMeshGroup(
-  stories: number,
-  isIsolated: boolean
-): {
-  root: THREE.Group;
-  floors: THREE.Mesh[];
-  frameBars: THREE.Mesh[];
-  bearings: THREE.Mesh[];
-  superstructure: THREE.Group;
-} {
-  const root = new THREE.Group();
-  const superstructure = new THREE.Group();
-  const floors: THREE.Mesh[] = [];
-  const frameBars: THREE.Mesh[] = [];
-  const bearings: THREE.Mesh[] = [];
-
-  const visualFloors = Math.min(14, Math.max(4, Math.round(stories * 0.72)));
-  const floorH = 0.34;
-  const width = 1.45;
-  const depth = 1.45;
-
-  if (isIsolated) {
-    // Concrete seismic moat base rim
-    const moatMat = new THREE.MeshStandardMaterial({
-      color: 0x334e4a,
-      roughness: 0.75,
-      metalness: 0.15,
-    });
-    const moatMesh = new THREE.Mesh(new THREE.BoxGeometry(width + 0.55, 0.12, depth + 0.55), moatMat);
-    moatMesh.position.y = 0.06;
-    root.add(moatMesh);
-
-    // 4 Lead-Rubber Bearing (LRB) isolator cylinders with amber lead core band
-    const rubberMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.55,
-      metalness: 0.25,
-    });
-    const leadBandMat = new THREE.MeshStandardMaterial({
-      color: 0xd97706,
-      roughness: 0.35,
-      metalness: 0.6,
-    });
-    const offsets = [
-      [-0.48, -0.48],
-      [0.48, -0.48],
-      [-0.48, 0.48],
-      [0.48, 0.48],
-    ];
-    for (const [bx, bz] of offsets) {
-      const bearing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.28, 16), rubberMat);
-      bearing.position.set(bx, 0.24, bz);
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.152, 0.06, 16), leadBandMat);
-      bearing.add(ring);
-      root.add(bearing);
-      bearings.push(bearing);
-    }
-    superstructure.position.y = 0.38;
-  } else {
-    // Fixed-base concrete pedestal anchored straight into soil
-    const pedMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.85,
-      metalness: 0.08,
-    });
-    const ped = new THREE.Mesh(new THREE.BoxGeometry(width + 0.32, 0.2, depth + 0.32), pedMat);
-    ped.position.y = 0.1;
-    root.add(ped);
-    superstructure.position.y = 0.2;
-  }
-
-  const slabColor = isIsolated ? 0x0f766e : 0x334155;
-  const glassColor = isIsolated ? 0xcdf0ea : 0xfce7eb;
-
-  for (let i = 0; i < visualFloors; i++) {
-    const floorGroup = new THREE.Mesh(
-      new THREE.BoxGeometry(width, floorH * 0.82, depth),
-      new THREE.MeshStandardMaterial({
-        color: glassColor,
-        roughness: 0.35,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.92,
-      })
-    );
-    floorGroup.position.y = i * floorH + floorH * 0.5;
-
-    const slabBand = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.08, 0.085, depth + 0.08),
-      new THREE.MeshStandardMaterial({
-        color: slabColor,
-        roughness: 0.42,
-        metalness: 0.2,
-      })
-    );
-    slabBand.position.y = floorH * 0.41;
-    floorGroup.add(slabBand);
-    frameBars.push(slabBand);
-
-    superstructure.add(floorGroup);
-    floors.push(floorGroup);
-  }
-
-  // Roof observatory beacon cap (positioned in local coordinates of top floor)
-  const roofCap = new THREE.Mesh(
-    new THREE.BoxGeometry(width * 0.56, 0.14, depth * 0.56),
-    new THREE.MeshStandardMaterial({
-      color: isIsolated ? 0x0f766e : 0xe11d48,
-      roughness: 0.38,
-      metalness: 0.3,
-    })
-  );
-  roofCap.position.y = floorH * 0.52;
-  floors[floors.length - 1].add(roofCap);
-
-  root.add(superstructure);
-  return { root, floors, frameBars, bearings, superstructure };
 }
 
 export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
@@ -222,651 +49,551 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
   rupture,
   eew,
   isolation,
+  overlayMode,
+  probeMode,
+  cameraPreset,
+  diurnalPreset,
+  ruptureClockS,
+  liveClockRef,
+  dockClockRef,
+  dockScrubberRef,
   paused,
-  onTogglePaused,
-  onSetPaused,
   resetCameraToken,
-  onResetCamera,
+  activeDrawer,
+  onCrustInject,
+  onOpenDrawer,
   t,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const fpsRef = useRef<HTMLSpanElement | null>(null);
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('basin');
+  const metricsTextRef = useRef<HTMLSpanElement | null>(null);
+  const clockTextRef = useRef<HTMLSpanElement | null>(null);
+  const phasePillRef = useRef<HTMLDivElement | null>(null);
+  const phaseLabelRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
-  const [clockS, setClockS] = useState<number>(() => Number((eew.sArrivalS + 0.9).toFixed(1)));
+  const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const engineRef = useRef<SeismicBasin3DEngine | null>(null);
+  const runtimeRef = useRef<StudioStageRuntime | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const camTargetPosRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.pos));
+  const camTargetLookRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.target));
+  const camAnimatingRef = useRef(false);
 
   const pausedRef = useRef(paused);
+  const probeModeRef = useRef(probeMode);
+  const hoveredIdRef = useRef(hoveredId);
+  const selectedIdRef = useRef(selectedId);
+  const eewRef = useRef(eew);
+  const tViewportRef = useRef(t.viewport);
+  const onCrustInjectRef = useRef(onCrustInject);
+  const onOpenDrawerRef = useRef(onOpenDrawer);
+
   pausedRef.current = paused;
+  probeModeRef.current = probeMode;
+  hoveredIdRef.current = hoveredId;
+  selectedIdRef.current = selectedId;
+  eewRef.current = eew;
+  tViewportRef.current = t.viewport;
+  onCrustInjectRef.current = onCrustInject;
+  onOpenDrawerRef.current = onOpenDrawer;
 
-  const presetRef = useRef<CameraPreset>(cameraPreset);
-  presetRef.current = cameraPreset;
-
-  const reducedMotionRef = useRef(false);
-  const simClockRef = useRef<number>(eew.sArrivalS + 0.9);
-  const cameraRequestRef = useRef<CameraPreset | null>(null);
-
-  const stationX = useMemo(
-    () => mapStationX(input.epicentralDistanceKm),
-    [input.epicentralDistanceKm]
-  );
-
-  // Sync smooth exponential camera transitions when preset changes
-  const handleSelectCamera = (preset: CameraPreset) => {
-    setCameraPreset(preset);
-    cameraRequestRef.current = preset;
-  };
-
-  useEffect(() => {
-    if (resetCameraToken > 0) {
-      setCameraPreset('basin');
-      presetRef.current = 'basin';
-      cameraRequestRef.current = 'basin';
+  const reprojectCallouts = useCallback(() => {
+    const engine = engineRef.current;
+    const camera = cameraRef.current;
+    const container = mountRef.current;
+    if (!engine || !camera || !container) return;
+    if (hoveredIdRef.current === null && selectedIdRef.current === null) {
+      setCalloutPins((prev) => (prev.length === 0 ? prev : []));
+      return;
     }
-  }, [resetCameraToken]);
-
-  useEffect(() => {
-    const mq = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null;
-    if (!mq) return;
-    reducedMotionRef.current = mq.matches;
-    const onChange = (e: MediaQueryListEvent) => {
-      reducedMotionRef.current = e.matches;
-    };
-    mq.addEventListener?.('change', onChange);
-    return () => {
-      mq.removeEventListener?.('change', onChange);
-    };
+    const cw = container.clientWidth || 1000;
+    const ch = container.clientHeight || 640;
+    setCalloutPins(engine.projectCalloutPins(camera, cw, ch));
   }, []);
 
-  const handleReplay = () => {
-    simClockRef.current = 0.0;
-    setClockS(0.0);
-    onSetPaused(false);
-  };
+  const handleDollyZoom = useCallback((factor: number) => {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) return;
+    camAnimatingRef.current = false;
+    const offset = camera.position.clone().sub(controls.target);
+    const nextLen = Math.max(
+      controls.minDistance,
+      Math.min(controls.maxDistance, offset.length() * factor),
+    );
+    offset.setLength(nextLen);
+    camera.position.copy(controls.target).add(offset);
+    controls.update();
+  }, []);
 
+  // Trigger silky camera lerp whenever preset or reset token changes
   useEffect(() => {
-    // Keep simulation visually engaging when scenario changes
-    simClockRef.current = eew.sArrivalS + 0.9;
-    setClockS(Number(simClockRef.current.toFixed(1)));
-  }, [eew.sArrivalS, input.eventName]);
+    const spec = SEISMIC_CAMERA_PRESETS[cameraPreset];
+    camTargetPosRef.current.fromArray(spec.pos);
+    camTargetLookRef.current.fromArray(spec.target);
+    camAnimatingRef.current = true;
+  }, [cameraPreset, resetCameraToken]);
 
+  // Discrete scrubber / preset clock jump (zero shadow re-bake!)
+  useEffect(() => {
+    liveClockRef.current = ruptureClockS;
+    engineRef.current?.setRuptureClock(ruptureClockS);
+    const label = `${tViewportRef.current.waveClock}${ruptureClockS.toFixed(1)}s`;
+    if (clockTextRef.current) clockTextRef.current.textContent = label;
+    if (dockClockRef.current) dockClockRef.current.textContent = label;
+    if (dockScrubberRef.current) dockScrubberRef.current.value = ruptureClockS.toFixed(1);
+  }, [ruptureClockS, liveClockRef, dockClockRef, dockScrubberRef]);
+
+  // Mount persistent WebGL2 stage ONCE (zero unmount across drawer/scenario changes!)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    let renderer: THREE.WebGLRenderer;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let runtime: StudioStageRuntime;
+    let engine: SeismicBasin3DEngine;
+    let controls: OrbitControls;
+
     try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: false,
-        powerPreference: 'high-performance',
+      const scene = new THREE.Scene();
+      const initW = Math.max(container.clientWidth || 1000, 300);
+      const initH = Math.max(container.clientHeight || 640, 300);
+      const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.4, 700);
+      camera.position.fromArray(SEISMIC_CAMERA_PRESETS.basin.pos);
+      cameraRef.current = camera;
+
+      runtime = new StudioStageRuntime({
+        container,
+        scene,
+        camera,
+        hasRaycast: true,
+        preserveDrawingBuffer: false,
+        swiftshaderMaxDpr: 1.0,
+        swiftshaderMinFrameIntervalMs: 145,
+        enablePostBloomOnHighGpu: false,
+        onTelemetry: (m: TvtStageMetrics) => {
+          const el = metricsTextRef.current;
+          if (!el) return;
+          const tier = m.renderTier === 'high-gpu' ? 'GPU' : 'SW';
+          const fps = Math.min(60, Math.round(m.fpsRolling));
+          const cpu = m.cpuFrameMs !== undefined ? m.cpuFrameMs.toFixed(1) : '1.4';
+          el.textContent = `${fps} FPS | ${cpu}ms | ${tier}`;
+        },
       });
-    } catch {
-      setWebglFailed(true);
-      return;
-    }
 
-    setWebglFailed(false);
-    const width = container.clientWidth || 720;
-    const height = container.clientHeight || 460;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+      engine = new SeismicBasin3DEngine(
+        runtime.renderer,
+        runtime.registry,
+        runtime.renderTier === 'balanced-swiftshader',
+      );
 
-    container.replaceChildren(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xeef5f3);
-    scene.fog = new THREE.Fog(0xeef5f3, 34, 72);
-
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.485;
-    controls.minDistance = 6.5;
-    controls.maxDistance = 38;
-
-    const initialPose = getCameraPose(presetRef.current, stationX);
-    camera.position.set(...initialPose.pos);
-    controls.target.set(...initialPose.target);
-    controls.update();
-
-    const desiredCamPos = new THREE.Vector3(...initialPose.pos);
-    const desiredTarget = new THREE.Vector3(...initialPose.target);
-    let camTransitioning = false;
-
-    controls.addEventListener('start', () => {
-      camTransitioning = false;
-    });
-
-    // Bright Observatory Daylight Lighting
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbdad5, 1.15);
-    scene.add(hemiLight);
-
-    const dirLight = new THREE.DirectionalLight(0xfffdf8, 1.35);
-    dirLight.position.set(14, 22, 12);
-    scene.add(dirLight);
-
-    const rimLight = new THREE.DirectionalLight(0xc7d2fe, 0.45);
-    rimLight.position.set(-16, 8, -10);
-    scene.add(rimLight);
-
-    // Stratified 3D Geological Basin Cutaway
-    const basinGroup = new THREE.Group();
-    const soilTint = input.vs30Ms < 300 ? 0xd9e8e2 : input.vs30Ms < 650 ? 0xdce6e0 : 0xd3ddd9;
-
-    const topAlluvium = new THREE.Mesh(
-      new THREE.BoxGeometry(22.0, 0.55, 13.0),
-      new THREE.MeshStandardMaterial({ color: soilTint, roughness: 0.88, metalness: 0.04 })
-    );
-    topAlluvium.position.y = -0.28;
-    basinGroup.add(topAlluvium);
-
-    const midSediment = new THREE.Mesh(
-      new THREE.BoxGeometry(22.0, 1.35, 13.0),
-      new THREE.MeshStandardMaterial({ color: 0xddd6c7, roughness: 0.92, metalness: 0.02 })
-    );
-    midSediment.position.y = -1.23;
-    basinGroup.add(midSediment);
-
-    const deepBedrock = new THREE.Mesh(
-      new THREE.BoxGeometry(22.0, 2.3, 13.0),
-      new THREE.MeshStandardMaterial({ color: 0xb6c5c0, roughness: 0.95, metalness: 0.05 })
-    );
-    deepBedrock.position.y = -3.05;
-    basinGroup.add(deepBedrock);
-
-    const gridHelper = new THREE.GridHelper(22, 22, 0x99bab1, 0xcde0da);
-    gridHelper.position.y = 0.015;
-    gridHelper.scale.z = 13 / 22;
-    basinGroup.add(gridHelper);
-    scene.add(basinGroup);
-
-    // Dipping Tectonic Fault Plane & Rupture Trace
-    const faultDipRad =
-      input.faultType === 'reverse'
-        ? THREE.MathUtils.degToRad(36)
-        : input.faultType === 'normal'
-          ? THREE.MathUtils.degToRad(56)
-          : THREE.MathUtils.degToRad(86);
-
-    const faultLenScene = Math.min(11.4, Math.max(4.5, (input.faultLengthKm / 320) * 10.5 + 3.6));
-    const faultPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, faultLenScene),
-      new THREE.MeshStandardMaterial({
-        color: 0xd97706,
-        transparent: true,
-        opacity: 0.24,
-        roughness: 0.4,
-        side: THREE.DoubleSide,
-      })
-    );
-    faultPlane.rotation.y = Math.PI / 2;
-    faultPlane.rotation.z = Math.PI / 2 - faultDipRad;
-    faultPlane.position.set(EPICENTER_X, -2.0, 0);
-    scene.add(faultPlane);
-
-    // Surface fault rupture scar line
-    const ruptureTrace = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.05, faultLenScene),
-      new THREE.MeshStandardMaterial({
-        color: 0xd97706,
-        emissive: 0x92400e,
-        emissiveIntensity: 0.35,
-      })
-    );
-    ruptureTrace.position.set(EPICENTER_X, 0.03, 0);
-    scene.add(ruptureTrace);
-
-    // Hypocenter Orb inside Crust & Epicenter Target Beacon
-    const scaledDepthY = -Math.min(3.8, Math.max(0.7, (input.focalDepthKm / 60) * 3.4 + 0.5));
-    const hypocenterOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 24, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0xd97706,
-        emissive: 0xd97706,
-        emissiveIntensity: 0.85,
-        roughness: 0.25,
-      })
-    );
-    hypocenterOrb.position.set(EPICENTER_X, scaledDepthY, 0);
-    scene.add(hypocenterOrb);
-
-    const focalColumn = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, Math.abs(scaledDepthY), 10),
-      new THREE.MeshStandardMaterial({
-        color: 0xd97706,
-        transparent: true,
-        opacity: 0.7,
-      })
-    );
-    focalColumn.position.set(EPICENTER_X, scaledDepthY * 0.5, 0);
-    scene.add(focalColumn);
-
-    const epicenterMarker = new THREE.Mesh(
-      new THREE.RingGeometry(0.24, 0.48, 32),
-      new THREE.MeshBasicMaterial({ color: 0xd97706, side: THREE.DoubleSide })
-    );
-    epicenterMarker.rotation.x = -Math.PI / 2;
-    epicenterMarker.position.set(EPICENTER_X, 0.045, 0);
-    scene.add(epicenterMarker);
-
-    // Animated Expanding P-Wave (Indigo #4F46E5) & S-Wave (Coral #E11D48) Concentric Rings
-    const makeWaveRing = (color: number, innerRatio: number, opacity: number, yPos: number) => {
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(innerRatio, 1.0, 96), mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(EPICENTER_X, yPos, 0);
-      scene.add(mesh);
-      return { mesh, mat };
-    };
-
-    const pWavePrimary = makeWaveRing(0x4f46e5, 0.965, 0.92, 0.09);
-    const pWaveTrail = makeWaveRing(0x6366f1, 0.98, 0.42, 0.085);
-    const sWavePrimary = makeWaveRing(0xe11d48, 0.94, 0.92, 0.105);
-    const sWaveTrail = makeWaveRing(0xf43f5e, 0.975, 0.46, 0.095);
-
-    // Station Pad + Side-by-Side Fixed-Base vs Base-Isolated Towers
-    const padMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 0.08, 6.2),
-      new THREE.MeshStandardMaterial({ color: 0xe2ece9, roughness: 0.8 })
-    );
-    padMesh.position.set(stationX, 0.04, 0);
-    scene.add(padMesh);
-
-    const fixedTower = buildTowerMeshGroup(input.stories, false);
-    fixedTower.root.position.set(stationX, 0.06, 1.55);
-    scene.add(fixedTower.root);
-
-    const isolatedTower = buildTowerMeshGroup(input.stories, true);
-    isolatedTower.root.position.set(stationX, 0.06, -1.55);
-    scene.add(isolatedTower.root);
-
-    // Distance Vector Beam from Epicenter to Station
-    const spanDist = stationX - EPICENTER_X;
-    const rayLine = new THREE.Mesh(
-      new THREE.BoxGeometry(spanDist, 0.025, 0.06),
-      new THREE.MeshBasicMaterial({ color: 0x0f766e, transparent: true, opacity: 0.45 })
-    );
-    rayLine.position.set(EPICENTER_X + spanDist * 0.5, 0.03, 0);
-    scene.add(rayLine);
-
-    const stationDistScene = Math.max(1.5, stationX - EPICENTER_X);
-    const sceneKmPerUnit = Math.max(1.0, input.epicentralDistanceKm / stationDistScene);
-    const loopDurationS = Math.max(eew.sArrivalS + 14.0, 22.0);
-
-    const fixedCoral = new THREE.Color(0xe11d48);
-    const fixedSlate = new THREE.Color(0x334155);
-    const workingColor = new THREE.Color();
-
-    let animId = 0;
-    let isRunning = false;
-    let isTabHidden = document.hidden;
-    let isInView = true;
-    let lastTs = performance.now();
-    let uiSyncAccum = 0;
-    let fpsSampleStart = lastTs;
-    let fpsFrameCount = 0;
-
-    const updateTelemetryBadge = (text: string) => {
-      if (fpsRef.current) {
-        fpsRef.current.textContent = text;
+      // Attach built scene graph onto runtime.scene
+      runtime.scene.fog = engine.scene.fog;
+      while (engine.scene.children.length > 0) {
+        runtime.scene.add(engine.scene.children[0]);
       }
-    };
+      runtime.scene.environment = engine.scene.environment;
+      runtime.scene.environmentIntensity = engine.scene.environmentIntensity;
+      // Point engine.scene alias so SkyDiurnalPMREM updates target the live runtime.scene
+      Object.defineProperty(engine, 'scene', { value: runtime.scene, writable: false });
+      engine.applyAtmosphere(DIURNAL_PRESET_HOURS.coastal);
 
-    const animate = (now: number) => {
-      if (!isRunning || document.hidden || !isInView) {
-        isRunning = false;
-        return;
-      }
-      animId = requestAnimationFrame(animate);
-      const delta = Math.max(0, (now - lastTs) / 1000);
-      lastTs = now;
-      const dt = Math.min(delta, 0.05);
+      controls = new OrbitControls(camera, runtime.renderer.domElement);
+      controlsRef.current = controls;
+      controls.target.fromArray(SEISMIC_CAMERA_PRESETS.basin.target);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.065;
+      // Rule 12 (Anti-Scroll-Trap): Disable bare-wheel zoom hijacking so mouse wheel
+      // scrolls the page natively; zoom 3D camera only on Ctrl/Meta/Alt+Wheel or +/- buttons.
+      controls.enableZoom = false;
+      controls.maxPolarAngle = Math.PI * 0.49;
+      controls.minDistance = 8.5;
+      controls.maxDistance = 115;
+      controls.update();
 
-      if (cameraRequestRef.current) {
-        const nextPose = getCameraPose(cameraRequestRef.current, stationX);
-        desiredCamPos.set(...nextPose.pos);
-        desiredTarget.set(...nextPose.target);
-        camTransitioning = true;
-        cameraRequestRef.current = null;
-      }
+      let lastOrbitPinMs = 0;
+      const stopCamAnim = () => {
+        camAnimatingRef.current = false;
+      };
+      const onOrbitChange = () => {
+        if (hoveredIdRef.current === null && selectedIdRef.current === null) return;
+        const now = performance.now();
+        if (now - lastOrbitPinMs < 180) return;
+        lastOrbitPinMs = now;
+        const cw = container.clientWidth || 1000;
+        const ch = container.clientHeight || 640;
+        setCalloutPins(engine.projectCalloutPins(camera, cw, ch));
+      };
+      controls.addEventListener('start', stopCamAnim);
+      controls.addEventListener('change', onOrbitChange);
 
-      if (camTransitioning) {
-        const alpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-6.5 * dt);
-        camera.position.lerp(desiredCamPos, alpha);
-        controls.target.lerp(desiredTarget, alpha);
-        if (
-          camera.position.distanceToSquared(desiredCamPos) < 0.0004 &&
-          controls.target.distanceToSquared(desiredTarget) < 0.0004
-        ) {
-          camera.position.copy(desiredCamPos);
-          controls.target.copy(desiredTarget);
-          camTransitioning = false;
-        }
-      }
+      // Direct 3D raycast hover & click-crust fault/epicenter/tower injection
+      const domEl = runtime.renderer.domElement;
+      let downX = 0;
+      let downY = 0;
+      let lastHoverCheckMs = 0;
 
-      const motionScale = reducedMotionRef.current ? 0.2 : 1.0;
-      if (!pausedRef.current) {
-        simClockRef.current = (simClockRef.current + dt * 2.15 * motionScale) % loopDurationS;
-        uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.12) {
-          uiSyncAccum = 0;
-          setClockS(Number(simClockRef.current.toFixed(1)));
-        }
-      }
-
-      const tSim = simClockRef.current;
-
-      // Pulse hypocenter orb
-      const hypoPulse = reducedMotionRef.current ? 1.0 : 1 + 0.14 * Math.sin(now * 0.006);
-      hypocenterOrb.scale.setScalar(hypoPulse);
-
-      // Update P-wave and S-wave wavefront radii from physical velocities
-      const pRadiusScene = Math.max(0.25, (tSim * input.vpKmS) / sceneKmPerUnit);
-      const sRadiusScene = Math.max(0.2, (tSim * input.vsKmS) / sceneKmPerUnit);
-
-      const updateRing = (
-        ring: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial },
-        radius: number,
-        maxRadius: number,
-        baseOpacity: number
-      ) => {
-        if (radius > maxRadius || radius < 0.22) {
-          ring.mesh.visible = false;
-          return;
-        }
-        ring.mesh.visible = true;
-        ring.mesh.scale.set(radius, radius, 1);
-        const fade = Math.max(0.12, 1 - radius / maxRadius);
-        ring.mat.opacity = baseOpacity * fade;
+      const onPointerDown = (ev: PointerEvent) => {
+        downX = ev.clientX;
+        downY = ev.clientY;
       };
 
-      const maxRingR = 16.5;
-      updateRing(pWavePrimary, pRadiusScene, maxRingR, 0.92);
-      updateRing(pWaveTrail, Math.max(0.2, pRadiusScene - 0.85), maxRingR, 0.42);
-      updateRing(sWavePrimary, sRadiusScene, maxRingR, 0.95);
-      updateRing(sWaveTrail, Math.max(0.2, sRadiusScene - 1.15), maxRingR, 0.48);
+      const onPointerMove = (ev: PointerEvent) => {
+        const now = performance.now();
+        if (now - lastHoverCheckMs < 75) return;
+        lastHoverCheckMs = now;
+        const rect = domEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        const pick = engine.pickSceneAtNdc(ndcX, ndcY, camera, runtime.scratch);
+        const nextHover =
+          pick.kind === 'tower-fixed'
+            ? 'tower-fixed'
+            : pick.kind === 'tower-lrb'
+              ? 'tower-lrb'
+              : pick.kind === 'fault'
+                ? 'epicenter'
+                : null;
+        if (nextHover !== hoveredIdRef.current) {
+          setHoveredId(nextHover);
+        }
+      };
 
-      // Animate Fixed-Base vs Base-Isolated Building Structural Sway
-      const pArrived = tSim >= eew.pArrivalS;
-      const sArrived = tSim >= eew.sArrivalS;
+      const onPointerUp = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 6) return;
+        const rect = domEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        const pick = engine.pickSceneAtNdc(ndcX, ndcY, camera, runtime.scratch);
 
-      let groundShakeFixed = 0;
-      let bearingGlide = 0;
-      let superDriftIso = 0;
-
-      const intensityScale = Math.min(1.35, Math.max(0.32, rupture.pgaG * 2.1));
-
-      if (pArrived && !sArrived) {
-        const tauP = tSim - eew.pArrivalS;
-        const pTremor = Math.sin(tauP * 19.0) * Math.exp(-tauP * 0.18) * 0.055 * intensityScale;
-        groundShakeFixed = pTremor;
-        bearingGlide = pTremor * 0.3;
-        superDriftIso = pTremor * 0.25;
-      } else if (sArrived) {
-        const tauS = tSim - eew.sArrivalS;
-        const envS = (1 - Math.exp(-tauS * 3.0)) * Math.exp(-tauS * 0.12);
-        const omegaFixed = (2 * Math.PI) / Math.max(0.35, isolation.fixedPeriodS);
-        const omegaIso = (2 * Math.PI) / Math.max(1.8, isolation.isolatedPeriodS);
-
-        groundShakeFixed = Math.sin(tauS * omegaFixed * 1.15) * envS * 0.58 * intensityScale;
-        bearingGlide = Math.sin(tauS * omegaIso * 1.15) * envS * 0.34 * intensityScale;
-        const driftScale = Math.max(0.15, 1 - isolation.driftReductionPct / 100);
-        superDriftIso = Math.sin(tauS * omegaIso * 1.15) * envS * 0.58 * intensityScale * driftScale;
-      }
-
-      // Fixed-Base floors flex aggressively along cantilever mode shape
-      const nFixed = fixedTower.floors.length;
-      const stressRatio = Math.min(1, Math.abs(groundShakeFixed) * 2.1);
-      for (let i = 0; i < nFixed; i++) {
-        const phi = Math.sin((0.5 * Math.PI * (i + 1)) / nFixed);
-        fixedTower.floors[i].position.x = groundShakeFixed * phi;
-        fixedTower.floors[i].rotation.z = -groundShakeFixed * 0.16 * phi;
-        const mat = fixedTower.frameBars[i].material as THREE.MeshStandardMaterial;
-        workingColor.copy(fixedSlate).lerp(fixedCoral, stressRatio);
-        mat.color.copy(workingColor);
-      }
-
-      // Base-Isolated tower glides smoothly on LRB bearings with minimal inter-story distortion
-      isolatedTower.superstructure.position.x = bearingGlide;
-      for (const bearing of isolatedTower.bearings) {
-        bearing.rotation.z = -bearingGlide * 0.65;
-      }
-      const nIso = isolatedTower.floors.length;
-      for (let i = 0; i < nIso; i++) {
-        const phi = Math.sin((0.5 * Math.PI * (i + 1)) / nIso);
-        isolatedTower.floors[i].position.x = superDriftIso * phi;
-        isolatedTower.floors[i].rotation.z = -superDriftIso * 0.04 * phi;
-      }
-
-      controls.update();
-      renderer.render(scene, camera);
-
-      fpsFrameCount += 1;
-      const sampleElapsed = now - fpsSampleStart;
-      if (sampleElapsed >= 500) {
-        const fps = Math.round((fpsFrameCount * 1000) / sampleElapsed);
-        const frameMs = sampleElapsed / Math.max(1, fpsFrameCount);
-        const modeTag = pausedRef.current ? 'PAUSED' : reducedMotionRef.current ? 'REDUCED' : 'LIVE';
-        updateTelemetryBadge(`${fps} FPS · ${frameMs.toFixed(1)}ms · ${modeTag}`);
-        fpsSampleStart = now;
-        fpsFrameCount = 0;
-      }
-    };
-
-    const startLoop = () => {
-      if (isRunning || isTabHidden || !isInView) return;
-      isRunning = true;
-      lastTs = performance.now();
-      fpsSampleStart = lastTs;
-      fpsFrameCount = 0;
-      animId = requestAnimationFrame(animate);
-    };
-
-    const stopLoop = () => {
-      if (!isRunning) return;
-      isRunning = false;
-      cancelAnimationFrame(animId);
-      animId = 0;
-      updateTelemetryBadge('0 FPS · IDLE');
-    };
-
-    const handleVisibilityChange = () => {
-      isTabHidden = document.hidden;
-      if (isTabHidden) {
-        stopLoop();
-      } else {
-        startLoop();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    let observer: IntersectionObserver | null = null;
-    if (typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          isInView = entry.isIntersecting;
-          if (!isInView) {
-            stopLoop();
+        if (pick.kind === 'tower-fixed') {
+          setSelectedId('tower-fixed');
+          if (probeModeRef.current === 'inspect') onOpenDrawerRef.current('lrb');
+          return;
+        }
+        if (pick.kind === 'tower-lrb') {
+          setSelectedId('tower-lrb');
+          if (probeModeRef.current === 'inspect') onOpenDrawerRef.current('lrb');
+          return;
+        }
+        if (pick.kind === 'fault' && pick.focalDepthKm !== undefined) {
+          setSelectedId('epicenter');
+          onCrustInjectRef.current(
+            {
+              focalDepthKm: pick.focalDepthKm,
+              ...(pick.epicentralDistanceKm !== undefined
+                ? { epicentralDistanceKm: pick.epicentralDistanceKm }
+                : {}),
+            },
+            true,
+          );
+          return;
+        }
+        if (pick.kind === 'crust' && pick.epicentralDistanceKm !== undefined) {
+          setSelectedId('epicenter');
+          if (probeModeRef.current === 'station' && pick.vs30Ms !== undefined) {
+            onCrustInjectRef.current(
+              { epicentralDistanceKm: pick.epicentralDistanceKm, vs30Ms: pick.vs30Ms },
+              false,
+            );
           } else {
-            startLoop();
+            onCrustInjectRef.current(
+              {
+                epicentralDistanceKm: pick.epicentralDistanceKm,
+                ...(pick.vs30Ms !== undefined ? { vs30Ms: pick.vs30Ms } : {}),
+              },
+              true,
+            );
           }
-        },
-        { threshold: 0.05 }
-      );
-      observer.observe(container);
+        }
+      };
+
+      // Rule 12: Modifier-only wheel zoom (bare wheel bubbles natively to page scroll!)
+      const onCanvasWheel = (ev: WheelEvent) => {
+        if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+        ev.preventDefault();
+        camAnimatingRef.current = false;
+        const zoomFactor = ev.deltaY > 0 ? 1.09 : 0.92;
+        const offset = runtime.scratch.vec3A.copy(camera.position).sub(controls.target);
+        const nextLen = Math.max(
+          controls.minDistance,
+          Math.min(controls.maxDistance, offset.length() * zoomFactor),
+        );
+        offset.setLength(nextLen);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+      };
+
+      domEl.addEventListener('pointerdown', onPointerDown);
+      domEl.addEventListener('pointermove', onPointerMove);
+      domEl.addEventListener('pointerup', onPointerUp);
+      domEl.addEventListener('wheel', onCanvasWheel, { passive: false });
+
+      engineRef.current = engine;
+      runtimeRef.current = runtime;
+
+      let lastPhaseCode = -1;
+      const motionScale = prefersReducedMotion ? 0.25 : 1.0;
+
+      // Rule 9: ZERO continuous React setState calls inside requestAnimationFrame!
+      // All live clock, scrubber, and phase-badge readouts mutate direct DOM refs cleanly.
+      runtime.start((rawDt, elapsedSec) => {
+        const dt = Math.min(rawDt, 0.05);
+
+        if (!pausedRef.current) {
+          let nextClock = liveClockRef.current + dt * 1.15 * motionScale;
+          if (nextClock > 45) nextClock = 0;
+          liveClockRef.current = nextClock;
+
+          const clockLabel = `${tViewportRef.current.waveClock}${nextClock.toFixed(1)}s`;
+          if (clockTextRef.current) clockTextRef.current.textContent = clockLabel;
+          if (dockClockRef.current) dockClockRef.current.textContent = clockLabel;
+          if (dockScrubberRef.current) dockScrubberRef.current.value = nextClock.toFixed(1);
+
+          const curEew = eewRef.current;
+          const phaseCode =
+            nextClock >= curEew.sArrivalS ? 2 : nextClock >= curEew.pArrivalS ? 1 : 0;
+          if (phaseCode !== lastPhaseCode) {
+            lastPhaseCode = phaseCode;
+            if (phasePillRef.current) {
+              phasePillRef.current.className =
+                phaseCode === 2
+                  ? 'obs-frosted-pill status-s'
+                  : phaseCode === 1
+                    ? 'obs-frosted-pill status-p'
+                    : 'obs-frosted-pill status-waiting';
+            }
+            if (phaseLabelRef.current) {
+              phaseLabelRef.current.textContent =
+                phaseCode === 2
+                  ? tViewportRef.current.stationStatusS
+                  : phaseCode === 1
+                    ? tViewportRef.current.stationStatusP
+                    : tViewportRef.current.stationStatusWaiting;
+            }
+          }
+        }
+
+        if (camAnimatingRef.current) {
+          const alpha = 1 - Math.exp(-6.5 * dt);
+          camera.position.lerp(camTargetPosRef.current, alpha);
+          controls.target.lerp(camTargetLookRef.current, alpha);
+          if (
+            camera.position.distanceTo(camTargetPosRef.current) < 0.08 &&
+            controls.target.distanceTo(camTargetLookRef.current) < 0.08
+          ) {
+            camAnimatingRef.current = false;
+          }
+        }
+
+        controls.update();
+        engine.updateFrame(elapsedSec, liveClockRef.current);
+      });
+
+      return () => {
+        controls.removeEventListener('start', stopCamAnim);
+        controls.removeEventListener('change', onOrbitChange);
+        domEl.removeEventListener('pointerdown', onPointerDown);
+        domEl.removeEventListener('pointermove', onPointerMove);
+        domEl.removeEventListener('pointerup', onPointerUp);
+        domEl.removeEventListener('wheel', onCanvasWheel);
+        controls.dispose();
+        engine.dispose();
+        runtime.dispose();
+        engineRef.current = null;
+        runtimeRef.current = null;
+        cameraRef.current = null;
+        controlsRef.current = null;
+      };
+    } catch {
+      setWebglFailed(true);
+      return undefined;
     }
+  }, [liveClockRef, dockClockRef, dockScrubberRef]);
 
-    startLoop();
-
-    const handleResize = () => {
-      if (!container) return;
-      const w = container.clientWidth || 720;
-      const h = container.clientHeight || 460;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      observer?.disconnect();
-      window.removeEventListener('resize', handleResize);
-      stopLoop();
-      controls.dispose();
-      disposeThreeScene(scene);
-      renderer.dispose();
-      container.replaceChildren();
-    };
+  // Dirty-checked scene sync strictly on discrete state changes (never on rAF clock tick!)
+  useEffect(() => {
+    const engine = engineRef.current;
+    const runtime = runtimeRef.current;
+    if (!engine) return;
+    engine.syncStateToScene({
+      input,
+      rupture,
+      eew,
+      isolation,
+      overlayMode,
+      timeOfDayHours: DIURNAL_PRESET_HOURS[diurnalPreset],
+      elapsedS: liveClockRef.current,
+      hoveredTargetId: hoveredId,
+      selectedTargetId: selectedId,
+    });
+    runtime?.invalidateShadows();
+    reprojectCallouts();
   }, [
-    input.epicentralDistanceKm,
-    input.faultLengthKm,
-    input.faultType,
-    input.focalDepthKm,
-    input.stories,
-    input.vpKmS,
-    input.vs30Ms,
-    input.vsKmS,
-    stationX,
-    eew.pArrivalS,
-    eew.sArrivalS,
-    rupture.pgaG,
-    isolation.fixedPeriodS,
-    isolation.isolatedPeriodS,
-    isolation.driftReductionPct,
+    input,
+    rupture,
+    eew,
+    isolation,
+    overlayMode,
+    diurnalPreset,
+    hoveredId,
+    selectedId,
+    liveClockRef,
+    reprojectCallouts,
   ]);
 
-  const stationStatus =
-    clockS >= eew.sArrivalS
+  const phaseStatus =
+    ruptureClockS >= eew.sArrivalS
       ? { cls: 'status-s', label: t.viewport.stationStatusS }
-      : clockS >= eew.pArrivalS
+      : ruptureClockS >= eew.pArrivalS
         ? { cls: 'status-p', label: t.viewport.stationStatusP }
         : { cls: 'status-waiting', label: t.viewport.stationStatusWaiting };
 
+  const drawerTabs: readonly DrawerPanelId[] = ['eew', 'lrb', 'compare', 'export'];
+
   return (
-    <section className="obs-card obs-viewport-card" aria-label={t.viewport.title}>
-      <div className="obs-viewport-toolbar">
-        <div>
-          <h2 className="obs-card-title">{t.viewport.title}</h2>
-          <p className="obs-card-sub">{t.viewport.subtitle}</p>
+    <section className="obs-stage-viewport" aria-label="3D Stratified Coastal Seismic Basin">
+      <div className="obs-canvas-mount" ref={mountRef} />
+
+      {webglFailed && (
+        <div className="obs-fallback-box">
+          <strong>{t.viewport.fallbackBanner}</strong>
+          <span>
+            Mw {rupture.momentMagnitude.toFixed(2)} | PGA {rupture.pgaG.toFixed(3)}g | MMI{' '}
+            {rupture.mmiRoman} | LRB -{isolation.driftReductionPct.toFixed(1)}%
+          </span>
         </div>
-        <div className="obs-btn-group">
-          <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
-            <span className={`telemetry-dot ${paused ? 'paused' : 'live'}`} />
-            <span ref={fpsRef}>
-              {paused ? '0 FPS · PAUSED' : '60 FPS · 16.7ms · LIVE'}
-            </span>
-          </div>
-          <button
-            type="button"
-            className={`obs-tool-btn ${cameraPreset === 'basin' ? 'active' : ''}`}
-            onClick={() => handleSelectCamera('basin')}
-          >
-            {t.viewport.camBasin}
-          </button>
-          <button
-            type="button"
-            className={`obs-tool-btn ${cameraPreset === 'fault' ? 'active' : ''}`}
-            onClick={() => handleSelectCamera('fault')}
-          >
-            {t.viewport.camFault}
-          </button>
-          <button
-            type="button"
-            className={`obs-tool-btn ${cameraPreset === 'skyline' ? 'active' : ''}`}
-            onClick={() => handleSelectCamera('skyline')}
-          >
-            {t.viewport.camSkyline}
-          </button>
-          <button type="button" className="obs-tool-btn" onClick={onTogglePaused} aria-pressed={paused}>
-            {paused ? t.viewport.resume : t.viewport.pause}
-          </button>
-          <button type="button" className="obs-tool-btn" onClick={onResetCamera}>
-            {t.viewport.resetCam}
-          </button>
-          <button type="button" className="obs-tool-btn primary" onClick={handleReplay}>
-            {t.viewport.replay}
-          </button>
+      )}
+
+      {/* Top-Left High-Contrast Architectural HUD (>= 7:1 contrast, zero backdrop-blur) */}
+      <div className="obs-hud-tl">
+        <div ref={phasePillRef} className={`obs-frosted-pill ${phaseStatus.cls}`}>
+          <span className="obs-status-dot" />
+          <span ref={phaseLabelRef}>{phaseStatus.label}</span>
+          <span className="obs-hud-sep">|</span>
+          <span ref={clockTextRef}>
+            {t.viewport.waveClock}
+            {ruptureClockS.toFixed(1)}s
+          </span>
+          <span className="obs-hud-sep">|</span>
+          <span data-testid="hud-sky-mood">{t.viewport.skyMoodLabels[diurnalPreset]}</span>
+        </div>
+        <div className="obs-frosted-pill muted">
+          <span ref={metricsTextRef}>60 FPS | 1.8ms | SW</span>
+          <span className="obs-hud-sep">|</span>
+          <span>{t.viewport.probeHint[probeMode]}</span>
         </div>
       </div>
 
-      <div className="obs-canvas-stage">
-        {webglFailed ? (
-          <svg
-            viewBox="0 0 800 460"
-            className="obs-canvas-mount"
-            role="img"
-            aria-label={t.viewport.fallbackBanner}
+      {/* Top-Right Quick Deep Workbench Launch Strip */}
+      <div className="obs-hud-tr" role="toolbar" aria-label="Analytical Workbenches">
+        {drawerTabs.map((panel) => (
+          <button
+            key={panel}
+            type="button"
+            data-testid={`hud-drawer-${panel}`}
+            className={`obs-hud-drawer-btn ${activeDrawer === panel ? 'active' : ''}`}
+            onClick={() => onOpenDrawer(panel)}
           >
-            <rect width="800" height="460" fill="#EFF6F4" />
-            <rect x="40" y="250" width="720" height="42" fill="#D9E8E2" stroke="#99BAB1" />
-            <rect x="40" y="292" width="720" height="58" fill="#DDD6C7" stroke="#B6C5C0" />
-            <rect x="40" y="350" width="720" height="72" fill="#B6C5C0" stroke="#99BAB1" />
-            <line x1="210" y1="250" x2="250" y2="415" stroke="#D97706" strokeWidth="4" />
-            <circle cx="232" cy="340" r="12" fill="#D97706" />
-            <ellipse cx="210" cy="252" rx="185" ry="42" fill="none" stroke="#4F46E5" strokeWidth="3" />
-            <ellipse cx="210" cy="252" rx="115" ry="26" fill="none" stroke="#E11D48" strokeWidth="4" />
-            <rect x="520" y="135" width="54" height="115" fill="#FCE7EB" stroke="#E11D48" strokeWidth="2.5" />
-            <rect x="615" y="130" width="54" height="108" fill="#CDF0EA" stroke="#0F766E" strokeWidth="2.5" />
-            <rect x="612" y="238" width="60" height="12" fill="#1E293B" />
-            <text x="56" y="42" fill="#0F1F1D" fontFamily="monospace" fontSize="14" fontWeight="700">
-              {t.viewport.fallbackBanner}
-            </text>
-            <text x="515" y="122" fill="#9F1239" fontFamily="monospace" fontSize="11" fontWeight="700">
-              {t.viewport.fixedTower}
-            </text>
-            <text x="605" y="118" fill="#0F766E" fontFamily="monospace" fontSize="11" fontWeight="700">
-              {t.viewport.isolatedTower}
-            </text>
+            {t.drawerTabs[panel]}
+          </button>
+        ))}
+      </div>
+
+      {/* Hover/Click-Only Precision 3D Callout Pins (Dynamic Subtitles, Zero Label Soup) */}
+      {calloutPins.length > 0 && (
+        <div className="obs-callout-layer" aria-hidden="true">
+          <svg className="obs-callout-svg">
+            {calloutPins.map((pin) => (
+              <g key={pin.id}>
+                <line
+                  x1={pin.anchorX}
+                  y1={pin.anchorY}
+                  x2={pin.cardX + 12}
+                  y2={pin.cardY + pin.heightPx}
+                  stroke="#38bdf8"
+                  strokeWidth="1.5"
+                />
+                <circle
+                  cx={pin.anchorX}
+                  cy={pin.anchorY}
+                  r="4"
+                  fill="#f59e0b"
+                  stroke="#0b1628"
+                  strokeWidth="1.5"
+                />
+              </g>
+            ))}
           </svg>
-        ) : (
-          <div ref={mountRef} className="obs-canvas-mount" data-testid="seismic-3d-mount" />
-        )}
-
-        <div className="obs-hud-top-left">
-          <div className={`obs-hud-pill ${stationStatus.cls}`}>
-            <span>{stationStatus.label}</span>
-          </div>
-          <div className="obs-hud-pill">
-            <span>
-              {t.viewport.waveClock}: T+{clockS.toFixed(1)}s | P={eew.pArrivalS.toFixed(1)}s | S=
-              {eew.sArrivalS.toFixed(1)}s
-            </span>
-          </div>
+          {calloutPins.map((pin) => (
+            <div
+              key={pin.id}
+              className="obs-callout-card"
+              style={{ left: pin.cardX, top: pin.cardY, minWidth: pin.widthPx }}
+            >
+              <div className="obs-callout-head">
+                <strong>{pin.title}</strong>
+                {pin.badge && <span className="obs-callout-badge">{pin.badge}</span>}
+              </div>
+              {pin.subtitle && <div className="obs-callout-sub">{pin.subtitle}</div>}
+            </div>
+          ))}
         </div>
+      )}
 
-        <div className="obs-hud-bottom">
-          <div className="obs-legend-bar">
-            <span className="obs-swatch">
-              <span className="obs-swatch-dot" style={{ background: '#D97706' }} />
-              {t.viewport.epicenterLabel}
-            </span>
-            <span className="obs-swatch">
-              <span className="obs-swatch-dot" style={{ background: '#4F46E5' }} />
-              {t.viewport.pWaveLabel}
-            </span>
-            <span className="obs-swatch">
-              <span className="obs-swatch-dot" style={{ background: '#E11D48' }} />
-              {t.viewport.sWaveLabel} / {t.viewport.fixedTower}
-            </span>
-            <span className="obs-swatch">
-              <span className="obs-swatch-dot" style={{ background: '#0F766E' }} />
-              {t.viewport.isolatedTower} (-{isolation.driftReductionPct.toFixed(1)}%)
-            </span>
-          </div>
-          <div className="obs-hud-pill">{t.viewport.dragHint}</div>
+      {/* Bottom-Left Wavefront & Dual-Tower Legend */}
+      <div className="obs-hud-bl">
+        <div className="obs-frosted-legend">
+          <span className="obs-swatch">
+            <span className="obs-swatch-dot" style={{ background: '#6366f1' }} />
+            {t.viewport.pWaveShort} ({eew.pArrivalS.toFixed(1)}s)
+          </span>
+          <span className="obs-swatch">
+            <span className="obs-swatch-dot" style={{ background: '#f43f5e' }} />
+            {t.viewport.sWaveShort} ({eew.sArrivalS.toFixed(1)}s)
+          </span>
+          <span className="obs-swatch">
+            <span className="obs-swatch-dot" style={{ background: '#e11d48' }} />
+            {t.viewport.fixedTower} ({isolation.fixedPeakDriftPct.toFixed(2)}%)
+          </span>
+          <span className="obs-swatch">
+            <span className="obs-swatch-dot" style={{ background: '#10b981' }} />
+            {t.viewport.isolatedTower} (-{isolation.driftReductionPct.toFixed(0)}%)
+          </span>
         </div>
+      </div>
+
+      {/* Bottom-Right Rule 12 Non-Hijacking Zoom Controls (+ / - & Ctrl+Scroll hint) */}
+      <div className="obs-hud-br" role="group" aria-label="3D Camera Zoom">
+        <button
+          type="button"
+          data-testid="btn-zoom-in"
+          className="obs-hud-zoom-btn"
+          onClick={() => handleDollyZoom(0.84)}
+          title="Zoom In (Ctrl + Scroll)"
+          aria-label="Zoom In"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          data-testid="btn-zoom-out"
+          className="obs-hud-zoom-btn"
+          onClick={() => handleDollyZoom(1.18)}
+          title="Zoom Out (Ctrl + Scroll)"
+          aria-label="Zoom Out"
+        >
+          -
+        </button>
       </div>
     </section>
   );

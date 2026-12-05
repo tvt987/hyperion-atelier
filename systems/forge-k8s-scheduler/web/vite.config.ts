@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  base: "/forge-k8s-scheduler/",
+  base: "./",
   plugins: [
     react(),
     {
@@ -24,21 +24,29 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/three")) {
+          const norm = id.split("\\").join("/");
+          if (norm.includes("node_modules/three")) {
             return "three";
           }
           if (
-            id.includes("node_modules/react/") ||
-            id.includes("node_modules/react-dom/") ||
-            id.includes("node_modules/scheduler/")
+            norm.includes("node_modules/react/") ||
+            norm.includes("node_modules/react-dom/") ||
+            norm.includes("node_modules/scheduler/")
           ) {
             return "react";
           }
-          if (id.includes("/src/engine/") || id.includes("\\src\\engine\\")) {
-            return "scheduler-engine";
+          if (
+            norm.includes("/src/components/WorkbenchDeep") ||
+            norm.includes("/src/engine/manifestExporter")
+          ) {
+            return "workbench-deep";
           }
-          if (id.includes("/src/i18n/") || id.includes("\\src\\i18n\\")) {
-            return "i18n";
+          if (
+            norm.includes("/src/graphics/") ||
+            norm.includes("/src/components/ClusterScene3D") ||
+            norm.includes("/src/engine/")
+          ) {
+            return "k8s-stage";
           }
           return undefined;
         },

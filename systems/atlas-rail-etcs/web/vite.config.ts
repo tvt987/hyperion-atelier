@@ -10,11 +10,33 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) {
+          const n = id.replace(/\\/g, '/');
+          if (n.includes('node_modules/three')) {
             return 'three-vendor';
           }
-          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+          if (
+            n.includes('node_modules/react') ||
+            n.includes('node_modules/react-dom') ||
+            n.includes('node_modules/scheduler')
+          ) {
             return 'react-vendor';
+          }
+          if (
+            n.includes('/src/graphics/') ||
+            n.includes('/src/engine/alpineCorridor3dEngine') ||
+            n.includes('/src/components/CorridorScene3D') ||
+            n.includes('/src/components/EtcsCabDmiOverlay')
+          ) {
+            return 'graphics-aaa';
+          }
+          if (
+            n.includes('/src/components/WorkbenchDrawer') ||
+            n.includes('/src/components/BrakingCurvePanel') ||
+            n.includes('/src/components/RegenGridPanel') ||
+            n.includes('/src/components/TimetableExportPanel') ||
+            n.includes('/src/engine/exportGenerators')
+          ) {
+            return 'workbench-deep';
           }
           return undefined;
         },

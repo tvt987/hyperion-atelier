@@ -98,6 +98,30 @@ export default function OrcaUwbSlamTab({ simulation, t }: OrcaUwbSlamTabProps) {
             <div className="cov-cell-label">{t.orcaTab.vdopLabel}</div>
             <div className="cov-cell-val">{cov.vdop.toFixed(3)}</div>
           </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.deepLabs.lambda2Title}</div>
+            <div className="cov-cell-val" style={{ color: simulation.analytics.mesh_connected ? '#34D399' : '#F43F5E' }}>
+              {simulation.analytics.algebraic_connectivity_lambda2.toFixed(3)}
+            </div>
+          </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.deepLabs.hungarianTitle}</div>
+            <div className="cov-cell-val" style={{ color: '#38BDF8' }}>
+              {simulation.analytics.hungarian_total_cost_m.toFixed(1)} m (-{simulation.analytics.hungarian_savings_pct.toFixed(1)}%)
+            </div>
+          </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.deepLabs.cbfTitle}</div>
+            <div className="cov-cell-val" style={{ color: '#34D399' }}>
+              h={simulation.analytics.cbf_min_barrier_h.toFixed(2)} ({simulation.analytics.cbf_safe_pairs_pct.toFixed(0)}%)
+            </div>
+          </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.deepLabs.enduranceTitle}</div>
+            <div className="cov-cell-val" style={{ color: '#FBBF24' }}>
+              {simulation.analytics.cruise_endurance_min.toFixed(1)}m / {simulation.analytics.cruise_range_km.toFixed(1)}km
+            </div>
+          </div>
         </div>
       </section>
 

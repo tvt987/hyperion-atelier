@@ -1,0 +1,308 @@
+{
+  "schema": "atlas-rail-etcs-golden-vectors-v4",
+  "specification": "UNISIG SUBSET-026 Baseline 3 R2 / Davis Drag / UIC 406 / EN 50163 25 kV AC",
+  "tolerance": {
+    "speedKmh": 0.02,
+    "distanceM": 0.2,
+    "forceKn": 0.005,
+    "decelMs2": 0.0005,
+    "voltageKv": 0.01,
+    "percent": 0.02,
+    "energyMwh": 0.05
+  },
+  "davisVectors": [
+    {
+      "id": "etr1000-300-flat",
+      "trainId": "FRECCIAROSSA-1000",
+      "speedKmh": 300.0,
+      "gradePermille": 0.0,
+      "expected": {
+        "rollingKn": 4.5,
+        "mechanicalKn": 5.167,
+        "aerodynamicKn": 50.0,
+        "gradientKn": 0.0,
+        "totalResistanceKn": 59.667,
+        "tractionPowerMw": 4.972
+      }
+    },
+    {
+      "id": "giruno-250-uphill-12p5",
+      "trainId": "SBB-GIRUNO-EC250",
+      "speedKmh": 250.0,
+      "gradePermille": 12.5,
+      "expected": {
+        "rollingKn": 3.9,
+        "mechanicalKn": 3.819,
+        "aerodynamicKn": 30.864,
+        "gradientKn": 46.578,
+        "totalResistanceKn": 85.162,
+        "tractionPowerMw": 5.914
+      }
+    },
+    {
+      "id": "tgvm-320-downhill-15",
+      "trainId": "TGV-M-AVELIA",
+      "speedKmh": 320.0,
+      "gradePermille": -15.0,
+      "expected": {
+        "rollingKn": 4.1,
+        "mechanicalKn": 5.156,
+        "aerodynamicKn": 53.728,
+        "gradientKn": -56.627,
+        "totalResistanceKn": 6.357,
+        "tractionPowerMw": 0.565
+      }
+    },
+    {
+      "id": "ice4-265-uphill-25",
+      "trainId": "ICE4-BR412",
+      "speedKmh": 265.0,
+      "gradePermille": 25.0,
+      "expected": {
+        "rollingKn": 5.8,
+        "mechanicalKn": 6.036,
+        "aerodynamicKn": 46.599,
+        "gradientKn": 164.21,
+        "totalResistanceKn": 222.645,
+        "tractionPowerMw": 16.389
+      }
+    }
+  ],
+  "brakingVectors": [
+    {
+      "id": "baseline-etr1000-dry-flat",
+      "request": {
+        "trainId": "FRECCIAROSSA-1000",
+        "cruiseSpeedKmh": 300.0,
+        "targetSpeedKmh": 0.0,
+        "gradePermille": 0.0,
+        "adhesionMode": "dry",
+        "serviceDecelMs2": 0.9,
+        "emergencyDecelMs2": 1.2,
+        "blockLengthM": 2200.0,
+        "etcsLevel": "L3"
+      },
+      "expected": {
+        "adhesionFactor": 1.0,
+        "effectiveServiceDecelMs2": 0.9,
+        "effectiveEmergencyDecelMs2": 1.2,
+        "serviceBrakingDistanceM": 4566.4,
+        "emergencyBrakingDistanceM": 2910.2,
+        "l2FixedBlockSpacingM": 9002.0,
+        "l3MovingBlockSpacingM": 4968.4,
+        "spacingSavingsPercent": 44.81,
+        "curvePointCount": 41
+      }
+    },
+    {
+      "id": "etr1000-frost-downhill-25",
+      "request": {
+        "trainId": "FRECCIAROSSA-1000",
+        "cruiseSpeedKmh": 300.0,
+        "targetSpeedKmh": 0.0,
+        "gradePermille": -25.0,
+        "adhesionMode": "frost",
+        "serviceDecelMs2": 0.9,
+        "emergencyDecelMs2": 1.2,
+        "blockLengthM": 2200.0,
+        "etcsLevel": "L3"
+      },
+      "expected": {
+        "adhesionFactor": 0.78,
+        "effectiveServiceDecelMs2": 0.4569,
+        "effectiveEmergencyDecelMs2": 0.6909,
+        "serviceBrakingDistanceM": 8307.7,
+        "emergencyBrakingDistanceM": 5042.2,
+        "l2FixedBlockSpacingM": 11202.0,
+        "l3MovingBlockSpacingM": 8709.7,
+        "spacingSavingsPercent": 22.25,
+        "curvePointCount": 41
+      }
+    },
+    {
+      "id": "giruno-wet-uphill-12p5",
+      "request": {
+        "trainId": "SBB-GIRUNO-EC250",
+        "cruiseSpeedKmh": 250.0,
+        "targetSpeedKmh": 0.0,
+        "gradePermille": 12.5,
+        "adhesionMode": "wet",
+        "serviceDecelMs2": 0.9,
+        "emergencyDecelMs2": 1.2,
+        "blockLengthM": 2200.0,
+        "etcsLevel": "L3"
+      },
+      "expected": {
+        "adhesionFactor": 0.88,
+        "effectiveServiceDecelMs2": 0.9146,
+        "effectiveEmergencyDecelMs2": 1.1786,
+        "serviceBrakingDistanceM": 3226.8,
+        "emergencyBrakingDistanceM": 2034.8,
+        "l2FixedBlockSpacingM": 6802.0,
+        "l3MovingBlockSpacingM": 3628.8,
+        "spacingSavingsPercent": 46.65,
+        "curvePointCount": 41
+      }
+    },
+    {
+      "id": "tgvm-tsr-120-dry",
+      "request": {
+        "trainId": "TGV-M-AVELIA",
+        "cruiseSpeedKmh": 320.0,
+        "targetSpeedKmh": 120.0,
+        "gradePermille": 0.0,
+        "adhesionMode": "dry",
+        "serviceDecelMs2": 0.95,
+        "emergencyDecelMs2": 1.35,
+        "blockLengthM": 1800.0,
+        "etcsLevel": "L3"
+      },
+      "expected": {
+        "adhesionFactor": 1.0,
+        "effectiveServiceDecelMs2": 0.95,
+        "effectiveEmergencyDecelMs2": 1.35,
+        "serviceBrakingDistanceM": 4329.3,
+        "emergencyBrakingDistanceM": 2542.6,
+        "l2FixedBlockSpacingM": 7402.0,
+        "l3MovingBlockSpacingM": 4731.3,
+        "spacingSavingsPercent": 36.08,
+        "curvePointCount": 41
+      }
+    },
+    {
+      "id": "ice4-frost-extreme-downhill-40",
+      "request": {
+        "trainId": "ICE4-BR412",
+        "cruiseSpeedKmh": 265.0,
+        "targetSpeedKmh": 0.0,
+        "gradePermille": -40.0,
+        "adhesionMode": "frost",
+        "serviceDecelMs2": 0.85,
+        "emergencyDecelMs2": 1.15,
+        "blockLengthM": 2400.0,
+        "etcsLevel": "L2"
+      },
+      "expected": {
+        "adhesionFactor": 0.78,
+        "effectiveServiceDecelMs2": 0.35,
+        "effectiveEmergencyDecelMs2": 0.505,
+        "serviceBrakingDistanceM": 8366.5,
+        "emergencyBrakingDistanceM": 5361.7,
+        "l2FixedBlockSpacingM": 12346.0,
+        "l3MovingBlockSpacingM": 8912.5,
+        "spacingSavingsPercent": 27.81,
+        "curvePointCount": 41
+      }
+    }
+  ],
+  "capacityAndRegenVectors": [
+    {
+      "id": "baseline-etr1000-300",
+      "request": {
+        "trainId": "FRECCIAROSSA-1000",
+        "cruiseSpeedKmh": 300.0,
+        "gradePermille": 0.0,
+        "adhesionMode": "dry",
+        "serviceDecelMs2": 0.9,
+        "blockLengthM": 2200.0,
+        "dailyTrains": 140,
+        "stopsPerTrip": 4,
+        "corridorLengthKm": 180.0,
+        "gridReceptivity": 0.86
+      },
+      "expected": {
+        "l2TrainsPerHour": 20.81,
+        "l3TrainsPerHour": 29.55,
+        "throughputBoostPercent": 42.03,
+        "catenaryVoltageKvMax": 27.5,
+        "catenaryVoltageKvMin": 25.0,
+        "dailyCorridorRecoveryMwh": 167.33
+      }
+    },
+    {
+      "id": "en50163-peak-regen-clamp-ice4",
+      "request": {
+        "trainId": "ICE4-BR412",
+        "cruiseSpeedKmh": 265.0,
+        "gradePermille": -25.0,
+        "adhesionMode": "dry",
+        "serviceDecelMs2": 1.15,
+        "blockLengthM": 2200.0,
+        "dailyTrains": 180,
+        "stopsPerTrip": 4,
+        "corridorLengthKm": 180.0,
+        "gridReceptivity": 0.25
+      },
+      "expected": {
+        "l2TrainsPerHour": 22.59,
+        "l3TrainsPerHour": 30.31,
+        "throughputBoostPercent": 34.15,
+        "catenaryVoltageKvExact": 27.5,
+        "catenaryVoltageKvMax": 27.5,
+        "catenaryVoltageKvMin": 25.0
+      }
+    },
+    {
+      "id": "giruno-250-wet-uphill",
+      "request": {
+        "trainId": "SBB-GIRUNO-EC250",
+        "cruiseSpeedKmh": 250.0,
+        "gradePermille": 12.5,
+        "adhesionMode": "wet",
+        "serviceDecelMs2": 0.9,
+        "blockLengthM": 2200.0,
+        "dailyTrains": 140,
+        "stopsPerTrip": 4,
+        "corridorLengthKm": 180.0,
+        "gridReceptivity": 0.92
+      },
+      "expected": {
+        "l2TrainsPerHour": 22.09,
+        "l3TrainsPerHour": 31.45,
+        "throughputBoostPercent": 42.37,
+        "catenaryVoltageKvMax": 27.5,
+        "catenaryVoltageKvMin": 25.0
+      }
+    }
+  ],
+  "railMlParityVectors": [
+    {
+      "id": "default-l3-etr1000",
+      "request": {
+        "trainId": "FRECCIAROSSA-1000",
+        "cruiseSpeedKmh": 300.0,
+        "gradePermille": 0.0,
+        "adhesionMode": "dry",
+        "serviceDecelMs2": 0.9,
+        "emergencyDecelMs2": 1.2,
+        "blockLengthM": 2200.0,
+        "etcsLevel": "L3",
+        "primaryDelayMin": 7.5,
+        "disruptedTrainIndex": 1,
+        "disruptionStationIndex": 1,
+        "dailyTrains": 140,
+        "gridReceptivity": 0.86
+      },
+      "expected": {
+        "checksumSha256": "6dbebea1c8dc3485115fd97d628bbc8294befffd4415d12a5edba7af97e9a0ce",
+        "corridorThroughputTrainsPerHour": 29.55,
+        "activeTrainCount": 6
+      }
+    }
+  ],
+  "invariantGrid": {
+    "gradesPermille": [-40.0, -25.0, -12.0, 0.0, 12.5, 25.0, 40.0],
+    "adhesionModes": [
+      { "mode": "dry", "mu": 1.0 },
+      { "mode": "wet", "mu": 0.88 },
+      { "mode": "frost", "mu": 0.78 }
+    ],
+    "trainIds": [
+      "FRECCIAROSSA-1000",
+      "SBB-GIRUNO-EC250",
+      "TGV-M-AVELIA",
+      "ICE4-BR412"
+    ],
+    "en50163MaxVoltageKv": 27.5
+  }
+}

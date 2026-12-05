@@ -1,9 +1,15 @@
-import React from 'react';
-import type { BuildingIsolationResult, SeismicScenarioInput } from '../engine/seismicPhysics';
+import React, { useMemo, useState } from 'react';
+import { optimizeBaseIsolation } from '../engine/seismicAnalytics';
+import type {
+  BuildingIsolationResult,
+  RuptureResult,
+  SeismicScenarioInput,
+} from '../engine/seismicPhysics';
 import type { Translations } from '../i18n/translations';
 
-interface BaseIsolationTabProps {
+export interface BaseIsolationTabProps {
   input: SeismicScenarioInput;
+  rupture: RuptureResult;
   isolation: BuildingIsolationResult;
   onUpdateInput: (patch: Partial<SeismicScenarioInput>) => void;
   t: Translations;
@@ -11,400 +17,254 @@ interface BaseIsolationTabProps {
 
 export const BaseIsolationTab: React.FC<BaseIsolationTabProps> = ({
   input,
+  rupture,
   isolation,
   onUpdateInput,
   t,
 }) => {
-  // 1. Inter-Story Drift Profile Chart (SVG)
-  const dWidth = 640;
-  const dHeight = 310;
-  const dPadL = 56;
-  const dPadR = 24;
-  const dPadT = 26;
-  const dPadB = 40;
-  const dPlotW = dWidth - dPadL - dPadR;
-  const dPlotH = dHeight - dPadT - dPadB;
+  const [maxMoatCm, setMaxMoatCm] = useState(48);
 
-  const maxDrift = Math.max(2.4, isolation.fixedPeakDriftPct * 1.15);
-  const mapDriftX = (pct: number) => dPadL + (Math.min(pct, maxDrift) / maxDrift) * dPlotW;
-  const mapStoryY = (story: number) =>
-    dPadT + dPlotH - ((story - 0.5) / isolation.stories) * dPlotH;
+  const optResult = useMemo(
+    () => optimizeBaseIsolation(input, rupture.pgaG, rupture.momentMagnitude, maxMoatCm),
+    [input, rupture.pgaG, rupture.momentMagnitude, maxMoatCm],
+  );
+
+  const dW = 336;
+  const dH = 166;
+  const dPadL = 32;
+  const dPadR = 12;
+  const dPadT = 18;
+  const dPadB = 24;
+  const dPlotW = dW - dPadL - dPadR;
+  const dPlotH = dH - dPadT - dPadB;
+  const maxDrift = Math.max(2.3, isolation.fixedPeakDriftPct * 1.15);
+  const mapDX = (pct: number) => dPadL + (Math.min(pct, maxDrift) / maxDrift) * dPlotW;
+  const mapSY = (story: number) => dPadT + dPlotH - ((story - 0.5) / isolation.stories) * dPlotH;
 
   const fixedDriftPath = isolation.storyProfiles
-    .map((s, idx) => `${idx === 0 ? 'M' : 'L'}${mapDriftX(s.fixedDriftPct).toFixed(1)},${mapStoryY(s.story).toFixed(1)}`)
+    .map((s, i) => `${i === 0 ? 'M' : 'L'}${mapDX(s.fixedDriftPct).toFixed(1)},${mapSY(s.story).toFixed(1)}`)
     .join(' ');
   const isoDriftPath = isolation.storyProfiles
-    .map((s, idx) => `${idx === 0 ? 'M' : 'L'}${mapDriftX(s.isolatedDriftPct).toFixed(1)},${mapStoryY(s.story).toFixed(1)}`)
+    .map((s, i) => `${i === 0 ? 'M' : 'L'}${mapDX(s.isolatedDriftPct).toFixed(1)},${mapSY(s.story).toFixed(1)}`)
     .join(' ');
 
-  // 2. Response Spectrum Sa(T) SVG
-  const spWidth = 640;
-  const spHeight = 310;
-  const spPadL = 58;
-  const spPadR = 24;
-  const spPadT = 26;
-  const spPadB = 40;
-  const spPlotW = spWidth - spPadL - spPadR;
-  const spPlotH = spHeight - spPadT - spPadB;
-
+  const spW = 336;
+  const spH = 152;
+  const spPadL = 36;
+  const spPadR = 12;
+  const spPadT = 16;
+  const spPadB = 24;
+  const spPlotW = spW - spPadL - spPadR;
+  const spPlotH = spH - spPadT - spPadB;
   const maxSa = Math.max(0.4, ...isolation.responseSpectrum.map((p) => p.saFixedDampingG)) * 1.12;
-  const mapPeriodX = (sec: number) => spPadL + (sec / 4.0) * spPlotW;
+  const mapPX = (sec: number) => spPadL + (sec / 4.0) * spPlotW;
   const mapSaY = (g: number) => spPadT + spPlotH - (Math.min(g, maxSa) / maxSa) * spPlotH;
 
-  const specFixedPath = isolation.responseSpectrum
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${mapPeriodX(pt.periodS).toFixed(1)},${mapSaY(pt.saFixedDampingG).toFixed(1)}`)
+  const specFixed = isolation.responseSpectrum
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${mapPX(p.periodS).toFixed(1)},${mapSaY(p.saFixedDampingG).toFixed(1)}`)
     .join(' ');
-  const specIsoPath = isolation.responseSpectrum
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${mapPeriodX(pt.periodS).toFixed(1)},${mapSaY(pt.saIsolatedDampingG).toFixed(1)}`)
+  const specIso = isolation.responseSpectrum
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${mapPX(p.periodS).toFixed(1)},${mapSaY(p.saIsolatedDampingG).toFixed(1)}`)
     .join(' ');
 
-  const damageTone = (state: BuildingIsolationResult['fixedDamageState']) => {
-    if (state === 'OPERATIONAL' || state === 'IMMEDIATE_OCCUPANCY') return 'teal';
-    if (state === 'LIFE_SAFETY') return 'amber';
-    return 'coral';
-  };
+  const damageTone = (s: BuildingIsolationResult['fixedDamageState']) =>
+    s === 'OPERATIONAL' || s === 'IMMEDIATE_OCCUPANCY'
+      ? 'teal'
+      : s === 'LIFE_SAFETY'
+        ? 'amber'
+        : 'coral';
 
   return (
-    <div className="obs-stack">
-      {/* Side-by-Side Comparison Header & Tuning */}
-      <section className="obs-card obs-stack" style={{ gap: 14 }}>
-        <div className="obs-card-head" style={{ marginBottom: 0 }}>
-          <div>
-            <h2 className="obs-card-title">{t.isolation.headerTitle}</h2>
-            <p className="obs-card-sub">{t.isolation.headerSubtitle}</p>
-          </div>
-          <span className="obs-pill teal">
-            -{isolation.driftReductionPct.toFixed(1)}% {t.kpis.driftReduction}
-          </span>
+    <div className="dw-stack">
+      <section className="dw-card">
+        <div className="dw-card-head">
+          <h3 className="dw-title">{t.isolation.headerTitle}</h3>
+          <span className="obs-pill teal">-{isolation.driftReductionPct.toFixed(1)}%</span>
         </div>
 
-        <div className="obs-grid-3">
-          <div className="obs-slider-item">
-            <div className="obs-slider-head">
-              <span>{t.controls.stories}</span>
-              <span className="obs-slider-val">
-                {input.stories}F ({isolation.totalHeightM.toFixed(0)} m)
-              </span>
-            </div>
-            <input
-              type="range"
-              className="obs-range"
-              min={3}
-              max={24}
-              step={1}
-              value={input.stories}
-              onChange={(e) => onUpdateInput({ stories: Number(e.target.value) })}
-            />
-          </div>
-          <div className="obs-slider-item">
-            <div className="obs-slider-head">
-              <span>{t.controls.isolatorPeriod}</span>
-              <span className="obs-slider-val">{input.isolatorPeriodS.toFixed(2)} s</span>
-            </div>
-            <input
-              type="range"
-              className="obs-range"
-              min={1.8}
-              max={3.6}
-              step={0.05}
-              value={input.isolatorPeriodS}
-              onChange={(e) => onUpdateInput({ isolatorPeriodS: Number(e.target.value) })}
-            />
-          </div>
-          <div className="obs-slider-item">
-            <div className="obs-slider-head">
-              <span>{t.controls.isolatorDamping}</span>
-              <span className="obs-slider-val">{(input.isolatorDampingRatio * 100).toFixed(0)}%</span>
-            </div>
-            <input
-              type="range"
-              className="obs-range"
-              min={0.1}
-              max={0.32}
-              step={0.01}
-              value={input.isolatorDampingRatio}
-              onChange={(e) => onUpdateInput({ isolatorDampingRatio: Number(e.target.value) })}
-            />
-          </div>
-        </div>
-
-        <div className="obs-grid-2">
-          <div className="obs-compare-card fixed">
-            <div className="obs-card-head" style={{ marginBottom: 0 }}>
-              <h3 className="obs-card-title">{t.isolation.fixedBaseCard}</h3>
+        <div className="dw-compare-pair">
+          <div className="dw-tower-box fixed">
+            <div className="dw-tower-head">
+              <strong>{t.isolation.fixedBaseCard}</strong>
               <span className={`obs-pill ${damageTone(isolation.fixedDamageState)}`}>
                 {t.isolation.damageStates[isolation.fixedDamageState]}
               </span>
             </div>
-            <div className="obs-stat-list">
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.periodLabel}</span>
-                <span className="obs-mini-val">{isolation.fixedPeriodS.toFixed(3)} s</span>
+            <div className="dw-tower-stats">
+              <div>
+                <span>{t.isolation.peakDriftLabel}</span>
+                <strong style={{ color: '#e11d48' }}>{isolation.fixedPeakDriftPct.toFixed(2)}%</strong>
               </div>
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.peakDriftLabel}</span>
-                <span className="obs-mini-val" style={{ color: '#E11D48' }}>
-                  {isolation.fixedPeakDriftPct.toFixed(3)}%
-                </span>
+              <div>
+                <span>{t.isolation.periodLabel}</span>
+                <strong>{isolation.fixedPeriodS.toFixed(2)}s</strong>
               </div>
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.baseShearLabel}</span>
-                <span className="obs-mini-val">{isolation.fixedBaseShearKn.toLocaleString()} kN</span>
+              <div>
+                <span>{t.isolation.baseShearLabel}</span>
+                <strong>{Math.round(isolation.fixedBaseShearKn).toLocaleString()} kN</strong>
               </div>
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.roofAccelLabel}</span>
-                <span className="obs-mini-val">{isolation.fixedPeakRoofAccelG.toFixed(3)} g</span>
+              <div>
+                <span>{t.isolation.roofAccelLabel}</span>
+                <strong>{isolation.fixedPeakRoofAccelG.toFixed(2)}g</strong>
               </div>
             </div>
           </div>
 
-          <div className="obs-compare-card isolated">
-            <div className="obs-card-head" style={{ marginBottom: 0 }}>
-              <h3 className="obs-card-title">{t.isolation.baseIsolatedCard}</h3>
+          <div className="dw-tower-box isolated">
+            <div className="dw-tower-head">
+              <strong>{t.isolation.baseIsolatedCard}</strong>
               <span className={`obs-pill ${damageTone(isolation.isolatedDamageState)}`}>
                 {t.isolation.damageStates[isolation.isolatedDamageState]}
               </span>
             </div>
-            <div className="obs-stat-list">
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.periodLabel}</span>
-                <span className="obs-mini-val">
-                  {isolation.isolatedPeriodS.toFixed(3)} s ({isolation.periodShiftRatio.toFixed(1)}x)
-                </span>
+            <div className="dw-tower-stats">
+              <div>
+                <span>{t.isolation.peakDriftLabel}</span>
+                <strong style={{ color: '#0f766e' }}>{isolation.isolatedPeakDriftPct.toFixed(2)}%</strong>
               </div>
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.peakDriftLabel}</span>
-                <span className="obs-mini-val" style={{ color: '#0F766E' }}>
-                  {isolation.isolatedPeakDriftPct.toFixed(3)}% (-{isolation.driftReductionPct.toFixed(1)}%)
-                </span>
+              <div>
+                <span>{t.isolation.periodLabel}</span>
+                <strong>
+                  {isolation.isolatedPeriodS.toFixed(2)}s ({isolation.periodShiftRatio.toFixed(1)}x)
+                </strong>
               </div>
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.baseShearLabel}</span>
-                <span className="obs-mini-val">
-                  {isolation.isolatedBaseShearKn.toLocaleString()} kN (-{isolation.baseShearReductionPct.toFixed(0)}%)
-                </span>
+              <div>
+                <span>{t.isolation.bearingDispLabel}</span>
+                <strong>{isolation.isolatorDisplacementCm.toFixed(1)} cm</strong>
               </div>
-              <div className="obs-stat-row">
-                <span className="obs-mini-label">{t.isolation.bearingDispLabel}</span>
-                <span className="obs-mini-val">
-                  {isolation.isolatorDisplacementCm.toFixed(1)} cm (Moat {isolation.moatClearanceRequiredCm.toFixed(1)} cm)
-                </span>
+              <div>
+                <span>{t.isolation.moatClearanceLabel}</span>
+                <strong>{isolation.moatClearanceRequiredCm.toFixed(1)} cm</strong>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Analytical SVG Charts */}
-      <div className="obs-grid-2">
-        <section className="obs-card">
-          <div className="obs-card-head">
-            <div>
-              <h3 className="obs-card-title">{t.isolation.driftChartTitle}</h3>
-              <p className="obs-card-sub">{t.isolation.driftChartSubtitle}</p>
-            </div>
-          </div>
-          <svg viewBox={`0 0 ${dWidth} ${dHeight}`} className="obs-svg-frame" role="img" aria-label={t.isolation.driftChartTitle}>
-            {/* Gridlines */}
-            {[0, 0.5, 1.0, 1.5, 2.0, 2.5].filter((v) => v <= maxDrift).map((v) => {
-              const x = mapDriftX(v);
-              return (
-                <g key={v}>
-                  <line x1={x} y1={dPadT} x2={x} y2={dHeight - dPadB} stroke="#E4EEEC" />
-                  <text
-                    x={x}
-                    y={dHeight - dPadB + 16}
-                    textAnchor="middle"
-                    fontFamily="monospace"
-                    fontSize="10"
-                    fill="#627A75"
-                  >
-                    {v.toFixed(1)}%
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* ASCE 7 Thresholds: IO 0.7% & Life Safety 2.0% */}
-            <line
-              x1={mapDriftX(0.7)}
-              y1={dPadT}
-              x2={mapDriftX(0.7)}
-              y2={dHeight - dPadB}
-              stroke="#0F766E"
-              strokeDasharray="4 3"
-              strokeWidth="1.5"
-            />
-            <text
-              x={mapDriftX(0.7) + 4}
-              y={dPadT + 12}
-              fontFamily="monospace"
-              fontSize="9.5"
-              fontWeight="700"
-              fill="#0F766E"
-            >
-              {t.isolation.limitIO}
-            </text>
-
-            <line
-              x1={mapDriftX(2.0)}
-              y1={dPadT}
-              x2={mapDriftX(2.0)}
-              y2={dHeight - dPadB}
-              stroke="#D97706"
-              strokeDasharray="4 3"
-              strokeWidth="1.6"
-            />
-            <text
-              x={mapDriftX(2.0) - 4}
-              y={dPadT + 12}
-              textAnchor="end"
-              fontFamily="monospace"
-              fontSize="9.5"
-              fontWeight="700"
-              fill="#D97706"
-            >
-              {t.isolation.limitLS}
-            </text>
-
-            {/* Story labels */}
-            {isolation.storyProfiles
-              .filter((_, i) => i === 0 || i === isolation.stories - 1 || (i + 1) % Math.max(2, Math.floor(isolation.stories / 5)) === 0)
-              .map((s) => {
-                const y = mapStoryY(s.story);
-                return (
-                  <text
-                    key={s.story}
-                    x={dPadL - 8}
-                    y={y + 4}
-                    textAnchor="end"
-                    fontFamily="monospace"
-                    fontSize="10"
-                    fill="#3F5753"
-                  >
-                    F{s.story}
-                  </text>
-                );
-              })}
-
-            <path d={fixedDriftPath} fill="none" stroke="#E11D48" strokeWidth="2.8" />
-            <path d={isoDriftPath} fill="none" stroke="#0F766E" strokeWidth="2.8" />
-            {isolation.storyProfiles.map((s) => (
-              <g key={s.story}>
-                <circle cx={mapDriftX(s.fixedDriftPct)} cy={mapStoryY(s.story)} r="3.2" fill="#E11D48" />
-                <circle cx={mapDriftX(s.isolatedDriftPct)} cy={mapStoryY(s.story)} r="3.2" fill="#0F766E" />
-              </g>
-            ))}
-          </svg>
-        </section>
-
-        <section className="obs-card">
-          <div className="obs-card-head">
-            <div>
-              <h3 className="obs-card-title">{t.isolation.spectrumTitle}</h3>
-              <p className="obs-card-sub">{t.isolation.spectrumSubtitle}</p>
-            </div>
-          </div>
-          <svg viewBox={`0 0 ${spWidth} ${spHeight}`} className="obs-svg-frame" role="img" aria-label={t.isolation.spectrumTitle}>
-            {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-              const y = spPadT + spPlotH * (1 - f);
-              return (
-                <g key={f}>
-                  <line x1={spPadL} y1={y} x2={spWidth - spPadR} y2={y} stroke="#E4EEEC" />
-                  <text
-                    x={spPadL - 8}
-                    y={y + 4}
-                    textAnchor="end"
-                    fontFamily="monospace"
-                    fontSize="10"
-                    fill="#627A75"
-                  >
-                    {(f * maxSa).toFixed(2)}g
-                  </text>
-                </g>
-              );
-            })}
-            {[0, 1, 2, 3, 4].map((sec) => {
-              const x = mapPeriodX(sec);
-              return (
-                <g key={sec}>
-                  <line x1={x} y1={spPadT} x2={x} y2={spHeight - spPadB} stroke="#E4EEEC" />
-                  <text
-                    x={x}
-                    y={spHeight - spPadB + 16}
-                    textAnchor="middle"
-                    fontFamily="monospace"
-                    fontSize="10"
-                    fill="#627A75"
-                  >
-                    {sec.toFixed(1)}s
-                  </text>
-                </g>
-              );
-            })}
-
-            <path d={specFixedPath} fill="none" stroke="#E11D48" strokeWidth="2.4" />
-            <path d={specIsoPath} fill="none" stroke="#0F766E" strokeWidth="2.4" strokeDasharray="6 3" />
-
-            {/* Operating Period Dots */}
-            <circle
-              cx={mapPeriodX(Math.min(4, isolation.fixedPeriodS))}
-              cy={mapSaY(isolation.saFixedG)}
-              r="6"
-              fill="#E11D48"
-              stroke="#FFFFFF"
-              strokeWidth="2"
-            />
-            <text
-              x={mapPeriodX(Math.min(4, isolation.fixedPeriodS)) + 9}
-              y={mapSaY(isolation.saFixedG) + 4}
-              fontFamily="monospace"
-              fontSize="10"
-              fontWeight="700"
-              fill="#9F1239"
-            >
-              T_fixed={isolation.fixedPeriodS.toFixed(2)}s
-            </text>
-
-            <circle
-              cx={mapPeriodX(Math.min(4, isolation.isolatedPeriodS))}
-              cy={mapSaY(isolation.saIsolatedG)}
-              r="6"
-              fill="#0F766E"
-              stroke="#FFFFFF"
-              strokeWidth="2"
-            />
-            <text
-              x={mapPeriodX(Math.min(4, isolation.isolatedPeriodS)) - 8}
-              y={mapSaY(isolation.saIsolatedG) - 10}
-              textAnchor="end"
-              fontFamily="monospace"
-              fontSize="10"
-              fontWeight="700"
-              fill="#0F766E"
-            >
-              T_iso={isolation.isolatedPeriodS.toFixed(2)}s
-            </text>
-          </svg>
-        </section>
-      </div>
-
-      {/* Per-Story Telemetry Schedule */}
-      <section className="obs-card">
-        <div className="obs-card-head">
-          <h3 className="obs-card-title">{t.isolation.tableTitle}</h3>
-          <span className="obs-pill indigo">
-            {t.isolation.periodShiftLabel}: {isolation.periodShiftRatio.toFixed(2)}x
-          </span>
+      <section className="dw-card">
+        <div className="dw-card-head">
+          <h3 className="dw-title">{t.isolation.optimizerTitle}</h3>
+          <button
+            type="button"
+            data-testid="btn-apply-optimal-lrb"
+            className="obs-tool-btn active"
+            onClick={() =>
+              onUpdateInput({
+                isolatorPeriodS: optResult.optimalPeriodS,
+                isolatorDampingRatio: optResult.optimalDampingRatio,
+              })
+            }
+          >
+            {t.isolation.applyOptimalBtn}
+          </button>
         </div>
-        <div className="obs-table-wrap">
-          <table className="obs-table">
+
+        <div className="dw-slider-row">
+          <div className="obs-slider-head">
+            <span>{t.isolation.moatBudgetLabel}</span>
+            <span className="obs-slider-val">{maxMoatCm} cm</span>
+          </div>
+          <input
+            type="range"
+            className="obs-range"
+            min={24}
+            max={90}
+            step={2}
+            value={maxMoatCm}
+            onChange={(e) => setMaxMoatCm(Number(e.target.value))}
+          />
+        </div>
+
+        <div className="dw-kv-grid-3">
+          <div className="dw-kv">
+            <span>{t.isolation.optimalPairLabel}</span>
+            <strong>
+              {optResult.optimalPeriodS.toFixed(1)}s / {(optResult.optimalDampingRatio * 100).toFixed(0)}%
+            </strong>
+          </div>
+          <div className="dw-kv">
+            <span>{t.isolation.peakDriftLabel}</span>
+            <strong style={{ color: '#0f766e' }}>
+              {optResult.optimalDriftPct.toFixed(2)}% (-{optResult.optimalDriftReductionPct.toFixed(0)}%)
+            </strong>
+          </div>
+          <div className="dw-kv">
+            <span>{t.isolation.moatClearanceLabel}</span>
+            <strong>{optResult.optimalMoatClearanceCm.toFixed(1)} cm</strong>
+          </div>
+        </div>
+      </section>
+
+      <section className="dw-card">
+        <div className="dw-card-head">
+          <h3 className="dw-title">{t.isolation.driftChartTitle}</h3>
+        </div>
+        <svg viewBox={`0 0 ${dW} ${dH}`} className="obs-svg-frame" role="img" aria-label={t.isolation.driftChartTitle}>
+          {[0, 0.7, 1.4, 2.0].filter((v) => v <= maxDrift).map((v) => (
+            <g key={v}>
+              <line x1={mapDX(v)} y1={dPadT} x2={mapDX(v)} y2={dH - dPadB} stroke="#e4eeec" />
+              <text x={mapDX(v)} y={dH - 6} textAnchor="middle" fontFamily="monospace" fontSize="8.5" fill="#627a75">
+                {v.toFixed(1)}%
+              </text>
+            </g>
+          ))}
+          <line x1={mapDX(0.7)} y1={dPadT} x2={mapDX(0.7)} y2={dH - dPadB} stroke="#0f766e" strokeDasharray="3 2" strokeWidth="1.2" />
+          <text x={mapDX(0.7) + 3} y={12} fontFamily="monospace" fontSize="8.5" fontWeight="700" fill="#0f766e">
+            {t.isolation.limitIO}
+          </text>
+          <line x1={mapDX(2.0)} y1={dPadT} x2={mapDX(2.0)} y2={dH - dPadB} stroke="#d97706" strokeDasharray="3 2" strokeWidth="1.2" />
+          <text x={mapDX(2.0) - 3} y={12} textAnchor="end" fontFamily="monospace" fontSize="8.5" fontWeight="700" fill="#d97706">
+            {t.isolation.limitLS}
+          </text>
+          {isolation.storyProfiles
+            .filter((_, i) => i === 0 || i === isolation.stories - 1 || i === Math.floor(isolation.stories / 2))
+            .map((s) => (
+              <text key={s.story} x={dPadL - 4} y={mapSY(s.story) + 3} textAnchor="end" fontFamily="monospace" fontSize="8.5" fill="#3f5753">
+                F{s.story}
+              </text>
+            ))}
+          <path d={fixedDriftPath} fill="none" stroke="#e11d48" strokeWidth="2.2" />
+          <path d={isoDriftPath} fill="none" stroke="#0f766e" strokeWidth="2.2" />
+        </svg>
+      </section>
+
+      <section className="dw-card">
+        <div className="dw-card-head">
+          <h3 className="dw-title">{t.isolation.spectrumTitle}</h3>
+        </div>
+        <svg viewBox={`0 0 ${spW} ${spH}`} className="obs-svg-frame" role="img" aria-label={t.isolation.spectrumTitle}>
+          {[0, 0.5, 1].map((f) => {
+            const y = spPadT + spPlotH * (1 - f);
+            return (
+              <g key={f}>
+                <line x1={spPadL} y1={y} x2={spW - spPadR} y2={y} stroke="#e4eeec" />
+                <text x={spPadL - 4} y={y + 3} textAnchor="end" fontFamily="monospace" fontSize="8.5" fill="#627a75">
+                  {(f * maxSa).toFixed(2)}g
+                </text>
+              </g>
+            );
+          })}
+          {[0, 1, 2, 3, 4].map((sec) => (
+            <text key={sec} x={mapPX(sec)} y={spH - 6} textAnchor="middle" fontFamily="monospace" fontSize="8.5" fill="#627a75">
+              {sec}s
+            </text>
+          ))}
+          <path d={specFixed} fill="none" stroke="#e11d48" strokeWidth="2" />
+          <path d={specIso} fill="none" stroke="#0f766e" strokeWidth="2" strokeDasharray="5 3" />
+          <circle cx={mapPX(Math.min(4, isolation.fixedPeriodS))} cy={mapSaY(isolation.saFixedG)} r="4.5" fill="#e11d48" stroke="#fff" strokeWidth="1.5" />
+          <circle cx={mapPX(Math.min(4, isolation.isolatedPeriodS))} cy={mapSaY(isolation.saIsolatedG)} r="4.5" fill="#0f766e" stroke="#fff" strokeWidth="1.5" />
+        </svg>
+      </section>
+
+      <section className="dw-card">
+        <div className="dw-card-head">
+          <h3 className="dw-title">{t.isolation.tableTitle}</h3>
+        </div>
+        <div className="obs-table-wrap dw-scroll-table">
+          <table className="obs-table dw-compact-table">
             <thead>
               <tr>
                 <th>{t.isolation.colStory}</th>
-                <th>{t.isolation.colElev}</th>
-                <th>{t.isolation.colFixedDisp}</th>
-                <th>{t.isolation.colIsoDisp}</th>
                 <th>{t.isolation.colFixedDrift}</th>
                 <th>{t.isolation.colIsoDrift}</th>
                 <th>{t.isolation.colFixedAccel}</th>
@@ -415,15 +275,12 @@ export const BaseIsolationTab: React.FC<BaseIsolationTabProps> = ({
               {[...isolation.storyProfiles].reverse().map((row) => (
                 <tr key={row.story}>
                   <td>F{row.story}</td>
-                  <td>{row.elevationM.toFixed(1)}</td>
-                  <td>{row.fixedDisplacementCm.toFixed(2)}</td>
-                  <td>{row.isolatedDisplacementCm.toFixed(2)}</td>
-                  <td style={{ color: row.fixedDriftPct >= 1.5 ? '#E11D48' : undefined, fontWeight: 700 }}>
-                    {row.fixedDriftPct.toFixed(3)}%
+                  <td style={{ color: row.fixedDriftPct >= 1.2 ? '#e11d48' : undefined, fontWeight: 700 }}>
+                    {row.fixedDriftPct.toFixed(2)}%
                   </td>
-                  <td style={{ color: '#0F766E', fontWeight: 700 }}>{row.isolatedDriftPct.toFixed(3)}%</td>
-                  <td>{row.fixedFloorAccelG.toFixed(3)}</td>
-                  <td>{row.isolatedFloorAccelG.toFixed(3)}</td>
+                  <td style={{ color: '#0f766e', fontWeight: 700 }}>{row.isolatedDriftPct.toFixed(2)}%</td>
+                  <td>{row.fixedFloorAccelG.toFixed(2)}</td>
+                  <td>{row.isolatedFloorAccelG.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>

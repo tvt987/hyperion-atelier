@@ -28,7 +28,7 @@ app.MapGet("/api/v1/health", () =>
     var response = new HealthResponse(
         Status: "healthy",
         Service: "atlas-rail-etcs-api",
-        Version: "3.0.0",
+        Version: "4.0.0",
         Runtime: RuntimeInformation.FrameworkDescription,
         EtcsBaseline: "UNISIG SUBSET-026 Baseline 3 R2",
         FleetCount: EtcsPhysicsEngine.GetFleet().Count,

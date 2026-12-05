@@ -12,6 +12,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSingleton<KubeSchedulerEngine>();
 builder.Services.AddSingleton<GangSchedulerEngine>();
 builder.Services.AddSingleton<KarpenterConsolidator>();
+builder.Services.AddSingleton<PdbDrainEvaluator>();
 builder.Services.AddSingleton<K8sManifestExporter>();
 
 builder.Services.AddCors(options =>
@@ -98,6 +99,16 @@ api.MapPost("/export-manifests", (ExportManifestsRequest? request, K8sManifestEx
         return Results.BadRequest(new { error = "GpusPerPod must be between 1 and 8." });
     }
     var result = exporter.Export(payload);
+    return Results.Ok(result);
+});
+
+api.MapPost("/evaluate-drain-pdb", (EvaluateNodeDrainRequest? request, PdbDrainEvaluator evaluator) =>
+{
+    if (request is null || string.IsNullOrWhiteSpace(request.TargetNodeId))
+    {
+        return Results.BadRequest(new { error = "TargetNodeId is required to evaluate PodDisruptionBudget drain safety." });
+    }
+    var result = evaluator.Evaluate(request);
     return Results.Ok(result);
 });
 

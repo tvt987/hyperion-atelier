@@ -188,3 +188,36 @@ class HealthResponse(BaseModel):
     supported_spaces: list[ColorSpaceId]
     supported_targets: list[TargetDisplayId]
     colorchecker_patches: int
+
+
+class AcescctRequest(BaseModel):
+    rgb: RGBTriplet
+    direction: Literal["encode", "decode"] = Field("encode", description="Encode scene-linear AP1 -> ACEScct or decode back")
+
+
+class AcescctResponse(BaseModel):
+    direction: Literal["encode", "decode"]
+    input_rgb: tuple[float, float, float]
+    output_rgb: tuple[float, float, float]
+    ap0_linear_rgb: tuple[float, float, float]
+    ap1_linear_rgb: tuple[float, float, float]
+
+
+class LutEvalSampleResult(BaseModel):
+    input_rgb: tuple[float, float, float]
+    trilinear_rgb: tuple[float, float, float]
+    analytical_rgb: tuple[float, float, float]
+    max_channel_error: float
+
+
+class LutEvalRequest(BaseModel):
+    lut_size: Literal[17, 33] = Field(17, description="3D LUT cube size for trilinear evaluation")
+    grade: GradeParameters = Field(default_factory=GradeParameters)
+    samples: list[RGBTriplet] = Field(..., min_length=1, max_length=64)
+
+
+class LutEvalResponse(BaseModel):
+    lut_size: int
+    entry_count: int
+    results: list[LutEvalSampleResult]
+    max_error_across_samples: float

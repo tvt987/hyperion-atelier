@@ -1,0 +1,347 @@
+{
+  "schemaVersion": "wave11-12-golden-v1",
+  "repo": "aurora-fusion-tokamak",
+  "constants": {
+    "divertorTungstenLimitMwM2": 10.0,
+    "radiativeCutoffKev": 4.4
+  },
+  "boschHale": [
+    {
+      "tempKev": 2.5,
+      "reactivityM3S": 8.42487e-25
+    },
+    {
+      "tempKev": 4.4,
+      "reactivityM3S": 8.573733e-24
+    },
+    {
+      "tempKev": 10.0,
+      "reactivityM3S": 1.136165e-22
+    },
+    {
+      "tempKev": 14.0,
+      "reactivityM3S": 2.405842e-22
+    },
+    {
+      "tempKev": 15.0,
+      "reactivityM3S": 2.73993e-22
+    },
+    {
+      "tempKev": 16.0,
+      "reactivityM3S": 3.07203e-22
+    },
+    {
+      "tempKev": 20.0,
+      "reactivityM3S": 4.330202e-22
+    },
+    {
+      "tempKev": 40.0,
+      "reactivityM3S": 7.997634e-22
+    },
+    {
+      "tempKev": 64.0,
+      "reactivityM3S": 8.94083e-22
+    },
+    {
+      "tempKev": 95.0,
+      "reactivityM3S": 8.55849e-22
+    }
+  ],
+  "lawson": [
+    {
+      "tempKev": 3.0,
+      "zEff": 1.65,
+      "q1": 8.5843e+22,
+      "q10": 1e+24,
+      "ignition": 1e+24
+    },
+    {
+      "tempKev": 10.0,
+      "zEff": 1.65,
+      "q1": 5.1505e+20,
+      "q10": 2.2633e+21,
+      "ignition": 3.6337e+21
+    },
+    {
+      "tempKev": 15.0,
+      "zEff": 1.0,
+      "q1": 4.7079e+20,
+      "q10": 1.9356e+21,
+      "ignition": 2.9582e+21
+    },
+    {
+      "tempKev": 15.0,
+      "zEff": 1.65,
+      "q1": 4.7357e+20,
+      "q10": 1.9834e+21,
+      "ignition": 3.0713e+21
+    },
+    {
+      "tempKev": 15.0,
+      "zEff": 2.8,
+      "q1": 4.7856e+20,
+      "q10": 2.074e+21,
+      "ignition": 3.2943e+21
+    },
+    {
+      "tempKev": 20.0,
+      "zEff": 1.65,
+      "q1": 5.3057e+20,
+      "q10": 2.194e+21,
+      "ignition": 3.3668e+21
+    },
+    {
+      "tempKev": 30.0,
+      "zEff": 1.65,
+      "q1": 7.7203e+20,
+      "q10": 3.1702e+21,
+      "ignition": 4.841e+21
+    }
+  ],
+  "presets": {
+    "ITER_Q10": {
+      "plasmaVolumeM3": 832.21,
+      "fusionPowerMw": 565.27,
+      "alphaPowerMw": 113.12,
+      "bremsstrahlungMw": 22.47,
+      "netLossPowerMw": 140.64,
+      "energyGainQ": 11.305,
+      "ignitionRegime": "BURNING_PLASMA",
+      "tauEIpb98S": 2.589,
+      "storedThermalEnergyMj": 364.09,
+      "lawsonTripleProductKevSM3": 5.9483e+21,
+      "lawsonIgnitionThresholdKevSM3": 3.2128e+21,
+      "lawsonMarginRatio": 1.851,
+      "safetyFactorQ95": 2.996,
+      "greenwaldLimit1e20": 1.194,
+      "greenwaldFraction": 0.846,
+      "toroidalBetaPct": 2.61,
+      "normalizedBetaN": 1.844,
+      "troyonLimitBetaN": 3.475,
+      "divertorHeatLoadMwM2": 2.2,
+      "divertorLimitMwM2": 10.0,
+      "disruptionRiskScore": 3.18,
+      "mhdStabilityStatus": "STABLE",
+      "kinkWobbleAmplitude": 0.02
+    },
+    "SPARC_HF": {
+      "plasmaVolumeM3": 23.37,
+      "fusionPowerMw": 150.81,
+      "alphaPowerMw": 30.18,
+      "bremsstrahlungMw": 5.3,
+      "netLossPowerMw": 35.98,
+      "energyGainQ": 13.587,
+      "ignitionRegime": "BURNING_PLASMA",
+      "tauEIpb98S": 0.723,
+      "storedThermalEnergyMj": 26.83,
+      "lawsonTripleProductKevSM3": 4.9047e+21,
+      "lawsonIgnitionThresholdKevSM3": 3.1428e+21,
+      "lawsonMarginRatio": 1.561,
+      "safetyFactorQ95": 4.673,
+      "greenwaldLimit1e20": 8.524,
+      "greenwaldFraction": 0.364,
+      "toroidalBetaPct": 1.292,
+      "normalizedBetaN": 1.033,
+      "troyonLimitBetaN": 3.43,
+      "divertorHeatLoadMwM2": 8.72,
+      "divertorLimitMwM2": 10.0,
+      "disruptionRiskScore": 2.0,
+      "mhdStabilityStatus": "STABLE",
+      "kinkWobbleAmplitude": 0.028
+    },
+    "JET_DTE2": {
+      "plasmaVolumeM3": 90.46,
+      "fusionPowerMw": 10.92,
+      "alphaPowerMw": 2.18,
+      "bremsstrahlungMw": 1.1,
+      "netLossPowerMw": 32.08,
+      "energyGainQ": 0.352,
+      "ignitionRegime": "SUB_BREAKEVEN",
+      "tauEIpb98S": 0.333,
+      "storedThermalEnergyMj": 16.55,
+      "lawsonTripleProductKevSM3": 3.5964e+20,
+      "lawsonIgnitionThresholdKevSM3": 3.2493e+21,
+      "lawsonMarginRatio": 0.111,
+      "safetyFactorQ95": 3.852,
+      "greenwaldLimit1e20": 1.209,
+      "greenwaldFraction": 0.596,
+      "toroidalBetaPct": 2.575,
+      "normalizedBetaN": 2.437,
+      "troyonLimitBetaN": 3.43,
+      "divertorHeatLoadMwM2": 1.62,
+      "divertorLimitMwM2": 10.0,
+      "disruptionRiskScore": 2.0,
+      "mhdStabilityStatus": "STABLE",
+      "kinkWobbleAmplitude": 0.0253
+    },
+    "DEMO_IGNITION": {
+      "plasmaVolumeM3": 2465.2,
+      "fusionPowerMw": 1370.98,
+      "alphaPowerMw": 274.35,
+      "bremsstrahlungMw": 35.71,
+      "netLossPowerMw": 288.64,
+      "energyGainQ": 27.42,
+      "ignitionRegime": "IGNITION",
+      "tauEIpb98S": 3.909,
+      "storedThermalEnergyMj": 1128.31,
+      "lawsonTripleProductKevSM3": 8.4729e+21,
+      "lawsonIgnitionThresholdKevSM3": 4.064e+21,
+      "lawsonMarginRatio": 2.085,
+      "safetyFactorQ95": 3.531,
+      "greenwaldLimit1e20": 0.742,
+      "greenwaldFraction": 0.917,
+      "toroidalBetaPct": 2.203,
+      "normalizedBetaN": 1.923,
+      "troyonLimitBetaN": 3.475,
+      "divertorHeatLoadMwM2": 2.82,
+      "divertorLimitMwM2": 10.0,
+      "disruptionRiskScore": 6.13,
+      "mhdStabilityStatus": "STABLE",
+      "kinkWobbleAmplitude": 0.0212
+    },
+    "ITER_MHD_FAULT": {
+      "plasmaVolumeM3": 832.21,
+      "fusionPowerMw": 1419.66,
+      "alphaPowerMw": 284.09,
+      "bremsstrahlungMw": 59.01,
+      "netLossPowerMw": 300.08,
+      "energyGainQ": 18.929,
+      "ignitionRegime": "BURNING_PLASMA",
+      "tauEIpb98S": 1.704,
+      "storedThermalEnergyMj": 574.93,
+      "lawsonTripleProductKevSM3": 6.9559e+21,
+      "lawsonIgnitionThresholdKevSM3": 3.7517e+21,
+      "lawsonMarginRatio": 1.854,
+      "safetyFactorQ95": 2.082,
+      "greenwaldLimit1e20": 1.313,
+      "greenwaldFraction": 1.081,
+      "toroidalBetaPct": 7.057,
+      "normalizedBetaN": 3.464,
+      "troyonLimitBetaN": 2.8,
+      "divertorHeatLoadMwM2": 25.26,
+      "divertorLimitMwM2": 10.0,
+      "disruptionRiskScore": 100.0,
+      "mhdStabilityStatus": "DISRUPTION_IMMINENT",
+      "kinkWobbleAmplitude": 0.8324
+    }
+  },
+  "mitigationCases": [
+    {
+      "preset": "ITER_MHD_FAULT",
+      "mitigationMode": "NONE",
+      "mgiNeonKpaM3": 5.5,
+      "saddleCoilCurrentKa": 50.0,
+      "responseLatencyMs": 8.5,
+      "baselineRiskScore": 100.0,
+      "mitigatedRiskScore": 100.0,
+      "riskReductionPct": 0.0,
+      "kinkSuppressionPct": 0.0,
+      "baselineDivertorHeatMwM2": 131.35,
+      "mitigatedDivertorHeatMwM2": 131.35,
+      "radiatedEnergyFraction": 0.22,
+      "unmitigatedHaloForceMn": 35.28,
+      "mitigatedHaloForceMn": 35.28,
+      "effectiveTroyonLimit": 2.8,
+      "vesselIntegrityVerdict": "THERMAL_QUENCH_HAZARD"
+    },
+    {
+      "preset": "ITER_MHD_FAULT",
+      "mitigationMode": "MAGNETIC_FEEDBACK",
+      "mgiNeonKpaM3": 5.5,
+      "saddleCoilCurrentKa": 50.0,
+      "responseLatencyMs": 8.5,
+      "baselineRiskScore": 100.0,
+      "mitigatedRiskScore": 44.69,
+      "riskReductionPct": 55.31,
+      "kinkSuppressionPct": 78.0,
+      "baselineDivertorHeatMwM2": 131.35,
+      "mitigatedDivertorHeatMwM2": 81.68,
+      "radiatedEnergyFraction": 0.415,
+      "unmitigatedHaloForceMn": 35.28,
+      "mitigatedHaloForceMn": 20.26,
+      "effectiveTroyonLimit": 3.5,
+      "vesselIntegrityVerdict": "THERMAL_QUENCH_HAZARD"
+    },
+    {
+      "preset": "ITER_MHD_FAULT",
+      "mitigationMode": "MGI_SHATTERED_PELLET",
+      "mgiNeonKpaM3": 5.5,
+      "saddleCoilCurrentKa": 50.0,
+      "responseLatencyMs": 8.5,
+      "baselineRiskScore": 100.0,
+      "mitigatedRiskScore": 53.74,
+      "riskReductionPct": 46.26,
+      "kinkSuppressionPct": 42.0,
+      "baselineDivertorHeatMwM2": 131.35,
+      "mitigatedDivertorHeatMwM2": 27.7,
+      "radiatedEnergyFraction": 0.875,
+      "unmitigatedHaloForceMn": 35.28,
+      "mitigatedHaloForceMn": 12.76,
+      "effectiveTroyonLimit": 2.95,
+      "vesselIntegrityVerdict": "THERMAL_QUENCH_HAZARD"
+    },
+    {
+      "preset": "ITER_MHD_FAULT",
+      "mitigationMode": "HYBRID_AI_MGI",
+      "mgiNeonKpaM3": 5.5,
+      "saddleCoilCurrentKa": 50.0,
+      "responseLatencyMs": 8.5,
+      "baselineRiskScore": 100.0,
+      "mitigatedRiskScore": 25.67,
+      "riskReductionPct": 74.33,
+      "kinkSuppressionPct": 90.0,
+      "baselineDivertorHeatMwM2": 131.35,
+      "mitigatedDivertorHeatMwM2": 20.28,
+      "radiatedEnergyFraction": 0.906,
+      "unmitigatedHaloForceMn": 35.28,
+      "mitigatedHaloForceMn": 6.35,
+      "effectiveTroyonLimit": 3.55,
+      "vesselIntegrityVerdict": "ELEVATED_STRESS"
+    }
+  ],
+  "imasChecksums": [
+    {
+      "preset": "ITER_Q10",
+      "shotNumber": 134173,
+      "runId": 1,
+      "mgiNeonKpaM3": 4.5,
+      "saddleCoilCurrentKa": 45.0,
+      "dischargeSha256": "2e03d59ded6feb4a4cfc7b8620ecefa38555c46271d5024d9d597706a26e23cd"
+    },
+    {
+      "preset": "SPARC_HF",
+      "shotNumber": 50001,
+      "runId": 1,
+      "mgiNeonKpaM3": 4.5,
+      "saddleCoilCurrentKa": 45.0,
+      "dischargeSha256": "9cad93d84353e22a85249df17a989fe4a91e6040a50900af88c2ce3f33432721"
+    }
+  ],
+  "splitmix32": {
+    "seed": 539365893,
+    "count": 1000,
+    "first5_uint32": [
+      1806212804,
+      1779494693,
+      3359079309,
+      1742970753,
+      3784689028
+    ],
+    "last5_uint32": [
+      1826138423,
+      2409679305,
+      600429469,
+      290400713,
+      4084113040
+    ],
+    "first5_float64": [
+      0.42054168973118067,
+      0.41432089474983513,
+      0.7820965975988656,
+      0.4058170022908598,
+      0.8811915824189782
+    ],
+    "checksum_xor": 4367633,
+    "sha256_le_hex": "11a7d104206331b5633b51e2930738686bc07d86cce4eca74f444832d28e11f4"
+  }
+}
