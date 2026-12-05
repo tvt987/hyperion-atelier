@@ -130,7 +130,7 @@ export function CommandPaletteModal({
       setQuery('');
       setScope('all');
       setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 20);
+      setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 20);
     }
   }, [open]);
 

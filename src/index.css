@@ -83,17 +83,14 @@ html {
   text-rendering: geometricPrecision;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  scroll-behavior: smooth;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   background-color: var(--bg-primary);
   color: var(--fg-primary);
-  overflow-x: hidden;
-  overscroll-behavior: contain;
+  overflow-x: clip;
 }
 
 ::selection {
@@ -303,6 +300,10 @@ html[lang="vi"] .hero-headline {
 /* ============================================================================
    CLEAN FLAGSHIP CARDS (ZERO MOUSE-TRACKING GIMMICKS · 60 FPS VIRTUALIZED)
    ============================================================================ */
+.scroll-contain {
+  overscroll-behavior: contain;
+}
+
 .flagship-card-slot {
   content-visibility: auto;
   contain-intrinsic-size: auto 460px;

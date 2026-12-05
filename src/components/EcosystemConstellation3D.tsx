@@ -64,6 +64,7 @@ export function EcosystemConstellation3D({
   const themeRef = useRef<AtelierTheme>(theme);
   const filteredIdsRef = useRef<Set<string>>(filteredIds);
   const onInspectRef = useRef(onInspectWork);
+  const zoomDeltaRef = useRef<((delta: number) => void) | null>(null);
 
   useEffect(() => {
     focusRef.current = focusId;
@@ -351,8 +352,13 @@ export function EcosystemConstellation3D({
     };
 
     const onWheel = (ev: WheelEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
       ev.preventDefault();
       targetZoom = Math.max(0.62, Math.min(1.48, targetZoom + ev.deltaY * 0.00075));
+    };
+
+    zoomDeltaRef.current = (delta: number) => {
+      targetZoom = Math.max(0.62, Math.min(1.48, targetZoom + delta));
     };
 
     const domEl = renderer.domElement;
@@ -503,6 +509,7 @@ export function EcosystemConstellation3D({
       window.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('pointerleave', onPointerLeave);
       domEl.removeEventListener('wheel', onWheel);
+      zoomDeltaRef.current = null;
 
       // Deduplicated scene.traverse() disposal (0 WebGL leaks)
       const disposedGeos = new Set<THREE.BufferGeometry>();
@@ -592,10 +599,7 @@ export function EcosystemConstellation3D({
       </div>
 
       {/* Main 3D Stage or Crisp Interactive SVG Fallback */}
-      <div
-        style={{ overscrollBehavior: 'contain' }}
-        className="relative w-full h-[540px] sm:h-[600px] bg-[#060811] overflow-hidden"
-      >
+      <div className="relative w-full h-[540px] sm:h-[600px] bg-[#060811] overflow-hidden">
         {!webglUnavailable ? (
           <div ref={stageRef} className="w-full h-full" />
         ) : (
@@ -660,11 +664,29 @@ export function EcosystemConstellation3D({
           </span>
         </div>
 
-        {/* Orbit Hint */}
-        <div className="absolute top-3 right-3 hidden sm:block pointer-events-none font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-white/75">
-          {lang === 'vi'
-            ? 'Kéo để xoay 3D · Cuộn để zoom · Click nút bất kỳ để Live Inspect'
-            : 'Drag to orbit · Scroll to zoom · Click any glowing node to Live Inspect'}
+        {/* Orbit Hint + Explicit Zoom Controls */}
+        <div className="absolute top-3 right-3 flex items-center gap-1.5 font-mono-tech text-[10px]">
+          <span className="hidden sm:inline-block pointer-events-none px-2.5 py-1 rounded-full bg-black/85 border border-white/15 text-white/80">
+            {lang === 'vi'
+              ? 'Kéo xoay 3D · Ctrl+Cuộn hoặc +/- để zoom · Click nút để Inspect'
+              : 'Drag to orbit · Ctrl+Scroll or +/- to zoom · Click node to Live Inspect'}
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom in 3D constellation"
+            onClick={() => zoomDeltaRef.current?.(-0.14)}
+            className="w-6 h-6 rounded-full bg-black/85 border border-white/20 text-white hover:border-[var(--accent)] cursor-pointer font-bold"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom out 3D constellation"
+            onClick={() => zoomDeltaRef.current?.(0.14)}
+            className="w-6 h-6 rounded-full bg-black/85 border border-white/20 text-white hover:border-[var(--accent)] cursor-pointer font-bold"
+          >
+            -
+          </button>
         </div>
 
         {/* Dynamic Raycast Hover Tooltip */}

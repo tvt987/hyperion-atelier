@@ -79,7 +79,7 @@ export function AskTinhModal({
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => {
-      if (tab === 'twin') inputRef.current?.focus();
+      if (tab === 'twin') inputRef.current?.focus({ preventScroll: true });
     }, 30);
 
     const onKey = (ev: KeyboardEvent) => {

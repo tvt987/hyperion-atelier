@@ -88,13 +88,21 @@ describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness
     expect(popover).toContain('visibilitychange');
   });
 
-  it('enforces CSS smoothness contract (content-visibility, overscroll-behavior, reduced-motion, lazy async images)', () => {
+  it('enforces CSS smoothness contract (content-visibility, overscroll-behavior, reduced-motion, lazy async images, Rule 12 zero scroll-trap)', () => {
     const css = readFileSync(resolve(SRC_DIR, 'index.css'), 'utf-8');
     const card = readFileSync(resolve(SRC_DIR, 'components/FlagshipCard.tsx'), 'utf-8');
+    const constellation = readFileSync(resolve(SRC_DIR, 'components/EcosystemConstellation3D.tsx'), 'utf-8');
 
     expect(css).toContain('content-visibility: auto');
     expect(css).toContain('contain-intrinsic-size');
     expect(css).toContain('overscroll-behavior: contain');
+    expect(css).toContain('overflow-x: clip');
+    expect(css).not.toMatch(/html\s*\{[^}]*overflow-x:\s*hidden/);
+    expect(css).not.toMatch(/body\s*\{[^}]*overflow-x:\s*hidden/);
+    expect(css).not.toMatch(/html\s*\{[^}]*scroll-behavior:\s*smooth/);
+    expect(css).not.toMatch(/html\s*\{[^}]*overscroll-behavior:\s*contain/);
+    expect(css).not.toMatch(/body\s*\{[^}]*overscroll-behavior:\s*contain/);
+    expect(constellation).toContain('ev.ctrlKey || ev.metaKey || ev.altKey');
     expect(css).toContain('cubic-bezier(0.22, 1, 0.36, 1)');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(card).toContain('loading="lazy"');

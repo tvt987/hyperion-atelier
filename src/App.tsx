@@ -1,7 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type { CommandItem } from './components/CommandPaletteModal';
 import { FlagshipCard } from './components/FlagshipCard';
 import { FlagshipDock } from './components/FlagshipDock';
@@ -72,8 +70,6 @@ const PlatformInspectorPopover = lazy(() =>
 const WebGpuAmbientField = lazy(() =>
   import('./components/WebGpuAmbientField').then((m) => ({ default: m.WebGpuAmbientField }))
 );
-
-gsap.registerPlugin(ScrollTrigger);
 
 const HERO_KEYWORDS = ['.NET 10', 'Python', 'React 19', 'MCP / A2A', 'DuckDB-WASM', 'Three.js', 'WebGPU'];
 
@@ -310,7 +306,6 @@ export function App() {
       scrollVelocityRef.current = ((y - lastY) / dtMs) * 16.67;
       lastY = y;
       lastT = now;
-      ScrollTrigger.update();
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
 
