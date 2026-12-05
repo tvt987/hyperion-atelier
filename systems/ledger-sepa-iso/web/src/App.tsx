@@ -1,46 +1,64 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ClearingHub3D from './components/ClearingHub3D';
 import {
-  EURO_PARTICIPANTS,
+  EURO_CORRIDOR_BANKS,
   clearPayment,
   screenAmlGraph,
-  solveMultilateralNetting
+  solveMultilateralNetting,
 } from './engine/sepaEngine';
 import { buildNettingBatch, buildScenarioTransfers, type NettingBatchKey } from './engine/presets';
-import type { CameraPreset, ClearPaymentRequest, Lang, ScenarioPreset, TabKey } from './engine/types';
+import type {
+  CameraPreset,
+  ClearPaymentRequest,
+  ClearingStageMode,
+  EuroCorridorPavilion,
+  Lang,
+  ScenarioPreset,
+  StageLightingMode,
+  TabKey,
+} from './engine/types';
 import { TRANSLATIONS } from './i18n/translations';
 
-const Hub3DTab = lazy(() => import('./components/Hub3DTab'));
-const SctPipelineTab = lazy(() => import('./components/SctPipelineTab'));
-const LiquidityNettingTab = lazy(() => import('./components/LiquidityNettingTab'));
-const IsoXmlExportTab = lazy(() => import('./components/IsoXmlExportTab'));
+// Single deferred workbench-deep chunk (0 B fetched at T=0; loaded strictly on demand)
+const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
 
-const TAB_ORDER: readonly TabKey[] = ['hub3d', 'pipeline', 'netting', 'isoXml'];
+const TAB_ORDER: readonly TabKey[] = ['netting', 'pipeline', 'hub3d', 'isoXml'];
+const NORTH_BANKS = EURO_CORRIDOR_BANKS.filter((b) => b.wing === 'NORTH');
+const SOUTH_BANKS = EURO_CORRIDOR_BANKS.filter((b) => b.wing === 'SOUTH');
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('en');
-  const [activeTab, setActiveTab] = useState<TabKey>('hub3d');
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('NETWORK');
+  const [stageMode, setStageMode] = useState<ClearingStageMode>('GROSS_CLEARING');
+  const [lightingMode, setLightingMode] = useState<StageLightingMode>('DAYLIGHT');
+  const [cutawayActive, setCutawayActive] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('PROMENADE');
   const [isPlaying, setIsPlaying] = useState(true);
   const [resetCameraToken, setResetCameraToken] = useState(0);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [scenario, setScenario] = useState<ScenarioPreset>('layering_ring');
+
+  const [workbenchOpen, setWorkbenchOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabKey>('netting');
+
+  const [scenario, setScenario] = useState<ScenarioPreset>('normal');
   const [autoQuarantine, setAutoQuarantine] = useState(true);
   const [batchKey, setBatchKey] = useState<NettingBatchKey>('frankfurt_peak');
+  const [selectedBankBic, setSelectedBankBic] = useState<string>(EURO_CORRIDOR_BANKS[0].bic);
+  const pickTurnRef = useRef<'debtor' | 'creditor'>('creditor');
 
   const [paymentForm, setPaymentForm] = useState<ClearPaymentRequest>({
-    messageId: 'MSG-SCT-20261204-001',
+    messageId: 'MSG-SCT-20261205-001',
     endToEndId: 'E2E-DEUT-BNPA-001',
     debtorName: 'Siemens Mobility GmbH',
-    debtorIban: EURO_PARTICIPANTS[0].sampleIban,
-    debtorBic: EURO_PARTICIPANTS[0].bic,
+    debtorIban: EURO_CORRIDOR_BANKS[0].sampleIban,
+    debtorBic: EURO_CORRIDOR_BANKS[0].bic,
     creditorName: 'Airbus Operations SAS',
-    creditorIban: EURO_PARTICIPANTS[2].sampleIban,
-    creditorBic: EURO_PARTICIPANTS[2].bic,
+    creditorIban: EURO_CORRIDOR_BANKS[1].sampleIban,
+    creditorBic: EURO_CORRIDOR_BANKS[1].bic,
     amountEur: 64_500.0,
     currency: 'EUR',
     remittanceInfo: 'INV-2026-4410 Euro High-Speed Traction Modules',
     networkLoadFactor: 1.0,
-    enforceSctInstLimit: true
+    enforceSctInstLimit: true,
   });
 
   const [execNonce, setExecNonce] = useState(0);
@@ -49,8 +67,8 @@ export default function App() {
 
   const transfers = useMemo(() => buildScenarioTransfers(scenario), [scenario]);
   const amlResult = useMemo(
-    () => screenAmlGraph(transfers, 0.80, 10000.0, autoQuarantine),
-    [transfers, autoQuarantine]
+    () => screenAmlGraph(transfers, 0.80, 10_000.0, autoQuarantine),
+    [transfers, autoQuarantine],
   );
 
   const clearResult = useMemo(() => {
@@ -60,20 +78,148 @@ export default function App() {
 
   const nettingResult = useMemo(
     () => solveMultilateralNetting(buildNettingBatch(batchKey)),
-    [batchKey]
+    [batchKey],
   );
 
   const totalScenarioVolumeEur = useMemo(
     () => transfers.reduce((s, e) => s + e.amountEur, 0),
-    [transfers]
+    [transfers],
   );
 
   const quarantinedTxSet = useMemo(() => new Set(amlResult.quarantinedTxIds), [amlResult]);
 
   const handleResetCamera = useCallback(() => {
-    setCameraPreset('NETWORK');
+    setCutawayActive(false);
+    setCameraPreset('PROMENADE');
     setResetCameraToken((n) => n + 1);
   }, []);
+
+  const handleToggleCutaway = useCallback(() => {
+    setCutawayActive((prev) => {
+      const next = !prev;
+      setCameraPreset(next ? 'TIPS_VAULT' : 'PROMENADE');
+      return next;
+    });
+  }, []);
+
+  const openDeepWorkbenchAtTab = useCallback((tab: TabKey, switchNetting3D = false) => {
+    setWorkbenchOpen(true);
+    setActiveTab(tab);
+    if (switchNetting3D) {
+      setCutawayActive(false);
+      setStageMode('MULTILATERAL_NETTING');
+      setCameraPreset('NETTING_CONDUIT');
+    }
+  }, []);
+
+  const handlePickPavilion = useCallback((pav: EuroCorridorPavilion) => {
+    setSelectedBankBic(pav.bic);
+    setStageMode('GROSS_CLEARING');
+    setPaymentForm((prev) => {
+      if (pickTurnRef.current === 'debtor' || pav.bic === prev.creditorBic) {
+        pickTurnRef.current = 'creditor';
+        return {
+          ...prev,
+          debtorName: `${pav.city} Corporate Treasury`,
+          debtorBic: pav.bic,
+          debtorIban: pav.sampleIban,
+          amountEur: 58_400.0,
+          networkLoadFactor: 1.0,
+          enforceSctInstLimit: true,
+        };
+      }
+      pickTurnRef.current = 'debtor';
+      return {
+        ...prev,
+        creditorName: `${pav.city} Clearing Partner`,
+        creditorBic: pav.bic,
+        creditorIban: pav.sampleIban,
+        amountEur: 58_400.0,
+        networkLoadFactor: 1.0,
+        enforceSctInstLimit: true,
+      };
+    });
+    setExecNonce((n) => n + 1);
+  }, []);
+
+  const handleSelectStageMode = useCallback((mode: ClearingStageMode) => {
+    setStageMode(mode);
+    if (mode === 'MULTILATERAL_NETTING') {
+      setCutawayActive(false);
+      setCameraPreset('NETTING_CONDUIT');
+    } else if (mode === 'AML_QUARANTINE') {
+      setCutawayActive(false);
+      setScenario('layering_ring');
+      setCameraPreset('AML_CAGE');
+    } else {
+      setScenario('normal');
+      setCameraPreset('PROMENADE');
+    }
+  }, []);
+
+  const triggerDispatchNormal = () => {
+    setStageMode('GROSS_CLEARING');
+    setScenario('normal');
+    setCutawayActive(false);
+    setCameraPreset('PROMENADE');
+    setPaymentForm((prev) => ({
+      ...prev,
+      debtorName: 'Siemens Mobility GmbH',
+      creditorName: 'Airbus Operations SAS',
+      amountEur: 64_500.0,
+      currency: 'EUR',
+      networkLoadFactor: 1.0,
+      enforceSctInstLimit: true,
+    }));
+    setExecNonce((n) => n + 1);
+  };
+
+  const triggerMultilateralNetting = () => {
+    setBatchKey('frankfurt_peak');
+    setStageMode('MULTILATERAL_NETTING');
+    setCutawayActive(false);
+    setCameraPreset('NETTING_CONDUIT');
+  };
+
+  const triggerOverLimitAm02 = () => {
+    setStageMode('GROSS_CLEARING');
+    setCutawayActive(false);
+    setCameraPreset('PROMENADE');
+    setPaymentForm((prev) => ({
+      ...prev,
+      debtorName: 'Siemens Mobility GmbH',
+      creditorName: 'Airbus Operations SAS',
+      amountEur: 100_001.0,
+      currency: 'EUR',
+      networkLoadFactor: 1.0,
+      enforceSctInstLimit: true,
+    }));
+    setExecNonce((n) => n + 1);
+  };
+
+  const triggerTimeoutTm01 = () => {
+    setStageMode('GROSS_CLEARING');
+    setCutawayActive(false);
+    setCameraPreset('PROMENADE');
+    setPaymentForm((prev) => ({
+      ...prev,
+      debtorName: 'Siemens Mobility GmbH',
+      creditorName: 'Airbus Operations SAS',
+      amountEur: 42_000.0,
+      currency: 'EUR',
+      networkLoadFactor: 14.5,
+      enforceSctInstLimit: true,
+    }));
+    setExecNonce((n) => n + 1);
+  };
+
+  const triggerFourHopAmlRr04 = () => {
+    setAutoQuarantine(true);
+    setScenario('layering_ring');
+    setStageMode('AML_QUARANTINE');
+    setCutawayActive(false);
+    setCameraPreset('AML_CAGE');
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -102,6 +248,7 @@ export default function App() {
       }
       if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
         const idx = Number(e.key) - 1;
+        setWorkbenchOpen(true);
         setActiveTab(TAB_ORDER[idx]);
         return;
       }
@@ -123,14 +270,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleResetCamera]);
 
-  const handleScenarioClick = (next: ScenarioPreset) => {
-    setScenario(next);
-    if (next === 'layering_ring' || next === 'smurfing_burst') {
-      setCameraPreset('AML_RING');
-    } else if (next === 'normal') {
-      setCameraPreset('NETWORK');
-    }
-  };
+  const isSettled = clearResult.pacs002Status === 'ACSC';
 
   return (
     <div className="sepa-shell">
@@ -138,10 +278,9 @@ export default function App() {
         <div className="sepa-topbar-inner">
           <div className="brand-block">
             <div className="brand-emblem" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="8.5" stroke="#FAF9F6" strokeWidth="1.6" />
-                <circle cx="12" cy="12" r="3" fill="#FDE68A" />
-                <path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" stroke="#6EE7B7" strokeWidth="1.6" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="3" width="18" height="18" rx="3" stroke="#FAF9F6" strokeWidth="1.8" />
+                <path d="M7 9h10M7 12h7M7 15h10" stroke="#FDE68A" strokeWidth="1.8" strokeLinecap="round" />
               </svg>
             </div>
             <div className="brand-copy">
@@ -149,7 +288,6 @@ export default function App() {
                 <h1 className="brand-title">{t.brandTitle}</h1>
                 <span className="pill-badge pill-blue">{t.badgeScheme}</span>
               </div>
-              <p className="brand-subtitle">{t.brandSubtitle}</p>
             </div>
           </div>
 
@@ -190,130 +328,232 @@ export default function App() {
       </header>
 
       <main className="sepa-main">
-        <section className="kpi-grid" aria-label="Key Clearing Metrics">
-          <div className="kpi-card">
-            <div className="kpi-label">{t.kpi.e2eLatency}</div>
-            <div className={`kpi-value ${clearResult.meetsTargetSla ? 'val-blue' : 'val-crimson'}`}>
-              {clearResult.totalLatencyMs.toFixed(0)} ms
-            </div>
-            <div className="kpi-sub">{t.kpi.targetSlaSub}</div>
-          </div>
+        {/* Above-the-Fold Hero Stage (>=68% 3D Euro-Corridor Promenade + Right Command Desk) */}
+        <section className="hero-stage-split" aria-label="Frankfurt ECB Euro-Corridor 3D Clearing Stage">
+          <ClearingHub3D
+            stageMode={stageMode}
+            onSelectStageMode={handleSelectStageMode}
+            lightingMode={lightingMode}
+            onToggleLighting={() =>
+              setLightingMode((prev) => (prev === 'DAYLIGHT' ? 'NIGHT_AUDIT' : 'DAYLIGHT'))
+            }
+            cutawayActive={cutawayActive}
+            onToggleCutaway={handleToggleCutaway}
+            cameraPreset={cameraPreset}
+            onSelectCamera={setCameraPreset}
+            isPlaying={isPlaying}
+            onTogglePlay={() => setIsPlaying((v) => !v)}
+            resetCameraToken={resetCameraToken}
+            onResetCamera={handleResetCamera}
+            debtorBic={paymentForm.debtorBic}
+            creditorBic={paymentForm.creditorBic}
+            lastStatus={clearResult.pacs002Status}
+            lastReasonCode={clearResult.isoReasonCode}
+            lastLatencyMs={clearResult.totalLatencyMs}
+            amlQuarantined={amlResult.quarantineActivated}
+            nettingSavingsPct={nettingResult.multilateralSavingsPct}
+            selectedBankBic={selectedBankBic}
+            onPickPavilion={handlePickPavilion}
+            onOpenDeepWorkbench={() => openDeepWorkbenchAtTab('netting', true)}
+            t={t}
+          />
 
-          <div className="kpi-card accent-emerald">
-            <div className="kpi-label">{t.kpi.liquiditySaved}</div>
-            <div className="kpi-value val-emerald">
-              {nettingResult.multilateralSavingsPct.toFixed(1)}%
+          <aside className="corridor-desk-card" aria-label={t.console.title}>
+            <div className="desk-head">
+              <h2 className="desk-title">{t.console.title}</h2>
+              <p className="desk-sub">{t.console.subtitle}</p>
             </div>
-            <div className="kpi-sub">
-              {t.kpi.nettingSub} (EUR {(nettingResult.liquiditySavedVsGrossEur / 1_000_000).toFixed(1)}M)
-            </div>
-          </div>
 
-          <div className={`kpi-card ${amlResult.quarantinedTxIds.length > 0 ? 'accent-crimson' : 'accent-emerald'}`}>
-            <div className="kpi-label">{t.kpi.amlQuarantine}</div>
-            <div className={`kpi-value ${amlResult.quarantinedTxIds.length > 0 ? 'val-crimson' : 'val-emerald'}`}>
-              {amlResult.quarantinedTxIds.length} TX / {amlResult.compositeRiskScore.toFixed(0)}
+            {/* Compact 2x2 Live Telemetry KPIs */}
+            <div className="desk-kpi-grid">
+              <div className="desk-kpi">
+                <div className="desk-kpi-label">{t.kpi.e2eLatency}</div>
+                <div className={`desk-kpi-val mono ${clearResult.meetsHardEpcLimit ? 'val-blue' : 'val-crimson'}`}>
+                  {clearResult.totalLatencyMs.toFixed(0)} ms
+                </div>
+              </div>
+              <div className="desk-kpi">
+                <div className="desk-kpi-label">{t.kpi.liquiditySaved}</div>
+                <div className="desk-kpi-val mono val-gold">
+                  -{nettingResult.multilateralSavingsPct.toFixed(1)}%
+                </div>
+              </div>
+              <div className="desk-kpi">
+                <div className="desk-kpi-label">{t.kpi.amlQuarantine}</div>
+                <div className={`desk-kpi-val mono ${amlResult.quarantineActivated ? 'val-crimson' : 'val-emerald'}`}>
+                  {amlResult.quarantinedTxIds.length} TX · {amlResult.isoReasonCode ?? 'OK'}
+                </div>
+              </div>
+              <div className="desk-kpi">
+                <div className="desk-kpi-label">{t.kpi.settledVolume}</div>
+                <div className="desk-kpi-val mono val-emerald">
+                  EUR {(totalScenarioVolumeEur / 1_000).toFixed(1)}k
+                </div>
+              </div>
             </div>
-            <div className="kpi-sub">{t.kpi.amlSub} ({amlResult.riskTier})</div>
-          </div>
 
-          <div className="kpi-card accent-gold">
-            <div className="kpi-label">{t.kpi.settledVolume}</div>
-            <div className="kpi-value val-gold">
-              EUR {(totalScenarioVolumeEur / 1_000).toFixed(1)}k
+            {/* 2x5 Euro-Corridor Bank Pavilions Selector */}
+            <div className="desk-section">
+              <div className="desk-section-label">{t.console.northWing}</div>
+              <div className="corridor-wing-row">
+                {NORTH_BANKS.map((b) => {
+                  const isDbtr = paymentForm.debtorBic === b.bic;
+                  const isCdtr = paymentForm.creditorBic === b.bic;
+                  return (
+                    <button
+                      key={b.bic}
+                      type="button"
+                      className={`bank-pav-btn ${isDbtr ? 'is-dbtr' : isCdtr ? 'is-cdtr' : ''}`}
+                      onClick={() => handlePickPavilion(b)}
+                      title={`${b.name} (${b.city}) — ${b.bic}`}
+                    >
+                      <span className="mono">{b.countryCode}</span>
+                      <small>{isDbtr ? t.console.originTag : isCdtr ? t.console.benefTag : b.shortCode}</small>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="desk-section-label" style={{ marginTop: 6 }}>{t.console.southWing}</div>
+              <div className="corridor-wing-row">
+                {SOUTH_BANKS.map((b) => {
+                  const isDbtr = paymentForm.debtorBic === b.bic;
+                  const isCdtr = paymentForm.creditorBic === b.bic;
+                  return (
+                    <button
+                      key={b.bic}
+                      type="button"
+                      className={`bank-pav-btn ${isDbtr ? 'is-dbtr' : isCdtr ? 'is-cdtr' : ''}`}
+                      onClick={() => handlePickPavilion(b)}
+                      title={`${b.name} (${b.city}) — ${b.bic}`}
+                    >
+                      <span className="mono">{b.countryCode}</span>
+                      <small>{isDbtr ? t.console.originTag : isCdtr ? t.console.benefTag : b.shortCode}</small>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="kpi-sub">{t.kpi.volumeSub} ({transfers.length} TXs)</div>
-          </div>
+
+            {/* 1-Click SEPA Rulebook & Netting Stress Triggers */}
+            <div className="desk-section">
+              <div className="desk-section-label">{t.console.triggersLabel}</div>
+              <div className="trigger-stack">
+                <button type="button" className="btn btn-primary btn-compact" onClick={triggerDispatchNormal}>
+                  {t.console.trigDispatch}
+                </button>
+                <button type="button" className="btn btn-gold btn-compact" onClick={triggerMultilateralNetting}>
+                  {t.console.trigNetting}
+                </button>
+                <div className="trigger-row-2">
+                  <button type="button" className="btn btn-compact" onClick={triggerOverLimitAm02}>
+                    {t.console.trigAm02}
+                  </button>
+                  <button type="button" className="btn btn-compact" onClick={triggerTimeoutTm01}>
+                    {t.console.trigTm01}
+                  </button>
+                </div>
+                <button type="button" className="btn btn-crimson btn-compact" onClick={triggerFourHopAmlRr04}>
+                  {t.console.trigRr04}
+                </button>
+              </div>
+            </div>
+
+            {/* Live pacs.002 Clearing Receipt */}
+            <div className={`desk-receipt ${isSettled ? 'receipt-ok' : 'receipt-rjct'}`}>
+              <div className="desk-receipt-row">
+                <span className="desk-section-label" style={{ margin: 0 }}>{t.console.receiptLabel}</span>
+                <span className={`pill-badge ${isSettled ? 'pill-emerald' : 'pill-crimson'}`}>
+                  {clearResult.pacs002Status}
+                  {clearResult.isoReasonCode ? ` · ${clearResult.isoReasonCode}` : ' · <1.8s'}
+                </span>
+              </div>
+              <div className="mono desk-receipt-meta">
+                EUR {clearResult.amountEur.toLocaleString('en-US', { minimumFractionDigits: 2 })} | Mod-97:{' '}
+                {clearResult.debtorIbanCheck.mod97Remainder}/{clearResult.creditorIbanCheck.mod97Remainder} | Sum Ni: 0.00
+              </div>
+            </div>
+          </aside>
         </section>
 
-        <nav className="tab-nav" role="tablist" aria-label="Workbench Views">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'hub3d'}
-            className={`tab-btn ${activeTab === 'hub3d' ? 'active' : ''}`}
-            onClick={() => setActiveTab('hub3d')}
-          >
-            {t.tabs.hub3d}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'pipeline'}
-            className={`tab-btn ${activeTab === 'pipeline' ? 'active' : ''}`}
-            onClick={() => setActiveTab('pipeline')}
-          >
-            {t.tabs.pipeline}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'netting'}
-            className={`tab-btn ${activeTab === 'netting' ? 'active' : ''}`}
-            onClick={() => setActiveTab('netting')}
-          >
-            {t.tabs.netting}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'isoXml'}
-            className={`tab-btn ${activeTab === 'isoXml' ? 'active' : ''}`}
-            onClick={() => setActiveTab('isoXml')}
-          >
-            {t.tabs.isoXml}
-          </button>
-        </nav>
-
-        {activeTab === 'hub3d' && (
-          <Suspense fallback={<div className="loading-box">Loading Frankfurt 3D Clearing &amp; AML Topology...</div>}>
-            <Hub3DTab
-              transfers={transfers}
-              amlResult={amlResult}
-              cameraPreset={cameraPreset}
-              onSelectCamera={setCameraPreset}
-              isPlaying={isPlaying}
-              onTogglePlay={() => setIsPlaying((v) => !v)}
-              resetCameraToken={resetCameraToken}
-              onResetCamera={handleResetCamera}
-              scenario={scenario}
-              onSelectScenario={handleScenarioClick}
-              autoQuarantine={autoQuarantine}
-              onToggleQuarantine={() => setAutoQuarantine((v) => !v)}
-              quarantinedTxSet={quarantinedTxSet}
-              t={t}
-            />
-          </Suspense>
-        )}
-
-        {activeTab === 'pipeline' && (
-          <Suspense fallback={<div className="loading-box">Loading SCT Inst Pipeline...</div>}>
-            <SctPipelineTab
-              form={paymentForm}
-              onChangeForm={setPaymentForm}
-              result={clearResult}
-              onExecute={() => setExecNonce((n) => n + 1)}
-              t={t}
-            />
-          </Suspense>
-        )}
-
-        {activeTab === 'netting' && (
-          <Suspense fallback={<div className="loading-box">Loading TARGET2/TIPS Liquidity Netting Solver...</div>}>
-            <LiquidityNettingTab
-              batchKey={batchKey}
-              onSelectBatch={setBatchKey}
-              netting={nettingResult}
-              t={t}
-            />
-          </Suspense>
-        )}
-
-        {activeTab === 'isoXml' && (
-          <Suspense fallback={<div className="loading-box">Loading ISO 20022 XML Exporter...</div>}>
-            <IsoXmlExportTab activePayment={paymentForm} t={t} />
-          </Suspense>
-        )}
+        {/* Below-the-Fold Deferred Deep Workbench Section */}
+        <section id="deep-workbench-section" className="workbench-anchor-section">
+          {!workbenchOpen ? (
+            <div className="workbench-launcher-card">
+              <div className="workbench-launcher-copy">
+                <h2 className="panel-title">{t.console.workbenchTeaserTitle}</h2>
+                <p className="panel-subtitle">{t.console.workbenchTeaserSub}</p>
+              </div>
+              <div className="workbench-launcher-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => openDeepWorkbenchAtTab('netting', true)}
+                >
+                  {t.tabs.netting}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => openDeepWorkbenchAtTab('pipeline', false)}
+                >
+                  {t.tabs.pipeline}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => openDeepWorkbenchAtTab('hub3d', false)}
+                >
+                  {t.tabs.hub3d}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => openDeepWorkbenchAtTab('isoXml', false)}
+                >
+                  {t.tabs.isoXml}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <Suspense
+              fallback={
+                <div className="loading-box">
+                  Loading ISO 20022 Clearing, Netting &amp; AML Deep Workbench...
+                </div>
+              }
+            >
+              <DeepWorkbench
+                activeTab={activeTab}
+                onSelectTab={setActiveTab}
+                paymentForm={paymentForm}
+                onChangePaymentForm={setPaymentForm}
+                clearResult={clearResult}
+                onExecutePayment={() => setExecNonce((n) => n + 1)}
+                batchKey={batchKey}
+                onSelectBatch={setBatchKey}
+                nettingResult={nettingResult}
+                transfers={transfers}
+                amlResult={amlResult}
+                scenario={scenario}
+                onSelectScenario={(next) => {
+                  setScenario(next);
+                  if (next === 'layering_ring' || next === 'smurfing_burst') {
+                    setStageMode('AML_QUARANTINE');
+                    setCameraPreset('AML_CAGE');
+                  } else {
+                    setStageMode('GROSS_CLEARING');
+                    setCameraPreset('PROMENADE');
+                  }
+                }}
+                autoQuarantine={autoQuarantine}
+                onToggleQuarantine={() => setAutoQuarantine((v) => !v)}
+                quarantinedTxSet={quarantinedTxSet}
+                t={t}
+              />
+            </Suspense>
+          )}
+        </section>
       </main>
 
       <footer className="sepa-footer">{t.footer}</footer>

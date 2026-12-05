@@ -1,0 +1,449 @@
+{
+  "schemaVersion": "1.0.0",
+  "system": "ledger-sepa-iso",
+  "ibanVectors": [
+    {
+      "id": "iban-valid-de",
+      "input": "DE72500700100175526300",
+      "countryCode": "DE",
+      "expectedLength": 22,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-fr",
+      "input": "FR8030004008010001574210085",
+      "countryCode": "FR",
+      "expectedLength": 27,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-nl",
+      "input": "NL44INGB0004129876",
+      "countryCode": "NL",
+      "expectedLength": 18,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-es",
+      "input": "ES6000491500051234567892",
+      "countryCode": "ES",
+      "expectedLength": 24,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-it",
+      "input": "IT21X0306909400100000014829",
+      "countryCode": "IT",
+      "expectedLength": 27,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-be",
+      "input": "BE66734001234567",
+      "countryCode": "BE",
+      "expectedLength": 16,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-at",
+      "input": "AT291200000123456789",
+      "countryCode": "AT",
+      "expectedLength": 20,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-ie",
+      "input": "IE29AIBK93115212345678",
+      "countryCode": "IE",
+      "expectedLength": 22,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-lu",
+      "input": "LU280019400644750000",
+      "countryCode": "LU",
+      "expectedLength": 20,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-fi",
+      "input": "FI6315723000012345",
+      "countryCode": "FI",
+      "expectedLength": 18,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-pt",
+      "input": "PT62003506510001234567830",
+      "countryCode": "PT",
+      "expectedLength": 25,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-valid-gr",
+      "input": "GR1601101250000000012300695",
+      "countryCode": "GR",
+      "expectedLength": 27,
+      "isValid": true,
+      "mod97Remainder": 1,
+      "errorCode": null
+    },
+    {
+      "id": "iban-invalid-checksum-de",
+      "input": "DE00500700100175526300",
+      "countryCode": "DE",
+      "expectedLength": 22,
+      "isValid": false,
+      "mod97Remainder": 26,
+      "errorCode": "AC01"
+    },
+    {
+      "id": "iban-invalid-length-fr",
+      "input": "FR763000400801000157",
+      "countryCode": "FR",
+      "expectedLength": 27,
+      "isValid": false,
+      "mod97Remainder": -1,
+      "errorCode": "AC01"
+    },
+    {
+      "id": "iban-invalid-country-us",
+      "input": "US12345678901234567890",
+      "countryCode": "US",
+      "expectedLength": 0,
+      "isValid": false,
+      "mod97Remainder": -1,
+      "errorCode": "AC01"
+    }
+  ],
+  "bicVectors": [
+    {
+      "id": "bic8-deut",
+      "input": "DEUTDEFF",
+      "isValid": true,
+      "normalizedBic": "DEUTDEFFXXX",
+      "countryCode": "DE",
+      "branchCode": "XXX",
+      "resolvedBankName": "Deutsche Bank AG",
+      "errorCode": null
+    },
+    {
+      "id": "bic11-bnpa",
+      "input": "BNPAFRPPXXX",
+      "isValid": true,
+      "normalizedBic": "BNPAFRPPXXX",
+      "countryCode": "FR",
+      "branchCode": "XXX",
+      "resolvedBankName": "BNP Paribas SA",
+      "errorCode": null
+    },
+    {
+      "id": "bic8-kred",
+      "input": "kredbebb",
+      "isValid": true,
+      "normalizedBic": "KREDBEBBXXX",
+      "countryCode": "BE",
+      "branchCode": "XXX",
+      "resolvedBankName": "KBC Bank NV",
+      "errorCode": null
+    },
+    {
+      "id": "bic11-ndea",
+      "input": "NDEAFIHHXXX",
+      "isValid": true,
+      "normalizedBic": "NDEAFIHHXXX",
+      "countryCode": "FI",
+      "branchCode": "XXX",
+      "resolvedBankName": "Nordea Bank Abp",
+      "errorCode": null
+    },
+    {
+      "id": "bic-invalid-short",
+      "input": "DEUTDE",
+      "isValid": false,
+      "normalizedBic": "DEUTDE",
+      "countryCode": "",
+      "branchCode": "",
+      "resolvedBankName": null,
+      "errorCode": "RC01"
+    },
+    {
+      "id": "bic-invalid-digits-bank",
+      "input": "99UTDEFFXXX",
+      "isValid": false,
+      "normalizedBic": "99UTDEFFXXX",
+      "countryCode": "DE",
+      "branchCode": "XXX",
+      "resolvedBankName": null,
+      "errorCode": "RC01"
+    }
+  ],
+  "clearingRulebookVectors": [
+    {
+      "id": "sct-inst-settled-acsc",
+      "request": {
+        "messageId": "GV-MSG-ACSC-01",
+        "endToEndId": "GV-E2E-ACSC-01",
+        "debtorName": "Siemens Mobility GmbH",
+        "debtorIban": "DE72500700100175526300",
+        "debtorBic": "DEUTDEFFXXX",
+        "creditorName": "Airbus Operations SAS",
+        "creditorIban": "FR8030004008010001574210085",
+        "creditorBic": "BNPAFRPPXXX",
+        "amountEur": 64500,
+        "currency": "EUR",
+        "networkLoadFactor": 1,
+        "enforceSctInstLimit": true
+      },
+      "expected": {
+        "pacs002Status": "ACSC",
+        "isoReasonCode": null,
+        "meetsTargetSla": true,
+        "meetsHardEpcLimit": true
+      }
+    },
+    {
+      "id": "sct-inst-over-100k-am02",
+      "request": {
+        "messageId": "GV-MSG-AM02-01",
+        "endToEndId": "GV-E2E-AM02-01",
+        "debtorName": "Siemens Mobility GmbH",
+        "debtorIban": "DE72500700100175526300",
+        "debtorBic": "DEUTDEFFXXX",
+        "creditorName": "Airbus Operations SAS",
+        "creditorIban": "FR8030004008010001574210085",
+        "creditorBic": "BNPAFRPPXXX",
+        "amountEur": 100000.01,
+        "currency": "EUR",
+        "networkLoadFactor": 1,
+        "enforceSctInstLimit": true
+      },
+      "expected": {
+        "pacs002Status": "RJCT",
+        "isoReasonCode": "AM02",
+        "meetsHardEpcLimit": true
+      }
+    },
+    {
+      "id": "sct-inst-timeout-over-10s-tm01",
+      "request": {
+        "messageId": "GV-MSG-TM01-01",
+        "endToEndId": "GV-E2E-TM01-01",
+        "debtorName": "Siemens Mobility GmbH",
+        "debtorIban": "DE72500700100175526300",
+        "debtorBic": "DEUTDEFFXXX",
+        "creditorName": "Airbus Operations SAS",
+        "creditorIban": "FR8030004008010001574210085",
+        "creditorBic": "BNPAFRPPXXX",
+        "amountEur": 42000,
+        "currency": "EUR",
+        "networkLoadFactor": 14.5,
+        "enforceSctInstLimit": true
+      },
+      "expected": {
+        "pacs002Status": "RJCT",
+        "isoReasonCode": "TM01",
+        "meetsTargetSla": false,
+        "meetsHardEpcLimit": false
+      }
+    }
+  ],
+  "multilateralNettingVector": {
+    "id": "frankfurt-peak-76-3-compression",
+    "obligations": [
+      {
+        "paymentId": "FP-01",
+        "debtorBic": "DEUTDEFFXXX",
+        "creditorBic": "BNPAFRPPXXX",
+        "amountEur": 54000000
+      },
+      {
+        "paymentId": "FP-02",
+        "debtorBic": "BNPAFRPPXXX",
+        "creditorBic": "INGBNL2AXXX",
+        "amountEur": 36000000
+      },
+      {
+        "paymentId": "FP-03",
+        "debtorBic": "INGBNL2AXXX",
+        "creditorBic": "BSCHESMMXXX",
+        "amountEur": 29000000
+      },
+      {
+        "paymentId": "FP-04",
+        "debtorBic": "BSCHESMMXXX",
+        "creditorBic": "UNCRITMMXXX",
+        "amountEur": 32000000
+      },
+      {
+        "paymentId": "FP-05",
+        "debtorBic": "UNCRITMMXXX",
+        "creditorBic": "DEUTDEFFXXX",
+        "amountEur": 24200000
+      },
+      {
+        "paymentId": "FP-06",
+        "debtorBic": "COBADEFFXXX",
+        "creditorBic": "SOGEFRPPXXX",
+        "amountEur": 38000000
+      },
+      {
+        "paymentId": "FP-07",
+        "debtorBic": "SOGEFRPPXXX",
+        "creditorBic": "ABNANL2AXXX",
+        "amountEur": 20000000
+      },
+      {
+        "paymentId": "FP-08",
+        "debtorBic": "ABNANL2AXXX",
+        "creditorBic": "BBVAESMMXXX",
+        "amountEur": 22000000
+      },
+      {
+        "paymentId": "FP-09",
+        "debtorBic": "BBVAESMMXXX",
+        "creditorBic": "BCITITMMXXX",
+        "amountEur": 18000000
+      },
+      {
+        "paymentId": "FP-10",
+        "debtorBic": "BCITITMMXXX",
+        "creditorBic": "COBADEFFXXX",
+        "amountEur": 16000000
+      },
+      {
+        "paymentId": "FP-11",
+        "debtorBic": "DEUTDEFFXXX",
+        "creditorBic": "COBADEFFXXX",
+        "amountEur": 28000000
+      },
+      {
+        "paymentId": "FP-12",
+        "debtorBic": "BNPAFRPPXXX",
+        "creditorBic": "DEUTDEFFXXX",
+        "amountEur": 14000000
+      },
+      {
+        "paymentId": "FP-13",
+        "debtorBic": "BSCHESMMXXX",
+        "creditorBic": "BNPAFRPPXXX",
+        "amountEur": 19000000
+      },
+      {
+        "paymentId": "FP-14",
+        "debtorBic": "INGBNL2AXXX",
+        "creditorBic": "BCITITMMXXX",
+        "amountEur": 21000000
+      },
+      {
+        "paymentId": "FP-15",
+        "debtorBic": "COBADEFFXXX",
+        "creditorBic": "BBVAESMMXXX",
+        "amountEur": 17000000
+      },
+      {
+        "paymentId": "FP-16",
+        "debtorBic": "UNCRITMMXXX",
+        "creditorBic": "ABNANL2AXXX",
+        "amountEur": 11800000
+      }
+    ],
+    "expected": {
+      "obligationCount": 16,
+      "activeBankCount": 10,
+      "grossLiquidityRequiredEur": 400000000,
+      "multilateralNetLiquidityRequiredEur": 94800000,
+      "liquiditySavedVsGrossEur": 305200000,
+      "multilateralSavingsPct": 76.3,
+      "zeroSumInvariantResidualEur": 0,
+      "zeroSumVerified": true
+    }
+  },
+  "aml4HopCycleVector": {
+    "id": "aml-4hop-shell-wash-rr04",
+    "transfers": [
+      {
+        "txId": "GV-AML-01",
+        "debtorIban": "LU959910007788123456",
+        "debtorBic": "SHLALULLXXX",
+        "debtorName": "Alpha Shell Transit",
+        "creditorIban": "NL14SHLB0009911452",
+        "creditorBic": "SHLBNL2AXXX",
+        "creditorName": "Nordic Conduit SPV",
+        "amountEur": 48000,
+        "timestampOffsetSeconds": 10
+      },
+      {
+        "txId": "GV-AML-02",
+        "debtorIban": "NL14SHLB0009911452",
+        "debtorBic": "SHLBNL2AXXX",
+        "debtorName": "Nordic Conduit SPV",
+        "creditorIban": "IE76SHLC90123456789012",
+        "creditorBic": "SHLCIE2DXXX",
+        "creditorName": "Dublin Layering DAC",
+        "amountEur": 47200,
+        "timestampOffsetSeconds": 24
+      },
+      {
+        "txId": "GV-AML-03",
+        "debtorIban": "IE76SHLC90123456789012",
+        "debtorBic": "SHLCIE2DXXX",
+        "debtorName": "Dublin Layering DAC",
+        "creditorIban": "DE72500700100175526300",
+        "creditorBic": "DEUTDEFFXXX",
+        "creditorName": "Rhein Clearing Desk",
+        "amountEur": 46500,
+        "timestampOffsetSeconds": 39
+      },
+      {
+        "txId": "GV-AML-04",
+        "debtorIban": "DE72500700100175526300",
+        "debtorBic": "DEUTDEFFXXX",
+        "debtorName": "Rhein Clearing Desk",
+        "creditorIban": "LU959910007788123456",
+        "creditorBic": "SHLALULLXXX",
+        "creditorName": "Alpha Shell Transit",
+        "amountEur": 45800,
+        "timestampOffsetSeconds": 53
+      }
+    ],
+    "expected": {
+      "evaluatedTransfers": 4,
+      "quarantineActivated": true,
+      "riskTier": "QUARANTINED",
+      "isoReasonCode": "RR04",
+      "cycleCount": 1,
+      "hopCount": 4,
+      "cycleVolumeEur": 187500,
+      "retentionRatio": 0.9542,
+      "quarantinedTxIds": [
+        "GV-AML-01",
+        "GV-AML-02",
+        "GV-AML-03",
+        "GV-AML-04"
+      ]
+    }
+  }
+}

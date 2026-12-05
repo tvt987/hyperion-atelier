@@ -24,9 +24,30 @@ public static class IbanBicValidator
         };
 
     public static readonly IReadOnlyList<EuroBankParticipant> EuroParticipants = BuildParticipants();
+    public static readonly IReadOnlyList<EuroBankParticipant> EuroCorridorBanks = BuildCorridorBanks();
 
     private static readonly IReadOnlyDictionary<string, EuroBankParticipant> ParticipantByBic =
-        EuroParticipants.ToDictionary(p => p.Bic, StringComparer.OrdinalIgnoreCase);
+        EuroParticipants
+            .Concat(EuroCorridorBanks)
+            .GroupBy(p => p.Bic, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    private static List<EuroBankParticipant> BuildCorridorBanks()
+    {
+        return
+        [
+            new("DEUTDEFFXXX", "Deutsche Bank AG", "Frankfurt", "DE", "50070010", GenerateValidIban("DE", "50070010", "0175526300"), 148_500_000m),
+            new("BNPAFRPPXXX", "BNP Paribas SA", "Paris", "FR", "30004008", GenerateValidIban("FR", "30004008", "010001574210085"), 164_000_000m),
+            new("INGBNL2AXXX", "ING Bank N.V.", "Amsterdam", "NL", "INGB", GenerateValidIban("NL", "INGB", "0004129876"), 118_000_000m),
+            new("BSCHESMMXXX", "Banco Santander SA", "Madrid", "ES", "0049", GenerateValidIban("ES", "0049", "1500051234567892"), 136_000_000m),
+            new("BCITITMMXXX", "Intesa Sanpaolo SpA", "Milan", "IT", "X0306909", GenerateValidIban("IT", "X0306909", "400100000014829"), 109_000_000m),
+            new("KREDBEBBXXX", "KBC Bank NV", "Brussels", "BE", "7340", GenerateValidIban("BE", "7340", "01234567"), 96_000_000m),
+            new("BKAUATWWXXX", "UniCredit Bank Austria", "Vienna", "AT", "12000", GenerateValidIban("AT", "12000", "00123456789"), 88_000_000m),
+            new("AIBKIE2DXXX", "Allied Irish Banks plc", "Dublin", "IE", "AIBK", GenerateValidIban("IE", "AIBK", "93115212345678"), 84_000_000m),
+            new("CGDIPTPLXXX", "Caixa Geral de Depositos", "Lisbon", "PT", "0035", GenerateValidIban("PT", "0035", "06510001234567830"), 79_000_000m),
+            new("NDEAFIHHXXX", "Nordea Bank Abp", "Helsinki", "FI", "1572", GenerateValidIban("FI", "1572", "3000012345"), 105_000_000m)
+        ];
+    }
 
     private static List<EuroBankParticipant> BuildParticipants()
     {

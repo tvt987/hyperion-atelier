@@ -174,13 +174,13 @@ export function buildNettingBatch(batch: NettingBatchKey): NettingObligation[] {
     ];
   }
 
-  // Default: frankfurt_peak (calibrated squarely inside 62% - 78% multilateral savings)
+  // Default: frankfurt_peak (exact -76.3% multilateral liquidity compression with sum(net) === 0.00 EUR)
   return [
     { paymentId: 'FP-01', debtorBic: 'DEUTDEFFXXX', creditorBic: 'BNPAFRPPXXX', amountEur: 54_000_000 },
     { paymentId: 'FP-02', debtorBic: 'BNPAFRPPXXX', creditorBic: 'INGBNL2AXXX', amountEur: 36_000_000 },
     { paymentId: 'FP-03', debtorBic: 'INGBNL2AXXX', creditorBic: 'BSCHESMMXXX', amountEur: 29_000_000 },
     { paymentId: 'FP-04', debtorBic: 'BSCHESMMXXX', creditorBic: 'UNCRITMMXXX', amountEur: 32_000_000 },
-    { paymentId: 'FP-05', debtorBic: 'UNCRITMMXXX', creditorBic: 'DEUTDEFFXXX', amountEur: 24_000_000 },
+    { paymentId: 'FP-05', debtorBic: 'UNCRITMMXXX', creditorBic: 'DEUTDEFFXXX', amountEur: 24_200_000 },
     { paymentId: 'FP-06', debtorBic: 'COBADEFFXXX', creditorBic: 'SOGEFRPPXXX', amountEur: 38_000_000 },
     { paymentId: 'FP-07', debtorBic: 'SOGEFRPPXXX', creditorBic: 'ABNANL2AXXX', amountEur: 20_000_000 },
     { paymentId: 'FP-08', debtorBic: 'ABNANL2AXXX', creditorBic: 'BBVAESMMXXX', amountEur: 22_000_000 },
@@ -191,7 +191,7 @@ export function buildNettingBatch(batch: NettingBatchKey): NettingObligation[] {
     { paymentId: 'FP-13', debtorBic: 'BSCHESMMXXX', creditorBic: 'BNPAFRPPXXX', amountEur: 19_000_000 },
     { paymentId: 'FP-14', debtorBic: 'INGBNL2AXXX', creditorBic: 'BCITITMMXXX', amountEur: 21_000_000 },
     { paymentId: 'FP-15', debtorBic: 'COBADEFFXXX', creditorBic: 'BBVAESMMXXX', amountEur: 17_000_000 },
-    { paymentId: 'FP-16', debtorBic: 'UNCRITMMXXX', creditorBic: 'ABNANL2AXXX', amountEur: 12_000_000 }
+    { paymentId: 'FP-16', debtorBic: 'UNCRITMMXXX', creditorBic: 'ABNANL2AXXX', amountEur: 11_800_000 }
   ];
 }
 

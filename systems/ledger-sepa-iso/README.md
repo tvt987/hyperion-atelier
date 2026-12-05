@@ -29,8 +29,8 @@
 5. **Standards-Compliant ISO 20022 XML Exporter (`pacs.008.001.08` & `camt.053.001.08`)**
    - Generates well-formed, escaped ISO 20022 `FIToFICstmrCdtTrf` (`pacs.008.001.08`) and `BkToCstmrStmt` (`camt.053.001.08`) XML documents with `LclInstrm/Cd=INST`, `ChrgBr=SLEV`, exact `CtrlSum`, opening/closing booked balances (`OPBD`/`CLBD`), and SHA-256 payload digest.
 
-6. **3D Frankfurt Eurozone Clearing Hub (Three.js)**
-   - Architectural daylight 3D interbank topology featuring 10 Tier-1 European banks orbiting the central ECB TIPS RTGS core, animated emerald settlement arcs, and pulsing crimson AML layering rings with automatic quarantine isolation (`NETWORK / AML RING / TIPS HUB` camera presets + SVG fallback).
+6. **3D Frankfurt ECB Daylight Euro-Corridor Clearing Stage (Three.js WebGL2)**
+   - Architectural **Linear `2x5` Euro-Corridor Bank Promenade** (`DE, FR, NL, ES, IT` North Wing; `BE, AT, IE, PT, FI` South Wing — batched `InstancedMesh` curtain-wall pavilions with planar UVs) leading to a monumental **Crystalline ECB TIPS RTGS Vault** (`ClinicalDaylightPMREM` default + `Frankfurt Night Audit` toggle + `SectionCutawayGLSL` vault cutaway), **Golden Multilateral Netting Compression Conduit (`-76.3%`)**, and recessed **Crimson `RR04` 4-Hop AML Quarantine Laser Cage** (`EuroClearingGlassGLSL`, `TipsPaymentArcGLSL`, `PromenadeLimestoneGLSL`, `SectionCutawayGLSL`, `AmlQuarantineCageGLSL`), backed by shared `tests/golden_vectors.json` `.NET 10` xUnit + Vitest cross-language parity.
 
 ---
 

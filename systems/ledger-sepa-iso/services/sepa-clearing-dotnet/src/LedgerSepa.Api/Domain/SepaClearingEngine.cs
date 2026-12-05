@@ -13,7 +13,7 @@ public static class SepaClearingEngine
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        double loadFactor = Math.Clamp(request.NetworkLoadFactor <= 0 ? 1.0 : request.NetworkLoadFactor, 0.5, 4.5);
+        double loadFactor = Math.Clamp(request.NetworkLoadFactor <= 0 ? 1.0 : request.NetworkLoadFactor, 0.5, 16.0);
         string msgId = string.IsNullOrWhiteSpace(request.MessageId)
             ? $"MSG-SCT-{DateTime.UtcNow:yyyyMMdd}-{Math.Abs(HashDeterministic(request.DebtorIban + request.CreditorIban + request.AmountEur)):D6}"
             : request.MessageId.Trim();
@@ -98,11 +98,11 @@ public static class SepaClearingEngine
         // Deterministic micro-variance from transaction fingerprint for realistic telemetry
         double jitter = (Math.Abs(HashDeterministic(msgId)) % 100) / 100.0;
 
-        double s1 = Math.Round((124.0 + jitter * 28.0) * Math.Sqrt(loadFactor), 1);
-        double s2 = Math.Round((102.0 + (1.0 - jitter) * 24.0) * Math.Sqrt(loadFactor), 1);
-        double s3 = Math.Round((228.0 + jitter * 54.0 + (watchlistHits.Count > 0 ? 115.0 : 0.0)) * loadFactor, 1);
-        double s4 = Math.Round((385.0 + jitter * 86.0) * loadFactor, 1);
-        double s5 = Math.Round((215.0 + (1.0 - jitter) * 48.0) * Math.Sqrt(loadFactor), 1);
+        double s1 = Math.Round((124.0 + jitter * 28.0) * Math.Sqrt(loadFactor), 1, MidpointRounding.AwayFromZero);
+        double s2 = Math.Round((102.0 + (1.0 - jitter) * 24.0) * Math.Sqrt(loadFactor), 1, MidpointRounding.AwayFromZero);
+        double s3 = Math.Round((228.0 + jitter * 54.0 + (watchlistHits.Count > 0 ? 115.0 : 0.0)) * loadFactor, 1, MidpointRounding.AwayFromZero);
+        double s4 = Math.Round((385.0 + jitter * 86.0) * loadFactor, 1, MidpointRounding.AwayFromZero);
+        double s5 = Math.Round((215.0 + (1.0 - jitter) * 48.0) * Math.Sqrt(loadFactor), 1, MidpointRounding.AwayFromZero);
 
         bool failedAtSchema = reasonCode is "AC01" or "RC01" or "AC03" or "AM02" or "AM09";
         bool failedAtAml = reasonCode == "RR04";

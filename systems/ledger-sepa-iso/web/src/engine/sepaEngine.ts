@@ -4,6 +4,7 @@ import type {
   ClearPaymentRequest,
   ClearPaymentResponse,
   EuroBankParticipant,
+  EuroCorridorPavilion,
   ExportIsoXmlResponse,
   GraphTransferEdge,
   IbanValidationResult,
@@ -174,9 +175,78 @@ export const EURO_PARTICIPANTS: readonly EuroBankParticipant[] = [
   }
 ];
 
-const PARTICIPANT_BY_BIC = new Map<string, EuroBankParticipant>(
-  EURO_PARTICIPANTS.map((p) => [p.bic.toUpperCase(), p])
-);
+export const EURO_CORRIDOR_BANKS: readonly EuroCorridorPavilion[] = [
+  // North Wing: DE, FR, NL, ES, IT
+  {
+    bic: 'DEUTDEFFXXX', shortCode: 'DEUT', name: 'Deutsche Bank AG', city: 'Frankfurt', countryCode: 'DE',
+    bankCode: '50070010', sampleIban: generateValidIban('DE', '50070010', '0175526300'),
+    prefundedTipsLiquidityEur: 148_500_000, wing: 'NORTH', slotIndex: 0
+  },
+  {
+    bic: 'BNPAFRPPXXX', shortCode: 'BNPA', name: 'BNP Paribas SA', city: 'Paris', countryCode: 'FR',
+    bankCode: '30004008', sampleIban: generateValidIban('FR', '30004008', '010001574210085'),
+    prefundedTipsLiquidityEur: 164_000_000, wing: 'NORTH', slotIndex: 1
+  },
+  {
+    bic: 'INGBNL2AXXX', shortCode: 'INGB', name: 'ING Bank N.V.', city: 'Amsterdam', countryCode: 'NL',
+    bankCode: 'INGB', sampleIban: generateValidIban('NL', 'INGB', '0004129876'),
+    prefundedTipsLiquidityEur: 118_000_000, wing: 'NORTH', slotIndex: 2
+  },
+  {
+    bic: 'BSCHESMMXXX', shortCode: 'BSCH', name: 'Banco Santander SA', city: 'Madrid', countryCode: 'ES',
+    bankCode: '0049', sampleIban: generateValidIban('ES', '0049', '1500051234567892'),
+    prefundedTipsLiquidityEur: 136_000_000, wing: 'NORTH', slotIndex: 3
+  },
+  {
+    bic: 'BCITITMMXXX', shortCode: 'BCIT', name: 'Intesa Sanpaolo SpA', city: 'Milan', countryCode: 'IT',
+    bankCode: 'X0306909', sampleIban: generateValidIban('IT', 'X0306909', '400100000014829'),
+    prefundedTipsLiquidityEur: 109_000_000, wing: 'NORTH', slotIndex: 4
+  },
+  // South Wing: BE, AT, IE, PT, FI
+  {
+    bic: 'KREDBEBBXXX', shortCode: 'KRED', name: 'KBC Bank NV', city: 'Brussels', countryCode: 'BE',
+    bankCode: '7340', sampleIban: generateValidIban('BE', '7340', '01234567'),
+    prefundedTipsLiquidityEur: 96_000_000, wing: 'SOUTH', slotIndex: 0
+  },
+  {
+    bic: 'BKAUATWWXXX', shortCode: 'BKAU', name: 'UniCredit Bank Austria', city: 'Vienna', countryCode: 'AT',
+    bankCode: '12000', sampleIban: generateValidIban('AT', '12000', '00123456789'),
+    prefundedTipsLiquidityEur: 88_000_000, wing: 'SOUTH', slotIndex: 1
+  },
+  {
+    bic: 'AIBKIE2DXXX', shortCode: 'AIBK', name: 'Allied Irish Banks plc', city: 'Dublin', countryCode: 'IE',
+    bankCode: 'AIBK', sampleIban: generateValidIban('IE', 'AIBK', '93115212345678'),
+    prefundedTipsLiquidityEur: 84_000_000, wing: 'SOUTH', slotIndex: 2
+  },
+  {
+    bic: 'CGDIPTPLXXX', shortCode: 'CGDI', name: 'Caixa Geral de Depositos', city: 'Lisbon', countryCode: 'PT',
+    bankCode: '0035', sampleIban: generateValidIban('PT', '0035', '06510001234567830'),
+    prefundedTipsLiquidityEur: 79_000_000, wing: 'SOUTH', slotIndex: 3
+  },
+  {
+    bic: 'NDEAFIHHXXX', shortCode: 'NDEA', name: 'Nordea Bank Abp', city: 'Helsinki', countryCode: 'FI',
+    bankCode: '1572', sampleIban: generateValidIban('FI', '1572', '3000012345'),
+    prefundedTipsLiquidityEur: 105_000_000, wing: 'SOUTH', slotIndex: 4
+  }
+];
+
+const PARTICIPANT_BY_BIC = new Map<string, EuroBankParticipant>([
+  ...EURO_CORRIDOR_BANKS.map((p): [string, EuroBankParticipant] => [
+    p.bic.toUpperCase(),
+    {
+      bic: p.bic,
+      name: p.name,
+      city: p.city,
+      countryCode: p.countryCode,
+      bankCode: p.bankCode,
+      sampleIban: p.sampleIban,
+      prefundedTipsLiquidityEur: p.prefundedTipsLiquidityEur,
+      angleDeg: 0,
+      ringRadius: 5.2
+    }
+  ]),
+  ...EURO_PARTICIPANTS.map((p): [string, EuroBankParticipant] => [p.bic.toUpperCase(), p])
+]);
 
 export function lookupBank(bic: string | null | undefined): EuroBankParticipant | undefined {
   let norm = normalizeCode(bic);
@@ -517,7 +587,8 @@ export function screenAmlGraph(
             cycleVolumeEur: round2(amounts.reduce((a, b) => a + b, 0)),
             retentionRatio: retention,
             elapsedSeconds: elapsed,
-            severityScore: severity
+            severityScore: severity,
+            isoReasonCode: 'RR04'
           });
           for (const acct of pathNodes) quarantinedIbans.add(acct);
           for (const ce of cycleEdges) quarantinedTxIds.add(ce.txId);
@@ -596,7 +667,8 @@ export function screenAmlGraph(
     compositeRiskScore >= 50 ? 'HIGH_RISK' :
     compositeRiskScore >= 25 ? 'REVIEW' : 'CLEAR';
 
-  const quarantineActivated = autoQuarantine && (sanctionsHits.length > 0 || cycles.length > 0 || bursts.length > 0);
+  const hasAnomaly = sanctionsHits.length > 0 || cycles.length > 0 || bursts.length > 0;
+  const quarantineActivated = autoQuarantine && hasAnomaly;
   const processingMs = round1(18.4 + transfers.length * 2.15 + cycles.length * 9.6 + bursts.length * 6.4);
 
   return {
@@ -609,7 +681,8 @@ export function screenAmlGraph(
     smurfingBursts: bursts,
     quarantinedIbans: quarantineActivated ? Array.from(quarantinedIbans).sort() : [],
     quarantinedTxIds: quarantineActivated ? Array.from(quarantinedTxIds).sort() : [],
-    processingMs
+    processingMs,
+    isoReasonCode: hasAnomaly ? 'RR04' : null
   };
 }
 
@@ -622,7 +695,7 @@ function hashDeterministic(input: string): number {
 }
 
 export function clearPayment(request: ClearPaymentRequest): ClearPaymentResponse {
-  const loadFactor = Math.min(4.5, Math.max(0.5, request.networkLoadFactor && request.networkLoadFactor > 0 ? request.networkLoadFactor : 1.0));
+  const loadFactor = Math.min(16.0, Math.max(0.5, request.networkLoadFactor && request.networkLoadFactor > 0 ? request.networkLoadFactor : 1.0));
   const currency = (request.currency ?? 'EUR').trim().toUpperCase();
   const enforceLimit = request.enforceSctInstLimit ?? true;
 

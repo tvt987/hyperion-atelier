@@ -123,7 +123,8 @@ public sealed record LayeringCycleFinding(
     decimal CycleVolumeEur,
     double RetentionRatio,
     int ElapsedSeconds,
-    double SeverityScore
+    double SeverityScore,
+    string IsoReasonCode = "RR04"
 );
 
 public sealed record SmurfingBurstFinding(
@@ -148,7 +149,8 @@ public sealed record ScreenAmlResponse(
     IReadOnlyList<SmurfingBurstFinding> SmurfingBursts,
     IReadOnlyList<string> QuarantinedIbans,
     IReadOnlyList<string> QuarantinedTxIds,
-    double ProcessingMs
+    double ProcessingMs,
+    string? IsoReasonCode = null
 );
 
 public sealed record NettingObligation(

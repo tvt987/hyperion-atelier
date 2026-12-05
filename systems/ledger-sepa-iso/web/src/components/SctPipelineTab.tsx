@@ -73,7 +73,23 @@ export default function SctPipelineTab({ form, onChangeForm, result, onExecute, 
       debtorBic: TIER1_BANKS[0].bic,
       creditorIban: TIER1_BANKS[2].sampleIban,
       creditorBic: TIER1_BANKS[2].bic,
-      amountEur: 145_000.0,
+      amountEur: 100_001.0,
+      networkLoadFactor: 1.0,
+      enforceSctInstLimit: true
+    });
+  };
+
+  const handleTimeoutInject = () => {
+    onChangeForm({
+      ...form,
+      debtorName: 'Siemens Mobility GmbH',
+      creditorName: 'Airbus Operations SAS',
+      debtorIban: TIER1_BANKS[0].sampleIban,
+      debtorBic: TIER1_BANKS[0].bic,
+      creditorIban: TIER1_BANKS[2].sampleIban,
+      creditorBic: TIER1_BANKS[2].bic,
+      amountEur: 42_000.0,
+      networkLoadFactor: 14.5,
       enforceSctInstLimit: true
     });
   };
@@ -93,6 +109,7 @@ export default function SctPipelineTab({ form, onChangeForm, result, onExecute, 
             <button type="button" className="btn" onClick={handleCorruptIban}>{t.pipeline.btnCorruptIban}</button>
             <button type="button" className="btn" onClick={handleSanctionsInject}>{t.pipeline.btnSanctionsTest}</button>
             <button type="button" className="btn" onClick={handleOverLimitInject}>{t.pipeline.btnOverLimit}</button>
+            <button type="button" className="btn" onClick={handleTimeoutInject}>{t.console.trigTm01}</button>
           </div>
         </div>
 
@@ -186,8 +203,8 @@ export default function SctPipelineTab({ form, onChangeForm, result, onExecute, 
                 id="load-factor"
                 type="range"
                 min="0.6"
-                max="3.0"
-                step="0.1"
+                max="15.0"
+                step="0.5"
                 value={form.networkLoadFactor ?? 1.0}
                 onChange={(e) => onChangeForm({ ...form, networkLoadFactor: Number(e.target.value) })}
               />

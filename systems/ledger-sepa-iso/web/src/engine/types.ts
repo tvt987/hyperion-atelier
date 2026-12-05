@@ -2,9 +2,33 @@ export type Lang = 'en' | 'vi';
 
 export type TabKey = 'hub3d' | 'pipeline' | 'netting' | 'isoXml';
 
-export type CameraPreset = 'NETWORK' | 'AML_RING' | 'TIPS_HUB';
+export type ClearingStageMode = 'GROSS_CLEARING' | 'MULTILATERAL_NETTING' | 'AML_QUARANTINE';
+
+export type StageLightingMode = 'DAYLIGHT' | 'NIGHT_AUDIT';
+
+export type CameraPreset =
+  | 'PROMENADE'
+  | 'TIPS_VAULT'
+  | 'NETTING_CONDUIT'
+  | 'AML_CAGE'
+  | 'NETWORK'
+  | 'AML_RING'
+  | 'TIPS_HUB';
 
 export type ScenarioPreset = 'normal' | 'layering_ring' | 'smurfing_burst' | 'sanctions_fuzzy';
+
+export interface EuroCorridorPavilion {
+  bic: string;
+  shortCode: string;
+  name: string;
+  city: string;
+  countryCode: string;
+  bankCode: string;
+  sampleIban: string;
+  prefundedTipsLiquidityEur: number;
+  wing: 'NORTH' | 'SOUTH';
+  slotIndex: number;
+}
 
 export interface EuroBankParticipant {
   bic: string;
@@ -125,6 +149,7 @@ export interface LayeringCycleFinding {
   retentionRatio: number;
   elapsedSeconds: number;
   severityScore: number;
+  isoReasonCode: string;
 }
 
 export interface SmurfingBurstFinding {
@@ -150,6 +175,7 @@ export interface ScreenAmlResponse {
   quarantinedIbans: string[];
   quarantinedTxIds: string[];
   processingMs: number;
+  isoReasonCode: string | null;
 }
 
 export interface NettingObligation {

@@ -255,8 +255,9 @@ public static class AmlSanctionsEngine
             _ => "CLEAR"
         };
 
-        bool quarantineActivated = request.AutoQuarantine && (sanctionsHits.Count > 0 || cycles.Count > 0 || bursts.Count > 0);
-        double processingMs = Math.Round(18.4 + transfers.Count * 2.15 + cycles.Count * 9.6 + bursts.Count * 6.4, 1);
+        bool hasAnomaly = sanctionsHits.Count > 0 || cycles.Count > 0 || bursts.Count > 0;
+        bool quarantineActivated = request.AutoQuarantine && hasAnomaly;
+        double processingMs = Math.Round(18.4 + transfers.Count * 2.15 + cycles.Count * 9.6 + bursts.Count * 6.4, 1, MidpointRounding.AwayFromZero);
 
         return new ScreenAmlResponse(
             transfers.Count,
@@ -268,7 +269,8 @@ public static class AmlSanctionsEngine
             bursts,
             quarantineActivated ? quarantinedIbans.OrderBy(x => x, StringComparer.Ordinal).ToList() : [],
             quarantineActivated ? quarantinedTxIds.OrderBy(x => x, StringComparer.Ordinal).ToList() : [],
-            processingMs
+            processingMs,
+            hasAnomaly ? "RR04" : null
         );
     }
 
@@ -360,7 +362,8 @@ public static class AmlSanctionsEngine
                         Math.Round(cycleEdges.Sum(e => e.AmountEur), 2),
                         retention,
                         elapsed,
-                        severity
+                        severity,
+                        "RR04"
                     ));
 
                     foreach (string acct in cycleNodes) quarantinedIbans.Add(acct);

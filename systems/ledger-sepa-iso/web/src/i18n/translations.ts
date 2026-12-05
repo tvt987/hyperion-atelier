@@ -71,6 +71,41 @@ export interface Dictionary {
     toggleHelp: string;
     closeHint: string;
   };
+  stageHud: {
+    modeGross: string;
+    modeNetting: string;
+    modeAml: string;
+    btnNightAudit: string;
+    btnDaylight: string;
+    btnCutaway: string;
+    btnDeepWorkbench: string;
+    statusDaylight: string;
+    statusNight: string;
+    camPromenade: string;
+    camEcbCore: string;
+    camNetting: string;
+    camAmlCage: string;
+    scrollHint: string;
+  };
+  console: {
+    title: string;
+    subtitle: string;
+    corridorLabel: string;
+    northWing: string;
+    southWing: string;
+    originTag: string;
+    benefTag: string;
+    triggersLabel: string;
+    trigDispatch: string;
+    trigNetting: string;
+    trigAm02: string;
+    trigTm01: string;
+    trigRr04: string;
+    receiptLabel: string;
+    openWorkbenchCta: string;
+    workbenchTeaserTitle: string;
+    workbenchTeaserSub: string;
+  };
   pipeline: {
     title: string;
     subtitle: string;
@@ -235,6 +270,41 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       toggleHelp: 'Toggle shortcut legend',
       closeHint: 'Press Esc to close'
     },
+    stageHud: {
+      modeGross: 'Gross Clearing',
+      modeNetting: 'Multilateral Netting',
+      modeAml: 'AML Quarantine',
+      btnNightAudit: 'Night Audit',
+      btnDaylight: 'Daylight D65',
+      btnCutaway: 'Section Cutaway',
+      btnDeepWorkbench: 'Deep Workbench',
+      statusDaylight: 'DAYLIGHT D65',
+      statusNight: 'NIGHT 21:00',
+      camPromenade: 'Promenade',
+      camEcbCore: 'ECB Core',
+      camNetting: 'Netting Spine',
+      camAmlCage: 'AML Cage',
+      scrollHint: 'Drag: Orbit | Ctrl+Scroll: Zoom'
+    },
+    console: {
+      title: 'SEPA Instant Corridor Desk',
+      subtitle: 'Click any 3D pavilion or bank chip to route pacs.008 transfers across the 2x5 Euro-Corridor.',
+      corridorLabel: '2x5 Euro-Corridor Bank Pavilions',
+      northWing: 'North Wing (DE · FR · NL · ES · IT)',
+      southWing: 'South Wing (BE · AT · IE · PT · FI)',
+      originTag: 'DBTR',
+      benefTag: 'CDTR',
+      triggersLabel: 'Rulebook & Netting Stress Triggers',
+      trigDispatch: 'Dispatch pacs.008 (<1.8s)',
+      trigNetting: 'Run Netting (-76.3%)',
+      trigAm02: 'Over-Limit EUR 100,001 (AM02)',
+      trigTm01: 'SLA Timeout >10s (TM01)',
+      trigRr04: '4-Hop AML Ring (RR04)',
+      receiptLabel: 'Live pacs.002 Clearing Telemetry',
+      openWorkbenchCta: 'Expand 4-Engine Deep Workbench',
+      workbenchTeaserTitle: 'ISO 20022 Clearing, Multilateral Netting & AML Deep Workbench',
+      workbenchTeaserSub: 'Inspect Mod-97 IBAN verification, -76.3% TARGET2/TIPS netting positions, 4-hop RR04 AML cycles, and pacs.008/camt.053 XML.'
+    },
     pipeline: {
       title: 'SCT Inst (<10s) Clearing Pipeline & ISO 13616 IBAN Mod-97 Verifier',
       subtitle: 'Validate Eurozone IBAN Mod-97 checksums, ISO 9362 BICs, EPC 100k EUR ceilings, and inline OFAC/EU screening across the 5-stage TIPS latency waterfall.',
@@ -396,6 +466,41 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       toggleLang: 'Chuyển đổi ngôn ngữ EN / VI',
       toggleHelp: 'Bật / Tắt bảng phím tắt',
       closeHint: 'Nhấn Esc để đóng'
+    },
+    stageHud: {
+      modeGross: 'Thanh toán Gộp',
+      modeNetting: 'Bù trừ Đa phương',
+      modeAml: 'Cách ly AML',
+      btnNightAudit: 'Kiểm toán Đêm',
+      btnDaylight: 'Ánh sáng Ngày',
+      btnCutaway: 'Mặt cắt Lõi',
+      btnDeepWorkbench: 'Bàn Phân tích',
+      statusDaylight: 'BAN NGÀY D65',
+      statusNight: 'BAN ĐÊM 21:00',
+      camPromenade: 'Đại lộ Euro',
+      camEcbCore: 'Lõi ECB',
+      camNetting: 'Trục Bù trừ',
+      camAmlCage: 'Buồng AML',
+      scrollHint: 'Kéo: Xoay | Ctrl+Cuộn: Thu phóng'
+    },
+    console: {
+      title: 'Bàn Điều phối SEPA Tức thời',
+      subtitle: 'Nhấp tòa nhà 3D hoặc mã ngân hàng để định tuyến điện pacs.008 trên hành lang 2x5 Euro.',
+      corridorLabel: 'Hành lang 2x5 Ngân hàng Thanh toán',
+      northWing: 'Cánh Bắc (DE · FR · NL · ES · IT)',
+      southWing: 'Cánh Nam (BE · AT · IE · PT · FI)',
+      originTag: 'GỬI',
+      benefTag: 'NHẬN',
+      triggersLabel: 'Kịch bản Quy tắc & Bù trừ',
+      trigDispatch: 'Phát lệnh pacs.008 (<1.8s)',
+      trigNetting: 'Chạy Bù trừ (-76.3%)',
+      trigAm02: 'Vượt trần 100.001 EUR (AM02)',
+      trigTm01: 'Quá hạn SLA >10s (TM01)',
+      trigRr04: 'Vòng Rửa tiền 4 Bước (RR04)',
+      receiptLabel: 'Biên lai Quyết toán pacs.002',
+      openWorkbenchCta: 'Mở Bàn Phân tích Chuyên sâu (4 Phân hệ)',
+      workbenchTeaserTitle: 'Bàn Phân tích Chuyên sâu ISO 20022, Bù trừ Đa phương & AML',
+      workbenchTeaserSub: 'Kiểm định IBAN Mod-97, vị thế bù trừ ròng TARGET2/TIPS -76.3%, vòng xoay vỏ bọc RR04 và xuất bản tin XML pacs.008/camt.053.'
     },
     pipeline: {
       title: 'Luồng Thanh toán SCT Inst (<10s) & Kiểm định IBAN Mod-97 ISO 13616',
