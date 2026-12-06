@@ -54,11 +54,12 @@ export interface PbrTextureStack {
 }
 
 export interface PbrGeneratorOptions {
-  readonly size?: 256 | 512;
+  readonly size?: 128 | 256 | 512;
   readonly seed?: number;
   readonly repeatX?: number;
   readonly repeatY?: number;
   readonly normalStrength?: number;
+  readonly lowCostTier?: boolean;
   readonly registry?: DisposableRegistry;
 }
 
@@ -187,6 +188,7 @@ function wrapDataTexture(
   colorSpace: THREE.ColorSpace,
   repeatX: number,
   repeatY: number,
+  lowCostTier = false,
 ): THREE.DataTexture {
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.colorSpace = colorSpace;
@@ -194,9 +196,9 @@ function wrapDataTexture(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(Math.max(0.35, repeatX), Math.max(0.35, repeatY));
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.minFilter = lowCostTier ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 4;
+  tex.anisotropy = lowCostTier ? 1 : 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -214,16 +216,17 @@ function finalizePbrStack(
   const repeatX = Math.max(0.35, options.repeatX ?? 1);
   const repeatY = Math.max(0.35, options.repeatY ?? 1);
   const normalStrength = Math.min(0.65, options.normalStrength ?? 0.55);
+  const lowCost = Boolean(options.lowCostTier);
 
   const normalRgba = buildNormalBufferFromHeight(height, size, normalStrength);
-  const map = wrapDataTexture(albedoRgba, size, THREE.SRGBColorSpace, repeatX, repeatY);
-  const normalMap = wrapDataTexture(normalRgba, size, THREE.NoColorSpace, repeatX, repeatY);
-  const roughnessMap = wrapDataTexture(roughRgba, size, THREE.NoColorSpace, repeatX, repeatY);
+  const map = wrapDataTexture(albedoRgba, size, THREE.SRGBColorSpace, repeatX, repeatY, lowCost);
+  const normalMap = wrapDataTexture(normalRgba, size, THREE.NoColorSpace, repeatX, repeatY, lowCost);
+  const roughnessMap = wrapDataTexture(roughRgba, size, THREE.NoColorSpace, repeatX, repeatY, lowCost);
   const metalnessMap = metalRgba
-    ? wrapDataTexture(metalRgba, size, THREE.NoColorSpace, repeatX, repeatY)
+    ? wrapDataTexture(metalRgba, size, THREE.NoColorSpace, repeatX, repeatY, lowCost)
     : undefined;
   const emissiveMap = emissiveRgba
-    ? wrapDataTexture(emissiveRgba, size, THREE.SRGBColorSpace, repeatX, repeatY)
+    ? wrapDataTexture(emissiveRgba, size, THREE.SRGBColorSpace, repeatX, repeatY, lowCost)
     : undefined;
 
   const allTex: THREE.DataTexture[] = [map, normalMap, roughnessMap];

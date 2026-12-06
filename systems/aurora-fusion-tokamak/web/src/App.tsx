@@ -1,4 +1,14 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   REACTOR_PRESETS,
   mitigateDisruption,
@@ -13,6 +23,8 @@ import {
   getPhaseSpec,
   type TokamakActivityPhaseId,
 } from "./engines/tokamakActivityDirector";
+import { TokamakAudioFoley } from "./engines/tokamakAudioFoley";
+import type { TokamakTourStopId } from "./engines/tokamakGuidedTour";
 import type {
   CameraPreset,
   HallLightingPreset,
@@ -83,11 +95,16 @@ export const App: React.FC = () => {
   const [deepChunkArmed, setDeepChunkArmed] = useState<boolean>(false);
   const [activityPhase, setActivityPhase] = useState<TokamakActivityPhaseId>("coil_charge");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopId, setTourStopId] = useState<TokamakTourStopId>("cryostat");
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const [soundUnavailable, setSoundUnavailable] = useState<boolean>(false);
   const [lastPickNote, setLastPickNote] = useState<string>("Cadarache Sector 270 Active");
 
   const fpsRef = useRef<HTMLSpanElement | null>(null);
   const computeBadgeRef = useRef<HTMLSpanElement | null>(null);
   const deepSentinelRef = useRef<HTMLDivElement | null>(null);
+  const audioFoleyRef = useRef<TokamakAudioFoley | null>(null);
 
   const [params, setParams] = useState<PlasmaSimulationParams>(() => ({
     ...REACTOR_PRESETS.ITER_Q10.params,
@@ -96,7 +113,51 @@ export const App: React.FC = () => {
   const [saddleCoilCurrentKa, setSaddleCoilCurrentKa] = useState<number>(48.0);
   const [responseLatencyMs, setResponseLatencyMs] = useState<number>(8.5);
 
+  // Dispose procedural Web Audio foley cleanly on unmount
+  useEffect(() => {
+    return () => {
+      audioFoleyRef.current?.dispose();
+      audioFoleyRef.current = null;
+    };
+  }, []);
+
+  // Belt-and-suspenders silence when Docs modal opens or simulation pauses
+  useEffect(() => {
+    audioFoleyRef.current?.setExternalPaused(docsOpen || !isPlaying);
+  }, [docsOpen, isPlaying]);
+
+  const handleToggleSound = useCallback(() => {
+    if (!audioFoleyRef.current) {
+      audioFoleyRef.current = new TokamakAudioFoley();
+    }
+    const next = !soundEnabled;
+    const active = audioFoleyRef.current.setEnabled(next);
+    if (next && !active && audioFoleyRef.current.status === "unavailable") {
+      setSoundUnavailable(true);
+      setSoundEnabled(false);
+      return;
+    }
+    setSoundUnavailable(false);
+    setSoundEnabled(active);
+    setLastPickNote(active ? "Web Audio Fusion Foley: ON" : "Web Audio Fusion Foley: OFF");
+  }, [soundEnabled]);
+
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setCryostatCutaway(true);
+        setIsPlaying(true);
+        setLastPickNote("Guided Cinematic Tour: Cryostat -> Physicist -> Dual NBI -> Core");
+      } else {
+        setLastPickNote("Guided Tour Paused · Manual Orbit Active");
+      }
+      return next;
+    });
+  }, []);
+
   const handleResetCamera = useCallback(() => {
+    setTourActive(false);
     setCameraPreset("HERO");
     setCryostatCutaway(true);
     setResetCameraToken((n) => n + 1);
@@ -159,6 +220,7 @@ export const App: React.FC = () => {
         return;
       }
       if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        setTourActive(false);
         setCameraPreset(CAMERA_ORDER[Number(e.key) - 1]);
         return;
       }
@@ -171,6 +233,14 @@ export const App: React.FC = () => {
         handleResetCamera();
         return;
       }
+      if (e.key === "t" || e.key === "T") {
+        handleToggleTour();
+        return;
+      }
+      if (e.key === "m" || e.key === "M") {
+        handleToggleSound();
+        return;
+      }
       if (e.key === "l" || e.key === "L") {
         setLocale((prev) => (prev === "en" ? "vi" : "en"));
       }
@@ -178,46 +248,53 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleResetCamera, docsOpen]);
+  }, [handleResetCamera, handleToggleTour, handleToggleSound, docsOpen]);
 
   const t = TRANSLATIONS[locale];
+  // Wave 19A: useDeferredValue decouples heavy secondary charts/IMAS analytics from 60 FPS slider drags
+  const deferredParams = useDeferredValue(params);
   const simResult = useMemo(() => simulatePlasma(params), [params]);
+  const deferredSimResult = useMemo(() => simulatePlasma(deferredParams), [deferredParams]);
 
   const mitigationResult = useMemo(
     () =>
       mitigateDisruption({
-        plasma: params,
+        plasma: deferredParams,
         mgiNeonKpaM3,
         saddleCoilCurrentKa,
         responseLatencyMs,
       }),
-    [params, mgiNeonKpaM3, saddleCoilCurrentKa, responseLatencyMs],
+    [deferredParams, mgiNeonKpaM3, saddleCoilCurrentKa, responseLatencyMs],
   );
 
   const handleSelectPreset = (id: ReactorPresetId) => {
-    setParams({ ...REACTOR_PRESETS[id].params });
-    if (id === "ITER_MHD_FAULT") {
-      setVisualMode("ELM_INSTABILITY");
-      setLightingPreset("CADARACHE_BURN");
-      setLastPickNote("2/1 Helical Kink & Greenwald Fault Injected");
-    } else {
-      setVisualMode("BURN");
-      setLastPickNote(`Loaded ${REACTOR_PRESETS[id].shortName} Equilibrium`);
-    }
+    startTransition(() => {
+      setParams({ ...REACTOR_PRESETS[id].params });
+      if (id === "ITER_MHD_FAULT") {
+        setVisualMode("ELM_INSTABILITY");
+        setLightingPreset("CADARACHE_BURN");
+        setLastPickNote("2/1 Helical Kink & Greenwald Fault Injected");
+      } else {
+        setVisualMode("BURN");
+        setLastPickNote(`Loaded ${REACTOR_PRESETS[id].shortName} Equilibrium`);
+      }
+    });
   };
 
-  const handleUpdateParams = (patch: Partial<PlasmaSimulationParams>) => {
+  const handleUpdateParams = useCallback((patch: Partial<PlasmaSimulationParams>) => {
     setParams((prev) => ({ ...prev, ...patch }));
-  };
+  }, []);
 
   const handleSelectActivityPhase = useCallback((phaseId: TokamakActivityPhaseId) => {
     const spec = getPhaseSpec(phaseId);
     setActivityPhase(phaseId);
     setAutoCycle(false);
-    setParams((prev) => ({ ...prev, ...spec.recommendedPatch }));
-    setVisualMode(spec.visualModeHint);
-    setLightingPreset((prev) => (prev === "CRYO_QUENCH" ? "CADARACHE_BURN" : prev));
-    setLastPickNote(spec.consoleTagEn);
+    startTransition(() => {
+      setParams((prev) => ({ ...prev, ...spec.recommendedPatch }));
+      setVisualMode(spec.visualModeHint);
+      setLightingPreset((prev) => (prev === "CRYO_QUENCH" ? "CADARACHE_BURN" : prev));
+      setLastPickNote(spec.consoleTagEn);
+    });
   }, []);
 
   const handleInjectFault = useCallback(() => {
@@ -291,8 +368,9 @@ export const App: React.FC = () => {
         ? t.lighting.cryoQuench
         : t.lighting.burn;
 
-  const camLabel =
-    cameraPreset === "POLOIDAL"
+  const camLabel = tourActive
+    ? `${t.stageTools.tourOff}: ${t.stageTools.tourStops[tourStopId]}`
+    : cameraPreset === "POLOIDAL"
       ? t.camera.poloidal
       : cameraPreset === "DIVERTOR"
         ? t.camera.divertor
@@ -435,8 +513,9 @@ export const App: React.FC = () => {
                     <button
                       key={preset}
                       type="button"
-                      className={cameraPreset === preset ? "seg-btn seg-btn-active" : "seg-btn"}
+                      className={!tourActive && cameraPreset === preset ? "seg-btn seg-btn-active" : "seg-btn"}
                       onClick={() => {
+                        setTourActive(false);
                         setCameraPreset(preset);
                         setLastPickNote(`Camera: ${preset}`);
                       }}
@@ -565,39 +644,120 @@ export const App: React.FC = () => {
                 })}
               </div>
 
-              <button
-                type="button"
-                className={`director-auto-btn ${autoCycle ? "director-auto-active" : ""}`}
-                aria-pressed={autoCycle}
-                onClick={() => setAutoCycle((prev) => !prev)}
-              >
-                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                  <path
-                    d="M12.5 5.5A5 5 0 0 0 3.7 4.2M3.5 10.5a5 5 0 0 0 8.8 1.3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                  />
-                  <polyline
-                    points="10.2,5.5 12.8,5.5 12.8,2.9"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <polyline
-                    points="5.8,10.5 3.2,10.5 3.2,13.1"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span>{autoCycle ? t.activityDirector.autoCycleOn : t.activityDirector.autoCycleOff}</span>
-              </button>
+              <div className="director-tools-cluster">
+                <button
+                  type="button"
+                  data-testid="guided-tour-toggle"
+                  className={`director-tool-btn director-tour-btn ${
+                    tourActive ? "director-tour-active" : ""
+                  }`}
+                  aria-pressed={tourActive}
+                  title={
+                    tourActive
+                      ? `${t.stageTools.tourOn} (${t.stageTools.tourStops[tourStopId]})`
+                      : t.stageTools.tourOff
+                  }
+                  onClick={handleToggleTour}
+                >
+                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                    <circle
+                      cx="8"
+                      cy="8"
+                      r="5.5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                    />
+                    <polygon points="6.6,5.4 11.2,8 6.6,10.6" fill="currentColor" />
+                  </svg>
+                  <span>
+                    {tourActive
+                      ? `${t.stageTools.tourOn} · ${t.stageTools.tourStops[tourStopId]}`
+                      : t.stageTools.tourOff}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="sound-foley-toggle"
+                  className={`director-tool-btn director-sound-btn ${
+                    soundEnabled ? "director-sound-active" : ""
+                  }`}
+                  aria-pressed={soundEnabled}
+                  disabled={soundUnavailable}
+                  onClick={handleToggleSound}
+                >
+                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                    <path
+                      d="M2.6 6.2h2.6l3.3-2.8v9.2L5.2 9.8H2.6z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinejoin="round"
+                    />
+                    {soundEnabled ? (
+                      <path
+                        d="M10.8 5.6a3.4 3.4 0 0 1 0 4.8M12.6 3.9a5.8 5.8 0 0 1 0 8.2"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    ) : (
+                      <path
+                        d="M10.6 6.1l3.2 3.8M13.8 6.1l-3.2 3.8"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </svg>
+                  <span>
+                    {soundUnavailable
+                      ? t.stageTools.soundUnavailable
+                      : soundEnabled
+                        ? t.stageTools.soundOn
+                        : t.stageTools.soundOff}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`director-auto-btn ${autoCycle ? "director-auto-active" : ""}`}
+                  aria-pressed={autoCycle}
+                  onClick={() => setAutoCycle((prev) => !prev)}
+                >
+                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                    <path
+                      d="M12.5 5.5A5 5 0 0 0 3.7 4.2M3.5 10.5a5 5 0 0 0 8.8 1.3"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                    <polyline
+                      points="10.2,5.5 12.8,5.5 12.8,2.9"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <polyline
+                      points="5.8,10.5 3.2,10.5 3.2,13.1"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span>
+                    {autoCycle ? t.activityDirector.autoCycleOn : t.activityDirector.autoCycleOff}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div className="viewport-body">
@@ -621,8 +781,12 @@ export const App: React.FC = () => {
                   zoomStepDir={zoomStepDir}
                   activityPhase={activityPhase}
                   autoCycle={autoCycle}
+                  tourActive={tourActive}
                   locale={locale}
                   onActivityPhaseChange={setActivityPhase}
+                  onTourActiveChange={setTourActive}
+                  onTourStopChange={setTourStopId}
+                  audioFoleyRef={audioFoleyRef}
                   fpsRef={fpsRef}
                   computeBadgeRef={computeBadgeRef}
                   onPickComponent={handlePick3D}
@@ -751,7 +915,7 @@ export const App: React.FC = () => {
                 </div>
 
                 <div className="compact-poloidal">
-                  <PoloidalFluxSvg params={params} result={simResult} t={t} compact />
+                  <PoloidalFluxSvg params={deferredParams} result={deferredSimResult} t={t} compact />
                 </div>
 
                 <a className="btn btn-sm btn-violet drawer-jump-link" href="#deep-workbench">
@@ -986,8 +1150,8 @@ export const App: React.FC = () => {
               <DeepWorkbench
                 activeModule={deepModule}
                 onSelectModule={setDeepModule}
-                params={params}
-                result={simResult}
+                params={deferredParams}
+                result={deferredSimResult}
                 mitigation={mitigationResult}
                 mgiNeonKpaM3={mgiNeonKpaM3}
                 saddleCoilCurrentKa={saddleCoilCurrentKa}

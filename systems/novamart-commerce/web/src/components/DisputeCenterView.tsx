@@ -10,6 +10,7 @@ import type {
   OrderGroup,
   UserAccount,
 } from '../engine/types';
+import { IconCheck } from './StudioIcons';
 
 interface DisputeCenterViewProps {
   readonly lang: Lang;
@@ -355,9 +356,9 @@ export function DisputeCenterView({
                   <p className="nm-claim-quote">“{d.buyerClaimText}”</p>
                   <div className="nm-prod-tags">
                     <span className="nm-mini-emerald">Mã bằng chứng: {d.evidenceCode}</span>
-                    {d.hasUnboxVideo && <span className="nm-mini-emerald">✓ Video Unbox (+45đ)</span>}
-                    {d.hasCarrierWeightMismatch && <span className="nm-mini-emerald">✓ Lệch cân ĐVVC (+35đ)</span>}
-                    {d.sellerProvidedPackingCctv && <span className="nm-mini-coral">✓ CCTV Đóng Gói Shop (+45đ)</span>}
+                    {d.hasUnboxVideo && <span className="nm-mini-emerald"><IconCheck size={10} /> Video Unbox (+45đ)</span>}
+                    {d.hasCarrierWeightMismatch && <span className="nm-mini-emerald"><IconCheck size={10} /> Lệch cân ĐVVC (+35đ)</span>}
+                    {d.sellerProvidedPackingCctv && <span className="nm-mini-coral"><IconCheck size={10} /> CCTV Đóng Gói Shop (+45đ)</span>}
                   </div>
                 </div>
 

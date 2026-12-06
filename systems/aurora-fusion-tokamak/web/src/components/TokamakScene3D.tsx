@@ -16,6 +16,11 @@ import {
   TokamakActivityDirector,
   type TokamakActivityPhaseId,
 } from "../engines/tokamakActivityDirector";
+import type { TokamakAudioFoley } from "../engines/tokamakAudioFoley";
+import {
+  TokamakGuidedTourController,
+  type TokamakTourStopId,
+} from "../engines/tokamakGuidedTour";
 import { LivingTokamakActorsRig } from "../graphics/livingTokamakActors";
 import { ObsidianLabPMREM } from "../graphics/proceduralPmrem";
 import {
@@ -53,12 +58,38 @@ interface TokamakScene3DProps {
   zoomStepDir?: number;
   activityPhase?: TokamakActivityPhaseId;
   autoCycle?: boolean;
+  tourActive?: boolean;
   locale?: Locale;
   onActivityPhaseChange?: (phase: TokamakActivityPhaseId) => void;
+  onTourActiveChange?: (active: boolean) => void;
+  onTourStopChange?: (stopId: TokamakTourStopId) => void;
+  audioFoleyRef?: React.RefObject<TokamakAudioFoley | null>;
   fpsRef?: React.RefObject<HTMLSpanElement | null>;
   computeBadgeRef?: React.RefObject<HTMLSpanElement | null>;
   onPickComponent?: (id: PickableComponentId) => void;
   t: TranslationCatalog;
+}
+
+/** Procedural soft radial-gradient baked contact shadow texture (zero dynamic shadow-pass overhead on SW!) */
+function createBakedContactShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    grad.addColorStop(0.0, "rgba(4, 2, 10, 0.88)");
+    grad.addColorStop(0.62, "rgba(6, 3, 14, 0.68)");
+    grad.addColorStop(0.86, "rgba(8, 4, 18, 0.28)");
+    grad.addColorStop(1.0, "rgba(8, 4, 18, 0.0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
 }
 
 const MAJOR_SCALE = 3.15;
@@ -338,7 +369,7 @@ function getCameraTarget(preset: CameraPreset): { pos: THREE.Vector3; look: THRE
   }
 }
 
-export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
+export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
   params,
   result,
   cameraPreset,
@@ -351,8 +382,12 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
   zoomStepDir = 0,
   activityPhase = "coil_charge",
   autoCycle = true,
+  tourActive = false,
   locale = "en",
   onActivityPhaseChange,
+  onTourActiveChange,
+  onTourStopChange,
+  audioFoleyRef,
   fpsRef,
   computeBadgeRef,
   onPickComponent,
@@ -373,6 +408,15 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
   const onActivityPhaseChangeRef = useRef(onActivityPhaseChange);
   onActivityPhaseChangeRef.current = onActivityPhaseChange;
+
+  const onTourActiveChangeRef = useRef(onTourActiveChange);
+  onTourActiveChangeRef.current = onTourActiveChange;
+
+  const onTourStopChangeRef = useRef(onTourStopChange);
+  onTourStopChangeRef.current = onTourStopChange;
+
+  const audioFoleyBridgeRef = useRef(audioFoleyRef);
+  audioFoleyBridgeRef.current = audioFoleyRef;
 
   const reducedMotionRef = useRef(false);
   useEffect(() => {
@@ -402,6 +446,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     zoomStepDir: number;
     activityPhase: TokamakActivityPhaseId;
     autoCycle: boolean;
+    tourActive: boolean;
     locale: Locale;
     wobbleCurrent: number;
     quenchCurrent: number;
@@ -421,6 +466,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     zoomStepDir,
     activityPhase,
     autoCycle,
+    tourActive,
     locale,
     wobbleCurrent: result.kinkWobbleAmplitude,
     quenchCurrent: visualMode === "MGI_QUENCH" ? 1.0 : 0.0,
@@ -442,6 +488,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     liveRef.current.zoomStepDir = zoomStepDir;
     liveRef.current.activityPhase = activityPhase;
     liveRef.current.autoCycle = autoCycle;
+    liveRef.current.tourActive = tourActive;
     liveRef.current.locale = locale;
     liveRef.current.dirty = true;
   }, [
@@ -456,6 +503,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     zoomStepDir,
     activityPhase,
     autoCycle,
+    tourActive,
     locale,
   ]);
 
@@ -473,6 +521,9 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     const initCam = getCameraTarget(liveRef.current.cameraPreset);
     camera.position.copy(initCam.pos);
 
+    let viewportW = initW;
+    let viewportH = initH;
+
     let runtime: StudioStageRuntime;
     try {
       runtime = new StudioStageRuntime({
@@ -480,8 +531,11 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         scene,
         camera,
         hasRaycast: true,
-        swiftshaderMinFrameIntervalMs: 130,
         swiftshaderMaxDpr: 1.0,
+        onResize: (w, h) => {
+          viewportW = w;
+          viewportH = h;
+        },
         onFrameMetrics: (clampedFps, cpuMs, tier) => {
           if (fpsRef?.current) {
             const tierLabel = tier === "balanced-swiftshader" ? "SW" : "GPU";
@@ -497,11 +551,11 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       return;
     }
 
-    const { renderer, registry } = runtime;
+    const { renderer, registry, budget } = runtime;
     const isSwiftShader = runtime.renderTier === "balanced-swiftshader";
 
     // Baked Cadarache ObsidianLabPMREM IBL (dirty-checked inside applyToScene)
-    const pmremRig = new ObsidianLabPMREM(renderer);
+    const pmremRig = new ObsidianLabPMREM(renderer, isSwiftShader);
     registry.track(pmremRig);
     pmremRig.applyToScene(scene, 1.08);
 
@@ -539,18 +593,17 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
     const keyLight = new THREE.DirectionalLight(0xf6e6ff, 2.35);
     keyLight.position.set(8.5, 11.5, 7.5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(
-      runtime.tierProfile.shadowMapSize,
-      runtime.tierProfile.shadowMapSize,
-    );
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 34;
-    keyLight.shadow.camera.left = -11.5;
-    keyLight.shadow.camera.right = 11.5;
-    keyLight.shadow.camera.top = 11.5;
-    keyLight.shadow.camera.bottom = -11.5;
-    keyLight.shadow.bias = -0.0008;
+    keyLight.castShadow = budget.shadowsEnabled;
+    if (budget.shadowsEnabled) {
+      keyLight.shadow.mapSize.set(budget.shadowMapSize, budget.shadowMapSize);
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 34;
+      keyLight.shadow.camera.left = -11.5;
+      keyLight.shadow.camera.right = 11.5;
+      keyLight.shadow.camera.top = 11.5;
+      keyLight.shadow.camera.bottom = -11.5;
+      keyLight.shadow.bias = -0.0008;
+    }
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x38d9eb, 1.45);
@@ -562,124 +615,219 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     scene.add(warmKicker);
 
     // -----------------------------------------------------------------------
-    // Procedural PBR Material Foundry (25 unique PBR textures >= 16 target!)
+    // Procedural PBR Material Foundry (Adaptive 128px aniso=1 on SW, 256px aniso=4 on GPU!)
     // Rule 2: normalStrength <= 0.65, normalScale <= 0.28, repeat >= 0.35
     // -----------------------------------------------------------------------
-    const concretePbr = createArchitecturalConcretePbr({ size: 256, repeatX: 6, repeatY: 2, registry });
+    const pbrSize = budget.pbrTextureSize;
+    const concretePbr = createArchitecturalConcretePbr({
+      size: pbrSize,
+      repeatX: 6,
+      repeatY: 2,
+      lowCostTier: isSwiftShader,
+      registry,
+    });
     const copperCoilPbr = createBrushedMetalPbr({
       preset: "fluted-copper-nb3sn",
-      size: 256,
+      size: pbrSize,
       flutedRibs: 14,
       repeatX: 4,
       repeatY: 1,
+      lowCostTier: isSwiftShader,
       registry,
     });
     const titaniumPbr = createBrushedMetalPbr({
       preset: "brushed-titanium",
-      size: 256,
+      size: pbrSize,
       repeatX: 3,
       repeatY: 1.5,
+      lowCostTier: isSwiftShader,
       registry,
     });
     const obsidianSteelPbr = createBrushedMetalPbr({
       preset: "anodized-obsidian",
-      size: 256,
+      size: pbrSize,
       repeatX: 2,
       repeatY: 2,
+      lowCostTier: isSwiftShader,
       registry,
     });
-    const blanketPbr = createFirstWallBlanketPbr({ size: 256, repeatX: 4, repeatY: 2, registry });
-    const galleryPbr = createGalleryGlazingPbr({ size: 256, repeatX: 4, repeatY: 1, registry });
-    const deckPbr = createDiagnosticDeckPbr({ size: 256, repeatX: 5, repeatY: 5, registry });
+    const blanketPbr = createFirstWallBlanketPbr({
+      size: pbrSize,
+      repeatX: 4,
+      repeatY: 2,
+      lowCostTier: isSwiftShader,
+      registry,
+    });
+    const galleryPbr = createGalleryGlazingPbr({
+      size: pbrSize,
+      repeatX: 4,
+      repeatY: 1,
+      lowCostTier: isSwiftShader,
+      registry,
+    });
+    const deckPbr = createDiagnosticDeckPbr({
+      size: pbrSize,
+      repeatX: 5,
+      repeatY: 5,
+      lowCostTier: isSwiftShader,
+      registry,
+    });
 
-    const concreteMat = new THREE.MeshStandardMaterial({
-      map: concretePbr.map,
-      normalMap: concretePbr.normalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      roughnessMap: concretePbr.roughnessMap,
-      roughness: 0.88,
-      metalness: 0.06,
-      side: THREE.BackSide,
-    });
-    const concreteSolidMat = new THREE.MeshStandardMaterial({
-      map: concretePbr.map,
-      normalMap: concretePbr.normalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      roughnessMap: concretePbr.roughnessMap,
-      roughness: 0.85,
-      metalness: 0.08,
-    });
-    const copperCoilMat = new THREE.MeshStandardMaterial({
-      map: copperCoilPbr.map,
-      normalMap: copperCoilPbr.normalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      roughnessMap: copperCoilPbr.roughnessMap,
-      metalnessMap: copperCoilPbr.metalnessMap,
-      metalness: 0.92,
-      roughness: 0.28,
-    });
-    const titaniumMat = new THREE.MeshStandardMaterial({
-      map: titaniumPbr.map,
-      normalMap: titaniumPbr.normalMap,
-      normalScale: new THREE.Vector2(0.22, 0.22),
-      roughnessMap: titaniumPbr.roughnessMap,
-      metalnessMap: titaniumPbr.metalnessMap,
-      metalness: 0.86,
-      roughness: 0.34,
-      side: THREE.FrontSide,
-    });
-    const obsidianSteelMat = new THREE.MeshStandardMaterial({
-      map: obsidianSteelPbr.map,
-      normalMap: obsidianSteelPbr.normalMap,
-      normalScale: new THREE.Vector2(0.22, 0.22),
-      roughnessMap: obsidianSteelPbr.roughnessMap,
-      metalnessMap: obsidianSteelPbr.metalnessMap,
-      metalness: 0.84,
-      roughness: 0.36,
-    });
-    const obsidianInnerMat = new THREE.MeshStandardMaterial({
-      map: obsidianSteelPbr.map,
-      normalMap: obsidianSteelPbr.normalMap,
-      normalScale: new THREE.Vector2(0.22, 0.22),
-      roughnessMap: obsidianSteelPbr.roughnessMap,
-      metalnessMap: obsidianSteelPbr.metalnessMap,
-      metalness: 0.84,
-      roughness: 0.38,
-      side: THREE.BackSide,
-    });
+    // Wave 19A Adaptive Material Strategy:
+    // Real GPU gets full GGX PBR + normal/roughness/metalness maps + PMREM IBL;
+    // SwiftShader uses streamlined Lambert/Phong with the same procedural albedo/emissive maps
+    // to eliminate ~1.5s Frame-0 PBR JIT compilation and cut software rasterization >6x!
+    const concreteMat = isSwiftShader
+      ? new THREE.MeshLambertMaterial({
+          map: concretePbr.map,
+          color: new THREE.Color(0x7c7698),
+          side: THREE.BackSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: concretePbr.map,
+          normalMap: concretePbr.normalMap,
+          normalScale: new THREE.Vector2(0.24, 0.24),
+          roughnessMap: concretePbr.roughnessMap,
+          roughness: 0.88,
+          metalness: 0.06,
+          side: THREE.BackSide,
+        });
+    const concreteSolidMat = isSwiftShader
+      ? new THREE.MeshLambertMaterial({
+          map: concretePbr.map,
+          color: new THREE.Color(0x7c7698),
+        })
+      : new THREE.MeshStandardMaterial({
+          map: concretePbr.map,
+          normalMap: concretePbr.normalMap,
+          normalScale: new THREE.Vector2(0.24, 0.24),
+          roughnessMap: concretePbr.roughnessMap,
+          roughness: 0.85,
+          metalness: 0.08,
+        });
+    const copperCoilMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          map: copperCoilPbr.map,
+          color: new THREE.Color(0xc4784a),
+          specular: new THREE.Color(0xffd2a4),
+          shininess: 86,
+          emissive: new THREE.Color(0x220e04),
+          emissiveIntensity: 0.35,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: copperCoilPbr.map,
+          normalMap: copperCoilPbr.normalMap,
+          normalScale: new THREE.Vector2(0.24, 0.24),
+          roughnessMap: copperCoilPbr.roughnessMap,
+          metalnessMap: copperCoilPbr.metalnessMap,
+          metalness: 0.92,
+          roughness: 0.28,
+        });
+    const titaniumMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          map: titaniumPbr.map,
+          color: new THREE.Color(0x525772),
+          specular: new THREE.Color(0xb6c2e8),
+          shininess: 76,
+          emissive: new THREE.Color(0x0b0918),
+          emissiveIntensity: 0.3,
+          side: THREE.FrontSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: titaniumPbr.map,
+          normalMap: titaniumPbr.normalMap,
+          normalScale: new THREE.Vector2(0.22, 0.22),
+          roughnessMap: titaniumPbr.roughnessMap,
+          metalnessMap: titaniumPbr.metalnessMap,
+          metalness: 0.86,
+          roughness: 0.34,
+          side: THREE.FrontSide,
+        });
+    const obsidianSteelMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          map: obsidianSteelPbr.map,
+          color: new THREE.Color(0x4a4566),
+          specular: new THREE.Color(0x8880ba),
+          shininess: 62,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: obsidianSteelPbr.map,
+          normalMap: obsidianSteelPbr.normalMap,
+          normalScale: new THREE.Vector2(0.22, 0.22),
+          roughnessMap: obsidianSteelPbr.roughnessMap,
+          metalnessMap: obsidianSteelPbr.metalnessMap,
+          metalness: 0.84,
+          roughness: 0.36,
+        });
+    const obsidianInnerMat = isSwiftShader
+      ? new THREE.MeshLambertMaterial({
+          map: obsidianSteelPbr.map,
+          color: new THREE.Color(0x3a3452),
+          side: THREE.BackSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: obsidianSteelPbr.map,
+          normalMap: obsidianSteelPbr.normalMap,
+          normalScale: new THREE.Vector2(0.22, 0.22),
+          roughnessMap: obsidianSteelPbr.roughnessMap,
+          metalnessMap: obsidianSteelPbr.metalnessMap,
+          metalness: 0.84,
+          roughness: 0.38,
+          side: THREE.BackSide,
+        });
     // buildMillerPlasmaGeometry winds normals inward, so FrontSide faces the concave plasma bore
-    const blanketMat = new THREE.MeshStandardMaterial({
-      map: blanketPbr.map,
-      normalMap: blanketPbr.normalMap,
-      normalScale: new THREE.Vector2(0.26, 0.26),
-      roughnessMap: blanketPbr.roughnessMap,
-      metalnessMap: blanketPbr.metalnessMap,
-      metalness: 0.78,
-      roughness: 0.4,
-      side: THREE.FrontSide,
-    });
-    const galleryMat = new THREE.MeshStandardMaterial({
-      map: galleryPbr.map,
-      normalMap: galleryPbr.normalMap,
-      normalScale: new THREE.Vector2(0.2, 0.2),
-      roughnessMap: galleryPbr.roughnessMap,
-      metalnessMap: galleryPbr.metalnessMap,
-      emissiveMap: galleryPbr.emissiveMap,
-      emissive: new THREE.Color(0xc8a4ff),
-      emissiveIntensity: 0.9,
-      metalness: 0.5,
-      roughness: 0.22,
-      side: THREE.BackSide,
-    });
-    const deckMat = new THREE.MeshStandardMaterial({
-      map: deckPbr.map,
-      normalMap: deckPbr.normalMap,
-      normalScale: new THREE.Vector2(0.22, 0.22),
-      roughnessMap: deckPbr.roughnessMap,
-      metalnessMap: deckPbr.metalnessMap,
-      metalness: 0.68,
-      roughness: 0.46,
-    });
+    const blanketMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          map: blanketPbr.map,
+          color: new THREE.Color(0x525878),
+          specular: new THREE.Color(0x9ea8d4),
+          shininess: 56,
+          side: THREE.FrontSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: blanketPbr.map,
+          normalMap: blanketPbr.normalMap,
+          normalScale: new THREE.Vector2(0.26, 0.26),
+          roughnessMap: blanketPbr.roughnessMap,
+          metalnessMap: blanketPbr.metalnessMap,
+          metalness: 0.78,
+          roughness: 0.4,
+          side: THREE.FrontSide,
+        });
+    const galleryMat = isSwiftShader
+      ? new THREE.MeshLambertMaterial({
+          map: galleryPbr.map,
+          emissiveMap: galleryPbr.emissiveMap,
+          emissive: new THREE.Color(0xc8a4ff),
+          emissiveIntensity: 0.9,
+          side: THREE.BackSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: galleryPbr.map,
+          normalMap: galleryPbr.normalMap,
+          normalScale: new THREE.Vector2(0.2, 0.2),
+          roughnessMap: galleryPbr.roughnessMap,
+          metalnessMap: galleryPbr.metalnessMap,
+          emissiveMap: galleryPbr.emissiveMap,
+          emissive: new THREE.Color(0xc8a4ff),
+          emissiveIntensity: 0.9,
+          metalness: 0.5,
+          roughness: 0.22,
+          side: THREE.BackSide,
+        });
+    const deckMat = isSwiftShader
+      ? new THREE.MeshLambertMaterial({
+          map: deckPbr.map,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: deckPbr.map,
+          normalMap: deckPbr.normalMap,
+          normalScale: new THREE.Vector2(0.22, 0.22),
+          roughnessMap: deckPbr.roughnessMap,
+          metalnessMap: deckPbr.metalnessMap,
+          metalness: 0.68,
+          roughness: 0.46,
+        });
 
     // -----------------------------------------------------------------------
     // 1. Cadarache ITER Concrete Bioshield Hall Architecture (Zero Black Void!)
@@ -688,22 +836,25 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     scene.add(hallGroup);
 
     // Shader 1: BioshieldHallDomeGLSL
-    const domeMat = createBioshieldDomeMaterial();
-    const domeMesh = new THREE.Mesh(new THREE.SphereGeometry(32, 20, 14), domeMat);
+    const domeMat = createBioshieldDomeMaterial({ lowCostTier: isSwiftShader });
+    const domeMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(32, isSwiftShader ? 14 : 20, isSwiftShader ? 10 : 14),
+      domeMat,
+    );
     hallGroup.add(domeMesh);
 
     // Cylindrical Board-Formed Concrete Bioshield Pit Wall (ITER 32m diameter pit)
     const pitWall = new THREE.Mesh(
-      new THREE.CylinderGeometry(16.0, 16.0, 14.0, 40, 1, true),
+      new THREE.CylinderGeometry(16.0, 16.0, 14.0, isSwiftShader ? 28 : 40, 1, true),
       concreteMat,
     );
     pitWall.position.y = 3.65;
-    pitWall.receiveShadow = true;
+    pitWall.receiveShadow = budget.shadowsEnabled;
     hallGroup.add(pitWall);
 
     // Upper Concrete Bioshield Ring Collar & Polar Crane Runway
     const pitCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(15.7, 0.52, 8, 40),
+      new THREE.TorusGeometry(15.7, 0.52, isSwiftShader ? 6 : 8, isSwiftShader ? 28 : 40),
       concreteSolidMat,
     );
     pitCollar.rotation.x = Math.PI / 2;
@@ -711,7 +862,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     hallGroup.add(pitCollar);
 
     const craneRail = new THREE.Mesh(
-      new THREE.TorusGeometry(14.9, 0.24, 8, 40),
+      new THREE.TorusGeometry(14.9, 0.24, isSwiftShader ? 6 : 8, isSwiftShader ? 28 : 40),
       obsidianSteelMat,
     );
     craneRail.rotation.x = Math.PI / 2;
@@ -719,15 +870,17 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     hallGroup.add(craneRail);
 
     // Overhead Cleanroom High-Bay Luminaire Ring
-    const luminaireMat = new THREE.MeshStandardMaterial({
-      color: 0xe6dcff,
-      emissive: 0xd0b8ff,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
-      metalness: 0.2,
-    });
+    const luminaireMat = isSwiftShader
+      ? new THREE.MeshBasicMaterial({ color: 0xdec8ff })
+      : new THREE.MeshStandardMaterial({
+          color: 0xe6dcff,
+          emissive: 0xd0b8ff,
+          emissiveIntensity: 1.5,
+          roughness: 0.2,
+          metalness: 0.2,
+        });
     const luminaireRing = new THREE.Mesh(
-      new THREE.TorusGeometry(10.6, 0.1, 6, 40),
+      new THREE.TorusGeometry(10.6, 0.1, 6, isSwiftShader ? 28 : 40),
       luminaireMat,
     );
     luminaireRing.rotation.x = Math.PI / 2;
@@ -737,7 +890,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     // 12 Structural Concrete Bioshield Buttress Pilasters (1 InstancedMesh)
     const buttressGeo = new THREE.BoxGeometry(0.75, 12.6, 0.92);
     const buttressInst = new THREE.InstancedMesh(buttressGeo, concreteSolidMat, 12);
-    buttressInst.receiveShadow = true;
+    buttressInst.receiveShadow = budget.shadowsEnabled;
     const tmpM = new THREE.Matrix4();
     const tmpQ = new THREE.Quaternion();
     const tmpP = new THREE.Vector3();
@@ -755,42 +908,68 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
     // Elevated Control & Diagnostic Observation Gallery (back half of pit wall)
     const galleryCyl = new THREE.Mesh(
-      new THREE.CylinderGeometry(14.9, 14.9, 2.1, 32, 1, true, Math.PI * 0.72, Math.PI * 1.1),
+      new THREE.CylinderGeometry(
+        14.9,
+        14.9,
+        2.1,
+        isSwiftShader ? 24 : 32,
+        1,
+        true,
+        Math.PI * 0.72,
+        Math.PI * 1.1,
+      ),
       galleryMat,
     );
     galleryCyl.position.y = 3.8;
     hallGroup.add(galleryCyl);
 
-    // Brushed Titanium Diagnostic Floor Deck + Safety Exclusion Ring + Contact Shadow Grounding
-    const floorDeck = new THREE.Mesh(new THREE.CircleGeometry(16.2, 48), deckMat);
+    // Brushed Titanium Diagnostic Floor Deck + Safety Exclusion Ring + Baked Radial Contact Shadows
+    const floorDeck = new THREE.Mesh(
+      new THREE.CircleGeometry(16.2, isSwiftShader ? 32 : 48),
+      deckMat,
+    );
     floorDeck.rotation.x = -Math.PI / 2;
     floorDeck.position.y = -3.35;
-    floorDeck.receiveShadow = true;
+    floorDeck.receiveShadow = budget.shadowsEnabled;
     hallGroup.add(floorDeck);
 
-    const hazardRingMat = new THREE.MeshStandardMaterial({
-      color: 0xff8c38,
-      emissive: 0xff6a1a,
-      emissiveIntensity: 0.42,
-      roughness: 0.45,
-      metalness: 0.3,
-    });
-    const hazardRing = new THREE.Mesh(new THREE.RingGeometry(6.18, 6.42, 64), hazardRingMat);
+    const hazardRingMat = isSwiftShader
+      ? new THREE.MeshBasicMaterial({ color: 0xff8c38 })
+      : new THREE.MeshStandardMaterial({
+          color: 0xff8c38,
+          emissive: 0xff6a1a,
+          emissiveIntensity: 0.42,
+          roughness: 0.45,
+          metalness: 0.3,
+        });
+    const hazardRing = new THREE.Mesh(
+      new THREE.RingGeometry(6.18, 6.42, isSwiftShader ? 44 : 64),
+      hazardRingMat,
+    );
     hazardRing.rotation.x = -Math.PI / 2;
     hazardRing.position.y = -3.33;
     hallGroup.add(hazardRing);
 
-    // Soft contact-shadow grounding disc under the tokamak cryostat pedestal (Rule 4)
+    // Soft baked radial-gradient contact-shadow grounding under Cryostat Pedestal & Observation Gallery (Rule 4)
+    const contactShadowTex = registry.track(createBakedContactShadowTexture());
     const contactDiscMat = new THREE.MeshBasicMaterial({
-      color: 0x05030a,
+      map: contactShadowTex,
       transparent: true,
-      opacity: 0.62,
+      opacity: isSwiftShader ? 0.85 : 0.68,
       depthWrite: false,
     });
-    const contactDisc = new THREE.Mesh(new THREE.CircleGeometry(6.12, 48), contactDiscMat);
+    const contactDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(6.85, isSwiftShader ? 32 : 48),
+      contactDiscMat,
+    );
     contactDisc.rotation.x = -Math.PI / 2;
     contactDisc.position.y = -3.34;
     hallGroup.add(contactDisc);
+
+    const galleryShadowDisc = new THREE.Mesh(new THREE.CircleGeometry(2.35, 24), contactDiscMat);
+    galleryShadowDisc.rotation.x = -Math.PI / 2;
+    galleryShadowDisc.position.set(2.45, -3.338, 6.45);
+    hallGroup.add(galleryShadowDisc);
 
     // -----------------------------------------------------------------------
     // 2. Main Tokamak Assembly Group
@@ -803,6 +982,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     const pocheMat = createCryostatPocheMaterial({
       baseColorHex: "#2a2240",
       rimColorHex: "#ff9240",
+      lowCostTier: isSwiftShader,
     });
 
     // 270 deg Outer Cryostat Vessel (open 90 deg front-right window toward hero camera!)
@@ -816,7 +996,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         cryoOuterRadius,
         cryoOuterRadius,
         cryoHeight,
-        36,
+        isSwiftShader ? 28 : 36,
         1,
         true,
         CRYO_THETA_START,
@@ -825,8 +1005,8 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       titaniumMat,
     );
     cryoOuterWall.position.y = cryoCenterY;
-    cryoOuterWall.castShadow = true;
-    cryoOuterWall.receiveShadow = true;
+    cryoOuterWall.castShadow = budget.shadowsEnabled;
+    cryoOuterWall.receiveShadow = budget.shadowsEnabled;
     tokamakGroup.add(cryoOuterWall);
 
     const cryoInnerWall = new THREE.Mesh(
@@ -865,21 +1045,28 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
     // Upper Cryostat Domed Crown Deck (y=3.33 clears all 18 TF coils cleanly with 0 poke-through!)
     const cryoTopLid = new THREE.Mesh(
-      new THREE.RingGeometry(1.18, cryoOuterRadius + 0.06, 36, 1, LID_ANGLE_START, CRYO_THETA_LEN),
+      new THREE.RingGeometry(
+        1.18,
+        cryoOuterRadius + 0.06,
+        isSwiftShader ? 28 : 36,
+        1,
+        LID_ANGLE_START,
+        CRYO_THETA_LEN,
+      ),
       titaniumMat,
     );
     cryoTopLid.rotation.x = -Math.PI / 2;
     cryoTopLid.position.y = 3.33;
-    cryoTopLid.receiveShadow = true;
+    cryoTopLid.receiveShadow = budget.shadowsEnabled;
     tokamakGroup.add(cryoTopLid);
 
     // Base Pedestal Support Ring seated cleanly on diagnostic floor deck
     const basePedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.9, 6.18, 0.34, 44),
+      new THREE.CylinderGeometry(5.9, 6.18, 0.34, isSwiftShader ? 32 : 44),
       obsidianSteelMat,
     );
     basePedestal.position.y = -3.18;
-    basePedestal.receiveShadow = true;
+    basePedestal.receiveShadow = budget.shadowsEnabled;
     tokamakGroup.add(basePedestal);
 
     // Solid Poché Radial End-Caps closing the 270 deg cryostat walls at VV_PHI_START and VV_PHI_END
@@ -970,19 +1157,27 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       1.0,
     );
     const tfCoilInst = new THREE.InstancedMesh(tfCoilGeo, copperCoilMat, NUM_TF_COILS);
-    tfCoilInst.castShadow = true;
-    tfCoilInst.receiveShadow = true;
+    tfCoilInst.castShadow = budget.shadowsEnabled;
+    tfCoilInst.receiveShadow = budget.shadowsEnabled;
     tfCoilInst.userData.pickId = "tf_coils" satisfies PickableComponentId;
     pickableTargets.push(tfCoilInst);
     tokamakGroup.add(tfCoilInst);
 
-    const cryoRibbonMat = new THREE.MeshStandardMaterial({
-      color: 0x26d9e8,
-      emissive: 0x0ea5c6,
-      emissiveIntensity: 0.95,
-      metalness: 0.45,
-      roughness: 0.22,
-    });
+    const cryoRibbonMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          color: 0x26d9e8,
+          emissive: 0x0ea5c6,
+          emissiveIntensity: 0.95,
+          specular: 0x7ef4ff,
+          shininess: 68,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x26d9e8,
+          emissive: 0x0ea5c6,
+          emissiveIntensity: 0.95,
+          metalness: 0.45,
+          roughness: 0.22,
+        });
     const cryoRibbonGeo = buildSingleDCoilGeometry(
       MAJOR_SCALE,
       minorAInit,
@@ -1018,7 +1213,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     // 5. Ribbed Central Solenoid Column + 6 PF Rings + 6 3D RWM Saddle Coils
     // -----------------------------------------------------------------------
     const csCore = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 5.7, 24), obsidianSteelMat);
-    csCore.castShadow = true;
+    csCore.castShadow = budget.shadowsEnabled;
     tokamakGroup.add(csCore);
 
     const csPancakeGeo = new THREE.TorusGeometry(0.81, 0.06, isSwiftShader ? 6 : 8, isSwiftShader ? 20 : 32);
@@ -1061,13 +1256,21 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     }
 
     // 6 Outboard 3D RWM Saddle Control Coils bolted onto TF ribs & cryostat inner wall (Rule 4)
-    const saddleMat = new THREE.MeshStandardMaterial({
-      color: 0x26d9e8,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 1.1,
-      metalness: 0.5,
-      roughness: 0.2,
-    });
+    const saddleMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          color: 0x26d9e8,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 1.1,
+          specular: 0x8ef6ff,
+          shininess: 72,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x26d9e8,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 1.1,
+          metalness: 0.5,
+          roughness: 0.2,
+        });
     const saddleGeo = new THREE.TorusGeometry(0.48, 0.042, 8, isSwiftShader ? 18 : 24);
     const saddleInst = new THREE.InstancedMesh(saddleGeo, saddleMat, 6);
     const saddleStrutGeo = new THREE.BoxGeometry(0.11, 0.14, 0.96);
@@ -1093,7 +1296,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     // 6. 54 Faceted Tungsten-Armored Divertor Cassettes (1 InstancedMesh)
     //    Shader 3: TungstenDivertorThermalGLSL
     // -----------------------------------------------------------------------
-    const divertorMat = createTungstenDivertorMaterial();
+    const divertorMat = createTungstenDivertorMaterial({ lowCostTier: isSwiftShader });
     const divertorGeo = buildDivertorCassetteGeometry(!isSwiftShader);
     const divertorInst = new THREE.InstancedMesh(divertorGeo, divertorMat, NUM_DIVERTOR_CASSETTES);
     for (let i = 0; i < NUM_DIVERTOR_CASSETTES; i++) {
@@ -1132,6 +1335,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       accentColorHex: "#26d9e8",
       opacity: 0.28,
       side: isSwiftShader ? THREE.FrontSide : THREE.DoubleSide,
+      lowCostTier: isSwiftShader,
     });
 
     const coreMesh = new THREE.Mesh(
@@ -1214,7 +1418,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
     const nbiDuct = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.18, 1.08), titaniumMat);
     nbiDuct.position.set(7.35, 0.05, 0);
-    nbiDuct.castShadow = true;
+    nbiDuct.castShadow = budget.shadowsEnabled;
     nbiDuct.userData.pickId = "nbi_port" satisfies PickableComponentId;
     pickableTargets.push(nbiDuct);
     nbiGroup.add(nbiDuct);
@@ -1231,6 +1435,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       accentColorHex: "#f45d9b",
       opacity: 0.76,
       side: isSwiftShader ? THREE.FrontSide : THREE.DoubleSide,
+      lowCostTier: isSwiftShader,
     });
     const nbiBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.34, 3.6, 14, 1, true),
@@ -1257,13 +1462,21 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     pickableTargets.push(mgiManifold);
     mgiGroup.add(mgiManifold);
 
-    const mgiCollarMat = new THREE.MeshStandardMaterial({
-      color: 0x26d9e8,
-      emissive: 0x26d9e8,
-      emissiveIntensity: 1.35,
-      roughness: 0.2,
-      metalness: 0.5,
-    });
+    const mgiCollarMat = isSwiftShader
+      ? new THREE.MeshPhongMaterial({
+          color: 0x26d9e8,
+          emissive: 0x26d9e8,
+          emissiveIntensity: 1.35,
+          specular: 0x99f8ff,
+          shininess: 72,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x26d9e8,
+          emissive: 0x26d9e8,
+          emissiveIntensity: 1.35,
+          roughness: 0.2,
+          metalness: 0.5,
+        });
     const mgiStatusRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.058, 8, 22), mgiCollarMat);
     mgiStatusRing.rotation.y = Math.PI / 2;
     mgiStatusRing.position.set(6.05, 1.54, 0);
@@ -1284,6 +1497,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       accentColorHex: "#2ef2a4",
       opacity: 0.0,
       side: isSwiftShader ? THREE.FrontSide : THREE.DoubleSide,
+      lowCostTier: isSwiftShader,
     });
     const mgiJet = new THREE.Mesh(
       new THREE.CylinderGeometry(0.78, 0.14, 2.7, 14, 1, true),
@@ -1296,9 +1510,9 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     tokamakGroup.add(mgiGroup);
 
     // -----------------------------------------------------------------------
-    // 9. Wave 12 Dual-Tier WebGPU 50K MHD Plasma Compute + Seamless WebGL2 Fallback
+    // 9. Wave 12+19A Dual-Tier WebGPU 50K MHD Compute + 4K SW / 6K WebGL2 Fallback
     // -----------------------------------------------------------------------
-    const fallbackParticleCount = isSwiftShader ? 320 : 2400;
+    const fallbackParticleCount = budget.fallbackParticleCount;
     const particleStateBuf = seedTokamakParticleBuffer(
       fallbackParticleCount,
       MAJOR_SCALE,
@@ -1333,10 +1547,10 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     particleGeo.setAttribute("position", particlePosAttr);
     particleGeo.setAttribute("color", new THREE.BufferAttribute(particleColArr, 3));
     const particleMat = new THREE.PointsMaterial({
-      size: 0.11,
+      size: isSwiftShader ? 0.048 : 0.062,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: isSwiftShader ? 0.56 : 0.68,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -1491,16 +1705,43 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     renderer.domElement.addEventListener("pointerleave", onPointerLeave);
 
     // -----------------------------------------------------------------------
-    // 11. State Synchronization & Smooth Camera Presets (Zero Alloc in rAF!)
+    // 11. State Synchronization, Guided Cinematic Tour & Smooth Camera Presets
     // -----------------------------------------------------------------------
     let activePreset = liveRef.current.cameraPreset;
     let lastResetToken = liveRef.current.resetCameraToken;
     let lastZoomToken = liveRef.current.zoomStepToken;
     let lastQ95ForLines = result.safetyFactorQ95;
+    let lastShadowGeoKey = "";
     let camTransitioning = false;
     let camTarget = getCameraTarget(activePreset);
+
+    let syncedTourActive = liveRef.current.tourActive;
+    const guidedTour = new TokamakGuidedTourController({
+      enabled: syncedTourActive,
+      onStopChange: (stopId) => {
+        onTourStopChangeRef.current?.(stopId);
+      },
+    });
+    const audioTelemetryScratch = {
+      toroidalFieldT: params.toroidalFieldT,
+      auxHeatingMw: params.auxHeatingMw,
+      energyGainQ: result.energyGainQ,
+      nbiBeamPower: 0,
+      elmAlertLevel: 0,
+      ignitionCrownGlow: 0,
+      quenchLevel: 0,
+      activePhase: liveRef.current.activityPhase as TokamakActivityPhaseId,
+      isPlaying: true,
+    };
+
     controls.addEventListener("start", () => {
       camTransitioning = false;
+      if (guidedTour.isEnabled) {
+        guidedTour.setEnabled(false);
+        syncedTourActive = false;
+        liveRef.current.tourActive = false;
+        onTourActiveChangeRef.current?.(false);
+      }
     });
 
     const syncStateToScene = () => {
@@ -1510,7 +1751,9 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
       // Toggle removable 90 deg cryostat cutaway sector & front-coil retraction for close views
       removableSectorGroup.visible = !st.cryostatCutaway;
-      updateTfCoilInstances(st.cameraPreset === "POLOIDAL" || st.cameraPreset === "DIVERTOR");
+      const retractFrontCoils =
+        !guidedTour.isEnabled && (st.cameraPreset === "POLOIDAL" || st.cameraPreset === "DIVERTOR");
+      updateTfCoilInstances(retractFrontCoils);
 
       // Update lighting preset (dirty-checked shadow invalidation!)
       if (st.lightingPreset === "HALL_INSPECTION") {
@@ -1615,8 +1858,12 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       plasmaCoreMat.uniforms.uTempNorm.value = tempNorm;
       plasmaMantleMat.uniforms.uTempNorm.value = tempNorm;
 
-      // Refresh cached shadow map once on state mutation (Rule 10)
-      runtime.invalidateShadows();
+      // Refresh cached shadow map ONLY when shadow-casting geometry mutates (zero slider drag re-bake!)
+      const shadowGeoKey = `${st.cryostatCutaway ? 1 : 0}|${retractFrontCoils ? 1 : 0}`;
+      if (shadowGeoKey !== lastShadowGeoKey) {
+        lastShadowGeoKey = shadowGeoKey;
+        runtime.invalidateShadows();
+      }
       st.dirty = false;
     };
 
@@ -1626,9 +1873,31 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     runtime.start((dt, _elapsed) => {
       const st = liveRef.current;
 
+      if (st.tourActive !== syncedTourActive) {
+        syncedTourActive = st.tourActive;
+        guidedTour.setEnabled(syncedTourActive, {
+          posX: camera.position.x,
+          posY: camera.position.y,
+          posZ: camera.position.z,
+          lookX: controls.target.x,
+          lookY: controls.target.y,
+          lookZ: controls.target.z,
+        });
+        if (syncedTourActive) {
+          camTransitioning = false;
+        }
+        st.dirty = true;
+      }
+
       if (st.cameraPreset !== activePreset || st.resetCameraToken !== lastResetToken) {
         activePreset = st.cameraPreset;
         lastResetToken = st.resetCameraToken;
+        if (guidedTour.isEnabled) {
+          guidedTour.setEnabled(false);
+          syncedTourActive = false;
+          st.tourActive = false;
+          onTourActiveChangeRef.current?.(false);
+        }
         camTarget = getCameraTarget(activePreset);
         if (isSwiftShader) {
           camera.position.copy(camTarget.pos);
@@ -1643,6 +1912,12 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       if (st.zoomStepToken !== lastZoomToken) {
         lastZoomToken = st.zoomStepToken;
         camTransitioning = false;
+        if (guidedTour.isEnabled) {
+          guidedTour.setEnabled(false);
+          syncedTourActive = false;
+          st.tourActive = false;
+          onTourActiveChangeRef.current?.(false);
+        }
         applyCameraZoomFactor(st.zoomStepDir > 0 ? 0.85 : 1.18);
       }
 
@@ -1677,8 +1952,18 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         locale: st.locale,
       });
 
-      // Smoothly damp camera toward preset target (framerate-independent exponential damping)
-      if (camTransitioning) {
+      // Wave 19C Guided Cinematic Camera Tour OR smooth camera preset damping
+      if (guidedTour.isEnabled) {
+        const tourPose = guidedTour.step(
+          isPlayingRef.current ? dt : 0,
+          reducedMotionRef.current,
+        );
+        const tourAlpha = 1 - Math.exp(-6.2 * dt);
+        runtime.scratch.vec3A.set(tourPose.posX, tourPose.posY, tourPose.posZ);
+        runtime.scratch.vec3B.set(tourPose.lookX, tourPose.lookY, tourPose.lookZ);
+        camera.position.lerp(runtime.scratch.vec3A, tourAlpha);
+        controls.target.lerp(runtime.scratch.vec3B, tourAlpha);
+      } else if (camTransitioning) {
         const alpha = 1 - Math.exp(-5.4 * dt);
         camera.position.lerp(camTarget.pos, alpha);
         controls.target.lerp(camTarget.look, alpha);
@@ -1719,6 +2004,21 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       st.elmCurrent = dampValue(st.elmCurrent, targetElm, 4.5, dt);
       st.quenchCurrent = dampValue(st.quenchCurrent, targetQuench, 4.2, dt);
 
+      // Wave 19C Opt-in Procedural Web Audio Foley live modulation (zero-alloc, no-op when muted)
+      const foley = audioFoleyBridgeRef.current?.current;
+      if (foley && foley.isEnabled) {
+        audioTelemetryScratch.toroidalFieldT = st.params.toroidalFieldT;
+        audioTelemetryScratch.auxHeatingMw = st.params.auxHeatingMw;
+        audioTelemetryScratch.energyGainQ = st.result.energyGainQ;
+        audioTelemetryScratch.nbiBeamPower = directorSnap.nbiBeamPower;
+        audioTelemetryScratch.elmAlertLevel = directorSnap.elmAlertLevel;
+        audioTelemetryScratch.ignitionCrownGlow = directorSnap.ignitionCrownGlow;
+        audioTelemetryScratch.quenchLevel = st.quenchCurrent;
+        audioTelemetryScratch.activePhase = directorSnap.activePhase;
+        audioTelemetryScratch.isPlaying = isPlayingRef.current;
+        foley.update(audioTelemetryScratch);
+      }
+
       // Modulate superconducting TF cryo ribbons, NBI beam & saddle feedback from Activity Director
       cryoRibbonMat.emissiveIntensity =
         0.65 + directorSnap.coilChargeGlow * 1.15 + 0.12 * Math.sin(simTime * 4.2);
@@ -1753,7 +2053,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       mgiJet.visible = st.quenchCurrent > 0.01;
       mgiCollarMat.emissiveIntensity = 0.8 + st.quenchCurrent * 1.4 + 0.25 * Math.sin(simTime * 4.0);
 
-      // Step Wave 12 MHD plasma compute particles (WebGPU 50K or zero-alloc WebGL2 fallback)
+      // Step Wave 12+19A MHD plasma compute particles (WebGPU 50K or 4K SW / 6K WebGL2 zero-alloc buffer)
       if (simDt > 0) {
         if (webgpuRunner) {
           webgpuRunner.dispatchStep(
@@ -1784,15 +2084,13 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         particlePosAttr.needsUpdate = true;
       }
 
-      // Update dynamic 3D callout pin via direct DOM refs (ZERO React setState in rAF! Rule 7.2 + 9)
+      // Update dynamic 3D callout pin via direct DOM refs using cached viewport dims (0 DOM layout reads in rAF!)
       const activeCalloutId = st.hoveredId ?? st.selectedId;
-      const vw = container.clientWidth || 960;
-      const vh = container.clientHeight || 600;
       const pin = calloutManager.projectActivePin(
         buildDynamicAnchor(activeCalloutId),
         camera,
-        vw,
-        vh,
+        viewportW,
+        viewportH,
       );
       if (calloutCardRef.current) {
         if (pin && pin.visible) {
@@ -1867,6 +2165,8 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       </div>
     </div>
   );
-};
+});
+
+TokamakScene3D.displayName = "TokamakScene3D";
 
 export default TokamakScene3D;

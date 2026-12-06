@@ -749,6 +749,17 @@ export const INITIAL_PRODUCTS: readonly MarketplaceProduct[] = [
 
 export const VOUCHERS: readonly VoucherDef[] = [
   {
+    code: 'SHOP-VIP-10PCT',
+    layer: 'shop',
+    shopId: null,
+    kind: 'percent-capped',
+    value: 10,
+    maxDiscountVnd: 300000,
+    minSpendVnd: 300000,
+    title: { vi: 'Voucher Shop Giảm 10% (Tối đa 300K)', en: 'Shop Voucher -10% (Cap 300K)' },
+    subtitle: { vi: 'Đơn Shop từ 300K · Xếp tầng FreeShip & Xu', en: 'Min 300K · Stacks FreeShip & Coins' },
+  },
+  {
     code: 'SHOP-AUDIO-120K',
     layer: 'shop',
     shopId: 'shop-audio',
@@ -847,6 +858,17 @@ export const VOUCHERS: readonly VoucherDef[] = [
     minSpendVnd: 1200000,
     title: { vi: 'Voucher Flash Sale -150K', en: 'Flash Sale Voucher -150K' },
     subtitle: { vi: 'Đơn từ 1.200.000₫', en: 'Min 1.2M VND' },
+  },
+  {
+    code: 'FREESHIP-PLATFORM-35K',
+    layer: 'freeship',
+    shopId: null,
+    kind: 'fixed',
+    value: 35000,
+    maxDiscountVnd: 35000,
+    minSpendVnd: 200000,
+    title: { vi: 'Platform FreeShip Giảm 35.000₫', en: 'Platform FreeShip -35,000₫' },
+    subtitle: { vi: 'Đơn từ 200.000₫ · Xếp tầng Shop -10% + Xu', en: 'Min 200K · Stacks Shop -10% + Coins' },
   },
   {
     code: 'FREESHIP-XTRA-30K',

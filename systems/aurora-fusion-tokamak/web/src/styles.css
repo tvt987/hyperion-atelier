@@ -422,6 +422,15 @@ body {
   color: #a7f3d0;
 }
 
+.director-tools-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.director-tool-btn,
 .director-auto-btn {
   display: inline-flex;
   align-items: center;
@@ -440,9 +449,27 @@ body {
   transition: background-color 0.15s var(--ease-pro), border-color 0.15s var(--ease-pro), color 0.15s var(--ease-pro);
 }
 
+.director-tool-btn:hover,
 .director-auto-btn:hover {
   color: var(--ink-primary);
   border-color: var(--cherenkov-violet);
+}
+
+.director-tool-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.director-tour-active {
+  background: rgba(38, 217, 232, 0.22);
+  border-color: var(--cryo-cyan);
+  color: #9bf6ff;
+}
+
+.director-sound-active {
+  background: rgba(52, 211, 153, 0.22);
+  border-color: #34d399;
+  color: #a7f3d0;
 }
 
 .director-auto-active {

@@ -37,15 +37,19 @@ const GALLERY_WORLD_POS = new THREE.Vector3(2.45, -0.88, 6.45);
 const GALLERY_ROT_Y = 1.95; // +Z local faces 3/4 toward HERO cam; +X local points directly at Tokamak core!
 const FLOOR_WORLD_Y = -3.35;
 
-function createProceduralConsoleTexture(): {
+function createProceduralConsoleTexture(lowCostTier = false): {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D | null;
   texture: THREE.CanvasTexture;
 } {
+  const scale = lowCostTier ? 0.5 : 1.0;
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = Math.round(512 * scale);
+  canvas.height = Math.round(256 * scale);
   const ctx = canvas.getContext("2d");
+  if (ctx && scale !== 1.0) {
+    ctx.scale(scale, scale);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearFilter;
@@ -230,7 +234,7 @@ export class LivingTokamakActorsRig {
   private readonly nbiHaloMeshes: THREE.Mesh[] = [];
   private readonly nbiCoreMat: THREE.MeshBasicMaterial;
   private readonly nbiHaloMat: THREE.MeshBasicMaterial;
-  private readonly nbi2RingMat: THREE.MeshStandardMaterial;
+  private readonly nbi2RingMat: THREE.MeshStandardMaterial | THREE.MeshPhongMaterial;
   private readonly ionPacketInst: THREE.InstancedMesh;
   private readonly ionPacketMat: THREE.MeshBasicMaterial;
 
@@ -255,8 +259,8 @@ export class LivingTokamakActorsRig {
   private readonly crownGroup = new THREE.Group();
   private readonly crownOuterRing: THREE.Mesh;
   private readonly crownInnerRing: THREE.Mesh;
-  private readonly crownOuterMat: THREE.MeshStandardMaterial;
-  private readonly crownInnerMat: THREE.MeshStandardMaterial;
+  private readonly crownOuterMat: THREE.MeshStandardMaterial | THREE.MeshPhongMaterial;
+  private readonly crownInnerMat: THREE.MeshStandardMaterial | THREE.MeshPhongMaterial;
   private readonly crownHaloMat: THREE.MeshBasicMaterial;
   private readonly crownBeaconInst: THREE.InstancedMesh;
   private readonly crownBeaconMat: THREE.MeshBasicMaterial;
@@ -276,38 +280,105 @@ export class LivingTokamakActorsRig {
   private disposed = false;
 
   public constructor(options: LivingTokamakActorsOptions) {
-    const segScale = options.lowCostTier ? 0.72 : 1.0;
+    const lowCost = options.lowCostTier;
+    const segScale = lowCost ? 0.68 : 1.0;
     const radial = (n: number) => Math.max(6, Math.round(n * segScale));
+
+    // Wave 19A Adaptive Material Factory:
+    // Full PBR IBL MeshStandardMaterial on real GPU; crisp low-JIT Phong/Lambert on SwiftShader.
+    const makeMetalMat = (cfg: {
+      color: number;
+      emissive?: number;
+      emissiveIntensity?: number;
+      metalness: number;
+      roughness: number;
+      transparent?: boolean;
+      opacity?: number;
+      depthWrite?: boolean;
+      shininess?: number;
+      specular?: number;
+    }): THREE.MeshStandardMaterial | THREE.MeshPhongMaterial => {
+      if (lowCost) {
+        return this.track(
+          new THREE.MeshPhongMaterial({
+            color: cfg.color,
+            emissive: cfg.emissive ?? 0x000000,
+            emissiveIntensity: cfg.emissiveIntensity ?? 1.0,
+            specular: cfg.specular ?? 0x8ea4cc,
+            shininess: cfg.shininess ?? Math.max(18, Math.round((1 - cfg.roughness) * 95)),
+            transparent: cfg.transparent ?? false,
+            opacity: cfg.opacity ?? 1.0,
+            depthWrite: cfg.depthWrite ?? true,
+          }),
+        );
+      }
+      return this.track(
+        new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          emissive: cfg.emissive ?? 0x000000,
+          emissiveIntensity: cfg.emissiveIntensity ?? 1.0,
+          metalness: cfg.metalness,
+          roughness: cfg.roughness,
+          transparent: cfg.transparent ?? false,
+          opacity: cfg.opacity ?? 1.0,
+          depthWrite: cfg.depthWrite ?? true,
+        }),
+      );
+    };
+
+    const makeSoftMat = (cfg: {
+      color: number;
+      emissive?: number;
+      emissiveIntensity?: number;
+      roughness: number;
+      metalness?: number;
+    }): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial => {
+      if (lowCost) {
+        return this.track(
+          new THREE.MeshLambertMaterial({
+            color: cfg.color,
+            emissive: cfg.emissive ?? 0x000000,
+            emissiveIntensity: cfg.emissiveIntensity ?? 1.0,
+          }),
+        );
+      }
+      return this.track(
+        new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          emissive: cfg.emissive ?? 0x000000,
+          emissiveIntensity: cfg.emissiveIntensity ?? 1.0,
+          roughness: cfg.roughness,
+          metalness: cfg.metalness ?? 0.05,
+        }),
+      );
+    };
 
     this.root.name = "LivingTokamakActorsRoot";
 
-    // Shared architectural materials (NO PointLights — pure PBR + emissive accents)
-    const darkTitaniumMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x262238,
-        metalness: 0.78,
-        roughness: 0.36,
-      }),
-    );
-    const brushedSilverMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xaab4d4,
-        metalness: 0.85,
-        roughness: 0.24,
-      }),
-    );
-    const glassRailMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x4dd2ff,
-        emissive: 0x165e88,
-        emissiveIntensity: 0.35,
-        transparent: true,
-        opacity: 0.24,
-        roughness: 0.14,
-        metalness: 0.15,
-        depthWrite: false,
-      }),
-    );
+    // Shared architectural materials (NO PointLights — pure PBR/Phong + emissive accents)
+    const darkTitaniumMat = makeMetalMat({
+      color: 0x262238,
+      metalness: 0.78,
+      roughness: 0.36,
+      specular: 0x625a86,
+    });
+    const brushedSilverMat = makeMetalMat({
+      color: 0xaab4d4,
+      metalness: 0.85,
+      roughness: 0.24,
+      specular: 0xdbe6ff,
+    });
+    const glassRailMat = makeMetalMat({
+      color: 0x4dd2ff,
+      emissive: 0x165e88,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.14,
+      metalness: 0.15,
+      depthWrite: false,
+      specular: 0x99ecff,
+    });
 
     // =========================================================================
     // 1. ELEVATED REACTOR OBSERVATION GALLERY & ILLUMINATED MHD CONSOLE
@@ -332,13 +403,12 @@ export class LivingTokamakActorsRig {
     galleryGroup.add(deckMesh);
 
     // Subtle non-slip inner grate inlay
-    const grateMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x1a162b,
-        metalness: 0.65,
-        roughness: 0.52,
-      }),
-    );
+    const grateMat = makeMetalMat({
+      color: 0x1a162b,
+      metalness: 0.65,
+      roughness: 0.52,
+      specular: 0x453d64,
+    });
     const deckGrate = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(deckWidth - 0.22, 0.02, deckDepth - 0.22)),
       grateMat,
@@ -365,7 +435,7 @@ export class LivingTokamakActorsRig {
     rightTrim.position.set(0.05 - deckWidth * 0.5, -0.05, 0.08);
     galleryGroup.add(frontTrim, leftTrim, rightTrim);
 
-    // 4 Grounded Structural Support Columns + Anchor Footplates flush with floorDeck (y = -2.30 local)
+    // 4 Grounded Structural Support Columns + Anchor Footplates flush with floorDeck (batched InstancedMesh!)
     const colGeo = this.track(new THREE.CylinderGeometry(0.085, 0.105, stanchionHeight, 10));
     const footGeo = this.track(new THREE.CylinderGeometry(0.24, 0.28, 0.1, 12));
     const colOffsets: ReadonlyArray<readonly [number, number]> = [
@@ -374,16 +444,24 @@ export class LivingTokamakActorsRig {
       [-1.12, 0.92],
       [1.22, 0.92],
     ];
-    for (const [cx, cz] of colOffsets) {
-      const col = new THREE.Mesh(colGeo, darkTitaniumMat);
-      col.position.set(cx, -deckThickness - stanchionHeight * 0.5 + 0.07, cz);
-      galleryGroup.add(col);
-      const foot = new THREE.Mesh(footGeo, brushedSilverMat);
-      foot.position.set(cx, -stanchionHeight + 0.05, cz);
-      galleryGroup.add(foot);
+    const colInst = new THREE.InstancedMesh(colGeo, darkTitaniumMat, colOffsets.length);
+    const footInst = new THREE.InstancedMesh(footGeo, brushedSilverMat, colOffsets.length);
+    this.scratchQuat.identity();
+    this.scratchScale.set(1, 1, 1);
+    for (let i = 0; i < colOffsets.length; i++) {
+      const [cx, cz] = colOffsets[i];
+      this.scratchPos.set(cx, -deckThickness - stanchionHeight * 0.5 + 0.07, cz);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      colInst.setMatrixAt(i, this.scratchMat4);
+      this.scratchPos.set(cx, -stanchionHeight + 0.05, cz);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      footInst.setMatrixAt(i, this.scratchMat4);
     }
+    colInst.instanceMatrix.needsUpdate = true;
+    footInst.instanceMatrix.needsUpdate = true;
+    galleryGroup.add(colInst, footInst);
 
-    // Back & Tokamak-side Tempered Sapphire Glass Balustrade (leaves camera-facing side open!)
+    // Back & Tokamak-side Tempered Sapphire Glass Balustrade (batched InstancedMesh posts!)
     const postGeo = this.track(new THREE.CylinderGeometry(0.028, 0.028, 1.02, 8));
     const railPostCoords: ReadonlyArray<readonly [number, number]> = [
       [-1.22, -0.86],
@@ -392,11 +470,15 @@ export class LivingTokamakActorsRig {
       [1.34, 0.08],
       [1.34, 1.02],
     ];
-    for (const [px, pz] of railPostCoords) {
-      const post = new THREE.Mesh(postGeo, brushedSilverMat);
-      post.position.set(px, 0.51, pz);
-      galleryGroup.add(post);
+    const postInst = new THREE.InstancedMesh(postGeo, brushedSilverMat, railPostCoords.length);
+    for (let i = 0; i < railPostCoords.length; i++) {
+      const [px, pz] = railPostCoords[i];
+      this.scratchPos.set(px, 0.51, pz);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      postInst.setMatrixAt(i, this.scratchMat4);
     }
+    postInst.instanceMatrix.needsUpdate = true;
+    galleryGroup.add(postInst);
     const backRailBar = new THREE.Mesh(
       this.track(new THREE.CylinderGeometry(0.032, 0.032, 2.58, 8)),
       brushedSilverMat,
@@ -478,7 +560,7 @@ export class LivingTokamakActorsRig {
     monitorStalk.position.set(0, 1.0, -0.14);
     consoleGroup.add(monitorStalk);
 
-    const { ctx: cCtx, texture: cTex } = createProceduralConsoleTexture();
+    const { ctx: cCtx, texture: cTex } = createProceduralConsoleTexture(lowCost);
     this.consoleCtx = cCtx;
     this.consoleTexture = this.track(cTex);
     const screenMat = this.track(
@@ -502,58 +584,49 @@ export class LivingTokamakActorsRig {
     this.physicistBodyPivot.rotation.y = -0.14;
     galleryGroup.add(this.physicistBodyPivot);
 
-    const skinMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xf4c7a7,
-        emissive: 0x452618,
-        emissiveIntensity: 0.24,
-        roughness: 0.46,
-        metalness: 0.04,
-      }),
-    );
-    const labCoatMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xf0f4ff,
-        emissive: 0x262c4a,
-        emissiveIntensity: 0.28,
-        roughness: 0.44,
-        metalness: 0.08,
-      }),
-    );
-    const indigoSuitMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x221d46,
-        emissive: 0x100d24,
-        emissiveIntensity: 0.22,
-        roughness: 0.52,
-        metalness: 0.18,
-      }),
-    );
-    const bootMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x161428,
-        roughness: 0.35,
-        metalness: 0.45,
-      }),
-    );
-    const hairMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x2a1b34,
-        emissive: 0x100817,
-        emissiveIntensity: 0.16,
-        roughness: 0.38,
-        metalness: 0.15,
-      }),
-    );
-    const goldBadgeMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xffc857,
-        emissive: 0xc27b14,
-        emissiveIntensity: 0.45,
-        metalness: 0.88,
-        roughness: 0.22,
-      }),
-    );
+    const skinMat = makeSoftMat({
+      color: 0xf4c7a7,
+      emissive: 0x452618,
+      emissiveIntensity: 0.24,
+      roughness: 0.46,
+      metalness: 0.04,
+    });
+    const labCoatMat = makeSoftMat({
+      color: 0xf0f4ff,
+      emissive: 0x262c4a,
+      emissiveIntensity: 0.28,
+      roughness: 0.44,
+      metalness: 0.08,
+    });
+    const indigoSuitMat = makeSoftMat({
+      color: 0x221d46,
+      emissive: 0x100d24,
+      emissiveIntensity: 0.22,
+      roughness: 0.52,
+      metalness: 0.18,
+    });
+    const bootMat = makeMetalMat({
+      color: 0x161428,
+      roughness: 0.35,
+      metalness: 0.45,
+      specular: 0x404468,
+    });
+    const hairMat = makeMetalMat({
+      color: 0x2a1b34,
+      emissive: 0x100817,
+      emissiveIntensity: 0.16,
+      roughness: 0.38,
+      metalness: 0.15,
+      specular: 0x5c4272,
+    });
+    const goldBadgeMat = makeMetalMat({
+      color: 0xffc857,
+      emissive: 0xc27b14,
+      emissiveIntensity: 0.45,
+      metalness: 0.88,
+      roughness: 0.22,
+      specular: 0xffe49e,
+    });
 
     // Boots & Tailored Indigo Trousers (grounded flush at y = 0.0!)
     const legGeo = this.track(new THREE.CylinderGeometry(0.086, 0.068, 0.88, radial(12)));
@@ -705,27 +778,21 @@ export class LivingTokamakActorsRig {
     this.physicistHeadPivot.add(commsPod);
 
     // 3D Expressive Eyes (White Sclera + Rich Sapphire-Espresso Iris + Pupil + Bright White Catchlight!)
-    const scleraMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xdbe7ff,
-        emissiveIntensity: 0.42,
-        roughness: 0.18,
-      }),
-    );
-    const irisMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x263f73,
-        emissive: 0x162b54,
-        emissiveIntensity: 0.25,
-        roughness: 0.2,
-      }),
-    );
+    const scleraMat = makeSoftMat({
+      color: 0xffffff,
+      emissive: 0xdbe7ff,
+      emissiveIntensity: 0.42,
+      roughness: 0.18,
+    });
+    const irisMat = makeSoftMat({
+      color: 0x263f73,
+      emissive: 0x162b54,
+      emissiveIntensity: 0.25,
+      roughness: 0.2,
+    });
     const pupilMat = this.track(new THREE.MeshBasicMaterial({ color: 0x090b12 }));
     const catchlightMat = this.track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const browMat = this.track(
-      new THREE.MeshStandardMaterial({ color: 0x24162b, roughness: 0.65 }),
-    );
+    const browMat = makeSoftMat({ color: 0x24162b, roughness: 0.65 });
 
     const scleraGeo = this.track(new THREE.SphereGeometry(0.032, 12, 10));
     const irisGeo = this.track(new THREE.SphereGeometry(0.02, 10, 8));
@@ -785,14 +852,12 @@ export class LivingTokamakActorsRig {
     this.physicistHeadPivot.add(noseTip);
 
     // Bright Warm Expressive Smile (U-curve turned upward cleanly above chin!)
-    const lipMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xe86b7a,
-        emissive: 0x8a2838,
-        emissiveIntensity: 0.48,
-        roughness: 0.32,
-      }),
-    );
+    const lipMat = makeSoftMat({
+      color: 0xe86b7a,
+      emissive: 0x8a2838,
+      emissiveIntensity: 0.48,
+      roughness: 0.32,
+    });
     const smileArc = new THREE.Mesh(
       this.track(new THREE.TorusGeometry(0.032, 0.0072, 8, 16, Math.PI * 0.78)),
       lipMat,
@@ -809,18 +874,17 @@ export class LivingTokamakActorsRig {
     this.physicistHeadPivot.add(teethGlow);
 
     // Protective Sapphire Laser-Safety Eyewear (ultra-clear translucent lenses — eyes shine through!)
-    const safetyLensMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x38d0ff,
-        emissive: 0x1890e8,
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.24,
-        roughness: 0.1,
-        metalness: 0.2,
-        depthWrite: false,
-      }),
-    );
+    const safetyLensMat = makeMetalMat({
+      color: 0x38d0ff,
+      emissive: 0x1890e8,
+      emissiveIntensity: 0.55,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.1,
+      metalness: 0.2,
+      depthWrite: false,
+      specular: 0x99ecff,
+    });
     const sapphireRimMat = this.track(
       new THREE.MeshBasicMaterial({ color: 0x56dcff }),
     );
@@ -992,24 +1056,27 @@ export class LivingTokamakActorsRig {
     nbi2Leg.position.set(7.72, -1.92, 0);
     nbi2Group.add(nbi2Leg);
 
-    this.nbi2RingMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xff8c38,
-        emissive: 0xf45d9b,
-        emissiveIntensity: 1.1,
-        roughness: 0.25,
-        metalness: 0.5,
-      }),
-    );
-    for (const rx of [6.35, 7.25, 8.15]) {
-      const accRing = new THREE.Mesh(
-        this.track(new THREE.TorusGeometry(0.66, 0.048, 6, 18)),
-        this.nbi2RingMat,
-      );
-      accRing.rotation.y = Math.PI / 2;
-      accRing.position.set(rx, 0.05, 0);
-      nbi2Group.add(accRing);
+    this.nbi2RingMat = makeMetalMat({
+      color: 0xff8c38,
+      emissive: 0xf45d9b,
+      emissiveIntensity: 1.1,
+      roughness: 0.25,
+      metalness: 0.5,
+      specular: 0xffc690,
+    });
+    const accRingGeo = this.track(new THREE.TorusGeometry(0.66, 0.048, 6, 18));
+    accRingGeo.rotateY(Math.PI / 2);
+    const accRingXs = [6.35, 7.25, 8.15];
+    const accRingInst = new THREE.InstancedMesh(accRingGeo, this.nbi2RingMat, accRingXs.length);
+    this.scratchQuat.identity();
+    this.scratchScale.set(1, 1, 1);
+    for (let i = 0; i < accRingXs.length; i++) {
+      this.scratchPos.set(accRingXs[i], 0.05, 0);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      accRingInst.setMatrixAt(i, this.scratchMat4);
     }
+    accRingInst.instanceMatrix.needsUpdate = true;
+    nbi2Group.add(accRingInst);
 
     // Dual Tangential Superheated D-T Ion Beam Paths into the open cutaway plasma core
     const buildBeamSpec = (start: THREE.Vector3, end: THREE.Vector3): IonPulseBeamSpec => {
@@ -1121,33 +1188,41 @@ export class LivingTokamakActorsRig {
     );
     const armGeo = this.track(new THREE.BoxGeometry(0.38, 0.045, 0.065));
     const ductGeo = this.track(new THREE.TorusGeometry(0.16, 0.026, 6, 14));
+    ductGeo.rotateX(Math.PI / 2);
+    const thrusterGeo = this.track(new THREE.TorusGeometry(0.135, 0.016, 6, 12));
+    thrusterGeo.rotateX(Math.PI / 2);
     const bladeGeo = this.track(new THREE.BoxGeometry(0.26, 0.015, 0.04));
+
+    const armInst = new THREE.InstancedMesh(armGeo, darkTitaniumMat, 4);
+    const ductInst = new THREE.InstancedMesh(ductGeo, brushedSilverMat, 4);
+    const thrusterInst = new THREE.InstancedMesh(thrusterGeo, rotorRingMat, 4);
+    this.scratchScale.set(1, 1, 1);
 
     for (let i = 0; i < 4; i++) {
       const ang = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const arm = new THREE.Mesh(armGeo, darkTitaniumMat);
-      arm.position.set(Math.cos(ang) * 0.34, 0.01, Math.sin(ang) * 0.34);
-      arm.rotation.y = -ang;
-      this.droneGroup.add(arm);
+      this.scratchPos.set(Math.cos(ang) * 0.34, 0.01, Math.sin(ang) * 0.34);
+      this.scratchQuat.setFromAxisAngle(this.scratchAxisY, -ang);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      armInst.setMatrixAt(i, this.scratchMat4);
 
-      const duct = new THREE.Mesh(ductGeo, brushedSilverMat);
-      duct.rotation.x = Math.PI / 2;
-      duct.position.set(Math.cos(ang) * 0.52, 0.02, Math.sin(ang) * 0.52);
-      this.droneGroup.add(duct);
+      this.scratchQuat.identity();
+      this.scratchPos.set(Math.cos(ang) * 0.52, 0.02, Math.sin(ang) * 0.52);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      ductInst.setMatrixAt(i, this.scratchMat4);
 
-      const thrusterGlow = new THREE.Mesh(
-        this.track(new THREE.TorusGeometry(0.135, 0.016, 6, 12)),
-        rotorRingMat,
-      );
-      thrusterGlow.rotation.x = Math.PI / 2;
-      thrusterGlow.position.set(Math.cos(ang) * 0.52, -0.01, Math.sin(ang) * 0.52);
-      this.droneGroup.add(thrusterGlow);
+      this.scratchPos.set(Math.cos(ang) * 0.52, -0.01, Math.sin(ang) * 0.52);
+      this.scratchMat4.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
+      thrusterInst.setMatrixAt(i, this.scratchMat4);
 
       const blade = new THREE.Mesh(bladeGeo, rotorRingMat);
       blade.position.set(Math.cos(ang) * 0.52, 0.03, Math.sin(ang) * 0.52);
       this.droneGroup.add(blade);
       this.droneRotors.push(blade);
     }
+    armInst.instanceMatrix.needsUpdate = true;
+    ductInst.instanceMatrix.needsUpdate = true;
+    thrusterInst.instanceMatrix.needsUpdate = true;
+    this.droneGroup.add(armInst, ductInst, thrusterInst);
 
     // Translucent Cyan Magnetic-Flux Diagnostic Scan Cone projecting forward-down (+Z local)
     this.droneScanConeMat = this.track(
@@ -1261,28 +1336,26 @@ export class LivingTokamakActorsRig {
     this.crownGroup.position.set(0, 3.55, 0);
     this.root.add(this.crownGroup);
 
-    this.crownOuterMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x34d399,
-        emissive: 0x10b981,
-        emissiveIntensity: 0.25,
-        metalness: 0.82,
-        roughness: 0.2,
-        transparent: true,
-        opacity: 0.25,
-      }),
-    );
-    this.crownInnerMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xffd166,
-        emissive: 0xf59e0b,
-        emissiveIntensity: 0.35,
-        metalness: 0.88,
-        roughness: 0.18,
-        transparent: true,
-        opacity: 0.28,
-      }),
-    );
+    this.crownOuterMat = makeMetalMat({
+      color: 0x34d399,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.25,
+      metalness: 0.82,
+      roughness: 0.2,
+      transparent: true,
+      opacity: 0.25,
+      specular: 0x99ffd8,
+    });
+    this.crownInnerMat = makeMetalMat({
+      color: 0xffd166,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.35,
+      metalness: 0.88,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0.28,
+      specular: 0xffe8a6,
+    });
     this.crownOuterRing = new THREE.Mesh(
       this.track(new THREE.TorusGeometry(3.15, 0.072, 8, radial(48))),
       this.crownOuterMat,

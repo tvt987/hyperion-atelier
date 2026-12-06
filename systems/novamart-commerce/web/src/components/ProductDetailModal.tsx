@@ -9,6 +9,7 @@ import type {
   ProductReview,
 } from '../engine/types';
 import { ProductArtwork } from './ProductArtwork';
+import { IconCheck, IconClose, IconStar } from './StudioIcons';
 
 interface ProductDetailModalProps {
   readonly product: MarketplaceProduct | null;
@@ -75,7 +76,7 @@ export function ProductDetailModal({
             {product.isFlashSale && <span className="nm-flash-tag">FLASH SALE -{disc}%</span>}
             {product.freeshipXtra && <span className="nm-tag-emerald">FREESHIP XTRA</span>}
           </div>
-          <button type="button" className="nm-icon-close" onClick={onClose}>✕</button>
+          <button type="button" className="nm-icon-close" onClick={onClose} aria-label="Close"><IconClose /></button>
         </div>
 
         <div className="nm-detail-grid">
@@ -93,7 +94,7 @@ export function ProductDetailModal({
             </button>
             <ul className="nm-spec-list">
               {product.specs.map((s) => (
-                <li key={s.en}>✓ {s[lang]}</li>
+                <li key={s.en}><IconCheck size={12} /> {s[lang]}</li>
               ))}
             </ul>
           </div>
@@ -101,7 +102,7 @@ export function ProductDetailModal({
           <div className="nm-detail-right">
             <h2>{product.name[lang]}</h2>
             <div className="nm-rating-bar">
-              <span className="nm-stars">★ {product.rating.toFixed(1)}</span>
+              <span className="nm-stars"><IconStar size={12} /> {product.rating.toFixed(1)}</span>
               <span>· {product.reviewCount.toLocaleString('vi-VN')} {lang === 'vi' ? 'Đánh giá' : 'Reviews'}</span>
               <span>· {lang === 'vi' ? 'Đã bán' : 'Sold'} {product.soldCount.toLocaleString('vi-VN')}</span>
             </div>
@@ -190,7 +191,7 @@ export function ProductDetailModal({
                     <strong>{shop.name}</strong>
                   </div>
                   <div className="nm-muted-xs">
-                    {shop.city} · ★ {shop.rating} · {lang === 'vi' ? 'Phản hồi' : 'Chat'} {shop.responseRate}% ·{' '}
+                    {shop.city} · <IconStar size={11} /> {shop.rating} · {lang === 'vi' ? 'Phản hồi' : 'Chat'} {shop.responseRate}% ·{' '}
                     {(shop.followers / 1000).toFixed(1)}K {lang === 'vi' ? 'theo dõi' : 'followers'}
                   </div>
                 </div>
@@ -200,7 +201,7 @@ export function ProductDetailModal({
                   onClick={() => onToggleFollowShop(shop.id)}
                 >
                   {isFollowed
-                    ? lang === 'vi' ? 'Đang Theo Dõi ✓' : 'Following ✓'
+                    ? <><IconCheck size={11} /> {lang === 'vi' ? 'Đang Theo Dõi' : 'Following'}</>
                     : lang === 'vi' ? '+ Theo Dõi Shop' : '+ Follow'}
                 </button>
               </div>
@@ -214,7 +215,11 @@ export function ProductDetailModal({
                   <div key={r.id} className="nm-review-card">
                     <div className="nm-review-top">
                       <strong>{r.author}</strong>
-                      <span className="nm-stars">{'★'.repeat(r.rating)}</span>
+                      <span className="nm-stars">
+                        {Array.from({ length: r.rating }).map((_, idx) => (
+                          <IconStar key={idx} size={11} />
+                        ))}
+                      </span>
                       <span className="nm-muted-xs">{r.variant} · {r.date}</span>
                     </div>
                     <p>{r.comment[lang]}</p>
@@ -234,9 +239,9 @@ export function ProductDetailModal({
                   onChange={(e) => setDraftRating(Number(e.target.value))}
                   className="nm-select-sm"
                 >
-                  <option value={5}>5 ★</option>
-                  <option value={4}>4 ★</option>
-                  <option value={3}>3 ★</option>
+                  <option value={5}>5 / 5</option>
+                  <option value={4}>4 / 5</option>
+                  <option value={3}>3 / 5</option>
                 </select>
                 <input
                   type="text"

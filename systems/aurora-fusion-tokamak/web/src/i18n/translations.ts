@@ -176,6 +176,19 @@ export interface TranslationCatalog {
       ignition_q10: string;
     };
   };
+  stageTools: {
+    soundOff: string;
+    soundOn: string;
+    soundUnavailable: string;
+    tourOff: string;
+    tourOn: string;
+    tourStops: {
+      cryostat: string;
+      physicist: string;
+      nbi_injectors: string;
+      plasma_core: string;
+    };
+  };
   footer: string;
 }
 
@@ -356,6 +369,19 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
         ignition_q10: "04 Ignition Q>10",
       },
     },
+    stageTools: {
+      soundOff: "Sound: OFF",
+      soundOn: "Sound: ON",
+      soundUnavailable: "Sound: N/A",
+      tourOff: "Tour",
+      tourOn: "Tour: ON",
+      tourStops: {
+        cryostat: "Cryostat 270",
+        physicist: "Chief Physicist",
+        nbi_injectors: "Dual NBI Ports",
+        plasma_core: "Burning Core",
+      },
+    },
     footer: "Aurora Fusion v4.0 | Cadarache ITER/SPARC Digital Twin | WebGPU 50K MHD + Bosch-Hale 1992 + IPB98(y,2)",
   },
   vi: {
@@ -532,6 +558,19 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
         nbi_heating: "02 Bơm Chùm Hạt 150M °C",
         elm_stabilize: "03 Ổn Định Bất Ổn MHD",
         ignition_q10: "04 Đánh Lửa Nhiệt Hạch Q>10",
+      },
+    },
+    stageTools: {
+      soundOff: "Âm: TẮT",
+      soundOn: "Âm: BẬT",
+      soundUnavailable: "Âm: N/A",
+      tourOff: "Tham Quan",
+      tourOn: "Tham Quan: BẬT",
+      tourStops: {
+        cryostat: "Vỏ Lạnh Cryostat",
+        physicist: "Chuyên Gia Plasma",
+        nbi_injectors: "Chùm Hạt NBI Kép",
+        plasma_core: "Lõi Plasma Q>10",
       },
     },
     footer: "Aurora Fusion v4.0 | Lo Tokamak Cadarache | WebGPU 50K MHD + Bosch-Hale 1992 + IPB98(y,2)",

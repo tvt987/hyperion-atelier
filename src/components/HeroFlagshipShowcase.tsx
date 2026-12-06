@@ -1,9 +1,11 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ECOSYSTEM_MANIFEST,
   VERIFIED_API_BENCHMARKS,
   type FlagshipWorkItem,
 } from '../data/atelierContent';
+import { BRIDGE_ACTIVITY_PHASES } from '../engines/hyperionActivityDirector';
+import { hyperionAudioFoley } from '../engines/hyperionAudioFoley';
 import { tactileAudio } from '../engines/tactileAudio';
 import type { AtelierTheme } from '../engines/themeTransition';
 import type { HeroStageMode } from './HeroShowcaseStage3D';
@@ -51,11 +53,56 @@ export function HeroFlagshipShowcase({
   const [stageMode, setStageMode] = useState<HeroStageMode>('monoliths');
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedBenchIdx, setSelectedBenchIdx] = useState(0);
+  const [bridgePhaseIndex, setBridgePhaseIndex] = useState<0 | 1 | 2 | 3>(0);
+  const [bridgeAutoCycle, setBridgeAutoCycle] = useState(false);
+  const [bridgeGuidedTour, setBridgeGuidedTour] = useState(false);
+  const [bridgeSoundEnabled, setBridgeSoundEnabled] = useState<boolean>(() =>
+    hyperionAudioFoley.isEnabled()
+  );
+
+  useEffect(() => {
+    return hyperionAudioFoley.subscribe(setBridgeSoundEnabled);
+  }, []);
 
   const current = featured[activeIndex] ?? works[0];
   const activeBench = VERIFIED_API_BENCHMARKS[selectedBenchIdx] ?? VERIFIED_API_BENCHMARKS[0];
+  const activeBridgePhase = BRIDGE_ACTIVITY_PHASES[bridgePhaseIndex] ?? BRIDGE_ACTIVITY_PHASES[0];
 
   if (!current) return null;
+
+  const handleSelectBridgePhase = (nextIdx: 0 | 1 | 2 | 3) => {
+    tactileAudio.playTick(1460);
+    setBridgePhaseIndex(nextIdx);
+    setBridgeAutoCycle(false);
+    if (stageMode !== 'monoliths') {
+      setStageMode('monoliths');
+    }
+    hyperionAudioFoley.playPhaseTransition(nextIdx);
+  };
+
+  const handleToggleAutoCycle = () => {
+    tactileAudio.playLatch();
+    const next = !bridgeAutoCycle;
+    setBridgeAutoCycle(next);
+    if (next && stageMode !== 'monoliths') {
+      setStageMode('monoliths');
+    }
+  };
+
+  const handleToggleGuidedTour = () => {
+    tactileAudio.playLatch();
+    const next = !bridgeGuidedTour;
+    setBridgeGuidedTour(next);
+    if (next && stageMode !== 'monoliths') {
+      setStageMode('monoliths');
+    }
+    hyperionAudioFoley.playTourToggle(next);
+  };
+
+  const handleToggleBridgeSound = () => {
+    const next = hyperionAudioFoley.toggle();
+    setBridgeSoundEnabled(next);
+  };
 
   const handleSwitchMode = (next: HeroStageMode) => {
     if (next === stageMode) return;
@@ -94,68 +141,123 @@ export function HeroFlagshipShowcase({
           </span>
         </div>
 
-        <div
-          role="tablist"
-          aria-label={
-            lang === 'vi'
-              ? 'Chế độ sân khấu WebGL2'
-              : 'WebGL2 hero stage mode switcher'
-          }
-          className="flex items-center p-0.5 rounded-full bg-[var(--bg-primary)] border border-[var(--hairline-strong)] font-mono-tech text-[10px] shrink-0"
-        >
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
-            role="tab"
-            aria-selected={stageMode === 'monoliths'}
-            data-testid="hero-mode-live"
-            onClick={() => handleSwitchMode('monoliths')}
+            data-testid="bridge-sound-toggle"
+            aria-pressed={bridgeSoundEnabled}
+            onClick={handleToggleBridgeSound}
             style={{
-              backgroundColor:
-                stageMode === 'monoliths' ? 'var(--fg-primary)' : 'transparent',
-              color:
-                stageMode === 'monoliths'
-                  ? 'var(--bg-primary)'
-                  : 'var(--fg-secondary)',
+              backgroundColor: bridgeSoundEnabled ? 'var(--accent)' : 'var(--bg-primary)',
+              color: bridgeSoundEnabled ? '#ffffff' : 'var(--fg-secondary)',
+              borderColor: bridgeSoundEnabled ? 'transparent' : 'var(--hairline-strong)',
             }}
-            className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-mono-tech text-[10px] font-semibold whitespace-nowrap transition cursor-pointer"
           >
-            {lang === 'vi' ? '3D Monolith' : 'Monoliths'}
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <path
+                d="M2.5 6H5.5L9 3V13L5.5 10H2.5V6Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              {bridgeSoundEnabled ? (
+                <path
+                  d="M11.5 5.2C12.5 6.1 12.5 9.9 11.5 10.8M13.5 3.6C15.2 5.4 15.2 10.6 13.5 12.4"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              ) : (
+                <path
+                  d="M11.5 6L14.5 10M14.5 6L11.5 10"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              )}
+            </svg>
+            <span>
+              {lang === 'vi'
+                ? bridgeSoundEnabled
+                  ? 'Âm: BẬT'
+                  : 'Âm: TẮT'
+                : bridgeSoundEnabled
+                ? 'Sound: ON'
+                : 'Sound: OFF'}
+            </span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={stageMode === 'galaxy'}
-            data-testid="hero-mode-galaxy"
-            onClick={() => handleSwitchMode('galaxy')}
-            style={{
-              backgroundColor:
-                stageMode === 'galaxy' ? 'var(--fg-primary)' : 'transparent',
-              color:
-                stageMode === 'galaxy'
-                  ? 'var(--bg-primary)'
-                  : 'var(--fg-secondary)',
-            }}
-            className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
+
+          <div
+            role="tablist"
+            aria-label={
+              lang === 'vi'
+                ? 'Chế độ sân khấu WebGL2'
+                : 'WebGL2 hero stage mode switcher'
+            }
+            className="flex items-center p-0.5 rounded-full bg-[var(--bg-primary)] border border-[var(--hairline-strong)] font-mono-tech text-[10px] shrink-0"
           >
-            {lang === 'vi'
-              ? `${ECOSYSTEM_MANIFEST.totalLiveWorks} Sao 3D`
-              : `${ECOSYSTEM_MANIFEST.totalLiveWorks}-Star`}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={stageMode === 'api'}
-            data-testid="hero-mode-api"
-            onClick={() => handleSwitchMode('api')}
-            style={{
-              backgroundColor:
-                stageMode === 'api' ? 'var(--accent)' : 'transparent',
-              color: stageMode === 'api' ? '#ffffff' : 'var(--fg-secondary)',
-            }}
-            className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
-          >
-            {lang === 'vi' ? 'API Proof' : 'API Proof'}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={stageMode === 'monoliths'}
+              data-testid="hero-mode-live"
+              onClick={() => handleSwitchMode('monoliths')}
+              style={{
+                backgroundColor:
+                  stageMode === 'monoliths' ? 'var(--fg-primary)' : 'transparent',
+                color:
+                  stageMode === 'monoliths'
+                    ? 'var(--bg-primary)'
+                    : 'var(--fg-secondary)',
+              }}
+              className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
+            >
+              {lang === 'vi' ? '3D Monolith' : 'Monoliths'}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={stageMode === 'galaxy'}
+              data-testid="hero-mode-galaxy"
+              onClick={() => handleSwitchMode('galaxy')}
+              style={{
+                backgroundColor:
+                  stageMode === 'galaxy' ? 'var(--fg-primary)' : 'transparent',
+                color:
+                  stageMode === 'galaxy'
+                    ? 'var(--bg-primary)'
+                    : 'var(--fg-secondary)',
+              }}
+              className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
+            >
+              {lang === 'vi'
+                ? `${ECOSYSTEM_MANIFEST.totalLiveWorks} Sao 3D`
+                : `${ECOSYSTEM_MANIFEST.totalLiveWorks}-Star`}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={stageMode === 'api'}
+              data-testid="hero-mode-api"
+              onClick={() => handleSwitchMode('api')}
+              style={{
+                backgroundColor:
+                  stageMode === 'api' ? 'var(--accent)' : 'transparent',
+                color: stageMode === 'api' ? '#ffffff' : 'var(--fg-secondary)',
+              }}
+              className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
+            >
+              {lang === 'vi' ? 'API Proof' : 'API Proof'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -165,8 +267,8 @@ export function HeroFlagshipShowcase({
           fallback={
             <div className="w-full h-full flex items-center justify-center bg-[#080a10] font-mono-tech text-[11px] text-[#9c9ca6]">
               {lang === 'vi'
-                ? 'Đang khởi tạo WebGL2 Wave 11 Monoliths...'
-                : 'Initializing WebGL2 Wave 11 Monoliths...'}
+                ? 'Đang khởi tạo WebGL2 Wave 19 Command Bridge...'
+                : 'Initializing WebGL2 Wave 19 Command Bridge...'}
             </div>
           }
         >
@@ -178,6 +280,10 @@ export function HeroFlagshipShowcase({
             selectedBenchIdx={selectedBenchIdx}
             theme={theme}
             lang={lang}
+            bridgePhaseIndex={bridgePhaseIndex}
+            bridgeAutoCycle={bridgeAutoCycle}
+            bridgeGuidedTour={bridgeGuidedTour}
+            onBridgePhaseChange={(nextIdx) => setBridgePhaseIndex(nextIdx)}
             onSelectFeaturedIndex={(idx) => {
               tactileAudio.playTick(1380);
               setActiveIndex(idx);
@@ -223,8 +329,106 @@ export function HeroFlagshipShowcase({
         </div>
       </div>
 
+      {/* Wave 19 Compact 4-Phase Living Command Bridge Choreography + Auto + Guided Tour Bar */}
+      <div
+        data-testid="bridge-choreography-bar"
+        className="px-3 sm:px-3.5 py-2 border-b border-[var(--hairline)] bg-[var(--bg-panel)] flex flex-col gap-1.5 min-w-0"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+          <div
+            role="group"
+            aria-label={
+              lang === 'vi'
+                ? 'Điều phối 4 pha Trạm Chỉ Huy 68 Hệ Thống'
+                : '4-Phase Living 68-System Command Bridge Choreography'
+            }
+            className="flex flex-wrap items-center gap-1 min-w-0"
+          >
+            {BRIDGE_ACTIVITY_PHASES.map((phase) => {
+              const isSelected = stageMode === 'monoliths' && bridgePhaseIndex === phase.index;
+              return (
+                <button
+                  key={phase.id}
+                  type="button"
+                  data-testid={`bridge-phase-${phase.index}`}
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectBridgePhase(phase.index)}
+                  style={{
+                    backgroundColor: isSelected ? 'var(--fg-primary)' : 'var(--bg-primary)',
+                    color: isSelected ? 'var(--bg-primary)' : 'var(--fg-secondary)',
+                    borderColor: isSelected ? phase.accentHex : 'var(--hairline)',
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border font-mono-tech text-[10px] font-semibold whitespace-nowrap transition cursor-pointer"
+                >
+                  <span
+                    style={{ backgroundColor: phase.accentHex }}
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                  />
+                  <span>{lang === 'vi' ? phase.labelVi : phase.labelEn}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0 font-mono-tech text-[10px]">
+            <button
+              type="button"
+              data-testid="bridge-auto-toggle"
+              aria-pressed={bridgeAutoCycle}
+              onClick={handleToggleAutoCycle}
+              style={{
+                backgroundColor: bridgeAutoCycle ? 'var(--accent)' : 'var(--bg-primary)',
+                color: bridgeAutoCycle ? '#ffffff' : 'var(--fg-secondary)',
+                borderColor: bridgeAutoCycle ? 'transparent' : 'var(--hairline-strong)',
+              }}
+              className="px-2 py-1 rounded-full border font-semibold whitespace-nowrap transition cursor-pointer"
+            >
+              {lang === 'vi'
+                ? bridgeAutoCycle
+                  ? 'Tự Động: BẬT'
+                  : 'Tự Động: TẮT'
+                : bridgeAutoCycle
+                ? 'Auto: ON'
+                : 'Auto: OFF'}
+            </button>
+            <button
+              type="button"
+              data-testid="bridge-tour-toggle"
+              aria-pressed={bridgeGuidedTour}
+              onClick={handleToggleGuidedTour}
+              style={{
+                backgroundColor: bridgeGuidedTour ? '#0284c7' : 'var(--bg-primary)',
+                color: bridgeGuidedTour ? '#ffffff' : 'var(--fg-secondary)',
+                borderColor: bridgeGuidedTour ? 'transparent' : 'var(--hairline-strong)',
+              }}
+              className="px-2 py-1 rounded-full border font-semibold whitespace-nowrap transition cursor-pointer"
+            >
+              {lang === 'vi'
+                ? bridgeGuidedTour
+                  ? 'Tour 3D: BẬT'
+                  : 'Tour 3D: TẮT'
+                : bridgeGuidedTour
+                ? 'Tour: ON'
+                : 'Tour: OFF'}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 font-mono-tech text-[10px] text-[var(--fg-muted)] min-w-0">
+          <span className="truncate">
+            {lang === 'vi' ? activeBridgePhase.statusVi : activeBridgePhase.statusEn}
+          </span>
+          <span
+            style={{ color: activeBridgePhase.accentHex }}
+            className="font-semibold whitespace-nowrap shrink-0"
+          >
+            {activeBridgePhase.consoleMetricA}
+          </span>
+        </div>
+      </div>
+
       {/* Bottom Interactive Champion Carousel OR Live API Telemetry Deck */}
-      <div className="p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
+      <div className="p-3 sm:p-3.5 flex flex-col justify-between gap-2">
         {stageMode === 'api' ? (
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px]">

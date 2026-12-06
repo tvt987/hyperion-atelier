@@ -34,6 +34,74 @@ export interface RenderTierProfile {
   readonly shadowAutoUpdate: boolean;
 }
 
+export interface AdaptiveRenderBudget {
+  readonly tier: RenderTier;
+  readonly antialias: boolean;
+  readonly maxDpr: number;
+  readonly shadowsEnabled: boolean;
+  readonly shadowMapSize: number;
+  readonly pbrTextureSize: 128 | 256;
+  readonly textureAnisotropy: 1 | 4;
+  readonly lowCostShaders: boolean;
+  readonly fallbackParticleCount: number;
+  readonly minFrameIntervalMs: number;
+}
+
+export function getAdaptiveRenderBudget(tier: RenderTier): AdaptiveRenderBudget {
+  if (tier === 'balanced-swiftshader') {
+    return {
+      tier,
+      antialias: false,
+      maxDpr: 1.0,
+      shadowsEnabled: false,
+      shadowMapSize: 512,
+      pbrTextureSize: 128,
+      textureAnisotropy: 1,
+      lowCostShaders: true,
+      fallbackParticleCount: 4096,
+      minFrameIntervalMs: 45,
+    };
+  }
+  return {
+    tier,
+    antialias: true,
+    maxDpr: 2.0,
+    shadowsEnabled: true,
+    shadowMapSize: 2048,
+    pbrTextureSize: 256,
+    textureAnisotropy: 4,
+    lowCostShaders: false,
+    fallbackParticleCount: 6144,
+    minFrameIntervalMs: 0,
+  };
+}
+
+export function probeSoftwareWebGL(): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const probeCanvas = document.createElement('canvas');
+    probeCanvas.width = 1;
+    probeCanvas.height = 1;
+    const gl =
+      (probeCanvas.getContext('webgl2', {
+        antialias: false,
+        depth: false,
+        stencil: false,
+      }) as WebGL2RenderingContext | null) ??
+      (probeCanvas.getContext('webgl', {
+        antialias: false,
+        depth: false,
+        stencil: false,
+      }) as WebGLRenderingContext | null);
+    if (!gl) return true;
+    const tier = detectRenderTier(gl);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return tier.tier === 'balanced-swiftshader';
+  } catch {
+    return false;
+  }
+}
+
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
 
@@ -74,7 +142,7 @@ export function detectRenderTier(
       vendorString,
       maxDpr: 1.0,
       shadowMapSize: 512,
-      minFrameIntervalMs: 130,
+      minFrameIntervalMs: 45,
       shadowAutoUpdate: false,
     };
   }
@@ -261,6 +329,7 @@ export class StudioStageRuntime {
   public readonly camera: THREE.PerspectiveCamera;
   public readonly renderer: THREE.WebGLRenderer;
   public readonly tierProfile: RenderTierProfile;
+  public readonly budget: AdaptiveRenderBudget;
   public readonly registry = new DisposableRegistry();
   public readonly scratch: StageScratchPool = createScratchPool();
 
@@ -300,13 +369,13 @@ export class StudioStageRuntime {
     this.scene = options.scene;
     this.camera = options.camera;
     this.hasRaycast = options.hasRaycast ?? true;
-    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 130;
-    this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 1.0;
     this.onResizeCallback = options.onResize;
     this.onFrameMetrics = options.onFrameMetrics;
 
+    // Wave 19A: Pre-detect software rasterizer so SwiftShader skips 4x MSAA resolve cost
+    const preSoftware = probeSoftwareWebGL();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !preSoftware,
       alpha: false,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
@@ -315,18 +384,20 @@ export class StudioStageRuntime {
     const gl = this.renderer.getContext();
     this.tierProfile = detectRenderTier(gl);
     this.activeTier = this.tierProfile.tier;
+    this.budget = getAdaptiveRenderBudget(this.activeTier);
+    this.swiftshaderMinFrameIntervalMs =
+      options.swiftshaderMinFrameIntervalMs ?? this.budget.minFrameIntervalMs;
+    this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? this.budget.maxDpr;
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.enabled = this.budget.shadowsEnabled;
     this.renderer.shadowMap.type =
       this.activeTier === 'balanced-swiftshader' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     // Rule 10: Always disable automatic per-frame shadow re-rasterization; refresh via invalidateShadows()
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = this.budget.shadowsEnabled;
 
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
@@ -343,7 +414,7 @@ export class StudioStageRuntime {
   }
 
   public invalidateShadows(): void {
-    if (this.isDisposed) return;
+    if (this.isDisposed || !this.budget.shadowsEnabled) return;
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -576,14 +647,15 @@ export class StudioStageRuntime {
     this.fpsEma = displayedFps;
 
     this.frameCounter += 1;
-    if (this.frameCounter <= 6 || this.frameCounter % 8 === 0) {
+    const hudModulo = this.activeTier === 'balanced-swiftshader' ? 4 : 8;
+    if (this.frameCounter <= 6 || this.frameCounter % hudModulo === 0) {
       this.publishTelemetrySnapshot();
       this.onFrameMetrics?.(displayedFps, displayedMs, this.activeTier);
     }
 
-    // Rule 11: On balanced-swiftshader, yield between 130ms-paced frames via setTimeout after warmup
+    // Rule 11 + Wave 19A: Warm up frames 0..2 immediately, then pace cleanly with WebGL2 fenceSync
     const nextDelay =
-      this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 2
+      this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 3
         ? this.swiftshaderMinFrameIntervalMs
         : 0;
     this.scheduleNextFrame(nextDelay);

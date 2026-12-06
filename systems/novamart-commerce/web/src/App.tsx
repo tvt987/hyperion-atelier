@@ -3,9 +3,11 @@ import { AuthModal } from './components/AuthModal';
 import { CartCheckoutModal, OrdersModal } from './components/CartCheckoutModal';
 import { DisputeCenterView } from './components/DisputeCenterView';
 import { ConcurrencyLabView, SellerCenterView, TikTokLiveStudio } from './components/LiveAndSellerViews';
+import { LiveHostStage3D } from './components/LiveHostStage3D';
 import { ProductArtwork } from './components/ProductArtwork';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductStage3D, type LightingPreset } from './components/ProductStage3D';
+import { IconBolt, IconCheck, IconStar } from './components/StudioIcons';
 import {
   DEMO_ACCOUNTS,
   INITIAL_DISPUTES,
@@ -51,6 +53,28 @@ import type {
   ShopProfile,
   UserAccount,
 } from './engine/types';
+import {
+  createInitialDanmakuSeed,
+  enqueueDanmaku,
+  formatPurchaseToast,
+  type DanmakuItem,
+} from './engines/danmakuEngine';
+import {
+  AUTO_CYCLE_INTERVAL_SEC,
+  createInitialDirectorState,
+  getNextShowBeatId,
+  selectShowBeat,
+  toggleDirectorAutoCycle,
+  triggerSkuPickupChoreography,
+  type LiveShowBeatId,
+} from './engines/liveShowDirector';
+import { liveStudioAudio } from './engines/liveStudioAudio';
+import {
+  launchFlashSaleCampaign,
+  tryConsumeIdempotencyToken,
+  type FlashSaleCampaignDraft,
+  type FlashSaleCampaignRecord,
+} from './engines/v5CommerceEngine';
 
 const SHOP_MAP = new Map<string, ShopProfile>(SHOPS.map((s) => [s.id, s]));
 const MALL_SHOP_IDS = new Set<string>(SHOPS.filter((s) => s.isMall).map((s) => s.id));
@@ -133,9 +157,10 @@ export default function App() {
   const [disputes, setDisputes] = useState<DisputeCase[]>(() => [...INITIAL_DISPUTES]);
   const [prefillDisputeSubId, setPrefillDisputeSubId] = useState<string | null>(null);
 
-  // Real-Time Flash Sale Engine State
+  // Real-Time Flash Sale Engine State + v5.0 Seller Campaigns
   const [flashTrafficMode, setFlashTrafficMode] = useState<'off' | 'normal' | 'peak'>('normal');
   const [holdTokens, setHoldTokens] = useState<FlashHoldToken[]>([]);
+  const [activeCampaigns, setActiveCampaigns] = useState<FlashSaleCampaignRecord[]>([]);
   const [liveTrafficEvents, setLiveTrafficEvents] = useState<LiveTrafficEvent[]>([
     {
       id: 'ev-seed-1',
@@ -145,11 +170,22 @@ export default function App() {
     },
   ]);
 
-  // 3D Stage Showcase state
+  // 3D Stage Showcase & v5.0 MC Live Show Choreography Director State
+  const [heroStageView, setHeroStageView] = useState<'live-mc' | 'product-3d'>('live-mc');
   const [heroProductId, setHeroProductId] = useState<string>(INITIAL_PRODUCTS[0].id);
   const [heroColorway, setHeroColorway] = useState<ProductColorway>(INITIAL_PRODUCTS[0].colorways[0]);
   const [heroExploded, setHeroExploded] = useState(false);
   const [heroLighting, setHeroLighting] = useState<LightingPreset>('daylight');
+
+  const [directorState, setDirectorState] = useState(() => createInitialDirectorState(INITIAL_PRODUCTS[0].id));
+  const [pickupTriggerSeq, setPickupTriggerSeq] = useState(0);
+
+  // v5.0 Live Floating Viewer Danmaku & Purchase Ticker State
+  const [danmakuEnabled, setDanmakuEnabled] = useState(true);
+  const [danmakuItems, setDanmakuItems] = useState<DanmakuItem[]>(() => createInitialDanmakuSeed('vi'));
+
+  // v5.0 Opt-In Procedural Web Audio State (muted by default!)
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   // Mall Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -159,18 +195,29 @@ export default function App() {
   const [freeshipOnly, setFreeshipOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>('popular');
 
-  // Cart & Vouchers
+  // Cart, Multi-Voucher Stacking (Shop -10% + Platform + FreeShip -35K + NovaXu) & Anti-Double-Spend Guard
   const [cart, setCart] = useState<CartItem[]>(makeInitialCart);
   const [claimedVouchers, setClaimedVouchers] = useState<Set<string>>(
-    () => new Set(['SHOP-AUDIO-120K', 'SHOP-SPORT-150K', 'NOVA-MEGA-10PCT', 'FREESHIP-MAX-50K']),
+    () =>
+      new Set([
+        'SHOP-VIP-10PCT',
+        'SHOP-AUDIO-120K',
+        'SHOP-SPORT-150K',
+        'NOVA-MEGA-10PCT',
+        'FREESHIP-PLATFORM-35K',
+        'FREESHIP-MAX-50K',
+      ]),
   );
   const [shopVouchers, setShopVouchers] = useState<Record<string, string>>({
-    'shop-audio': 'SHOP-AUDIO-120K',
-    'shop-sport': 'SHOP-SPORT-150K',
+    'shop-audio': 'SHOP-VIP-10PCT',
+    'shop-sport': 'SHOP-VIP-10PCT',
   });
   const [platformVoucher, setPlatformVoucher] = useState<string | null>('NOVA-MEGA-10PCT');
-  const [freeshipVoucher, setFreeshipVoucher] = useState<string | null>('FREESHIP-MAX-50K');
+  const [freeshipVoucher, setFreeshipVoucher] = useState<string | null>('FREESHIP-PLATFORM-35K');
   const [useNovaXu, setUseNovaXu] = useState(true);
+  const [checkoutNonce, setCheckoutNonce] = useState(1);
+  const [consumedIdemTokens, setConsumedIdemTokens] = useState<ReadonlySet<string>>(() => new Set());
+  const [idemGuardNotice, setIdemGuardNotice] = useState<string | null>(null);
 
   // Live chat & Flash Sale countdown
   const [liveMessages, setLiveMessages] = useState<LiveChatMessage[]>([...INITIAL_LIVE_MESSAGES]);
@@ -187,7 +234,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3000);
+    const t = window.setTimeout(() => setToast(null), 3200);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -201,21 +248,50 @@ export default function App() {
     }
   }, [currentUserId]);
 
-  // 1Hz Flash Sale countdown (pauses when tab hidden)
+  // Sync Web Audio auto-mute when Docs modal opens or document visibility changes
   useEffect(() => {
-    const id = window.setInterval(() => {
-      if (document.hidden) return;
-      setCountdownSec((s) => (s > 1 ? s - 1 : 7200));
-    }, 1000);
-    return () => window.clearInterval(id);
+    liveStudioAudio.setSuspendedByModal(docsOpen);
+  }, [docsOpen]);
+
+  useEffect(() => {
+    const onVis = () => liveStudioAudio.syncVisibility();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
-  // Real-Time Flash Sale Competitor Traffic Simulator (stops cleanly if off or modal open)
   const anyModalOpen = cartOpen || ordersOpen || detailProductId !== null || authModalOpen || docsOpen;
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: anyModalOpen } }));
   }, [anyModalOpen]);
 
+  // 1Hz Flash Sale countdown + subtle opt-in studio countdown tick during Flash Drop 99s
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      setCountdownSec((s) => (s > 1 ? s - 1 : 7200));
+      if (directorState.activeBeat === 'flash-drop' && !docsOpen) {
+        liveStudioAudio.playCue('countdown-tick');
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [directorState.activeBeat, docsOpen]);
+
+  // v5.0 Live Show Activity Director Auto-Cycle Timer
+  useEffect(() => {
+    if (!directorState.autoCycle) return;
+    const id = window.setInterval(() => {
+      if (document.hidden || anyModalOpen) return;
+      setDirectorState((prev) => {
+        if (!prev.autoCycle) return prev;
+        return selectShowBeat(prev, getNextShowBeatId(prev.activeBeat));
+      });
+    }, AUTO_CYCLE_INTERVAL_SEC * 1000);
+    return () => window.clearInterval(id);
+  }, [directorState.autoCycle, anyModalOpen]);
+
+  // Real-Time Flash Sale Competitor Traffic Simulator + Danmaku Live Purchase Feed
   useEffect(() => {
     if (flashTrafficMode === 'off') return;
     const intervalMs = flashTrafficMode === 'peak' ? 2400 : 4800;
@@ -244,6 +320,7 @@ export default function App() {
         const activeFlash = prev.filter((p) => p.isFlashSale && p.flashSaleSold < p.flashSaleQuota - 1);
         if (activeFlash.length === 0) return prev;
         const target = activeFlash[tickCount % activeFlash.length];
+        const disc = getDiscountPercent(target.priceVnd, target.originalPriceVnd);
         setLiveTrafficEvents((evs) => [
           {
             id: `ev-${Date.now()}`,
@@ -253,6 +330,19 @@ export default function App() {
           },
           ...evs.slice(0, 5),
         ]);
+        setDanmakuItems((q) =>
+          enqueueDanmaku(q, {
+            id: `dmk-sim-${Date.now()}-${tickCount}`,
+            kind: 'purchase',
+            author: actor.replace('***', ''),
+            text:
+              lang === 'en'
+                ? `just locked 1x ${target.shortName.en} -${disc}%`
+                : `vừa chốt 1x ${target.shortName.vi} -${disc}%`,
+            badge: `-${disc}%`,
+            createdAtMs: Date.now(),
+          }),
+        );
         return prev.map((p) =>
           p.id === target.id
             ? { ...p, flashSaleSold: p.flashSaleSold + 1, rowVersion: p.rowVersion + 1 }
@@ -261,7 +351,7 @@ export default function App() {
       });
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [flashTrafficMode, anyModalOpen]);
+  }, [flashTrafficMode, anyModalOpen, lang]);
 
   const heroProduct = useMemo(
     () => products.find((p) => p.id === heroProductId) ?? products[0],
@@ -297,6 +387,29 @@ export default function App() {
   );
   const cartTotalCount = useMemo(() => cart.reduce((s, i) => s + i.quantity, 0), [cart]);
 
+  const handleToggleSound = () => {
+    const next = liveStudioAudio.setEnabled(!soundEnabled);
+    setSoundEnabled(next);
+    if (next) {
+      liveStudioAudio.playCue('beat-transition');
+      showToast(lang === 'vi' ? 'Đã bật âm thanh hiệu ứng Live Studio!' : 'Live Studio Web Audio foley enabled!');
+    } else {
+      showToast(lang === 'vi' ? 'Đã tắt âm thanh Live Studio.' : 'Live Studio audio muted.');
+    }
+  };
+
+  const handleSelectLiveBeat = (beatId: LiveShowBeatId) => {
+    setDirectorState((prev) => selectShowBeat(prev, beatId));
+    if (beatId === 'product-closeup' || beatId === 'flash-drop') {
+      setPickupTriggerSeq((n) => n + 1);
+    }
+    liveStudioAudio.playCue('beat-transition');
+  };
+
+  const handleToggleAutoCycle = () => {
+    setDirectorState((prev) => toggleDirectorAutoCycle(prev));
+  };
+
   const switchRoleMode = (nextMode: AccountRole, keepCurrentTab = false) => {
     if (!currentUser) {
       setAuthPromptReason('Đăng nhập tài khoản để chuyển đổi giữa Chế độ Người Mua, Người Bán & Trọng Tài.');
@@ -329,6 +442,9 @@ export default function App() {
   const selectHeroProduct = (p: MarketplaceProduct, cw?: ProductColorway) => {
     setHeroProductId(p.id);
     setHeroColorway(cw ?? p.colorways[0]);
+    setDirectorState((prev) => triggerSkuPickupChoreography(prev, p.id));
+    setPickupTriggerSeq((n) => n + 1);
+    liveStudioAudio.playCue('beat-transition');
   };
 
   const addToCart = (
@@ -392,10 +508,12 @@ export default function App() {
       ];
     });
 
-    const matchingShopVoucher = VOUCHERS.find((v) => v.layer === 'shop' && v.shopId === product.shopId);
-    if (matchingShopVoucher && !shopVouchers[product.shopId]) {
-      setShopVouchers((prev) => ({ ...prev, [product.shopId]: matchingShopVoucher.code }));
+    if (!shopVouchers[product.shopId]) {
+      setShopVouchers((prev) => ({ ...prev, [product.shopId]: 'SHOP-VIP-10PCT' }));
     }
+
+    setIdemGuardNotice(null);
+    liveStudioAudio.playCue('add-to-cart');
 
     showToast(
       lang === 'vi'
@@ -410,10 +528,22 @@ export default function App() {
     quoteGrandTotalVnd: number;
     quoteSavingsVnd: number;
     vietQrPayload: string;
+    idempotencyToken: string;
   }) => {
     if (!currentUser) return;
     const selected = cart.filter((i) => i.selected);
     if (selected.length === 0) return;
+
+    // Anti-double-spend Idempotency Token enforcement (HTTP 409 on replay)
+    const idemCheck = tryConsumeIdempotencyToken(consumedIdemTokens, payload.idempotencyToken);
+    if (!idemCheck.accepted) {
+      setIdemGuardNotice(`409 DUPLICATE_IDEMPOTENCY_KEY: Token ${idemCheck.token} đã được sử dụng!`);
+      showToast(`409 Conflict: Chặn trùng đơn với khóa ${idemCheck.token}!`);
+      return;
+    }
+    setConsumedIdemTokens(idemCheck.nextConsumed);
+    setIdemGuardNotice(null);
+    setCheckoutNonce((n) => n + 1);
 
     const byShop = new Map<string, CartItem[]>();
     for (const item of selected) {
@@ -461,7 +591,7 @@ export default function App() {
     const fullAddr = `${payload.form.streetAddress}, ${payload.form.district}, ${payload.form.province}`;
     const newOrder: OrderGroup = {
       orderGroupId,
-      idempotencyKey: `idem-${orderGroupId}-${Date.now()}`,
+      idempotencyKey: idemCheck.token,
       createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' · 06/12/2026',
       buyerEmail: currentUser.email,
       customerName: payload.form.fullName,
@@ -492,6 +622,30 @@ export default function App() {
       }),
     );
 
+    // Instant Live Danmaku Purchase Toast & MC Deal Sealed choreography!
+    const primaryLine = selected[0];
+    const primaryProd = products.find((p) => p.id === primaryLine.productId);
+    const primaryDisc = getDiscountPercent(primaryLine.unitPriceVnd, primaryLine.originalPriceVnd);
+    const toastCopy = formatPurchaseToast({
+      buyerName: payload.form.fullName || currentUser.fullName,
+      quantity: primaryLine.quantity,
+      productShortName: primaryProd?.shortName[lang] ?? primaryLine.variantLabel,
+      discountPercent: primaryDisc,
+      lang,
+    });
+    setDanmakuItems((q) =>
+      enqueueDanmaku(q, {
+        id: `dmk-order-${Date.now()}`,
+        kind: 'purchase',
+        author: '',
+        text: toastCopy,
+        badge: 'CHỐT ĐƠN',
+        createdAtMs: Date.now(),
+      }),
+    );
+    setDirectorState((prev) => selectShowBeat(prev, 'deal-sealed'));
+    liveStudioAudio.playCue('order-confirmed');
+
     setOrders((prev) => [newOrder, ...prev]);
     setCart((prev) => prev.filter((i) => !i.selected));
     setHoldTokens([]);
@@ -499,8 +653,8 @@ export default function App() {
     setOrdersOpen(true);
     showToast(
       lang === 'vi'
-        ? `Đặt hàng #${orderGroupId} thành công — Đã tách ${subOrders.length} đơn con & khóa tiền Ký Quỹ Escrow!`
-        : `Order #${orderGroupId} placed — split into ${subOrders.length} Escrow-protected shipments!`,
+        ? `Đặt hàng #${orderGroupId} thành công (${idemCheck.token}) — Đã tách ${subOrders.length} đơn con & khóa Ký Quỹ Escrow!`
+        : `Order #${orderGroupId} placed (${idemCheck.token}) — split into ${subOrders.length} Escrow shipments!`,
     );
   };
 
@@ -574,6 +728,9 @@ export default function App() {
         return next;
       }),
     );
+    if (action.decision === 'ACCEPT_FULL_REFUND') {
+      liveStudioAudio.playCue('dispute-resolved');
+    }
     showToast(
       action.decision === 'ACCEPT_FULL_REFUND'
         ? 'Shop đã chấp nhận hoàn 100% — Tiền Escrow đã hoàn về Ví NovaPay Người Mua!'
@@ -592,6 +749,7 @@ export default function App() {
         return next;
       }),
     );
+    liveStudioAudio.playCue('dispute-resolved');
     showToast('Hòa giải thành công — Đã hoàn tiền một phần vào Ví NovaPay & tất toán cho Shop!');
   };
 
@@ -630,6 +788,7 @@ export default function App() {
         return resolved;
       }),
     );
+    liveStudioAudio.playCue('dispute-resolved');
   };
 
   const handlePublishNewProduct = (draft: {
@@ -676,6 +835,57 @@ export default function App() {
     showToast(`Đã đăng bán "${draft.nameVi}" lên Sàn & Giỏ Vàng Live thành công!`);
   };
 
+  // v5.0 Seller Flash-Sale Campaign Creator -> pushes LIVE into Buyer Broadcast Stream immediately!
+  const handleLaunchFlashSaleCampaign = (draft: FlashSaleCampaignDraft) => {
+    const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const res = launchFlashSaleCampaign(products, draft, activeCampaigns.length + 1, nowStr);
+    if (!res.valid || !res.campaign || !res.updatedProducts) {
+      showToast(res.error ?? 'Không thể khởi chạy chiến dịch Flash Sale.');
+      return;
+    }
+
+    setProducts([...res.updatedProducts]);
+    setActiveCampaigns((prev) => [res.campaign!, ...prev]);
+    if (res.countdownSeconds) {
+      setCountdownSec(res.countdownSeconds);
+    }
+
+    const launchedProd = res.updatedProducts[0];
+    setHeroProductId(launchedProd.id);
+    setHeroColorway(launchedProd.colorways[0]);
+    setDirectorState((prev) => selectShowBeat(prev, 'flash-drop'));
+    setPickupTriggerSeq((n) => n + 1);
+
+    const announcement = res.liveBroadcastMessage?.[lang] ?? res.campaign.title;
+    setLiveMessages((prev) => [
+      ...prev.slice(-18),
+      {
+        id: `lm-camp-${Date.now()}`,
+        user: 'MC Bảo Trâm · NovaLive',
+        role: 'host',
+        text: announcement,
+        timestamp: nowStr,
+      },
+    ]);
+    setDanmakuItems((q) =>
+      enqueueDanmaku(q, {
+        id: `dmk-camp-${Date.now()}`,
+        kind: 'campaign',
+        author: 'SELLER LIVE',
+        text: `${res.campaign!.title} · ${formatMoney(res.campaign!.flashPriceVnd, currency)} (-${res.campaign!.discountPercent}%)`,
+        badge: 'FLASH DROP',
+        createdAtMs: Date.now(),
+      }),
+    );
+    liveStudioAudio.playCue('beat-transition');
+
+    showToast(
+      lang === 'vi'
+        ? `Đã phát sóng chiến dịch ${res.campaign.campaignId} (${res.campaign.title}) lên Live MC Bảo Trâm!`
+        : `Launched ${res.campaign.campaignId} LIVE into Buyer Broadcast stream!`,
+    );
+  };
+
   const handleSendLiveChat = (text: string) => {
     const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     const sender = currentUser ? `${currentUser.fullName} (${activeMode.toUpperCase()})` : 'Khách xem Live';
@@ -688,11 +898,11 @@ export default function App() {
     };
     const replyText =
       lang === 'vi'
-        ? `Chào ${currentUser?.fullName ?? 'bạn'}! Mẫu ${heroProduct.shortName.vi} trên bàn Live còn đúng ${Math.max(
+        ? `Chào ${currentUser?.fullName ?? 'bạn'}! Mẫu ${heroProduct.shortName.vi} trên tay MC còn đúng ${Math.max(
             0,
             heroProduct.flashSaleQuota - heroProduct.flashSaleSold,
-          )} suất giảm giá, áp mã NOVA-LIVE-250K & bảo vệ Ký Quỹ Escrow 100% nhé!`
-        : `Hi ${currentUser?.fullName ?? 'friend'}! ${heroProduct.shortName.en} has live stock ready—claim NOVA-LIVE-250K with full Escrow protection!`;
+          )} suất giảm giá, áp xếp tầng Shop -10% + FreeShip -35K + NOVA-LIVE-250K nhé!`
+        : `Hi ${currentUser?.fullName ?? 'friend'}! ${heroProduct.shortName.en} is live in hand—stack Shop -10% + FreeShip -35K + NOVA-LIVE-250K with full Escrow!`;
     const hostMsg: LiveChatMessage = {
       id: `lm-host-${Date.now() + 1}`,
       user: 'MC Bảo Trâm · NovaLive',
@@ -701,6 +911,16 @@ export default function App() {
       timestamp: nowStr,
     };
     setLiveMessages((prev) => [...prev.slice(-18), buyerMsg, hostMsg]);
+    setDanmakuItems((q) =>
+      enqueueDanmaku(q, {
+        id: `dmk-chat-${Date.now()}`,
+        kind: 'chat',
+        author: currentUser?.fullName ?? 'Viewer',
+        text,
+        badge: 'LIVE CHAT',
+        createdAtMs: Date.now(),
+      }),
+    );
   };
 
   const handleAdvanceSubOrder = (orderGroupId: string, subOrderId: string) => {
@@ -824,14 +1044,14 @@ export default function App() {
             <div className="nm-brand-mark">NM</div>
             <div>
               <div className="nm-brand-title">
-                NovaMart <span>LIVE v4.0</span>
+                NovaMart <span>LIVE v5.0</span>
               </div>
               <div className="nm-brand-sub">
                 {activeMode === 'seller'
-                  ? 'Kênh Người Bán · Quản Trị Shop & Ký Quỹ'
+                  ? 'Kênh Người Bán · Chiến Dịch Flash Sale & Ký Quỹ'
                   : activeMode === 'arbiter'
                     ? 'Trung Tâm Trọng Tài Tranh Chấp Escrow'
-                    : 'Sàn TMĐT Đa Gian Hàng · Live Studio 3D'}
+                    : 'Sàn TMĐT Đa Gian Hàng · MC 3D Live Studio & Danmaku'}
               </div>
             </div>
           </div>
@@ -924,44 +1144,83 @@ export default function App() {
       <main className="nm-container nm-main">
         {activeTab === 'mall' && (
           <>
-            {/* HERO BENTO */}
+            {/* HERO BENTO: LIVING WORLD MC BẢO TRÂM LIVE STUDIO + REAL-TIME FLASH SALE */}
             <section className="nm-hero-grid">
               <div className="nm-hero-left">
-                <ProductStage3D
-                  product={heroProduct}
-                  colorway={heroColorway}
-                  lang={lang}
-                  exploded={heroExploded}
-                  lighting={heroLighting}
-                  onSelectColorway={setHeroColorway}
-                  onToggleExplode={() => setHeroExploded((v) => !v)}
-                  onChangeLighting={setHeroLighting}
-                />
+                {heroStageView === 'live-mc' ? (
+                  <LiveHostStage3D
+                    product={heroProduct}
+                    colorway={heroColorway}
+                    lang={lang}
+                    variant="hero"
+                    viewerCount={12840 + liveMessages.length * 17}
+                    activeBeat={directorState.activeBeat}
+                    autoCycle={directorState.autoCycle}
+                    pickupTriggerSeq={pickupTriggerSeq}
+                    danmakuItems={danmakuItems}
+                    danmakuEnabled={danmakuEnabled}
+                    soundEnabled={soundEnabled}
+                    onSelectBeat={handleSelectLiveBeat}
+                    onToggleAutoCycle={handleToggleAutoCycle}
+                    onToggleDanmaku={() => setDanmakuEnabled((v) => !v)}
+                    onToggleSound={handleToggleSound}
+                    onSelectColorway={setHeroColorway}
+                  />
+                ) : (
+                  <ProductStage3D
+                    product={heroProduct}
+                    colorway={heroColorway}
+                    lang={lang}
+                    exploded={heroExploded}
+                    lighting={heroLighting}
+                    onSelectColorway={setHeroColorway}
+                    onToggleExplode={() => setHeroExploded((v) => !v)}
+                    onChangeLighting={setHeroLighting}
+                  />
+                )}
 
                 <div className="nm-hero-strip">
-                  <div className="nm-hero-thumbs">
-                    {heroProductsList.map((p) => (
+                  <div className="nm-hero-thumbs-row">
+                    <div className="nm-hero-thumbs">
+                      {heroProductsList.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={`nm-hero-thumb ${p.id === heroProduct.id ? 'active' : ''}`}
+                          onClick={() => selectHeroProduct(p)}
+                        >
+                          <span className="nm-thumb-dot" style={{ background: p.colorways[0].primaryHex }} />
+                          <span>{p.shortName[lang]}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="nm-stage-mode-switch" role="group" aria-label="Hero stage view">
                       <button
-                        key={p.id}
                         type="button"
-                        className={`nm-hero-thumb ${p.id === heroProduct.id ? 'active' : ''}`}
-                        onClick={() => selectHeroProduct(p)}
+                        className={`nm-traffic-btn ${heroStageView === 'live-mc' ? 'active' : ''}`}
+                        onClick={() => setHeroStageView('live-mc')}
                       >
-                        <span className="nm-thumb-dot" style={{ background: p.colorways[0].primaryHex }} />
-                        <span>{p.shortName[lang]}</span>
+                        {lang === 'vi' ? 'MC Live 3D' : 'MC Live 3D'}
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        className={`nm-traffic-btn ${heroStageView === 'product-3d' ? 'active' : ''}`}
+                        onClick={() => setHeroStageView('product-3d')}
+                      >
+                        {lang === 'vi' ? 'Xoay SP 360°' : '360° Lab'}
+                      </button>
+                    </div>
                   </div>
                   <div className="nm-hero-cta-row">
                     <div>
                       <div className="nm-hero-price-now">{formatMoney(heroProduct.priceVnd, currency)}</div>
                       <div className="nm-muted-xs">
-                        {SHOP_MAP.get(heroProduct.shopId)?.name} · ★ {heroProduct.rating} · Ký quỹ Escrow 100%
+                        {SHOP_MAP.get(heroProduct.shopId)?.name} · <IconStar size={11} /> {heroProduct.rating} · Ký quỹ Escrow 100%
                       </div>
                     </div>
                     <div className="nm-hero-btn-group">
                       <button type="button" className="nm-btn-live-sm" onClick={() => setActiveTab('live')}>
-                        {lang === 'vi' ? 'Xem MC Live Ngay' : 'Watch MC Live'}
+                        {lang === 'vi' ? 'Phòng Live Toàn Màn Hình' : 'Full Live Room'}
                       </button>
                       <button
                         type="button"
@@ -980,7 +1239,7 @@ export default function App() {
                 <div className="nm-flash-card">
                   <div className="nm-flash-head">
                     <div className="nm-flash-title">
-                      <span className="nm-flash-bolt">⚡</span>
+                      <span className="nm-flash-bolt"><IconBolt size={15} /></span>
                       <strong>FLASH SALE REAL-TIME</strong>
                       <div className="nm-timer" aria-label="Flash sale countdown">
                         <span>{hh}</span>:<span>{mm}</span>:<span>{ss}</span>
@@ -1021,7 +1280,7 @@ export default function App() {
                             <ProductArtwork product={deal} />
                           </div>
                           <div className="nm-flash-info">
-                            <div className="nm-flash-name" onClick={() => setDetailProductId(deal.id)}>
+                            <div className="nm-flash-name" onClick={() => selectHeroProduct(deal)}>
                               {deal.shortName[lang]}
                             </div>
                             <div className="nm-flash-price-line">
@@ -1054,33 +1313,51 @@ export default function App() {
 
                 <div className="nm-voucher-strip-card">
                   <div className="nm-voucher-strip-head">
-                    <strong>{lang === 'vi' ? 'Kho Mã Giảm Giá Xếp Tầng 3 Lớp' : '3-Layer Stackable Voucher Strip'}</strong>
-                    <span className="nm-tag-emerald">Shop + Sàn + Freeship</span>
+                    <strong>{lang === 'vi' ? 'Xếp Tầng Voucher: Shop -10% + FreeShip -35K + Xu' : 'Stacked: Shop -10% + FreeShip -35K + Coins'}</strong>
+                    <span className="nm-tag-emerald">409 Idem Guard</span>
                   </div>
                   <div className="nm-voucher-pills">
-                    {VOUCHERS.filter((v) => v.layer !== 'shop' || v.code === 'SHOP-AUDIO-120K')
-                      .slice(0, 4)
-                      .map((v) => {
-                        const claimed = claimedVouchers.has(v.code);
-                        return (
-                          <button
-                            key={v.code}
-                            type="button"
-                            className={`nm-v-chip ${claimed ? 'claimed' : ''}`}
-                            onClick={() => {
-                              setClaimedVouchers((prev) => new Set(prev).add(v.code));
-                              if (v.layer === 'platform') setPlatformVoucher(v.code);
-                              if (v.layer === 'freeship') setFreeshipVoucher(v.code);
-                              showToast(`Đã lưu & áp mã ${v.code} vào giỏ hàng!`);
-                            }}
-                          >
-                            <div className="nm-v-title">{v.title[lang]}</div>
-                            <div className="nm-v-sub">
-                              {v.subtitle[lang]} · <strong>{claimed ? '✓ Đã lưu' : 'Lưu mã'}</strong>
-                            </div>
-                          </button>
-                        );
-                      })}
+                    {VOUCHERS.filter((v) =>
+                      ['SHOP-VIP-10PCT', 'NOVA-MEGA-10PCT', 'FREESHIP-PLATFORM-35K', 'NOVA-LIVE-250K'].includes(v.code),
+                    ).map((v) => {
+                      const claimed = claimedVouchers.has(v.code);
+                      return (
+                        <button
+                          key={v.code}
+                          type="button"
+                          className={`nm-v-chip ${claimed ? 'claimed' : ''}`}
+                          onClick={() => {
+                            setClaimedVouchers((prev) => new Set(prev).add(v.code));
+                            if (v.layer === 'shop') {
+                              setShopVouchers((prev) => ({
+                                ...prev,
+                                'shop-audio': v.code,
+                                'shop-sport': v.code,
+                                [heroProduct.shopId]: v.code,
+                              }));
+                            }
+                            if (v.layer === 'platform') setPlatformVoucher(v.code);
+                            if (v.layer === 'freeship') setFreeshipVoucher(v.code);
+                            liveStudioAudio.playCue('add-to-cart');
+                            showToast(`Đã lưu & xếp tầng mã ${v.code} vào giỏ hàng!`);
+                          }}
+                        >
+                          <div className="nm-v-title">{v.title[lang]}</div>
+                          <div className="nm-v-sub">
+                            {v.subtitle[lang]} ·{' '}
+                            <strong>
+                              {claimed ? (
+                                <>
+                                  <IconCheck size={10} /> Đã lưu
+                                </>
+                              ) : (
+                                'Lưu mã'
+                              )}
+                            </strong>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1157,7 +1434,9 @@ export default function App() {
                         <span className="nm-price-old">{formatMoney(p.originalPriceVnd, currency)}</span>
                       </div>
                       <div className="nm-prod-meta">
-                        <span className="nm-stars">★ {p.rating.toFixed(1)}</span>
+                        <span className="nm-stars">
+                          <IconStar size={11} /> {p.rating.toFixed(1)}
+                        </span>
                         <span>Đã bán {(p.soldCount / 1000).toFixed(1)}k</span>
                         <span>{shop?.city}</span>
                       </div>
@@ -1198,6 +1477,17 @@ export default function App() {
             chatMessages={liveMessages}
             liveTrafficEvents={liveTrafficEvents}
             claimedVouchers={claimedVouchers}
+            activeBeat={directorState.activeBeat}
+            autoCycle={directorState.autoCycle}
+            pickupTriggerSeq={pickupTriggerSeq}
+            danmakuItems={danmakuItems}
+            danmakuEnabled={danmakuEnabled}
+            soundEnabled={soundEnabled}
+            activeCampaigns={activeCampaigns}
+            onSelectBeat={handleSelectLiveBeat}
+            onToggleAutoCycle={handleToggleAutoCycle}
+            onToggleDanmaku={() => setDanmakuEnabled((v) => !v)}
+            onToggleSound={handleToggleSound}
             onSelectProduct={(p) => selectHeroProduct(p)}
             onSelectColorway={setHeroColorway}
             onSendChat={handleSendLiveChat}
@@ -1205,6 +1495,7 @@ export default function App() {
             onClaimLiveVoucher={() => {
               setClaimedVouchers((prev) => new Set(prev).add('NOVA-LIVE-250K'));
               setPlatformVoucher('NOVA-LIVE-250K');
+              liveStudioAudio.playCue('add-to-cart');
               showToast('Đã lưu & áp mã LIVE độc quyền NOVA-LIVE-250K!');
             }}
           />
@@ -1249,7 +1540,9 @@ export default function App() {
               </div>
               <ul className="nm-spec-list">
                 {heroProduct.specs.map((s) => (
-                  <li key={s.en}>✓ {s[lang]}</li>
+                  <li key={s.en}>
+                    <IconCheck size={12} /> {s[lang]}
+                  </li>
                 ))}
               </ul>
               <div className="nm-detail-actions">
@@ -1297,9 +1590,15 @@ export default function App() {
             products={products}
             orders={orders}
             disputes={disputes}
+            activeCampaigns={activeCampaigns}
             onRestockSku={handleRestockSku}
             onAdvanceOrderFulfillment={handleAdvanceSubOrder}
             onPublishNewProduct={handlePublishNewProduct}
+            onLaunchFlashSaleCampaign={handleLaunchFlashSaleCampaign}
+            onWatchLiveBroadcast={() => {
+              setActiveMode('buyer');
+              setActiveTab('live');
+            }}
             onJumpToDisputes={() => {
               setActiveMode('seller');
               setActiveTab('disputes');
@@ -1313,10 +1612,10 @@ export default function App() {
       <footer className="nm-footer">
         <div className="nm-container nm-footer-inner">
           <div>
-            <strong>NovaMart Live v4.0 Enterprise</strong> — Sàn TMĐT Đa Gian Hàng &amp; Live Studio 3D (.NET 10 + React 19 + Three.js)
+            <strong>NovaMart Live v5.0 Enterprise</strong> — Sàn TMĐT Đa Gian Hàng &amp; MC 3D Live Studio (.NET 10 + React 19 + Three.js)
           </div>
           <div className="nm-muted-xs">
-            Buyer/Seller/Arbiter Modes · Escrow 7-State Disputes · Real-Time Flash Sale 409 · EMVCo VietQR &amp; VAT
+            MC Pickup Choreography · Floating Danmaku · Multi-Voucher Stacking + 409 Idem · Seller Flash Campaigns · Web Audio Foley
           </div>
         </div>
       </footer>
@@ -1387,6 +1686,8 @@ export default function App() {
         freeshipVoucher={freeshipVoucher}
         useNovaXu={useNovaXu}
         availableNovaXu={currentUser?.novaXu ?? 0}
+        checkoutNonce={checkoutNonce}
+        idempotencyGuardNotice={idemGuardNotice}
         onClose={() => setCartOpen(false)}
         onRequireLogin={(reason) => {
           setCartOpen(false);
@@ -1418,6 +1719,7 @@ export default function App() {
         onAdvanceSubOrder={handleAdvanceSubOrder}
         onConfirmReceivedReleaseEscrow={(_orderGroupId, subOrderId) => {
           syncSubOrderEscrow(subOrderId, 'RELEASED_TO_SELLER');
+          liveStudioAudio.playCue('dispute-resolved');
           showToast('Đã xác nhận nhận hàng hài lòng — Tiền Ký Quỹ Escrow đã giải ngân cho Shop!');
         }}
         onOpenDisputeForSubOrder={(subOrderId) => {

@@ -21,11 +21,12 @@ function buildPmremFromStudioScene(
   groundHex: string,
   panels: readonly EnvPanelSpec[],
   sigma = 0.025,
+  lowCostTier = false,
 ): THREE.WebGLRenderTarget {
   const envScene = new THREE.Scene();
   const disposables: Array<{ dispose(): void }> = [];
 
-  const domeGeo = new THREE.SphereGeometry(48, 28, 18);
+  const domeGeo = new THREE.SphereGeometry(48, lowCostTier ? 12 : 28, lowCostTier ? 8 : 18);
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -94,7 +95,7 @@ export class ObsidianLabPMREM implements StudioPmremRig {
   private readonly defaultIntensity: number;
   private isDisposed = false;
 
-  public constructor(renderer: THREE.WebGLRenderer) {
+  public constructor(renderer: THREE.WebGLRenderer, lowCostTier = false) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     this.target = buildPmremFromStudioScene(
       pmrem,
@@ -114,7 +115,8 @@ export class ObsidianLabPMREM implements StudioPmremRig {
         // Cool cryo-cyan floor specular accent
         { position: [0, -14, 12], lookAt: [0, 0, 0], size: [22, 10], colorHex: '#2498b8', intensity: 1.15 },
       ],
-      0.022,
+      lowCostTier ? 0.032 : 0.022,
+      lowCostTier,
     );
     pmrem.dispose();
     this.defaultIntensity = 1.08;

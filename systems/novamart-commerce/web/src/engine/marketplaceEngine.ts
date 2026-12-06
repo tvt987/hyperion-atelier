@@ -61,7 +61,7 @@ export function calculateCartQuote(params: {
     const voucher = reqCode ? VOUCHER_MAP.get(reqCode) : undefined;
     let shopDiscount = 0;
     let appliedShopVoucher: string | null = null;
-    if (voucher && voucher.layer === 'shop' && voucher.shopId === shopId) {
+    if (voucher && voucher.layer === 'shop' && (voucher.shopId === shopId || voucher.shopId === null)) {
       shopDiscount = computeVoucherAmount(voucher, shopMerch);
       if (shopDiscount > 0) appliedShopVoucher = voucher.code;
     }

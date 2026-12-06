@@ -11,6 +11,11 @@ import {
   formatMoney,
   generateDeterministicQrMatrix,
 } from '../engine/marketplaceEngine';
+import {
+  buildLineByLineDiscountBreakdown,
+  generateCheckoutIdempotencyToken,
+} from '../engines/v5CommerceEngine';
+import { IconCheck, IconClose } from './StudioIcons';
 import type {
   CartItem,
   CheckoutPersonalForm,
@@ -37,6 +42,8 @@ interface CartDrawerProps {
   readonly freeshipVoucher: string | null;
   readonly useNovaXu: boolean;
   readonly availableNovaXu: number;
+  readonly checkoutNonce: number;
+  readonly idempotencyGuardNotice?: string | null;
   readonly onClose: () => void;
   readonly onRequireLogin: (reason: string) => void;
   readonly onToggleItem: (key: string) => void;
@@ -51,6 +58,7 @@ interface CartDrawerProps {
     quoteGrandTotalVnd: number;
     quoteSavingsVnd: number;
     vietQrPayload: string;
+    idempotencyToken: string;
   }) => void;
 }
 
@@ -91,6 +99,8 @@ export function CartCheckoutModal({
   freeshipVoucher,
   useNovaXu,
   availableNovaXu,
+  checkoutNonce,
+  idempotencyGuardNotice,
   onClose,
   onRequireLogin,
   onToggleItem,
@@ -162,6 +172,34 @@ export function CartCheckoutModal({
   );
   const qrMatrix = useMemo(() => generateDeterministicQrMatrix(vietQrPayload, 21), [vietQrPayload]);
 
+  const discountLines = useMemo(
+    () =>
+      buildLineByLineDiscountBreakdown({
+        quote,
+        platformVoucherCode: platformVoucher,
+        freeshipVoucherCode: freeshipVoucher,
+        useNovaXu,
+        lang,
+      }),
+    [quote, platformVoucher, freeshipVoucher, useNovaXu, lang],
+  );
+
+  const checkoutIdempotencyToken = useMemo(() => {
+    const cartSig = selectedItems.map((i) => `${i.productId}:${i.quantity}`).sort().join(',');
+    const voucherCodes = [
+      ...Object.values(shopVouchers),
+      ...(platformVoucher ? [platformVoucher] : []),
+      ...(freeshipVoucher ? [freeshipVoucher] : []),
+    ];
+    return generateCheckoutIdempotencyToken({
+      buyerEmail: currentUser?.email ?? 'guest@novamart.vn',
+      cartSignature: cartSig,
+      grandTotalVnd: quote.grandTotalVnd,
+      voucherCodes,
+      nonce: checkoutNonce,
+    });
+  }, [selectedItems, shopVouchers, platformVoucher, freeshipVoucher, currentUser?.email, quote.grandTotalVnd, checkoutNonce]);
+
   if (!open) return null;
 
   const platformVouchers = VOUCHERS.filter((v) => v.layer === 'platform');
@@ -202,6 +240,7 @@ export function CartCheckoutModal({
       quoteGrandTotalVnd: quote.grandTotalVnd,
       quoteSavingsVnd: quote.totalSavingsVnd,
       vietQrPayload,
+      idempotencyToken: checkoutIdempotencyToken,
     });
     setStep('cart');
   };
@@ -229,12 +268,13 @@ export function CartCheckoutModal({
           <button
             type="button"
             className="nm-icon-close"
+            aria-label="Close"
             onClick={() => {
               setStep('cart');
               onClose();
             }}
           >
-            ✕
+            <IconClose />
           </button>
         </div>
 
@@ -280,7 +320,9 @@ export function CartCheckoutModal({
 
               {groupedByShop.map(([shopId, shopItems]) => {
                 const shop = SHOP_BY_ID.get(shopId);
-                const availShopVouchers = VOUCHERS.filter((v) => v.layer === 'shop' && v.shopId === shopId);
+                const availShopVouchers = VOUCHERS.filter(
+                  (v) => v.layer === 'shop' && (v.shopId === shopId || v.shopId === null),
+                );
                 const selectedShopV = shopVouchers[shopId] ?? '';
                 return (
                   <div key={shopId} className="nm-cart-shop-card">
@@ -311,8 +353,8 @@ export function CartCheckoutModal({
                           <span>{it.quantity}</span>
                           <button type="button" onClick={() => onUpdateQty(it.key, 1)}>+</button>
                         </div>
-                        <button type="button" className="nm-del-btn" onClick={() => onRemoveItem(it.key)} title="Remove">
-                          ✕
+                        <button type="button" className="nm-del-btn" onClick={() => onRemoveItem(it.key)} title="Remove" aria-label="Remove item">
+                          <IconClose size={11} />
                         </button>
                       </div>
                     ))}
@@ -351,7 +393,7 @@ export function CartCheckoutModal({
                     <option value="">{lang === 'vi' ? '-- Chọn mã sàn --' : '-- Select voucher --'}</option>
                     {platformVouchers.map((v) => (
                       <option key={v.code} value={v.code}>
-                        {v.title[lang]} {claimedVouchers.has(v.code) ? '✓' : ''}
+                        {v.title[lang]} {claimedVouchers.has(v.code) ? '[OK]' : ''}
                       </option>
                     ))}
                   </select>
@@ -698,17 +740,31 @@ export function CartCheckoutModal({
           )}
         </div>
 
-        {/* Sticky Breakdown Footer */}
+        {/* Sticky Deterministic Line-by-Line Breakdown & Anti-Double-Spend Token Footer */}
         <div className="nm-drawer-foot">
-          <div className="nm-summary-grid">
-            <span>{lang === 'vi' ? 'Tạm tính hàng hóa' : 'Merchandise'}</span>
-            <span>{formatMoney(quote.merchandiseSubtotalVnd, currency)}</span>
-            <span>{lang === 'vi' ? 'Phí vận chuyển' : 'Shipping'}</span>
-            <span>{formatMoney(quote.shippingSubtotalVnd, currency)}</span>
-            <span className="nm-save-line">{lang === 'vi' ? 'Tổng tiết kiệm (3 tầng + Xu)' : 'Total Savings'}</span>
-            <span className="nm-save-line">-{formatMoney(quote.totalSavingsVnd, currency)}</span>
-            <strong className="nm-grand-label">{lang === 'vi' ? 'Tổng thanh toán (Escrow)' : 'Grand Total'}</strong>
-            <strong className="nm-grand-val">{formatMoney(quote.grandTotalVnd, currency)}</strong>
+          <div className="nm-idem-strip" data-testid="checkout-idempotency-strip">
+            <span className="nm-tag-emerald">409 ANTI-DOUBLE-SPEND</span>
+            <code>{checkoutIdempotencyToken}</code>
+          </div>
+          {idempotencyGuardNotice && <div className="nm-error-banner" style={{ marginBottom: 8 }}>{idempotencyGuardNotice}</div>}
+
+          <div className="nm-breakdown-list" data-testid="checkout-discount-breakdown">
+            {discountLines.map((line) => (
+              <div
+                key={line.id}
+                className={`nm-breakdown-row kind-${line.kind}`}
+              >
+                <div className="nm-breakdown-left">
+                  <span>{line.label}</span>
+                  <small>{line.detail}</small>
+                </div>
+                <strong className={line.kind === 'discount' && line.amountVnd < 0 ? 'nm-save-line' : line.kind === 'total' ? 'nm-grand-val' : ''}>
+                  {line.amountVnd < 0
+                    ? `-${formatMoney(Math.abs(line.amountVnd), currency)}`
+                    : formatMoney(line.amountVnd, currency)}
+                </strong>
+              </div>
+            ))}
           </div>
 
           <div className="nm-foot-actions">
@@ -789,7 +845,7 @@ export function OrdersModal({
                 : 'Release Escrow upon satisfaction or open a Return/Refund Dispute'}
             </p>
           </div>
-          <button type="button" className="nm-icon-close" onClick={onClose}>✕</button>
+          <button type="button" className="nm-icon-close" onClick={onClose} aria-label="Close"><IconClose /></button>
         </div>
         <div className="nm-drawer-body">
           {orders.length === 0 ? (
@@ -827,11 +883,11 @@ export function OrdersModal({
                         {sub.escrowStatus === 'HELD_IN_ESCROW'
                           ? 'Ký Quỹ Escrow'
                           : sub.escrowStatus === 'RELEASED_TO_SELLER'
-                            ? 'Đã Giải Ngân ✓'
+                            ? <><IconCheck size={10} /> Đã Giải Ngân</>
                             : sub.escrowStatus === 'REFUNDED_FULL'
-                              ? 'Đã Hoàn 100% ✓'
+                              ? <><IconCheck size={10} /> Đã Hoàn 100%</>
                               : sub.escrowStatus === 'REFUNDED_PARTIAL'
-                                ? 'Hoàn 1 Phần ✓'
+                                ? <><IconCheck size={10} /> Hoàn 1 Phần</>
                                 : 'Đang Tranh Chấp'}
                       </span>
                     </div>

@@ -225,20 +225,32 @@ export const TUNGSTEN_DIVERTOR_FRAG = /* glsl */ `
 
     float diff = max(dot(N, L), 0.0);
     vec3 H = normalize(V + L);
-    float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.55;
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float ndh = max(dot(N, H), 0.0);
+    float invNdv = 1.0 - max(dot(N, V), 0.0);
+    #ifdef SW_FAST_TIER
+      float ndh4 = ndh * ndh;
+      ndh4 = ndh4 * ndh4;
+      float spec = (ndh4 * ndh4 * ndh4) * 0.52;
+      float fresnel = invNdv * invNdv * invNdv;
+      float dIn = max(0.0, 1.0 - abs(vUv.y - 0.34) * 6.5);
+      float dOut = max(0.0, 1.0 - abs(vUv.y - 0.68) * 6.0);
+      float strikeMask = clamp(dIn * dIn * 0.85 + dOut * dOut, 0.0, 1.0);
+      float pulse = 0.94 + 0.06 * sin(uTime * 4.5 + vWorldPos.x * 1.4);
+    #else
+      float spec = pow(ndh, 48.0) * 0.55;
+      float fresnel = pow(invNdv, 3.0);
+      // Dual inner/outer X-point strike-point Gaussian heat bands
+      float strikeInner = exp(-pow((vUv.y - 0.34) * 7.5, 2.0));
+      float strikeOuter = exp(-pow((vUv.y - 0.68) * 7.0, 2.0));
+      float strikeMask = clamp(strikeInner * 0.85 + strikeOuter * 1.0, 0.0, 1.0);
+      float pulse = 0.92 + 0.08 * sin(uTime * 4.5 + atan(vWorldPos.z, vWorldPos.x) * 6.0);
+    #endif
 
     // Base dark sintered tungsten alloy metallic response
     vec3 tungstenBase = vec3(0.22, 0.24, 0.29) * (0.45 + 0.65 * diff) * (0.72 + 0.28 * seam);
     tungstenBase += vec3(0.75, 0.78, 0.88) * spec + vec3(0.32, 0.24, 0.48) * fresnel * 0.45;
 
-    // Dual inner/outer X-point strike-point Gaussian heat bands
-    float strikeInner = exp(-pow((vUv.y - 0.34) * 7.5, 2.0));
-    float strikeOuter = exp(-pow((vUv.y - 0.68) * 7.0, 2.0));
-    float strikeMask = clamp(strikeInner * 0.85 + strikeOuter * 1.0, 0.0, 1.0);
-
     float heatNorm = clamp(uDivertorHeat / max(uLimitHeat, 1.0), 0.0, 2.0);
-    float pulse = 0.92 + 0.08 * sin(uTime * 4.5 + atan(vWorldPos.z, vWorldPos.x) * 6.0);
 
     vec3 glowWarm   = vec3(1.00, 0.46, 0.10);
     vec3 glowHot    = vec3(1.00, 0.20, 0.12);
@@ -256,8 +268,9 @@ export const TUNGSTEN_DIVERTOR_FRAG = /* glsl */ `
   }
 `;
 
-export function createTungstenDivertorMaterial(): THREE.ShaderMaterial {
+export function createTungstenDivertorMaterial(opts: { lowCostTier?: boolean } = {}): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
+    defines: opts.lowCostTier ? { SW_FAST_TIER: 1 } : undefined,
     vertexShader: TUNGSTEN_DIVERTOR_VERT,
     fragmentShader: TUNGSTEN_DIVERTOR_FRAG,
     uniforms: {
@@ -304,7 +317,12 @@ export const VOLUMETRIC_FIELD_FRAG = /* glsl */ `
   void main() {
     vec3 N = normalize(vWorldNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
-    float fresnel = pow(1.0 - abs(dot(N, V)), 2.2);
+    float invNdv = 1.0 - abs(dot(N, V));
+    #ifdef SW_FAST_TIER
+      float fresnel = invNdv * invNdv;
+    #else
+      float fresnel = pow(invNdv, 2.2);
+    #endif
 
     vec3 col = uPrimaryColor;
     float alpha = uOpacity;
@@ -319,7 +337,7 @@ export const VOLUMETRIC_FIELD_FRAG = /* glsl */ `
     } else {
       // Magnetic flux-surface separatrix Fresnel energy cage
       float lattice = 0.5 + 0.5 * sin(vUv.x * 56.548 + vUv.y * 18.849 - uTime * 2.8);
-      float scan = pow(lattice, 3.0);
+      float scan = lattice * lattice * lattice;
       col = mix(uPrimaryColor, uAccentColor, fresnel * 0.65 + scan * 0.45) * (0.9 + scan * 1.15);
       alpha = clamp((fresnel * 0.72 + scan * 0.28) * uOpacity, 0.05, 0.85);
     }
@@ -336,12 +354,14 @@ export function createVolumetricFieldMaterial(opts: {
   accentColorHex: string;
   opacity?: number;
   side?: THREE.Side;
+  lowCostTier?: boolean;
 }): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: opts.side ?? THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
+    defines: opts.lowCostTier ? { SW_FAST_TIER: 1 } : undefined,
     vertexShader: VOLUMETRIC_FIELD_VERT,
     fragmentShader: VOLUMETRIC_FIELD_FRAG,
     uniforms: {
@@ -397,7 +417,8 @@ export const CRYOSTAT_POCHE_FRAG = /* glsl */ `
     float border = 1.0 - smoothstep(0.0, 0.11, min(edgeU, edgeV));
 
     float diff = max(dot(N, L), 0.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float invNdv = 1.0 - max(dot(N, V), 0.0);
+    float fresnel = invNdv * invNdv * invNdv;
 
     vec3 poche = uBaseColor * hatch * (0.52 + 0.58 * diff);
     vec3 col = mix(poche, uRimColor * (1.05 + 0.4 * fresnel), border * 0.92);
@@ -411,9 +432,11 @@ export const CRYOSTAT_POCHE_FRAG = /* glsl */ `
 export function createCryostatPocheMaterial(opts: {
   baseColorHex?: string;
   rimColorHex?: string;
+  lowCostTier?: boolean;
 } = {}): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
+    defines: opts.lowCostTier ? { SW_FAST_TIER: 1 } : undefined,
     vertexShader: CRYOSTAT_POCHE_VERT,
     fragmentShader: CRYOSTAT_POCHE_FRAG,
     uniforms: {
@@ -454,14 +477,23 @@ export const BIOSHIELD_DOME_FRAG = /* glsl */ `
     float y = clamp(d.y, -1.0, 1.0);
     vec3 base = mix(uWallColor, uZenithColor, smoothstep(-0.1, 0.78, y));
 
-    // Overhead Tokamak Hall polar-crane skylight halo
-    float ringBand = exp(-pow((y - 0.56) * 7.5, 2.0));
-    float azRibs = 0.72 + 0.28 * cos(atan(d.z, d.x) * 12.0);
-    base += uRingColor * ringBand * azRibs * (0.34 + 0.42 * uInspectionBoost);
+    #ifdef SW_FAST_TIER
+      float ringDist = max(0.0, 1.0 - abs(y - 0.56) * 5.2);
+      float ringBand = ringDist * ringDist;
+      float azRibs = 0.80 + 0.20 * (d.x * d.x - d.z * d.z);
+      base += uRingColor * ringBand * azRibs * (0.34 + 0.42 * uInspectionBoost);
+      float eqDist = max(0.0, 1.0 - abs(y) * 3.8);
+      base += vec3(0.24, 0.12, 0.36) * (eqDist * eqDist) * (0.28 + 0.2 * uInspectionBoost);
+    #else
+      // Overhead Tokamak Hall polar-crane skylight halo
+      float ringBand = exp(-pow((y - 0.56) * 7.5, 2.0));
+      float azRibs = 0.72 + 0.28 * cos(atan(d.z, d.x) * 12.0);
+      base += uRingColor * ringBand * azRibs * (0.34 + 0.42 * uInspectionBoost);
 
-    // Subtle plasma bounce near equatorial horizon
-    float eqGlow = exp(-pow(y * 5.2, 2.0));
-    base += vec3(0.24, 0.12, 0.36) * eqGlow * (0.28 + 0.2 * uInspectionBoost);
+      // Subtle plasma bounce near equatorial horizon
+      float eqGlow = exp(-pow(y * 5.2, 2.0));
+      base += vec3(0.24, 0.12, 0.36) * eqGlow * (0.28 + 0.2 * uInspectionBoost);
+    #endif
 
     gl_FragColor = vec4(base, 1.0);
     #include <tonemapping_fragment>
@@ -469,10 +501,11 @@ export const BIOSHIELD_DOME_FRAG = /* glsl */ `
   }
 `;
 
-export function createBioshieldDomeMaterial(): THREE.ShaderMaterial {
+export function createBioshieldDomeMaterial(opts: { lowCostTier?: boolean } = {}): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    defines: opts.lowCostTier ? { SW_FAST_TIER: 1 } : undefined,
     vertexShader: BIOSHIELD_DOME_VERT,
     fragmentShader: BIOSHIELD_DOME_FRAG,
     uniforms: {

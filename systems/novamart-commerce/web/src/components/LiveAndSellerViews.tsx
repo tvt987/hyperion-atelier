@@ -17,37 +17,17 @@ import type {
   ProductCategory,
   ProductColorway,
 } from '../engine/types';
+import type { DanmakuItem } from '../engines/danmakuEngine';
+import type { LiveShowBeatId } from '../engines/liveShowDirector';
+import type {
+  FlashSaleCampaignDraft,
+  FlashSaleCampaignRecord,
+} from '../engines/v5CommerceEngine';
 import { LiveHostStage3D } from './LiveHostStage3D';
-
-const HOST_PITCHES: Record<Model3DKind, { vi: string; en: string }> = {
-  headphones: {
-    vi: 'Anh chị xem tai nghe NovaPods Titan Đồng Hồng trên bàn Live nhé, chống ồn -48dB pin 65h, còn suất giảm 45% chốt ngay kẻo hết!',
-    en: 'Check out the NovaPods ANC Titanium right here on our live desk: -48dB ANC, 65h battery, 45% Flash Sale live!',
-  },
-  sneaker: {
-    vi: 'Đôi AeroStride Carbon X siêu nhẹ 198g tấm sợi carbon bật cực đã, bấm đổi màu 3D ngay dưới góc phải và chốt mã LIVE -250K nhé!',
-    en: 'Ultralight 198g AeroStride Carbon X with full carbon plate—switch colorways live and stack -250K voucher!',
-  },
-  smartwatch: {
-    vi: 'Đồng hồ PulseWatch Titanium Ultra kính Sapphire chống nước 10ATM, đo ECG & GPS băng tần kép đang giảm thẳng 2.5 triệu trên Live!',
-    en: 'PulseWatch Titanium Ultra with Sapphire glass & dual-band GPS is 42% off exclusively in this Live session!',
-  },
-  espresso: {
-    vi: 'Máy pha Espresso Barista Pro 15-Bar PID giữ nhiệt chuẩn Ý 93°C, tặng kèm tay pha gỗ óc chó và bảo hành Mall 24 tháng!',
-    en: 'Barista Pro 15-Bar PID espresso machine holds exact 93°C extraction—includes walnut portafilter & 24m warranty!',
-  },
-  speaker: {
-    vi: 'Loa SonicCube 360° chống nước IP67 công suất 40W RMS bass rung bàn, ghép đôi Stereo cực chất đang mở suất Flash Sale!',
-    en: 'SonicCube 360° IP67 waterproof 40W RMS spatial speaker—grab the Flash Sale drop while stock lasts!',
-  },
-  perfume: {
-    vi: 'Nước hoa Lumière de Saigon EDP lưu hương 12 tiếng chai pha lê cắt giác, tặng ngay ống chiết 10ml cho 30 anh chị chốt nhanh nhất!',
-    en: 'Lumière de Saigon EDP 12-hour longevity in a faceted crystal flacon—free 10ml travel spray for live buyers!',
-  },
-};
+import { IconBolt, IconCheck, IconHeart, IconStar } from './StudioIcons';
 
 /* =========================================================================
-   1. TIKTOK SHOP LIVE-COMMERCE STUDIO TAB (WITH ANIMATED 3D MC HOST!)
+   1. TIKTOK SHOP LIVE-COMMERCE STUDIO TAB (WITH ANIMATED 3D MC HOST v5.0!)
    ========================================================================= */
 export function TikTokLiveStudio({
   lang,
@@ -58,6 +38,17 @@ export function TikTokLiveStudio({
   chatMessages,
   liveTrafficEvents,
   claimedVouchers,
+  activeBeat,
+  autoCycle,
+  pickupTriggerSeq,
+  danmakuItems,
+  danmakuEnabled,
+  soundEnabled,
+  activeCampaigns,
+  onSelectBeat,
+  onToggleAutoCycle,
+  onToggleDanmaku,
+  onToggleSound,
   onSelectProduct,
   onSelectColorway,
   onSendChat,
@@ -72,6 +63,17 @@ export function TikTokLiveStudio({
   readonly chatMessages: readonly LiveChatMessage[];
   readonly liveTrafficEvents: readonly LiveTrafficEvent[];
   readonly claimedVouchers: ReadonlySet<string>;
+  readonly activeBeat: LiveShowBeatId;
+  readonly autoCycle: boolean;
+  readonly pickupTriggerSeq: number;
+  readonly danmakuItems: readonly DanmakuItem[];
+  readonly danmakuEnabled: boolean;
+  readonly soundEnabled: boolean;
+  readonly activeCampaigns: readonly FlashSaleCampaignRecord[];
+  readonly onSelectBeat: (beat: LiveShowBeatId) => void;
+  readonly onToggleAutoCycle: () => void;
+  readonly onToggleDanmaku: () => void;
+  readonly onToggleSound: () => void;
   readonly onSelectProduct: (p: MarketplaceProduct) => void;
   readonly onSelectColorway: (cw: ProductColorway) => void;
   readonly onSendChat: (text: string) => void;
@@ -83,25 +85,34 @@ export function TikTokLiveStudio({
 
   const pinnedProducts = useMemo(() => products.filter((p) => p.livePinned), [products]);
   const liveVoucherClaimed = claimedVouchers.has('NOVA-LIVE-250K');
-  const pitchLine = HOST_PITCHES[activeProduct.model3d][lang];
 
   return (
     <section className="nm-live-layout">
-      {/* Left: 9:16 Vertical Live Stream Powered by Animated 3D MC Host + Live Product Desk */}
+      {/* Left: 9:16 Vertical Live Stream Powered by Animated 3D MC Host + Pickup Choreography */}
       <div className="nm-live-phone-col">
         <div className="nm-live-phone-frame">
           <LiveHostStage3D
             product={activeProduct}
             colorway={activeColorway}
             lang={lang}
+            variant="vertical"
             viewerCount={12480 + (hearts % 350)}
-            hostPitchLine={pitchLine}
+            activeBeat={activeBeat}
+            autoCycle={autoCycle}
+            pickupTriggerSeq={pickupTriggerSeq}
+            danmakuItems={danmakuItems}
+            danmakuEnabled={danmakuEnabled}
+            soundEnabled={soundEnabled}
+            onSelectBeat={onSelectBeat}
+            onToggleAutoCycle={onToggleAutoCycle}
+            onToggleDanmaku={onToggleDanmaku}
+            onToggleSound={onToggleSound}
             onSelectColorway={onSelectColorway}
           />
           <div className="nm-live-pinned-bar">
             <div className="nm-live-pinned-info">
               <span className="nm-flash-tag">
-                {lang === 'vi' ? 'MC ĐANG GIỚI THIỆU · GIỎ VÀNG' : 'MC SPOTLIGHT · GOLDEN BAG'}
+                {lang === 'vi' ? 'MC ĐANG NÂNG TRÌNH CHIẾU · GIỎ VÀNG' : 'MC SPOTLIGHT · GOLDEN BAG'}
               </span>
               <strong>{activeProduct.shortName[lang]}</strong>
               <span className="nm-live-price">{formatMoney(activeProduct.priceVnd, currency)}</span>
@@ -112,7 +123,7 @@ export function TikTokLiveStudio({
                 className="nm-heart-btn"
                 onClick={() => setHearts((h) => h + 1)}
               >
-                ♥ {(hearts / 1000).toFixed(1)}K
+                <IconHeart size={12} /> {(hearts / 1000).toFixed(1)}K
               </button>
               <button
                 type="button"
@@ -126,16 +137,29 @@ export function TikTokLiveStudio({
         </div>
       </div>
 
-      {/* Middle: Live Voucher Drop + Real-Time Flash Sale Ticker + Interactive Live Chat */}
+      {/* Middle: Active Seller Live Campaigns + Voucher Drop + Real-Time Ticker + Interactive Live Chat */}
       <div className="nm-live-chat-col">
+        {activeCampaigns.length > 0 && (
+          <div className="nm-live-campaign-strip" data-testid="live-campaign-alert">
+            <span className="nm-tag-live">
+              <IconBolt size={11} /> SELLER LIVE DROP
+            </span>
+            <span className="nm-race-text">
+              <strong>{activeCampaigns[0].title}</strong> · {formatMoney(activeCampaigns[0].flashPriceVnd, currency)} (-
+              {activeCampaigns[0].discountPercent}% · {activeCampaigns[0].stockCap} {lang === 'vi' ? 'suất' : 'slots'})
+            </span>
+            <span className="nm-tag-emerald">{activeCampaigns[0].campaignId}</span>
+          </div>
+        )}
+
         <div className="nm-live-voucher-banner">
           <div>
             <div className="nm-tag-live">TIKTOK LIVE EXCLUSIVE · CHỐT TRÊN SÓNG</div>
             <h4>{lang === 'vi' ? 'Mã Độc Quyền Phiên Live Giảm 250K' : 'Live Exclusive 250K Voucher'}</h4>
             <p className="nm-muted-xs">
               {lang === 'vi'
-                ? 'Tự động xếp tầng cùng Voucher Shop + Freeship 50K · Bảo vệ Ký Quỹ Escrow 100%'
-                : 'Auto-stacks with Shop Voucher + 50K Freeship · 100% Escrow Protected'}
+                ? 'Xếp tầng Voucher Shop -10% + Platform FreeShip -35K + NovaXu · Bảo vệ Escrow 100%'
+                : 'Stacks with Shop -10% + Platform FreeShip -35K + Loyalty Coins · 100% Escrow Protected'}
             </p>
           </div>
           <button
@@ -143,9 +167,15 @@ export function TikTokLiveStudio({
             className={`nm-btn-primary-sm ${liveVoucherClaimed ? 'claimed' : ''}`}
             onClick={onClaimLiveVoucher}
           >
-            {liveVoucherClaimed
-              ? lang === 'vi' ? 'Đã Lưu Mã ✓' : 'Claimed ✓'
-              : lang === 'vi' ? 'Lưu Mã -250K' : 'Claim -250K'}
+            {liveVoucherClaimed ? (
+              <>
+                <IconCheck size={11} /> {lang === 'vi' ? 'Đã Lưu Mã' : 'Claimed'}
+              </>
+            ) : lang === 'vi' ? (
+              'Lưu Mã -250K'
+            ) : (
+              'Claim -250K'
+            )}
           </button>
         </div>
 
@@ -162,8 +192,8 @@ export function TikTokLiveStudio({
 
         <div className="nm-chat-box">
           <div className="nm-chat-head">
-            <strong>{lang === 'vi' ? 'Bình Luận Trực Tiếp Với MC Bảo Trâm' : 'Live Stream Chat with MC'}</strong>
-            <span className="nm-tag-emerald">Host Auto-Reply · Real-Time</span>
+            <strong>{lang === 'vi' ? 'Bình Luận Trực Tiếp & Danmaku Với MC Bảo Trâm' : 'Live Stream Chat & Danmaku'}</strong>
+            <span className="nm-tag-emerald">Instant Danmaku Sync</span>
           </div>
           <div className="nm-chat-feed">
             {chatMessages.map((m) => (
@@ -190,12 +220,12 @@ export function TikTokLiveStudio({
               className="nm-input"
               placeholder={
                 lang === 'vi'
-                  ? 'Hỏi MC về màu sắc, tồn kho, bảo hành, mã giảm giá...'
-                  : 'Ask MC about colors, stock, warranty, or live deals...'
+                  ? 'Nhắn lên sóng Danmaku & hỏi MC về màu sắc, tồn kho, mã giảm giá...'
+                  : 'Post to Live Danmaku & ask MC about stock, colors, or vouchers...'
               }
             />
             <button type="submit" className="nm-btn-primary-sm">
-              {lang === 'vi' ? 'Gửi' : 'Send'}
+              {lang === 'vi' ? 'Gửi Live' : 'Send Live'}
             </button>
           </form>
         </div>
@@ -206,7 +236,7 @@ export function TikTokLiveStudio({
         <div className="nm-bag-head">
           <h4>{lang === 'vi' ? `Giỏ Hàng Vàng (${pinnedProducts.length} Deal)` : `Golden Bag (${pinnedProducts.length} Deals)`}</h4>
           <span className="nm-muted-xs">
-            {lang === 'vi' ? 'Bấm để MC đổi ngay sản phẩm 3D trên bàn Live' : 'Click to have MC present product live'}
+            {lang === 'vi' ? 'Bấm SKU để MC Bảo Trâm quay sang bệ & nâng trình chiếu 3D!' : 'Click any SKU for MC product-pickup choreography!'}
           </span>
         </div>
         <div className="nm-bag-list">
@@ -248,7 +278,7 @@ export function TikTokLiveStudio({
 }
 
 /* =========================================================================
-   2. FULL SELLER MODE WORKSPACE (KÊNH NGƯỜI BÁN ĐA GIAN HÀNG)
+   2. FULL SELLER MODE WORKSPACE (KÊNH NGƯỜI BÁN + FLASH SALE CAMPAIGN CREATOR)
    ========================================================================= */
 export function SellerCenterView({
   lang,
@@ -256,9 +286,12 @@ export function SellerCenterView({
   products,
   orders,
   disputes,
+  activeCampaigns,
   onRestockSku,
   onAdvanceOrderFulfillment,
   onPublishNewProduct,
+  onLaunchFlashSaleCampaign,
+  onWatchLiveBroadcast,
   onJumpToDisputes,
 }: {
   readonly lang: Lang;
@@ -266,6 +299,7 @@ export function SellerCenterView({
   readonly products: readonly MarketplaceProduct[];
   readonly orders: readonly OrderGroup[];
   readonly disputes: readonly DisputeCase[];
+  readonly activeCampaigns: readonly FlashSaleCampaignRecord[];
   readonly onRestockSku: (productId: string, addStock: number, addQuota: number) => void;
   readonly onAdvanceOrderFulfillment: (orderGroupId: string, subOrderId: string) => void;
   readonly onPublishNewProduct: (draft: {
@@ -277,6 +311,8 @@ export function SellerCenterView({
     stock: number;
     model3d: Model3DKind;
   }) => void;
+  readonly onLaunchFlashSaleCampaign: (draft: FlashSaleCampaignDraft) => void;
+  readonly onWatchLiveBroadcast: () => void;
   readonly onJumpToDisputes: () => void;
 }) {
   const [selectedShopId, setSelectedShopId] = useState(SHOPS[0].id);
@@ -286,8 +322,26 @@ export function SellerCenterView({
   const [newStock, setNewStock] = useState(50);
   const [newModel, setNewModel] = useState<Model3DKind>('headphones');
 
+  // v5.0 Seller Flash-Sale Campaign Creator form state
+  const [campSkuId, setCampSkuId] = useState(products[0]?.id ?? 'novapods-anc');
+  const [campDiscountPct, setCampDiscountPct] = useState(50);
+  const [campStockCap, setCampStockCap] = useState(35);
+  const [campDurationMin, setCampDurationMin] = useState(30);
+  const [campTitle, setCampTitle] = useState('');
+
   const shop = SHOPS.find((s) => s.id === selectedShopId) ?? SHOPS[0];
   const shopProducts = useMemo(() => products.filter((p) => p.shopId === shop.id), [products, shop.id]);
+  const selectedCampSku = useMemo(
+    () => products.find((p) => p.id === campSkuId) ?? products[0],
+    [products, campSkuId],
+  );
+  const previewBaseOrig = selectedCampSku
+    ? Math.max(selectedCampSku.originalPriceVnd, selectedCampSku.priceVnd)
+    : 0;
+  const previewFlashPrice = Math.max(
+    50_000,
+    Math.round(((previewBaseOrig * (100 - campDiscountPct)) / 100) / 1000) * 1000,
+  );
 
   const shopSubOrders = useMemo(
     () =>
@@ -321,10 +375,10 @@ export function SellerCenterView({
     <section className="nm-panel-stack">
       <div className="nm-seller-header nm-seller-mode-banner">
         <div>
-          <span className="nm-tag-emerald">CHẾ ĐỘ NGƯỜI BÁN (SELLER CENTER)</span>
+          <span className="nm-tag-emerald">CHẾ ĐỘ NGƯỜI BÁN (SELLER CENTER v5.0)</span>
           <h2>{shop.name}</h2>
           <p className="nm-muted-xs">
-            {shop.city} · ★ {shop.rating} · {lang === 'vi' ? 'Phản hồi' : 'Response'} {shop.responseRate}% ·{' '}
+            {shop.city} · <IconStar size={11} /> {shop.rating} · {lang === 'vi' ? 'Phản hồi' : 'Response'} {shop.responseRate}% ·{' '}
             {(shop.followers / 1000).toFixed(1)}K followers
           </p>
         </div>
@@ -355,9 +409,11 @@ export function SellerCenterView({
           <small className="nm-muted-xs">Chờ người mua xác nhận nhận hàng</small>
         </div>
         <div className="nm-kpi-card">
-          <span>{lang === 'vi' ? 'Đơn Hàng Cần Xử Lý' : 'Sub-Orders Queue'}</span>
-          <strong>{shopSubOrders.length}</strong>
-          <small className="nm-muted-xs">SLA Đóng Gói &lt; 2H</small>
+          <span>{lang === 'vi' ? 'Chiến Dịch Live Đang Chạy' : 'Live Flash Campaigns'}</span>
+          <strong style={{ color: '#EE4D2D' }}>{activeCampaigns.length}</strong>
+          <button type="button" className="nm-link-btn" style={{ textAlign: 'left', padding: 0 }} onClick={onWatchLiveBroadcast}>
+            {lang === 'vi' ? 'Xem trên sóng MC Live →' : 'Watch Live Broadcast →'}
+          </button>
         </div>
         <div className="nm-kpi-card">
           <span>{lang === 'vi' ? 'Khiếu Nại / Tranh Chấp Mở' : 'Open Disputes'}</span>
@@ -368,6 +424,135 @@ export function SellerCenterView({
             {lang === 'vi' ? 'Xử lý tranh chấp ngay →' : 'Resolve disputes →'}
           </button>
         </div>
+      </div>
+
+      {/* V5.0 FEATURE C: INTERACTIVE SELLER FLASH-SALE CAMPAIGN CREATOR */}
+      <div className="nm-table-card nm-campaign-creator-card" data-testid="seller-flash-campaign-creator">
+        <div className="nm-campaign-head">
+          <div>
+            <span className="nm-tag-live">
+              <IconBolt size={11} /> LIVE BROADCAST INJECTION
+            </span>
+            <h4>
+              {lang === 'vi'
+                ? 'Tạo Chiến Dịch Flash Sale Mới (Phát Sóng Trực Tiếp Tới MC Bảo Trâm)'
+                : 'Create Flash Sale Campaign (Push LIVE to Buyer Broadcast Stream)'}
+            </h4>
+          </div>
+          <button type="button" className="nm-btn-outline-sm" onClick={onWatchLiveBroadcast}>
+            {lang === 'vi' ? 'Mở Sóng Live Ngay' : 'Open Buyer Live Stream'}
+          </button>
+        </div>
+
+        <form
+          className="nm-campaign-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onLaunchFlashSaleCampaign({
+              productId: campSkuId,
+              discountPercent: campDiscountPct,
+              stockCap: campStockCap,
+              durationMinutes: campDurationMin,
+              campaignTitle: campTitle.trim() || undefined,
+            });
+            setCampTitle('');
+          }}
+        >
+          <div className="nm-field-group">
+            <label>{lang === 'vi' ? 'Chọn SKU chạy Flash Sale' : 'Target SKU'}</label>
+            <select
+              value={campSkuId}
+              onChange={(e) => setCampSkuId(e.target.value)}
+              className="nm-input"
+              data-testid="campaign-sku-select"
+            >
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.shortName[lang]} ({formatMoney(p.priceVnd, currency)})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="nm-field-group">
+            <label>
+              {lang === 'vi' ? `Mức giảm giá: -${campDiscountPct}%` : `Discount: -${campDiscountPct}%`}
+            </label>
+            <input
+              type="range"
+              min={10}
+              max={70}
+              step={5}
+              value={campDiscountPct}
+              onChange={(e) => setCampDiscountPct(Number(e.target.value))}
+            />
+            <span className="nm-muted-xs">
+              {lang === 'vi' ? 'Giá Live mới:' : 'Live Flash Price:'}{' '}
+              <strong style={{ color: '#EE4D2D' }}>{formatMoney(previewFlashPrice, currency)}</strong>
+            </span>
+          </div>
+
+          <div className="nm-field-group">
+            <label>{lang === 'vi' ? 'Giới hạn suất (Stock Cap)' : 'Stock Cap (Units)'}</label>
+            <input
+              type="number"
+              min={5}
+              max={200}
+              value={campStockCap}
+              onChange={(e) => setCampStockCap(Number(e.target.value))}
+              className="nm-input"
+            />
+          </div>
+
+          <div className="nm-field-group">
+            <label>{lang === 'vi' ? 'Thời lượng sóng' : 'Duration'}</label>
+            <select
+              value={campDurationMin}
+              onChange={(e) => setCampDurationMin(Number(e.target.value))}
+              className="nm-input"
+            >
+              <option value={1}>{lang === 'vi' ? '99 giây Blitz Drop' : '99s Blitz Drop'}</option>
+              <option value={15}>{lang === 'vi' ? '15 phút Flash' : '15 min Flash'}</option>
+              <option value={30}>{lang === 'vi' ? '30 phút Mega Live' : '30 min Mega Live'}</option>
+              <option value={60}>{lang === 'vi' ? '60 phút Giờ Vàng' : '60 min Prime'}</option>
+              <option value={120}>{lang === 'vi' ? '120 phút Đêm Săn Deal' : '120 min Marathon'}</option>
+            </select>
+          </div>
+
+          <div className="nm-field-group nm-campaign-title-col">
+            <label>{lang === 'vi' ? 'Tiêu đề chiến dịch (tùy chọn)' : 'Campaign Title (optional)'}</label>
+            <input
+              type="text"
+              value={campTitle}
+              onChange={(e) => setCampTitle(e.target.value)}
+              className="nm-input"
+              placeholder={lang === 'vi' ? 'VD: Sốc Giờ Vàng -50% Độc Quyền Live!' : 'e.g. Prime Hour -50% Live Drop!'}
+            />
+          </div>
+
+          <div className="nm-campaign-submit-wrap">
+            <button type="submit" className="nm-btn-live-buy" data-testid="launch-flash-campaign-btn">
+              <IconBolt size={13} />{' '}
+              {lang === 'vi' ? 'Phát Sóng Flash Sale Lên Live Ngay' : 'Launch LIVE Flash Campaign'}
+            </button>
+          </div>
+        </form>
+
+        {activeCampaigns.length > 0 && (
+          <div className="nm-campaign-list">
+            {activeCampaigns.map((c) => (
+              <div key={c.campaignId} className="nm-campaign-pill">
+                <span className="nm-tag-live">{c.campaignId}</span>
+                <strong>{c.title}</strong>
+                <span>
+                  {formatMoney(c.flashPriceVnd, currency)} (-{c.discountPercent}%) · {c.stockCap}{' '}
+                  {lang === 'vi' ? 'suất' : 'units'} · RowVersion v{c.rowVersion}
+                </span>
+                <span className="nm-tag-emerald">LIVE ON AIR</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 1. LIVE FULFILLMENT ORDER QUEUE FOR THIS SHOP */}
@@ -423,7 +608,9 @@ export function SellerCenterView({
                                 : 'Báo Giao Thành Công'}
                         </button>
                       ) : (
-                        <span className="nm-muted-xs">Đã giao xong ✓</span>
+                        <span className="nm-muted-xs">
+                          <IconCheck size={11} /> Đã giao xong
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -634,7 +821,13 @@ export function ConcurrencyLabView({
           <span>{lang === 'vi' ? 'Đơn Khớp Thành Công (200 OK)' : 'Accepted Orders (200 OK)'}</span>
           <strong className="nm-save-line">{sim.acceptedOrders} / {sim.quota}</strong>
           <small className="nm-tag-emerald">
-            {sim.zeroOversellVerified ? 'ZERO OVERSELL VERIFIED ✓' : 'VIOLATION'}
+            {sim.zeroOversellVerified ? (
+              <>
+                <IconCheck size={10} /> ZERO OVERSELL VERIFIED
+              </>
+            ) : (
+              'VIOLATION'
+            )}
           </small>
         </div>
         <div className="nm-kpi-card">

@@ -6,6 +6,7 @@ import {
 } from '../engine/accountAndDisputeEngine';
 import { formatMoney } from '../engine/marketplaceEngine';
 import type { AccountRole, Currency, Lang, UserAccount } from '../engine/types';
+import { IconClose } from './StudioIcons';
 
 interface AuthModalProps {
   readonly open: boolean;
@@ -96,7 +97,7 @@ export function AuthModal({
                   : 'Full Buyer Mode, Multi-Vendor Seller Mode & Escrow Arbitration')}
             </p>
           </div>
-          <button type="button" className="nm-icon-close" onClick={onClose}>✕</button>
+          <button type="button" className="nm-icon-close" onClick={onClose} aria-label="Close"><IconClose /></button>
         </div>
 
         <div className="nm-auth-body">

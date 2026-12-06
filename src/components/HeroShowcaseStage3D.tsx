@@ -10,7 +10,21 @@ import {
   STACK_CLUSTER_COLORS,
   type ConstellationNode,
 } from '../engines/constellationLayout';
+import {
+  BRIDGE_ACTIVITY_PHASES,
+  createBridgeDirectorState,
+  selectBridgePhase,
+  setBridgeAutoCycle,
+  setBridgeGuidedTour,
+  stepBridgeDirector,
+  type BridgeDirectorState,
+} from '../engines/hyperionActivityDirector';
+import { hyperionAudioFoley } from '../engines/hyperionAudioFoley';
 import type { AtelierTheme } from '../engines/themeTransition';
+import {
+  createLivingCommandBridgeActors,
+  type SatelliteHitPayload,
+} from '../graphics/livingCommandBridgeActors';
 
 export type HeroStageMode = 'monoliths' | 'galaxy' | 'api';
 
@@ -22,6 +36,10 @@ export interface HeroShowcaseStage3DProps {
   selectedBenchIdx: number;
   theme: AtelierTheme;
   lang: 'en' | 'vi';
+  bridgePhaseIndex?: 0 | 1 | 2 | 3;
+  bridgeAutoCycle?: boolean;
+  bridgeGuidedTour?: boolean;
+  onBridgePhaseChange?: (nextIndex: 0 | 1 | 2 | 3) => void;
   onSelectFeaturedIndex: (idx: number) => void;
   onSelectAnyWork: (workId: string) => void;
   onSelectBenchIdx: (idx: number) => void;
@@ -378,6 +396,10 @@ export function HeroShowcaseStage3D({
   selectedBenchIdx,
   theme,
   lang,
+  bridgePhaseIndex = 0,
+  bridgeAutoCycle = false,
+  bridgeGuidedTour = false,
+  onBridgePhaseChange,
   onSelectFeaturedIndex,
   onSelectAnyWork,
   onSelectBenchIdx,
@@ -386,8 +408,26 @@ export function HeroShowcaseStage3D({
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [webglFallback, setWebglFallback] = useState(false);
   const [hoveredStar, setHoveredStar] = useState<ConstellationNode | null>(null);
+  const [hoveredSatellite, setHoveredSatellite] = useState<SatelliteHitPayload | null>(null);
 
   const graph = useMemo(() => buildEcosystemConstellation(works), [works]);
+
+  const directorRef = useRef<BridgeDirectorState>(createBridgeDirectorState(bridgePhaseIndex));
+  const hoveredSatIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (directorRef.current.phaseIndex !== bridgePhaseIndex) {
+      directorRef.current = selectBridgePhase(directorRef.current, bridgePhaseIndex, false);
+    }
+  }, [bridgePhaseIndex]);
+
+  useEffect(() => {
+    directorRef.current = setBridgeAutoCycle(directorRef.current, bridgeAutoCycle);
+  }, [bridgeAutoCycle]);
+
+  useEffect(() => {
+    directorRef.current = setBridgeGuidedTour(directorRef.current, bridgeGuidedTour);
+  }, [bridgeGuidedTour]);
 
   const propsRef = useRef({
     featured,
@@ -395,6 +435,7 @@ export function HeroShowcaseStage3D({
     stageMode,
     selectedBenchIdx,
     theme,
+    onBridgePhaseChange,
     onSelectFeaturedIndex,
     onSelectAnyWork,
     onSelectBenchIdx,
@@ -405,6 +446,7 @@ export function HeroShowcaseStage3D({
     stageMode,
     selectedBenchIdx,
     theme,
+    onBridgePhaseChange,
     onSelectFeaturedIndex,
     onSelectAnyWork,
     onSelectBenchIdx,
@@ -1040,6 +1082,11 @@ export function HeroShowcaseStage3D({
       apiBarMeshes.push(mesh);
     });
 
+    // WAVE 19: Living 68-System Command Bridge (Architect Digital Twin, 68-App Helm,
+    // 6 Domain Satellites, Pulsing Shuttles, 5K RPS Surge Shield & 68/68 Verified Crown)
+    const livingBridge = createLivingCommandBridgeActors(isSwiftShader);
+    scene.add(livingBridge.root);
+
     // Dirty-guarded Resize Observer + Cached Canvas Rect (0 getBoundingClientRect spam on pointermove!)
     let lastCssW = 0;
     let lastCssH = 0;
@@ -1105,6 +1152,17 @@ export function HeroShowcaseStage3D({
       }
     };
 
+    const setSatelliteHoverDeduped = (sat: SatelliteHitPayload | null) => {
+      const nextId = sat ? sat.satelliteId : null;
+      if (nextId !== hoveredSatIdRef.current) {
+        hoveredSatIdRef.current = nextId;
+        setHoveredSatellite(sat);
+        if (sat) {
+          hyperionAudioFoley.playSatelliteInteract('hover', pointerX * 0.5);
+        }
+      }
+    };
+
     const setCursorDeduped = (cursor: string) => {
       if (cursor !== lastCursor && renderer) {
         lastCursor = cursor;
@@ -1154,6 +1212,7 @@ export function HeroShowcaseStage3D({
       pointerY = ((ev.clientY - cachedRect.top) / cachedRect.height - 0.5) * 2;
 
       if (propsRef.current.stageMode === 'galaxy') {
+        setSatelliteHoverDeduped(null);
         if (now - lastRaycastAt < 45) return;
         lastRaycastAt = now;
         getRaycastHit(ev.clientX, ev.clientY);
@@ -1166,8 +1225,23 @@ export function HeroShowcaseStage3D({
           setHoverDeduped(null);
           setCursorDeduped('grab');
         }
+      } else if (propsRef.current.stageMode === 'monoliths') {
+        setHoverDeduped(null);
+        if (now - lastRaycastAt < 45) return;
+        lastRaycastAt = now;
+        getRaycastHit(ev.clientX, ev.clientY);
+        const satHits = raycaster.intersectObjects(livingBridge.satelliteHitTargets, false);
+        if (satHits.length > 0) {
+          const satPayload = satHits[0].object.userData?.satellite as SatelliteHitPayload | undefined;
+          setSatelliteHoverDeduped(satPayload ?? null);
+          setCursorDeduped('pointer');
+        } else {
+          setSatelliteHoverDeduped(null);
+          setCursorDeduped('pointer');
+        }
       } else {
         setHoverDeduped(null);
+        setSatelliteHoverDeduped(null);
         setCursorDeduped('pointer');
       }
     };
@@ -1201,6 +1275,17 @@ export function HeroShowcaseStage3D({
           }
         }
         return;
+      }
+
+      // Living Command Bridge mode: clicking an orbiting domain satellite chimes & inspects its domain flagship!
+      const satHits = raycaster.intersectObjects(livingBridge.satelliteHitTargets, false);
+      if (satHits.length > 0) {
+        const satPayload = satHits[0].object.userData?.satellite as SatelliteHitPayload | undefined;
+        if (satPayload) {
+          hyperionAudioFoley.playSatelliteInteract('click', pointerX * 0.5);
+          propsRef.current.onSelectAnyWork(satPayload.workId);
+          return;
+        }
       }
 
       // Monoliths mode: clicking left/right wing rotates carousel; clicking center inspects!
@@ -1242,9 +1327,12 @@ export function HeroShowcaseStage3D({
     let rollingFps = 60;
     const dprSteps = [1.5, 1.25, 1.0, 0.85];
 
-    const targetCamPos = new THREE.Vector3(0, 1.08, 5.65);
-    const targetLookAt = new THREE.Vector3(0, 0.14, 0.12);
-    const currentLookAt = new THREE.Vector3(0, 0.14, 0.12);
+    const initPose = BRIDGE_ACTIVITY_PHASES[directorRef.current.phaseIndex].cameraPose;
+    const targetCamPos = new THREE.Vector3(...initPose.pos);
+    const targetLookAt = new THREE.Vector3(...initPose.lookAt);
+    const currentLookAt = new THREE.Vector3(...initPose.lookAt);
+    camera.position.copy(targetCamPos);
+    camera.lookAt(currentLookAt);
 
     const publishMetrics = (isDisposed: boolean) => {
       if (!renderer) return;
@@ -1394,15 +1482,52 @@ export function HeroShowcaseStage3D({
         slots[i].mat.uniforms.uIsPaper.value = paperFloat;
       }
 
-      // Smooth exponential camera presets + pointer/drag orbit across all 3 modes on ONE persistent <canvas>
+      // Step Wave 19 Living 68-System Command Bridge Director (clamped dt, exponential damping)
+      const stepped = stepBridgeDirector(directorRef.current, dt, isReduced);
+      directorRef.current = stepped.state;
+      if (stepped.phaseChanged) {
+        hyperionAudioFoley.playPhaseTransition(directorRef.current.phaseIndex);
+        propsRef.current.onBridgePhaseChange?.(directorRef.current.phaseIndex);
+      }
+
+      // Smooth exponential camera presets + Guided Tour + pointer/drag orbit on ONE persistent <canvas>
       const effX = pointerX + dragYaw;
       const effY = pointerY + dragPitch;
+      const narrowPullback = camera.aspect < 1.65 ? (1.65 - camera.aspect) * 1.9 : 0;
+
       if (curMode === 'monoliths') {
-        targetCamPos.set(effX * 0.48, 0.82 - effY * 0.24, 5.52);
-        targetLookAt.set(0, 0.11, 0.14);
+        const activePhase = BRIDGE_ACTIVITY_PHASES[directorRef.current.phaseIndex];
+        if (directorRef.current.guidedTour && !isDragging) {
+          const tp = activePhase.tourPose;
+          const glideX = isReduced ? 0 : Math.sin(elapsedTime * tp.orbitFreq) * tp.orbitAmpX;
+          const glideY = isReduced ? 0 : Math.cos(elapsedTime * tp.orbitFreq * 0.72) * tp.orbitAmpY;
+          targetCamPos.set(
+            tp.pos[0] + glideX + effX * 0.34,
+            tp.pos[1] + glideY - effY * 0.16,
+            tp.pos[2] + narrowPullback
+          );
+          targetLookAt.set(tp.lookAt[0], tp.lookAt[1], tp.lookAt[2]);
+        } else {
+          const cp = activePhase.cameraPose;
+          targetCamPos.set(
+            cp.pos[0] + effX * 0.48,
+            cp.pos[1] - effY * 0.22,
+            cp.pos[2] + narrowPullback
+          );
+          targetLookAt.set(cp.lookAt[0], cp.lookAt[1], cp.lookAt[2]);
+        }
         monolithGroup.visible = true;
         orbitalRig.visible = true;
         apiGroup.visible = false;
+        livingBridge.root.visible = true;
+        livingBridge.update(
+          directorRef.current,
+          elapsedTime,
+          dt,
+          isPaper,
+          isReduced,
+          hoveredSatIdRef.current
+        );
       } else if (curMode === 'galaxy') {
         const orbitAngle = elapsedTime * 0.14 + effX * 0.85;
         targetCamPos.set(Math.sin(orbitAngle) * 11.4, 3.85 - effY * 1.1, Math.cos(orbitAngle) * 11.4);
@@ -1410,12 +1535,14 @@ export function HeroShowcaseStage3D({
         monolithGroup.visible = true;
         orbitalRig.visible = true;
         apiGroup.visible = false;
+        livingBridge.root.visible = false;
       } else {
-        targetCamPos.set(effX * 0.8, 2.35 - effY * 0.3, 6.95);
+        targetCamPos.set(effX * 0.8, 2.35 - effY * 0.3, 6.95 + narrowPullback * 0.6);
         targetLookAt.set(0, -0.15, 0.6);
         monolithGroup.visible = true;
         orbitalRig.visible = true;
         apiGroup.visible = true;
+        livingBridge.root.visible = false;
         for (let i = 0; i < apiBarMeshes.length; i += 1) {
           const mat = apiBarMeshes[i].material as THREE.MeshStandardMaterial;
           mat.emissiveIntensity = i === curBench ? 1.35 : 0.42;
@@ -1472,6 +1599,7 @@ export function HeroShowcaseStage3D({
 
     const syncLoop = () => {
       if (disposed) return;
+      hyperionAudioFoley.setSystemSilenced(document.hidden || isModalPaused);
       if (shouldRun()) {
         if (!rafId && !timeoutId) {
           lastNow = performance.now();
@@ -1488,6 +1616,8 @@ export function HeroShowcaseStage3D({
         }
       }
     };
+
+    hyperionAudioFoley.setSystemSilenced(document.hidden || isModalPaused);
 
     const onVis = () => syncLoop();
     const onPauseBgWebgl = (ev: Event) => {
@@ -1541,6 +1671,10 @@ export function HeroShowcaseStage3D({
       renderer?.domElement.removeEventListener('pointermove', onPointerMove);
       renderer?.domElement.removeEventListener('click', onPointerClick);
 
+      hyperionAudioFoley.setSystemSilenced(true);
+      scene.remove(livingBridge.root);
+      livingBridge.dispose();
+
       const seenGeoms = new Set<THREE.BufferGeometry>();
       const seenMats = new Set<THREE.Material>();
       scene.traverse((obj) => {
@@ -1584,22 +1718,48 @@ export function HeroShowcaseStage3D({
     );
   }
 
+  const activeBridgePhase = BRIDGE_ACTIVITY_PHASES[bridgePhaseIndex] ?? BRIDGE_ACTIVITY_PHASES[0];
+
   return (
     <div className="relative w-full h-full">
       <div ref={hostRef} className="w-full h-full" />
 
       {/* Minimal Solid HUD Telemetry Pill (Unified Rule 14 readout lives in Hero header — zero dual-pill drift!) */}
       <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-1.5 font-mono-tech text-[10px]">
-        <span className="px-2.5 py-1 rounded-full bg-[#090b10]/90 border border-white/15 text-[#f5f4f0] font-semibold">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#090b10]/92 border border-white/15 text-[#f5f4f0] font-semibold">
+          <span
+            style={{ backgroundColor: stageMode === 'monoliths' ? activeBridgePhase.accentHex : '#22c55e' }}
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+          />
           {stageMode === 'monoliths'
-            ? 'WEBGL2 · OBSIDIAN OBSERVATORY'
+            ? `WEBGL2 · COMMAND BRIDGE · ${activeBridgePhase.code}`
             : stageMode === 'galaxy'
-            ? 'WEBGL2 · 67-STAR ORRERY'
+            ? 'WEBGL2 · 68-STAR ORRERY'
             : 'WEBGL2 · API LATENCY PROOF'}
         </span>
       </div>
 
-      {/* Hovered Star Callout in 67-Star Galaxy Mode */}
+      {/* Hovered Domain Satellite Callout in Living Command Bridge Mode */}
+      {stageMode === 'monoliths' && hoveredSatellite && (
+        <div
+          data-testid="bridge-satellite-tooltip"
+          className="absolute bottom-3 left-3 pointer-events-none px-3 py-1.5 rounded-xl bg-[#090b10]/94 border border-white/20 font-mono-tech text-[10.5px] text-white max-w-[260px]"
+        >
+          <div className="flex items-center gap-1.5 font-bold truncate">
+            <span
+              style={{ backgroundColor: hoveredSatellite.colorHex }}
+              className="w-2 h-2 rounded-full shrink-0"
+            />
+            <span>{lang === 'vi' ? hoveredSatellite.labelVi : hoveredSatellite.labelEn}</span>
+            <span className="text-[#94a3b8] font-normal">({hoveredSatellite.systemsCount})</span>
+          </div>
+          <div className="text-[10px] text-[#94a3b8] truncate">
+            {hoveredSatellite.metric} · {lang === 'vi' ? 'Nhấn để mở Live' : 'Click to inspect'}
+          </div>
+        </div>
+      )}
+
+      {/* Hovered Star Callout in 68-Star Galaxy Mode */}
       {stageMode === 'galaxy' && hoveredStar && (
         <div className="absolute bottom-3 left-3 pointer-events-none px-3 py-1.5 rounded-xl bg-[#090b10]/92 border border-white/20 font-mono-tech text-[10.5px] text-white max-w-[280px]">
           <div className="font-bold truncate">{hoveredStar.title}</div>
