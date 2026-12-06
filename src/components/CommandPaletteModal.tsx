@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ECOSYSTEM_MANIFEST } from '../data/atelierContent';
 import { PRO_TOOLS_CATALOG, TOOLS_BASE_URL } from '../data/proToolsCatalog';
 import { tactileAudio } from '../engines/tactileAudio';
 
@@ -86,6 +87,7 @@ export function CommandPaletteModal({
   lang,
 }: CommandPaletteModalProps) {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [scope, setScope] = useState<CommandCategory>('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -115,7 +117,7 @@ export function CommandPaletteModal({
       return it.category !== 'apps' && it.category !== 'tools' && it.group !== 'LIVE APPS' && !it.group.startsWith('PRO TOOL');
     });
 
-    const q = query.trim();
+    const q = deferredQuery.trim();
     if (!q) return scoped;
 
     return scoped
@@ -123,7 +125,7 @@ export function CommandPaletteModal({
       .filter((entry) => entry.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((entry) => entry.item);
-  }, [allItems, query, scope]);
+  }, [allItems, deferredQuery, scope]);
 
   useEffect(() => {
     if (open) {
@@ -169,8 +171,8 @@ export function CommandPaletteModal({
 
   const tabs: Array<{ id: CommandCategory; label: string }> = [
     { id: 'all', label: lang === 'vi' ? `Tất Cả (${counts.all})` : `All (${counts.all})` },
-    { id: 'apps', label: lang === 'vi' ? `67 Web Live (${counts.apps})` : `Live Apps (${counts.apps})` },
-    { id: 'tools', label: lang === 'vi' ? `36 Pro Tools (${counts.tools})` : `Pro Tools (${counts.tools})` },
+    { id: 'apps', label: lang === 'vi' ? `${ECOSYSTEM_MANIFEST.totalLiveWorks} Web Live (${counts.apps})` : `Live Apps (${counts.apps})` },
+    { id: 'tools', label: lang === 'vi' ? `${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools (${counts.tools})` : `Pro Tools (${counts.tools})` },
     { id: 'actions', label: lang === 'vi' ? `Lệnh & CV (${counts.actions})` : `Actions & CV (${counts.actions})` },
   ];
 
@@ -201,8 +203,8 @@ export function CommandPaletteModal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               lang === 'vi'
-                ? 'Tìm mờ 67 Web Live + 36 Pro Tools (nvl72, spiffe, robotics, wind, pkce, mermaid, cv)...'
-                : 'Fuzzy search 67 Live Apps + 36 Pro Tools (nvl72, spiffe, robotics, wind, pkce, mermaid, cv)...'
+                ? `Tìm mờ ${ECOSYSTEM_MANIFEST.totalLiveWorks} Web Live + ${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools (chaos, slo, nvl72, spiffe, pkce, cv)...`
+                : `Fuzzy search ${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps + ${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools (chaos, slo, nvl72, spiffe, pkce, cv)...`
             }
             className="w-full bg-transparent text-sm text-[var(--fg-primary)] placeholder:text-[var(--fg-muted)] focus:outline-none font-mono-tech"
           />
@@ -298,8 +300,10 @@ export function CommandPaletteModal({
 
         {/* Footer Keyboard Legend */}
         <div className="px-4 py-2.5 hairline-t bg-[var(--bg-elevated)] flex items-center justify-between font-mono-tech text-[10px] text-[var(--fg-muted)]">
-          <span>UP / DOWN TO NAVIGATE · ENTER TO EXECUTE · 67 APPS + 36 TOOLS</span>
-          <span>TRUONG VAN TINH // LIVING PORTFOLIO OS v18.0</span>
+          <span>
+            UP / DOWN TO NAVIGATE · ENTER TO EXECUTE · {ECOSYSTEM_MANIFEST.totalLiveWorks} APPS + {ECOSYSTEM_MANIFEST.proToolsCount} TOOLS
+          </span>
+          <span>TRUONG VAN TINH // LIVING PORTFOLIO OS {ECOSYSTEM_MANIFEST.osVersion}</span>
         </div>
       </div>
     </div>

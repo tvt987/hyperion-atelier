@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 import type { FlagshipWorkItem } from '../data/atelierContent';
 import { computeGaussianDockLift, computeGaussianDockScale } from '../engines/mathUtils';
 import { tactileAudio } from '../engines/tactileAudio';
@@ -8,6 +8,7 @@ interface FlagshipDockProps {
   onScrollToSection: (id: string) => void;
   onOpenCommandPalette: () => void;
   onOpenAskAi: () => void;
+  onOpenWarRoom?: () => void;
 }
 
 const MONOGRAMS: Record<string, string> = {
@@ -21,7 +22,7 @@ const MONOGRAMS: Record<string, string> = {
   'helios-quant-terminal': 'HQ',
   'chronos-horology': 'CH',
   aegispulse: 'AP',
-  'tvt-tools': '36T',
+  'tvt-tools': '38T',
   'verdict-graph': 'VG',
   'nexus-lake': 'NL',
   'maison-vera': 'MV',
@@ -41,17 +42,20 @@ interface DockEntry {
   onClick?: () => void;
 }
 
-export function FlagshipDock({
+export const FlagshipDock = memo(function FlagshipDock({
   works,
   onScrollToSection,
   onOpenCommandPalette,
   onOpenAskAi,
+  onOpenWarRoom,
 }: FlagshipDockProps) {
   const itemRefs = useRef<Array<HTMLElement | null>>([]);
+  const centersRef = useRef<number[]>([]);
+  const lastMoveRef = useRef<number>(0);
   const [mouseX, setMouseX] = useState<number | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const flagshipEntries: DockEntry[] = works.slice(0, 10).map((w) => ({
+  const flagshipEntries: DockEntry[] = works.slice(0, 9).map((w) => ({
     id: w.id,
     monogram: MONOGRAMS[w.id] ?? w.index,
     tooltip: `${w.title} ${w.version} ↗`,
@@ -59,6 +63,19 @@ export function FlagshipDock({
   }));
 
   const utilityEntries: DockEntry[] = [
+    ...(onOpenWarRoom
+      ? [
+          {
+            id: 'dock-war-room',
+            monogram: 'WAR',
+            tooltip: '4-Domain Crisis War-Room',
+            onClick: () => {
+              tactileAudio.playLatch();
+              onOpenWarRoom();
+            },
+          },
+        ]
+      : []),
     {
       id: 'dock-ai',
       monogram: 'AI',
@@ -94,13 +111,19 @@ export function FlagshipDock({
 
   const allEntries = [...flagshipEntries, ...utilityEntries];
 
+  const cacheCenters = useCallback(() => {
+    centersRef.current = itemRefs.current.map((el) => {
+      if (!el) return -9999;
+      const r = el.getBoundingClientRect();
+      return r.left + r.width * 0.5;
+    });
+  }, []);
+
   const getScaleAndLift = useCallback(
     (index: number) => {
       if (mouseX === null) return { scale: 1, lift: 0 };
-      const el = itemRefs.current[index];
-      if (!el) return { scale: 1, lift: 0 };
-      const rect = el.getBoundingClientRect();
-      const centerX = rect.left + rect.width * 0.5;
+      const centerX = centersRef.current[index];
+      if (centerX === undefined || centerX < -1000) return { scale: 1, lift: 0 };
       const dist = Math.abs(mouseX - centerX);
       const scale = computeGaussianDockScale(dist, 1.38, 68);
       const lift = computeGaussianDockLift(scale, 1.38, 8);
@@ -129,7 +152,7 @@ export function FlagshipDock({
     };
 
     const commonClasses =
-      'relative w-10 h-10 rounded-xl border border-[var(--hairline-strong)] font-mono-tech text-[11px] font-bold tracking-tight flex items-center justify-center shadow-[0_1px_2px_rgba(17,19,24,0.06)] transition-[transform,background-color,color,border-color] duration-150 ease-out cursor-pointer select-none';
+      'relative w-9 h-9 rounded-xl border border-[var(--hairline-strong)] font-mono-tech text-[10.5px] font-bold tracking-tight flex items-center justify-center shadow-[0_1px_2px_rgba(17,19,24,0.06)] transition-[transform,background-color,color,border-color] duration-150 ease-out cursor-pointer select-none';
 
     const tooltipEl = (
       <span
@@ -196,18 +219,25 @@ export function FlagshipDock({
     <nav
       aria-label="Quick Launch Dock"
       data-testid="flagship-dock"
-      onPointerMove={(ev) => setMouseX(ev.clientX)}
+      onPointerEnter={cacheCenters}
+      onPointerMove={(ev) => {
+        const now = performance.now();
+        if (now - lastMoveRef.current < 32) return;
+        lastMoveRef.current = now;
+        if (centersRef.current.length === 0) cacheCenters();
+        setMouseX(ev.clientX);
+      }}
       onPointerLeave={() => {
         setMouseX(null);
         setHoveredId(null);
       }}
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 hidden md:flex items-end gap-2 px-3 py-2 rounded-2xl liquid-glass"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 hidden md:flex items-end gap-1.5 px-2.5 py-1.5 rounded-2xl liquid-glass"
     >
       {flagshipEntries.map((entry, idx) => renderTile(entry, idx))}
 
       <span
         aria-hidden="true"
-        className="w-px h-6 mx-0.5 self-center bg-[var(--hairline-strong)]"
+        className="w-px h-5 mx-0.5 self-center bg-[var(--hairline-strong)]"
       />
 
       {utilityEntries.map((entry, idx) =>
@@ -218,4 +248,4 @@ export function FlagshipDock({
       <span className="hidden">{allEntries.length}</span>
     </nav>
   );
-}
+});

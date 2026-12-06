@@ -255,7 +255,7 @@ export function WebGLMonolithCanvas({
 
       const drawFallbackFrame = (dtSec: number) => {
         if (disposed || !ctx) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const w = Math.max(1, container.clientWidth);
         const h = Math.max(1, container.clientHeight);
         if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -306,7 +306,7 @@ export function WebGLMonolithCanvas({
 
         fbFpsFrames += 1;
         if (now - fbFpsClock >= 500) {
-          const measured = Math.min(144, Math.max(1, Math.round((fbFpsFrames * 1000) / (now - fbFpsClock))));
+          const measured = Math.min(60, Math.max(1, Math.round((fbFpsFrames * 1000) / (now - fbFpsClock))));
           const ms = (1000 / measured).toFixed(1);
           if (fpsPillRef.current) fpsPillRef.current.textContent = `${measured} FPS · ${ms}ms`;
           onFpsSampleRef.current?.(measured);
@@ -363,8 +363,21 @@ export function WebGLMonolithCanvas({
       };
     }
 
-    // Studio Renderer Configuration
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Studio Renderer Configuration (Hardware Adaptive DPR <= 1.5, Integrated GPU <= 1.25)
+    let isSwiftShader = false;
+    let isIntegratedGpu = false;
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+      isSwiftShader = /swiftshader|llvmpipe|software|angle.+basic/i.test(rStr);
+      isIntegratedGpu = /intel|iris|uhd|hd graphics|radeon\(tm\) graphics|vega|apple m1|adreno|mali/i.test(rStr);
+    } catch {
+      isSwiftShader = false;
+    }
+    const maxDpr = isSwiftShader ? 1.0 : isIntegratedGpu ? 1.25 : 1.5;
+    let currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
@@ -386,8 +399,8 @@ export function WebGLMonolithCanvas({
     scene.environment = envTarget.texture;
     roomEnv.dispose();
 
-    // Precision 3-Point Architectural Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+    // Precision Directional + Hemisphere Architectural Lighting (0 dynamic PointLights!)
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
     scene.add(ambientLight);
 
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
@@ -398,12 +411,11 @@ export function WebGLMonolithCanvas({
     coolRimLight.position.set(-5.2, 3.6, 3.8);
     scene.add(coolRimLight);
 
-    const accentRimLight = new THREE.PointLight(new THREE.Color(accentHexRef.current), 18, 16, 1.5);
+    const accentRimLight = new THREE.DirectionalLight(new THREE.Color(accentHexRef.current), 1.45);
     accentRimLight.position.set(-3.2, -2.1, -2.4);
     scene.add(accentRimLight);
 
-    const topAccentLight = new THREE.PointLight(new THREE.Color(accentHexRef.current), 11, 14, 1.6);
-    topAccentLight.position.set(2.8, 3.4, -2.0);
+    const topAccentLight = new THREE.HemisphereLight(new THREE.Color(accentHexRef.current), 0x0f172a, 0.65);
     scene.add(topAccentLight);
 
     const dotTexture = createCrispDotTexture();
@@ -439,21 +451,13 @@ export function WebGLMonolithCanvas({
 
     const crystalGeo = trackGeo(createFacetedPrismGeometry());
     const crystalMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: new THREE.Color('#131c2e'),
-        attenuationColor: new THREE.Color(accentHexRef.current),
-        attenuationDistance: 1.85,
-        metalness: 0.24,
-        roughness: 0.06,
-        transmission: 0.56,
-        ior: 1.86,
-        thickness: 1.4,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        iridescence: 0.82,
-        iridescenceIOR: 1.52,
-        iridescenceThicknessRange: [160, 520],
-        envMapIntensity: 1.75,
+        emissive: new THREE.Color(accentHexRef.current),
+        emissiveIntensity: 0.18,
+        metalness: 0.78,
+        roughness: 0.10,
+        envMapIntensity: 1.85,
         flatShading: true,
         transparent: true,
         opacity: 0.92,
@@ -476,13 +480,12 @@ export function WebGLMonolithCanvas({
     // Inner glowing faceted jewel core
     const innerCoreGeo = trackGeo(new THREE.OctahedronGeometry(0.42, 0));
     const innerCoreMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: new THREE.Color(accentHexRef.current),
         emissive: new THREE.Color(accentHexRef.current),
         emissiveIntensity: 1.25,
         metalness: 0.65,
-        roughness: 0.12,
-        clearcoat: 1.0,
+        roughness: 0.14,
         flatShading: true,
       })
     );
@@ -761,14 +764,10 @@ export function WebGLMonolithCanvas({
     const cubeCount = gridN * gridN * gridN;
     const microCubeGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.26, 0.26));
     const microCubeMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: new THREE.Color('#ffffff'),
-        metalness: 0.86,
+        metalness: 0.88,
         roughness: 0.16,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
-        iridescence: 0.65,
-        iridescenceIOR: 1.45,
         envMapIntensity: 1.9,
       })
     );
@@ -950,7 +949,7 @@ export function WebGLMonolithCanvas({
       accentColor.set(accentHexRef.current);
       accentRimLight.color.copy(accentColor);
       topAccentLight.color.copy(accentColor);
-      crystalMat.attenuationColor.copy(accentColor);
+      crystalMat.emissive.copy(accentColor);
       innerCoreMat.color.copy(accentColor);
       innerCoreMat.emissive.copy(accentColor);
       accentMetalMat.color.copy(accentColor);
@@ -969,8 +968,7 @@ export function WebGLMonolithCanvas({
         if (isPaper) {
           renderer.toneMappingExposure = 1.04;
           crystalMat.color.set('#bccce2');
-          crystalMat.transmission = 0.52;
-          crystalMat.metalness = 0.24;
+          crystalMat.metalness = 0.68;
           crystalMat.opacity = 0.94;
           crystalEdgesMat.color.set('#0f172a');
           crystalEdgesMat.opacity = 0.44;
@@ -997,8 +995,7 @@ export function WebGLMonolithCanvas({
         } else {
           renderer.toneMappingExposure = 1.16;
           crystalMat.color.set('#131c2e');
-          crystalMat.transmission = 0.58;
-          crystalMat.metalness = 0.24;
+          crystalMat.metalness = 0.78;
           crystalMat.opacity = 0.94;
           crystalEdgesMat.color.set('#e2e8f0');
           crystalEdgesMat.opacity = 0.52;
@@ -1028,12 +1025,11 @@ export function WebGLMonolithCanvas({
         fresnelMat.needsUpdate = true;
       }
 
-      // Live Iridescence Slider
+      // Live Sheen / Specular Slider
       const iridNorm = Math.min(1.0, irid * 0.58);
-      crystalMat.iridescence = iridNorm;
+      crystalMat.roughness = Math.max(0.05, 0.18 - iridNorm * 0.10);
       crystalMat.envMapIntensity = 1.25 + irid * 0.62;
-      crystalMat.iridescenceThicknessRange = [120 + irid * 45, 360 + irid * 180];
-      microCubeMat.iridescence = iridNorm;
+      microCubeMat.roughness = Math.max(0.06, 0.20 - iridNorm * 0.10);
       microCubeMat.envMapIntensity = 1.35 + irid * 0.62;
 
       // Smooth Exponential Camera Position Lerp across Presets & Parallax (120Hz-safe)
@@ -1172,23 +1168,43 @@ export function WebGLMonolithCanvas({
       renderer.render(scene, camera);
     };
 
-    const shouldRunLoop = () => !disposed && !document.hidden && isInView && !isReducedMotion;
+    let isModalPaused = Boolean(
+      (window as Window & { __TVT_BG_WEBGL_PAUSED__?: boolean }).__TVT_BG_WEBGL_PAUSED__
+    );
+    let slowFrames = 0;
+    const dprSteps = [1.5, 1.25, 1.0, 0.85];
+
+    const shouldRunLoop = () =>
+      !disposed && !document.hidden && isInView && !isReducedMotion && !isModalPaused;
 
     const animate = (now: number) => {
       if (!shouldRunLoop() || !renderer) {
         rafId = 0;
         return;
       }
-      const rawDt = (now - lastFrameTime) / 1000;
+      const rawDtMs = now - lastFrameTime;
+      const rawDt = rawDtMs / 1000;
       const dt = Math.min(0.05, Math.max(0.001, rawDt));
       lastFrameTime = now;
+
+      if (!isSwiftShader && rawDtMs > 24 && currentDpr > 0.85) {
+        slowFrames += 1;
+        if (slowFrames >= 6) {
+          const nextStep = dprSteps.find((s) => s < currentDpr - 0.02) ?? 0.85;
+          currentDpr = nextStep;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
+          slowFrames = 0;
+        }
+      } else {
+        slowFrames = Math.max(0, slowFrames - 1);
+      }
 
       renderSingleFrame(dt);
 
       fpsFrames += 1;
       if (now - fpsClock >= 500) {
         const measured = Math.min(
-          144,
+          60,
           Math.max(24, Math.round((fpsFrames * 1000) / (now - fpsClock)))
         );
         const frameMs = (1000 / measured).toFixed(1);
@@ -1226,6 +1242,10 @@ export function WebGLMonolithCanvas({
     };
 
     const onVisibilityChange = () => syncLoopState();
+    const onPauseBgWebgl = (ev: Event) => {
+      isModalPaused = Boolean((ev as CustomEvent<{ paused?: boolean }>).detail?.paused);
+      syncLoopState();
+    };
     const onReducedMotionChange = (ev: MediaQueryListEvent) => {
       isReducedMotion = ev.matches;
       syncLoopState();
@@ -1239,6 +1259,7 @@ export function WebGLMonolithCanvas({
     );
     io.observe(container);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('tvt:pause-bg-webgl', onPauseBgWebgl);
     reducedMotionMq.addEventListener('change', onReducedMotionChange);
     syncLoopState();
 
@@ -1248,6 +1269,7 @@ export function WebGLMonolithCanvas({
       io.disconnect();
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('tvt:pause-bg-webgl', onPauseBgWebgl);
       reducedMotionMq.removeEventListener('change', onReducedMotionChange);
       container.removeEventListener('pointerdown', onPointerDown);
       container.removeEventListener('pointermove', onPointerMove);

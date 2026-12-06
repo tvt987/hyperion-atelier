@@ -27,12 +27,15 @@ export default defineConfig({
             if (n.includes('/three/') || n.includes('/src/components/HeroShowcaseStage3D')) {
               return 'three';
             }
-            if (n.includes('/gsap/')) {
-              return 'data';
-            }
           }
           if (n.includes('/src/components/HeroShowcaseStage3D')) {
             return 'three';
+          }
+          if (
+            n.includes('/src/components/GlobalCrisisWarRoomDrawer') ||
+            n.includes('/src/engines/federatedCascadeKernel')
+          ) {
+            return 'crisis-war-room';
           }
           if (
             n.includes('/src/data/atelierContent') ||

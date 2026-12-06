@@ -110,25 +110,29 @@ describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness
     expect(card).toContain('flagship-card-slot');
   });
 
-  it('indexes all 67 live web apps + all 36 Free Pro Tools v7.0 in Cmd+K Command Palette with fuzzy search', () => {
-    expect(PRO_TOOLS_CATALOG).toHaveLength(36);
+  it('indexes all 67 live web apps + all 38 Free Pro Tools v9.0 in Cmd+K Command Palette with fuzzy search', () => {
+    expect(PRO_TOOLS_CATALOG).toHaveLength(38);
     const uniqueSlugs = new Set(PRO_TOOLS_CATALOG.map((t) => t.slug));
-    expect(uniqueSlugs.size).toBe(36);
-    expect(PRO_TOOLS_CATALOG.filter((t) => t.group === 'ENGINEERING')).toHaveLength(20);
+    expect(uniqueSlugs.size).toBe(38);
+    expect(PRO_TOOLS_CATALOG.filter((t) => t.group === 'ENGINEERING')).toHaveLength(22);
     expect(PRO_TOOLS_CATALOG.filter((t) => t.group === 'BUSINESS')).toHaveLength(16);
     expect(TOOLS_BASE_URL).toBe('https://tvt987.github.io/tvt-tools/');
 
     const toolItems = buildProToolCommandItems('en');
-    expect(toolItems).toHaveLength(36);
+    expect(toolItems).toHaveLength(38);
     expect(toolItems.every((it) => it.hint.startsWith('#/'))).toBe(true);
 
-    // 1 root app (Hyperion Atelier v18.0) + 66 showcase cards = 67 live web apps
+    // 1 root app (Hyperion Atelier v20.0) + 66 showcase cards = 67 live web apps
     expect(1 + FLAGSHIP_WORKS.length).toBe(67);
 
     const pkceItem = toolItems.find((t) => t.id === 'tool-jwt-oauth-pkce-lab');
     expect(pkceItem).toBeDefined();
     expect(scoreFuzzyCommand(pkceItem!, 'pkce')).toBeGreaterThan(70);
     expect(scoreFuzzyCommand(pkceItem!, 'oauth2 jwks')).toBeGreaterThan(60);
+
+    const chaosItem = toolItems.find((t) => t.id === 'tool-chaos-slo-lab');
+    expect(chaosItem).toBeDefined();
+    expect(scoreFuzzyCommand(chaosItem!, 'chaos hdr slo')).toBeGreaterThan(60);
     expect(scoreFuzzyCommand(pkceItem!, 'zzzzzz999')).toBe(0);
   });
 
@@ -160,13 +164,13 @@ describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness
     );
 
     expect(systemsTests).toBe(10331);
-    expect(toolsTests).toBe(408);
-    expect(studioTests).toBe(108);
+    expect(toolsTests).toBe(465);
+    expect(studioTests).toBe(114);
     expect(systemsTests + toolsTests + studioTests).toBe(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests);
-    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10847);
-    expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(58);
-    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10905);
-    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(11075);
+    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10910);
+    expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(62);
+    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10972);
+    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(11142);
   });
 
   it('maintains Strict OWASP CSP (frame-src tvt987.github.io, zero unsafe-eval, object-src none) and zero SAST findings', () => {

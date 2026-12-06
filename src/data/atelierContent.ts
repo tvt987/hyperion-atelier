@@ -1,3 +1,5 @@
+import { PRO_TOOLS_CATALOG, PRO_TOOLS_VERSION } from './proToolsCatalog';
+
 export type WorkCategory = 'all' | 'commerce' | 'enterprise' | 'design' | 'ai' | 'systems';
 
 export interface FlagshipWorkItem {
@@ -21,14 +23,14 @@ export const FLAGSHIP_WORKS: FlagshipWorkItem[] = [
     id: 'tvt-studio',
     index: '01',
     title: 'TVT Studio',
-    version: 'v17.0 · Supabase RLS',
+    version: 'v18.0 · Supabase RLS',
     category: 'commerce',
-    taglineEn: '64 Full-Stack Systems Storefront (67/67 60 FPS Smooth · 58 Three.js 3D · 49 Standalone + 15 Monorepo) + 36 Pro Tools v8.0, Scope-to-Architecture Configurator + A4 Proposal Export, 3-System Comparator & Live Preview',
-    taglineVi: 'Kho 64 Hệ Thống Full-Stack (67/67 60 FPS Mượt · 58 Web 3D · 49 Repo + 15 Monorepo) + 36 Pro Tools v8.0, Cấu Hình Kiến Trúc & Xuất Đề Xuất A4, So Sánh 3 Hệ Thống & Xem Thử Live',
+    taglineEn: '64 Full-Stack Systems Storefront (67/67 60 FPS Smooth · 58 Three.js 3D · 49 Standalone + 15 Monorepo) + 38 Pro Tools v9.0, SQL/OpenAPI Audit → Instant SOW, Scope Configurator + A4 Proposal Export & Live Preview',
+    taglineVi: 'Kho 64 Hệ Thống Full-Stack (67/67 60 FPS Mượt · 58 Web 3D · 49 Repo + 15 Monorepo) + 38 Pro Tools v9.0, Kiểm Toán SQL/OpenAPI → Báo Giá SOW, Cấu Hình Kiến Trúc & Xuất A4',
     previewImage: 'previews/tvt-studio.webp',
-    highlightMetric: '64 Full-Stack Systems · 36 Pro Tools v8.0 · A4 SOW',
-    ciBadge: '108/108 CI',
-    keywords: ['64 Full-Stack Systems', '36 Free Pro Tools v8.0', 'Architecture Configurator', '3-System Comparator', 'Supabase RLS + SePay'],
+    highlightMetric: '64 Full-Stack Systems · 38 Pro Tools v9.0 · Audit→SOW',
+    ciBadge: '114/114 CI',
+    keywords: ['64 Full-Stack Systems', '38 Free Pro Tools v9.0', 'Audit SQL/OpenAPI → SOW', '3-System Comparator', 'Supabase RLS + SePay'],
     liveUrl: 'https://tvt987.github.io/tvt-studio/',
     repoUrl: 'https://github.com/tvt987/tvt-studio',
   },
@@ -171,14 +173,14 @@ export const FLAGSHIP_WORKS: FlagshipWorkItem[] = [
     id: 'tvt-tools',
     index: '11',
     title: 'TVT Pro Tools',
-    version: 'v8.0 · 36 Engines',
+    version: 'v9.0 · 38 Engines',
     category: 'systems',
-    taglineEn: '36 Zero-Server Client-Side Pro Engines (20 Engineering + 16 Business · 72.8kB Lazy Split · 60 FPS Ultra): OpenAPI Mock Studio, K8s HPA Cost Sim, 0-CDN Mermaid SVG, WebCrypto OAuth2 PKCE, B2B Contract & AI Agent Token ROI',
-    taglineVi: '36 Công Cụ 100% Tại Trình Duyệt (20 Kỹ Thuật + 16 Kinh Doanh · 72.8kB Split · 60 FPS Ultra): OpenAPI Mock Studio, K8s HPA Cost Sim, Mermaid SVG 0-CDN, OAuth2 PKCE WebCrypto, B2B Contract & AI Token ROI',
+    taglineEn: '38 Zero-Server Client-Side Pro Engines (22 Engineering + 16 Business · Lazy Split · 60 FPS Ultra): SRE Chaos & HDR SLO Lab, SQL+OpenAPI AST Auditor, OpenAPI Mock, K8s HPA Cost Sim, 0-CDN Mermaid SVG & OAuth2 PKCE',
+    taglineVi: '38 Công Cụ 100% Tại Trình Duyệt (22 Kỹ Thuật + 16 Kinh Doanh · Lazy Split · 60 FPS Ultra): SRE Chaos & HDR SLO Lab, Kiểm Toán AST SQL+OpenAPI, OpenAPI Mock, K8s HPA, Mermaid SVG 0-CDN & OAuth2 PKCE',
     previewImage: 'previews/tvt-tools.webp',
-    highlightMetric: '36 Free Engines v8.0 · 20 Eng + 16 Biz · 72.8kB Split',
-    ciBadge: '408/408 CI',
-    keywords: ['36 Pro Tools v8.0', 'OpenAPI Mock + Mermaid', 'K8s HPA + PKCE S256', 'B2B + AI Agent ROI', 'Ctrl+K + Favorites'],
+    highlightMetric: '38 Free Engines v9.0 · 22 Eng + 16 Biz · 0B T=0 Delta',
+    ciBadge: '465/465 CI',
+    keywords: ['38 Pro Tools v9.0', 'SRE Chaos + HDR SLO', 'SQL + OpenAPI Auditor', 'K8s HPA + PKCE S256', 'Ctrl+K + ?replay='],
     liveUrl: 'https://tvt987.github.io/tvt-tools/',
     repoUrl: 'https://github.com/tvt987/tvt-tools',
   },
@@ -1061,7 +1063,7 @@ export const SKILL_GROUPS: SkillGroup[] = [
   {
     labelEn: 'Frontend, 3D & Local-First',
     labelVi: 'Frontend, 3D & Local-First',
-    items: ['React 19', 'TypeScript', 'Angular 19', 'Tailwind v4', 'Three.js PBR', 'WebGL2 / WebGPU WGSL', 'DuckDB-WASM', 'Yjs CRDT', 'GSAP + Native CSS Scroll', 'Web Audio DSP'],
+    items: ['React 19', 'TypeScript', 'Angular 19', 'Tailwind v4', 'Three.js PBR', 'WebGL2 / WebGPU WGSL', 'DuckDB-WASM', 'Yjs CRDT', 'View Transitions + CSS Scroll', 'Web Audio DSP'],
   },
 ];
 
@@ -1134,23 +1136,47 @@ export interface PortfolioAuditSummary {
   totalAutomatedTests: number;
 }
 
+export interface EcosystemManifest {
+  osVersion: string;
+  studioVersion: string;
+  toolsVersion: string;
+  totalLiveWorks: number;
+  showcaseCardsCount: number;
+  fullStackSystemsCount: number;
+  proToolsCount: number;
+  threeJsCount: number;
+}
+
+export const ECOSYSTEM_MANIFEST: Readonly<EcosystemManifest> = {
+  osVersion: 'v20.0',
+  studioVersion: 'v18.0',
+  toolsVersion: PRO_TOOLS_VERSION,
+  totalLiveWorks: 1 + FLAGSHIP_WORKS.length,
+  showcaseCardsCount: FLAGSHIP_WORKS.length,
+  fullStackSystemsCount: FLAGSHIP_WORKS.filter(
+    (w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools'
+  ).length,
+  proToolsCount: PRO_TOOLS_CATALOG.length,
+  threeJsCount: 58,
+};
+
 export const PORTFOLIO_AUDIT_SUMMARY: PortfolioAuditSummary = {
-  versionBadge: 'v19.0',
-  smoothnessProofEn: '67/67 60 FPS Smooth',
-  smoothnessProofVi: '67/67 60 FPS Mượt',
+  versionBadge: ECOSYSTEM_MANIFEST.osVersion,
+  smoothnessProofEn: `${ECOSYSTEM_MANIFEST.totalLiveWorks}/${ECOSYSTEM_MANIFEST.totalLiveWorks} 60 FPS Smooth`,
+  smoothnessProofVi: `${ECOSYSTEM_MANIFEST.totalLiveWorks}/${ECOSYSTEM_MANIFEST.totalLiveWorks} 60 FPS Mượt`,
   zeroWebglLeaksEn: '0 WebGL Leaks',
   zeroWebglLeaksVi: '0 Rò Rỉ WebGL',
-  openApiDockerValid: '64/64 OpenAPI & Docker',
-  openApiValid: '64/64 OpenAPI 3.1.0 Valid',
-  dockerComposeValid: '64/64 Docker Compose Valid',
+  openApiDockerValid: `${ECOSYSTEM_MANIFEST.fullStackSystemsCount}/${ECOSYSTEM_MANIFEST.fullStackSystemsCount} OpenAPI & Docker`,
+  openApiValid: `${ECOSYSTEM_MANIFEST.fullStackSystemsCount}/${ECOSYSTEM_MANIFEST.fullStackSystemsCount} OpenAPI 3.1.0 Valid`,
+  dockerComposeValid: `${ECOSYSTEM_MANIFEST.fullStackSystemsCount}/${ECOSYSTEM_MANIFEST.fullStackSystemsCount} Docker Compose Valid`,
   sastFindings: '0 SAST Findings',
-  verifiedTestsSummary: '10,905 Live CI Tests',
-  verifiedTestsSummaryVi: '10,905 Test CI Live',
-  proToolsSummary: '36 Pro Tools v8.0',
-  hyperionRootCiTests: 58,
-  showcaseCiTests: 10847,
-  coreLiveCiTests: 10905,
-  totalAutomatedTests: 11075,
+  verifiedTestsSummary: '10,972 Live CI Tests',
+  verifiedTestsSummaryVi: '10,972 Test CI Live',
+  proToolsSummary: `${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools ${ECOSYSTEM_MANIFEST.toolsVersion}`,
+  hyperionRootCiTests: 62,
+  showcaseCiTests: 10910,
+  coreLiveCiTests: 10972,
+  totalAutomatedTests: 11142,
 };
 
 export const VERIFIED_API_BENCHMARKS: VerifiedApiBenchmark[] = [

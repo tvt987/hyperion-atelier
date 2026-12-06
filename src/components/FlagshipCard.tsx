@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { FlagshipWorkItem } from '../data/atelierContent';
 import { tactileAudio } from '../engines/tactileAudio';
 
@@ -8,7 +9,7 @@ interface FlagshipCardProps {
   isTransitionTarget?: boolean;
 }
 
-export function FlagshipCard({
+export const FlagshipCard = memo(function FlagshipCard({
   item,
   lang,
   onInspect,
@@ -151,4 +152,4 @@ export function FlagshipCard({
       </article>
     </div>
   );
-}
+});

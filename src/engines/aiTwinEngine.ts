@@ -161,7 +161,7 @@ function getKnowledgeBase(): KnowledgeEntry[] {
     },
     {
       id: 'live-flagships',
-      title: `67 Live Production Web Apps (Wave 11 AAA · 60 FPS Smooth) · 64/64 Systems (100% v3.0–v8.0 · 58 Three.js 3D · 0 WebGL Leaks) · 36 Free Pro Tools v8.0 (${coreCi} Live CI)`,
+      title: `67 Live Production Web Apps (Wave 11 AAA · 60 FPS Smooth) · 64/64 Systems (100% v3.0–v8.0 · 58 Three.js 3D · 0 WebGL Leaks) · 38 Free Pro Tools v9.0 (${coreCi} Live CI)`,
       terms: [
         'flagship', 'project', 'portfolio', 'live', 'demo', 'maison', 'vera', 'atelier',
         'canvas', 'aether', 'nexus', 'lake', 'three', 'webgl', 'webgpu', 'duckdb', 'wasm', 'crdt', 'yjs', 'figma', '3d',
@@ -173,19 +173,19 @@ function getKnowledgeBase(): KnowledgeEntry[] {
         'pqc', 'quantum', 'ml-kem', 'fips', 'gridpulse', 'vpp', 'bess', 'orbital', 'leo', 'kessler', 'zk', 'merkle', 'mica', 'ebpf', 'xdp', 'tetragon', 'maglev', 'protein', 'alphafold', 'docking', 'foundry', 'move-tree', 'voice', 'webrtc', 'duplex', 'cbam', 'esg', 'carbon', 'chiplet', 'cowos', 'euv', 'silicon',
         'kestrel', 'hft', 'fpga', 'vortex', 'cfd', 'venturi', 'vaultmesh', 'fhe', 'ckks', 'hydra', 'sharding', 'mvcc', 'raytrace', 'bvh', 'quanta', 'qec', 'cryostat', 'nomad', 'bgp', 'rpki', 'aegiswasm', 'wasi', 'pyro', 'wildfire', 'rothermel', 'subsea', 'edfa', 'cortex', 'bci', 'eeg', 'stratos', 'drone', 'swarm', 'titan', 'bridge', 'fea', 'chrono', 'bft', 'hotstuff', 'echo', 'sonar', 'sofar', 'prism', 'aces', 'lut', 'ledger', 'sepa', 'target2', 'aurora', 'tokamak', 'fusion', 'atlas', 'etcs', 'rail', 'quake', 'seismic', 'eew', 'forge', 'k8s', 'karpenter',
         'raycluster', 'nvl72', 'superpod', 'synapse', 'robotics', '6-dof', 'zero-trust', 'spiffe', 'zanzibar', 'rebac', 'climate', 'wind', 'jetstream', 'wake', 'constellation',
-        '36', '64', '66', '67',
+        '36', '38', '64', '66', '67',
       ],
       metrics: [
         '67/67 Live Web Apps · Wave 11 AAA · 0 WebGL Leaks',
         '37 .NET 10 + 27 FastAPI (49 Standalone + 15 Monorepo · 64/64 OpenAPI & Docker)',
-        '36 Free Pro Tools v8.0 (408/408 CI)',
+        '38 Free Pro Tools v9.0 (465/465 CI)',
         `${coreCi} Live CI Tests (${totalCi} Total GitHub)`,
       ],
-      keywords: ['Nexus GPU Fabric v4.0', 'Synapse Robotics IK v4.0', 'Kinetix PropTech v6.0', 'PyroTwin Wildfire v4.0', 'TVT Pro Tools v8.0', 'Hyperion OS v19.0'],
+      keywords: ['Nexus GPU Fabric v4.0', 'Synapse Robotics IK v4.0', 'Kinetix PropTech v6.0', 'PyroTwin Wildfire v4.0', 'TVT Pro Tools v9.0', 'Hyperion OS v20.0'],
       actions: [
         { label: 'Nexus GPU Fabric v4.0 ↗', href: 'https://tvt987.github.io/nexus-gpu-raycluster/', accent: true },
         { label: 'Kinetix PropTech v6.0 ↗', href: 'https://tvt987.github.io/kinetix-proptech/' },
-        { label: '36 Pro Tools v8.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
+        { label: '38 Pro Tools v9.0 ↗', href: 'https://tvt987.github.io/tvt-tools/' },
       ],
     },
   ];
@@ -552,7 +552,7 @@ export function analyzeJdFit(jdText: string): JdFitReport {
   const coreCi = formatNumber(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests);
   const topSkillsText =
     matchedSkills.slice(0, 5).join(', ') || '.NET 10, Python/FastAPI, React 19, MCP/RAG';
-  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 67 live web apps (Wave 11 AAA · 67/67 60 FPS smooth · 0 WebGL leaks · 64/64 full-stack .NET 10 & FastAPI systems · 58 Three.js 3D apps · 49 standalone + 15 monorepo), 36 Free Pro Tools v8.0, ${coreCi} live CI tests (64/64 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
+  const tailoredPitch = `Truong Van Tinh — ${fitScorePct}% Stack Match (${topSkillsText}). Production proof: 700+ retail stores (.NET 8/Dapper/Redis), 139,099 RPS CAS engine, 67 live web apps (Wave 11 AAA · 67/67 60 FPS smooth · 0 WebGL leaks · 64/64 full-stack .NET 10 & FastAPI systems · 58 Three.js 3D apps · 49 standalone + 15 monorepo), 38 Free Pro Tools v9.0, ${coreCi} live CI tests (64/64 OpenAPI 3.1.0 & Docker Compose audited, 0 SAST findings). Remote B2B ($25–$45/hr, 4–6h US/EU/APAC overlap) · tinhkun102@gmail.com`;
 
   const proposalMarkdown = buildArchitectureProposalMarkdown(jdText, {
     fitScorePct,

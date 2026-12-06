@@ -47,4 +47,9 @@ export const PRO_TOOLS_CATALOG: ProToolEntry[] = [
   { slug: 'jwt-oauth-pkce-lab', group: 'ENGINEERING', titleEn: 'WebCrypto OAuth2 PKCE S256 & JWKS Auditor', titleVi: 'Phòng Lab OAuth2 PKCE S256 & Kiểm Toán JWKS', keywords: 'jwt oauth2 pkce s256 oidc jwks rfc7638 webcrypto' },
   { slug: 'b2b-contract-roi', group: 'BUSINESS', titleEn: 'B2B Hourly vs Fixed-Bid vs Retainer Yield Calc', titleVi: 'So Sánh Hiệu Suất Hợp Đồng B2B (Giờ / Khoán / Retainer)', keywords: 'b2b contract hourly fixed-bid retainer scope creep vn tax' },
   { slug: 'ai-agent-token-roi', group: 'BUSINESS', titleEn: 'AI Agent & RAG Token Caching / vLLM FinOps ROI', titleVi: 'Kinh Tế Token AI Agent / RAG, Prompt Caching & vLLM', keywords: 'ai agent rag token prompt caching vllm break-even finops' },
+  { slug: 'arch-auditor', group: 'ENGINEERING', titleEn: 'SQL DDL + OpenAPI 3.1 Architecture Auditor', titleVi: 'Kiểm Toán Kiến Trúc SQL DDL + OpenAPI 3.1', keywords: 'sql ddl openapi auditor index concurrently concurrency redis lua idempotency finops' },
+  { slug: 'chaos-slo-lab', group: 'ENGINEERING', titleEn: 'SRE Chaos, HDR Histogram & SLO Burn-Rate Lab', titleVi: 'Phòng Lab SRE Chaos, HDR Latency & SLO Burn-Rate', keywords: 'chaos slo sre hdr histogram latency p99 p999 burnrate mttr error budget replay splitmix32' },
 ];
+
+export const PRO_TOOLS_VERSION = 'v9.0';
+export const PRO_TOOLS_COUNT = PRO_TOOLS_CATALOG.length;

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import {
+  ECOSYSTEM_MANIFEST,
   VERIFIED_API_BENCHMARKS,
   type FlagshipWorkItem,
 } from '../data/atelierContent';
@@ -86,8 +87,8 @@ export function HeroFlagshipShowcase({
               ? `${activeBench.service} · ${activeBench.runtime} · ${activeBench.p50Ms}ms`
               : stageMode === 'galaxy'
               ? lang === 'vi'
-                ? '67 App Live · Thiên Hà 3D'
-                : '67 Live Apps · 3D Orrery'
+                ? `${ECOSYSTEM_MANIFEST.totalLiveWorks} App Live · Thiên Hà 3D`
+                : `${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps · 3D Orrery`
               : `${current.title} · ${current.version}`}
           </span>
         </div>
@@ -135,7 +136,9 @@ export function HeroFlagshipShowcase({
             }}
             className="px-2.5 py-1 rounded-full font-semibold whitespace-nowrap transition cursor-pointer"
           >
-            {lang === 'vi' ? '67 Sao 3D' : '67-Star'}
+            {lang === 'vi'
+              ? `${ECOSYSTEM_MANIFEST.totalLiveWorks} Sao 3D`
+              : `${ECOSYSTEM_MANIFEST.totalLiveWorks}-Star`}
           </button>
           <button
             type="button"
@@ -156,7 +159,7 @@ export function HeroFlagshipShowcase({
       </div>
 
       {/* ONE Persistent Three.js WebGL2 Hero Stage (Zero static <img> overlay!) */}
-      <div className="relative w-full h-[330px] sm:h-[395px] lg:h-[415px] overflow-hidden bg-[#080a10] border-b border-[var(--hairline)]">
+      <div className="relative w-full h-[296px] sm:h-[316px] 2xl:h-[366px] overflow-hidden bg-[#080a10] border-b border-[var(--hairline)]">
         <Suspense
           fallback={
             <div className="w-full h-full flex items-center justify-center bg-[#080a10] font-mono-tech text-[11px] text-[#9c9ca6]">
@@ -303,7 +306,7 @@ export function HeroFlagshipShowcase({
             rel="noreferrer"
             className="text-[var(--accent)] font-semibold hover:underline"
           >
-            TVT Studio v17.0 ↗
+            TVT Studio {ECOSYSTEM_MANIFEST.studioVersion} ↗
           </a>
         </div>
       </div>

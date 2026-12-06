@@ -116,13 +116,13 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     }
   });
 
-  it('verifies all 64 full-stack systems (Wave 1–11, 100% v3.0–v8.0) plus TVT Studio v17.0 & TVT Tools v8.0', () => {
+  it('verifies all 64 full-stack systems (Wave 1–11, 100% v3.0–v8.0) plus TVT Studio v18.0 & TVT Tools v9.0', () => {
     const studio = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio');
     const tools = FLAGSHIP_WORKS.find((w) => w.id === 'tvt-tools');
-    expect(studio?.version).toBe('v17.0 · Supabase RLS');
+    expect(studio?.version).toBe('v18.0 · Supabase RLS');
     expect(studio?.ciBadge).toMatch(/^\d+\/\d+ CI$/);
-    expect(tools?.version).toBe('v8.0 · 36 Engines');
-    expect(tools?.ciBadge).toBe('408/408 CI');
+    expect(tools?.version).toBe('v9.0 · 38 Engines');
+    expect(tools?.ciBadge).toBe('465/465 CI');
 
     const systems = FLAGSHIP_WORKS.filter((w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools');
     expect(systems).toHaveLength(64);
@@ -361,7 +361,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(fastapiBench).toHaveLength(3);
     expect(VERIFIED_API_BENCHMARKS.filter((b) => b.p50Ms < 2.0)).toHaveLength(7);
 
-    expect(PORTFOLIO_AUDIT_SUMMARY.versionBadge).toBe('v19.0');
+    expect(PORTFOLIO_AUDIT_SUMMARY.versionBadge).toBe('v20.0');
     expect(PORTFOLIO_AUDIT_SUMMARY.smoothnessProofEn).toBe('67/67 60 FPS Smooth');
     expect(PORTFOLIO_AUDIT_SUMMARY.zeroWebglLeaksEn).toBe('0 WebGL Leaks');
     expect(PORTFOLIO_AUDIT_SUMMARY.openApiDockerValid).toBe('64/64 OpenAPI & Docker');
@@ -371,7 +371,7 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(PORTFOLIO_AUDIT_SUMMARY.verifiedTestsSummary).toBe(
       `${PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests`
     );
-    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('36 Pro Tools v8.0');
+    expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('38 Pro Tools v9.0');
 
     const emojiRe = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
     const combinedTelemetry = [
@@ -395,19 +395,19 @@ describe('HYPERION ATELIER v5.0 — AI Twin RAG, JD Fit Matcher, Accent Engine &
     expect(DEFAULT_ACCENT_PAPER).not.toBe(DEFAULT_ACCENT_OBSIDIAN);
   });
 
-  it('surfaces v18.0 portfolio facts (67 live apps, 60 FPS smooth, 64/64 systems, 36 pro tools v7.0, 10,300+ live CI) in AI Twin & JD Fit', () => {
+  it('surfaces v20.0 portfolio facts (67 live apps, 60 FPS smooth, 64/64 systems, 38 pro tools v9.0, 10,300+ live CI) in AI Twin & JD Fit', () => {
     const coreCiStr = PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US');
     const portfolioAns = queryDigitalTwinLocal('Tell me about your 64 systems and live portfolio apps');
     expect(portfolioAns.id).toBe('live-flagships');
     expect(portfolioAns.title).toContain('67 Live Production Web Apps');
     expect(portfolioAns.title).toContain('64/64 Systems');
-    expect(portfolioAns.metrics.some((m) => m.includes('36 Free Pro Tools v8.0'))).toBe(true);
+    expect(portfolioAns.metrics.some((m) => m.includes('38 Free Pro Tools v9.0'))).toBe(true);
     expect(portfolioAns.metrics.some((m) => m.includes(`${coreCiStr} Live CI Tests`))).toBe(true);
 
     const report = analyzeJdFit(SAMPLE_SENIOR_JD);
     expect(report.tailoredPitch).toContain('67 live web apps');
     expect(report.tailoredPitch).toContain('64/64 full-stack .NET 10 & FastAPI systems');
-    expect(report.tailoredPitch).toContain('36 Free Pro Tools v8.0');
+    expect(report.tailoredPitch).toContain('38 Free Pro Tools v9.0');
     expect(report.tailoredPitch).toContain(`${coreCiStr} live CI tests`);
   });
 

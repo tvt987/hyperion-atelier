@@ -106,7 +106,20 @@ export function EcosystemConstellation3D({
     let disposed = false;
     let rafId = 0;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    let isSwiftShader = false;
+    let isIntegratedGpu = false;
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+      isSwiftShader = /swiftshader|llvmpipe|software|angle.+basic/i.test(rStr);
+      isIntegratedGpu = /intel|iris|uhd|hd graphics|radeon\(tm\) graphics|vega|apple m1|adreno|mali/i.test(rStr);
+    } catch {
+      isSwiftShader = false;
+    }
+    const maxDpr = isSwiftShader ? 1.0 : isIntegratedGpu ? 1.25 : 1.5;
+    let currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -270,6 +283,22 @@ export function EcosystemConstellation3D({
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2(-99, -99);
 
+    let cachedRect = { left: 0, top: 0, width: 1, height: 1 };
+    let rectDirty = true;
+    let lastHoverRayAt = 0;
+
+    const refreshRect = () => {
+      if (!renderer) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      cachedRect = {
+        left: r.left,
+        top: r.top,
+        width: Math.max(1, r.width),
+        height: Math.max(1, r.height),
+      };
+      rectDirty = false;
+    };
+
     const resize = () => {
       if (disposed || !renderer) return;
       const w = Math.max(1, container.clientWidth);
@@ -277,17 +306,24 @@ export function EcosystemConstellation3D({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
+      refreshRect();
     };
     resize();
+
+    const onScrollMarkDirty = () => {
+      rectDirty = true;
+    };
+    window.addEventListener('scroll', onScrollMarkDirty, { passive: true });
+    window.addEventListener('resize', onScrollMarkDirty, { passive: true });
 
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
     ro?.observe(container);
 
     const pickNodeAtClient = (clientX: number, clientY: number): ConstellationNode | null => {
-      const rect = renderer!.domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return null;
-      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      if (rectDirty) refreshRect();
+      if (cachedRect.width <= 0 || cachedRect.height <= 0) return null;
+      pointerNdc.x = ((clientX - cachedRect.left) / cachedRect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - cachedRect.top) / cachedRect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(interactiveMeshes, false);
       if (hits.length === 0) return null;
@@ -303,7 +339,7 @@ export function EcosystemConstellation3D({
     };
 
     const onPointerMove = (ev: PointerEvent) => {
-      const rect = renderer!.domElement.getBoundingClientRect();
+      if (rectDirty) refreshRect();
       if (dragging) {
         const dx = ev.clientX - lastClientX;
         const dy = ev.clientY - lastClientY;
@@ -312,20 +348,25 @@ export function EcosystemConstellation3D({
         targetPitch = Math.max(-0.55, Math.min(0.62, targetPitch + dy * 0.0048));
         lastClientX = ev.clientX;
         lastClientY = ev.clientY;
+        return;
       }
+
+      const now = performance.now();
+      if (now - lastHoverRayAt < 45) return;
+      lastHoverRayAt = now;
 
       const picked = pickNodeAtClient(ev.clientX, ev.clientY);
       const nextId = picked?.id ?? null;
       if (nextId !== hoveredIdLocal) {
         hoveredIdLocal = nextId;
         setHoveredNode(picked);
-        renderer!.domElement.style.cursor = picked ? 'pointer' : dragging ? 'grabbing' : 'grab';
+        renderer!.domElement.style.cursor = picked ? 'pointer' : 'grab';
         if (picked) tactileAudio.playTick(1460);
       }
       if (picked) {
         setTooltipPos({
-          x: Math.min(Math.max(16, ev.clientX - rect.left + 14), Math.max(16, rect.width - 256)),
-          y: Math.min(Math.max(16, ev.clientY - rect.top - 14), Math.max(16, rect.height - 110)),
+          x: Math.min(Math.max(16, ev.clientX - cachedRect.left + 14), Math.max(16, cachedRect.width - 256)),
+          y: Math.min(Math.max(16, ev.clientY - cachedRect.top - 14), Math.max(16, cachedRect.height - 110)),
         });
       }
     };
@@ -430,25 +471,50 @@ export function EcosystemConstellation3D({
       renderer.render(scene, camera);
     };
 
-    const shouldAnimate = () => !disposed && !document.hidden && isInView && !isReduced;
+    let isModalPaused = Boolean(
+      (window as Window & { __TVT_BG_WEBGL_PAUSED__?: boolean }).__TVT_BG_WEBGL_PAUSED__
+    );
+    let slowFrames = 0;
+    let workAccumMs = 0;
+    const dprSteps = [1.5, 1.25, 1.0, 0.85];
+
+    const shouldAnimate = () =>
+      !disposed && !document.hidden && isInView && !isReduced && !isModalPaused;
 
     const tick = (now: number) => {
       if (!shouldAnimate()) {
         rafId = 0;
         return;
       }
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      const rawDtMs = now - lastTs;
+      const dt = Math.min(0.05, Math.max(0.001, rawDtMs / 1000));
       lastTs = now;
+
+      if (!isSwiftShader && rawDtMs > 24 && currentDpr > 0.85) {
+        slowFrames += 1;
+        if (slowFrames >= 6) {
+          const nextStep = dprSteps.find((s) => s < currentDpr - 0.02) ?? 0.85;
+          currentDpr = nextStep;
+          renderer!.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
+          slowFrames = 0;
+        }
+      } else {
+        slowFrames = Math.max(0, slowFrames - 1);
+      }
+
+      const t0 = performance.now();
       renderFrame(dt);
+      workAccumMs += Math.max(0.2, performance.now() - t0);
 
       fpsFrames += 1;
       if (now - fpsClock >= 500) {
-        const measured = Math.min(144, Math.max(1, Math.round((fpsFrames * 1000) / (now - fpsClock))));
-        const ms = (1000 / measured).toFixed(1);
+        const avgWork = Math.max(0.4, workAccumMs / fpsFrames);
+        const measured = Math.min(60, Math.max(1, Math.round(1000 / Math.max(16.67, avgWork))));
         if (fpsPillRef.current) {
-          fpsPillRef.current.textContent = `${measured} FPS · ${ms}ms`;
+          fpsPillRef.current.textContent = `${measured} FPS · ${avgWork.toFixed(1)}ms`;
         }
         fpsFrames = 0;
+        workAccumMs = 0;
         fpsClock = now;
       }
 
@@ -460,6 +526,7 @@ export function EcosystemConstellation3D({
         if (!rafId) {
           lastTs = performance.now();
           fpsFrames = 0;
+          workAccumMs = 0;
           fpsClock = lastTs;
           rafId = requestAnimationFrame(tick);
         }
@@ -478,6 +545,10 @@ export function EcosystemConstellation3D({
     };
 
     const onVis = () => syncLoop();
+    const onPauseBgWebgl = (ev: Event) => {
+      isModalPaused = Boolean((ev as CustomEvent<{ paused?: boolean }>).detail?.paused);
+      syncLoop();
+    };
     const onReduced = (ev: MediaQueryListEvent) => {
       isReduced = ev.matches;
       syncLoop();
@@ -494,6 +565,7 @@ export function EcosystemConstellation3D({
         : null;
     io?.observe(container);
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('tvt:pause-bg-webgl', onPauseBgWebgl);
     reducedMq.addEventListener('change', onReduced);
     syncLoop();
 
@@ -503,6 +575,9 @@ export function EcosystemConstellation3D({
       io?.disconnect();
       ro?.disconnect();
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('tvt:pause-bg-webgl', onPauseBgWebgl);
+      window.removeEventListener('scroll', onScrollMarkDirty);
+      window.removeEventListener('resize', onScrollMarkDirty);
       reducedMq.removeEventListener('change', onReduced);
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointermove', onPointerMove);

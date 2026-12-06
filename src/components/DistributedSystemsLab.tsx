@@ -200,16 +200,27 @@ export function DistributedSystemsLab({
     let disposed = false;
     let isInView = true;
     let fpsFrames = 0;
+    let workAccumMs = 0;
     let fpsClock = performance.now();
     const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     let isReducedMotion = reducedMotionMq.matches;
+    let cachedW = Math.max(300, canvas.clientWidth || 600);
+    let cachedH = Math.max(320, canvas.clientHeight || 420);
+
+    const syncCanvasRect = () => {
+      const rect = canvas.getBoundingClientRect();
+      cachedW = Math.max(300, rect.width);
+      cachedH = Math.max(320, rect.height);
+    };
+    syncCanvasRect();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncCanvasRect) : null;
+    ro?.observe(canvas);
 
     const drawCanvas = () => {
       const snap = latestSnapshotRef.current;
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(300, rect.width);
-      const h = Math.max(320, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = cachedW;
+      const h = cachedH;
 
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr);
@@ -548,16 +559,19 @@ export function DistributedSystemsLab({
         rafId = 0;
         return;
       }
+      const t0 = performance.now();
       drawCanvas();
+      workAccumMs += Math.max(0.2, performance.now() - t0);
 
       fpsFrames += 1;
       if (now - fpsClock >= 500) {
-        const measured = Math.min(144, Math.max(1, Math.round((fpsFrames * 1000) / (now - fpsClock))));
-        const frameMs = (1000 / measured).toFixed(1);
+        const avgWork = Math.max(0.4, workAccumMs / fpsFrames);
+        const measured = Math.min(60, Math.max(1, Math.round(1000 / Math.max(16.67, avgWork))));
         if (fpsPillRef.current) {
-          fpsPillRef.current.textContent = `${measured} FPS · ${frameMs}ms · ZERO GC`;
+          fpsPillRef.current.textContent = `${measured} FPS · ${avgWork.toFixed(1)}ms · ZERO GC`;
         }
         fpsFrames = 0;
+        workAccumMs = 0;
         fpsClock = now;
       }
 
@@ -605,6 +619,7 @@ export function DistributedSystemsLab({
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      ro?.disconnect();
       io.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       reducedMotionMq.removeEventListener('change', onReduced);

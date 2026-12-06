@@ -319,7 +319,7 @@ export function WebGpuAmbientField({
         });
 
         const resize = () => {
-          const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
           canvas.width = Math.max(320, Math.floor(window.innerWidth * dpr));
           canvas.height = Math.max(320, Math.floor(window.innerHeight * dpr));
         };

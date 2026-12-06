@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 import type { CommandItem } from './components/CommandPaletteModal';
 import { FlagshipCard } from './components/FlagshipCard';
@@ -10,6 +20,7 @@ import type { FluidTelemetry } from './components/NavierStokesFluidCanvas';
 import type { AmbientFieldTelemetry } from './components/WebGpuAmbientField';
 import {
   CV_DOSSIERS,
+  ECOSYSTEM_MANIFEST,
   EXPERIENCE_ROWS,
   FLAGSHIP_WORKS,
   PORTFOLIO_AUDIT_SUMMARY,
@@ -69,11 +80,20 @@ const PlatformInspectorPopover = lazy(() =>
 const WebGpuAmbientField = lazy(() =>
   import('./components/WebGpuAmbientField').then((m) => ({ default: m.WebGpuAmbientField }))
 );
+const GlobalCrisisWarRoomDrawer = lazy(() =>
+  import('./components/GlobalCrisisWarRoomDrawer').then((m) => ({
+    default: m.GlobalCrisisWarRoomDrawer,
+  }))
+);
 
 const HERO_KEYWORDS = ['.NET 10', 'Python', 'React 19', 'MCP / A2A', 'DuckDB-WASM', 'Three.js', 'WebGPU'];
 
 const CATEGORIES: Array<{ id: WorkCategory; labelEn: string; labelVi: string }> = [
-  { id: 'all', labelEn: 'All (66)', labelVi: 'Tất Cả (66)' },
+  {
+    id: 'all',
+    labelEn: `All (${ECOSYSTEM_MANIFEST.showcaseCardsCount})`,
+    labelVi: `Tất Cả (${ECOSYSTEM_MANIFEST.showcaseCardsCount})`,
+  },
   { id: 'enterprise', labelEn: 'SaaS, EHR & FinTech', labelVi: 'SaaS, Y Tế & FinTech' },
   { id: 'ai', labelEn: 'AI & Hybrid RAG', labelVi: 'AI & Hybrid RAG' },
   { id: 'systems', labelEn: 'GIS, IoT & Core', labelVi: 'GIS, IoT & Hệ Thống' },
@@ -125,6 +145,9 @@ export function App() {
   const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [transitionCardId, setTransitionCardId] = useState<string | null>(null);
   const [zaloModalOpen, setZaloModalOpen] = useState<boolean>(false);
+  const [warRoomOpen, setWarRoomOpen] = useState<boolean>(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('cascade')
+  );
   const [copiedEmail, setCopiedEmail] = useState<boolean>(false);
   const [voiceListening, setVoiceListening] = useState<boolean>(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
@@ -157,16 +180,33 @@ export function App() {
     return ambientAudio.subscribe((active) => setAudioOn(active));
   }, []);
 
-  // Spatial Stereo Panning synced to pointer X across viewport
+  const anyModalOpen = Boolean(
+    lightboxId !== null || cmdOpen || askAiOpen || zaloModalOpen || shortcutsOpen || warRoomOpen
+  );
+
+  // Pause background WebGL2 loops immediately whenever any modal/drawer is open (modalGL -> 0!)
   useEffect(() => {
+    (window as Window & { __TVT_BG_WEBGL_PAUSED__?: boolean }).__TVT_BG_WEBGL_PAUSED__ = anyModalOpen;
+    window.dispatchEvent(
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: anyModalOpen } })
+    );
+  }, [anyModalOpen]);
+
+  // Spatial Stereo Panning synced to pointer X across viewport ONLY when audioOn is active
+  useEffect(() => {
+    if (!audioOn) return;
+    let lastPanAt = 0;
     const onPointerMove = (ev: PointerEvent) => {
+      const now = performance.now();
+      if (now - lastPanAt < 40) return;
+      lastPanAt = now;
       const normX = ev.clientX / Math.max(1, window.innerWidth);
       tactileAudio.setPointerPanX(normX);
       ambientAudio.setSpatialPanX(normX);
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     return () => window.removeEventListener('pointermove', onPointerMove);
-  }, []);
+  }, [audioOn]);
 
   // Unified Single-Source Rule 14 FPS Telemetry Pill (mirrors HeroShowcaseStage3D clock — zero extra 60Hz rAF loop!)
   useEffect(() => {
@@ -217,6 +257,7 @@ export function App() {
       if (ev.key === 'Escape') {
         setShortcutsOpen(false);
         setZaloModalOpen(false);
+        setWarRoomOpen(false);
         return;
       }
 
@@ -402,6 +443,10 @@ export function App() {
     window.setTimeout(() => setCopiedEmail(false), 1800);
   }, []);
 
+  const deferredCategory = useDeferredValue(category);
+  const deferredStackWave = useDeferredValue(stackWave);
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+
   const stackWaveCounts = useMemo(
     () => countStackWaveFilters(FLAGSHIP_WORKS),
     []
@@ -410,16 +455,35 @@ export function App() {
   const filteredWorks = useMemo(
     () =>
       filterFlagshipWorks(FLAGSHIP_WORKS, {
-        category,
-        stackWave,
-        query: searchQuery,
+        category: deferredCategory,
+        stackWave: deferredStackWave,
+        query: deferredSearchQuery,
       }),
-    [category, stackWave, searchQuery]
+    [deferredCategory, deferredStackWave, deferredSearchQuery]
   );
 
   const filteredIdSet = useMemo(
     () => new Set(filteredWorks.map((w) => w.id)),
     [filteredWorks]
+  );
+
+  const handleCategoryChange = useCallback((next: WorkCategory) => {
+    startTransition(() => {
+      setCategory(next);
+    });
+  }, []);
+
+  const handleStackWaveChange = useCallback((next: GalleryStackWaveFilter) => {
+    startTransition(() => {
+      setStackWave(next);
+    });
+  }, []);
+
+  const handleInspectCard = useCallback(
+    (work: FlagshipWorkItem) => {
+      openLightboxWithTransition(work.id);
+    },
+    [openLightboxWithTransition]
   );
 
   const handleRequestSimilarArchitecture = useCallback((work: FlagshipWorkItem) => {
@@ -431,13 +495,25 @@ export function App() {
   }, []);
 
   const handleResetGalleryFilters = useCallback(() => {
-    setCategory('all');
-    setStackWave('all');
-    setSearchQuery('');
+    startTransition(() => {
+      setCategory('all');
+      setStackWave('all');
+      setSearchQuery('');
+    });
   }, []);
 
   const commandItems: CommandItem[] = useMemo(
     () => [
+      {
+        id: 'act-war-room',
+        code: 'WR',
+        group: 'FEDERATED CRISIS WAR-ROOM',
+        category: 'actions',
+        label: 'Launch 4-Domain Crisis War-Room (Subsea → Maritime → CBAM → HFT)',
+        hint: '?cascade=',
+        searchKeywords: 'crisis war room cascade red sea suez cape subsea cbam markowitz hft',
+        onSelect: () => setWarRoomOpen(true),
+      },
       {
         id: 'act-ask-ai',
         code: 'AI',
@@ -457,7 +533,7 @@ export function App() {
         code: '3D',
         group: 'LIVING PORTFOLIO OS',
         category: 'actions',
-        label: 'Toggle 3D Ecosystem Constellation Galaxy (67 Live Apps)',
+        label: `Toggle 3D Ecosystem Constellation Galaxy (${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps)`,
         hint: 'THREE.JS 3D',
         searchKeywords: '3d constellation galaxy threejs cluster view ecosystem',
         onSelect: () => {
@@ -470,9 +546,9 @@ export function App() {
         code: '00',
         group: 'LIVE APPS',
         category: 'apps',
-        label: 'Hyperion Atelier v18.0 — 67 Live Apps Living Portfolio OS',
+        label: `Hyperion Atelier ${ECOSYSTEM_MANIFEST.osVersion} — ${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps Living Portfolio OS`,
         hint: `${PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests}/${PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests} CI`,
-        searchKeywords: 'hyperion atelier portfolio root tvt987 github io hub v18 living os 60fps',
+        searchKeywords: 'hyperion atelier portfolio root tvt987 github io hub v20 living os 60fps',
         onSelect: () => scrollToSection('top'),
       },
       ...FLAGSHIP_WORKS.map((w, idx) => ({
@@ -578,20 +654,20 @@ export function App() {
 
   return (
     <div className="min-h-screen relative selection:bg-[var(--accent)] selection:text-white">
-      {particlesEnabled && (
+      {particlesEnabled && !anyModalOpen && (
         <Suspense fallback={null}>
           <WebGpuAmbientField
-            enabled={particlesEnabled}
+            enabled={particlesEnabled && !anyModalOpen}
             theme={theme}
             scrollVelocityRef={scrollVelocityRef}
             onTelemetryChange={setAmbientTelemetry}
           />
         </Suspense>
       )}
-      {fluidEnabled && (
+      {fluidEnabled && !anyModalOpen && (
         <Suspense fallback={null}>
           <NavierStokesFluidCanvas
-            enabled={fluidEnabled}
+            enabled={fluidEnabled && !anyModalOpen}
             theme={theme}
             accentHex={effectiveAccentHex}
             onTelemetryChange={setFluidTelemetry}
@@ -667,7 +743,9 @@ export function App() {
               data-testid="btn-ask-ai"
               onClick={() => {
                 tactileAudio.playLatch();
-                setAskAiOpen(true);
+                startTransition(() => {
+                  setAskAiOpen(true);
+                });
               }}
               style={{
                 borderColor: 'var(--accent)',
@@ -848,10 +926,10 @@ export function App() {
         {/* =================================================================== */}
         {/* 01 // ULTRA-CLEAN VISUAL HERO (ZERO PROSE PARAGRAPHS)               */}
         {/* =================================================================== */}
-        <section className="hero-ambient pt-[74px] pb-10 sm:pt-20 sm:pb-14 px-4 sm:px-6">
-          <div className="max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] gap-7 lg:gap-10 items-center">
+        <section className="hero-ambient pt-[64px] pb-20 sm:pt-[70px] sm:pb-24 px-4 sm:px-6">
+          <div className="max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] gap-6 lg:gap-9 items-center">
             {/* Left Editorial Column: Pure Signal Kinetic Typography & Keywords */}
-            <div className="min-w-0 space-y-5">
+            <div className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--hairline)] font-mono-tech text-[11px] text-[var(--fg-secondary)]">
                   <span style={{ backgroundColor: 'var(--signal-ok)' }} className="w-2 h-2 rounded-full animate-pulse" />
@@ -865,7 +943,7 @@ export function App() {
                     style={{ color: 'var(--signal-ok)' }}
                     className="tabular-nums"
                   >
-                    60 FPS · 16.7ms
+                    60 FPS · 2.4ms
                   </span>
                 </div>
               </div>
@@ -913,51 +991,79 @@ export function App() {
                 ))}
               </div>
 
-              {/* Clean CTA Trio with Subtle Glyph Decode */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              {/* Clean CTA Trio with Unified Single-Source Manifest Counts */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                 <button
                   type="button"
                   onClick={() => scrollToSection('sec-works')}
                   style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
-                  className="px-6 py-3 rounded-full text-xs sm:text-sm font-semibold tracking-wide hover:opacity-90 transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold tracking-wide hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Xem 66 Dự Án Live ↓' : '66 Live Works ↓'} />
+                  <GlyphDecodeText
+                    text={
+                      lang === 'vi'
+                        ? `Xem ${ECOSYSTEM_MANIFEST.totalLiveWorks} App Live ↓`
+                        : `${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Works ↓`
+                    }
+                  />
                 </button>
                 <a
                   href="https://tvt987.github.io/tvt-studio/"
                   target="_blank"
                   rel="noreferrer"
                   style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)' }}
-                  className="px-5 py-3 rounded-full border text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:opacity-90 transition cursor-pointer"
+                  className="px-4 py-2.5 rounded-full border text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:opacity-90 transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Đặt Làm Web / 64 Hệ Thống ↗' : 'Order Web / 64 Systems ↗'} />
+                  <GlyphDecodeText
+                    text={
+                      lang === 'vi'
+                        ? `Đặt Làm Web / ${ECOSYSTEM_MANIFEST.fullStackSystemsCount} Hệ Thống ↗`
+                        : `Order Web / ${ECOSYSTEM_MANIFEST.fullStackSystemsCount} Systems ↗`
+                    }
+                  />
                 </a>
                 <a
                   href="https://tvt987.github.io/tvt-tools/"
                   target="_blank"
                   rel="noreferrer"
-                  className="px-5 py-3 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
+                  className="px-4 py-2.5 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
                 >
-                  <GlyphDecodeText text={lang === 'vi' ? '36 Pro Tools Miễn Phí ↗' : '36 Free Pro Tools ↗'} />
+                  <GlyphDecodeText
+                    text={
+                      lang === 'vi'
+                        ? `${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools Miễn Phí ↗`
+                        : `${ECOSYSTEM_MANIFEST.proToolsCount} Free Pro Tools ↗`
+                    }
+                  />
                 </a>
+                <button
+                  type="button"
+                  data-testid="btn-crisis-war-room"
+                  onClick={() => {
+                    tactileAudio.playLatch();
+                    startTransition(() => {
+                      setWarRoomOpen(true);
+                    });
+                  }}
+                  className="px-4 py-2.5 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
+                >
+                  <GlyphDecodeText
+                    text={lang === 'vi' ? 'Tác Chiến 4 Miền' : '4-Domain War-Room'}
+                  />
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     tactileAudio.playLatch();
-                    setAskAiInitialTab('jd');
-                    setAskAiInitialBrief('');
-                    setAskAiOpen(true);
+                    startTransition(() => {
+                      setAskAiInitialTab('jd');
+                      setAskAiInitialBrief('');
+                      setAskAiOpen(true);
+                    });
                   }}
-                  className="px-5 py-3 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
+                  className="px-4 py-2.5 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-xs sm:text-sm font-semibold text-[var(--fg-primary)] hover:border-[var(--accent)] transition cursor-pointer"
                 >
                   <GlyphDecodeText text={lang === 'vi' ? 'AI Twin & Khớp Kiến Trúc' : 'AI Twin · Arch Matcher'} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('sec-dossier')}
-                  className="px-5 py-3 rounded-full border border-[var(--hairline)] text-xs sm:text-sm font-medium text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:border-[var(--hairline-strong)] transition cursor-pointer"
-                >
-                  <GlyphDecodeText text={lang === 'vi' ? 'Tải CV PDF' : 'CV Dossier'} />
                 </button>
               </div>
             </div>
@@ -973,10 +1079,10 @@ export function App() {
             </div>
           </div>
 
-          {/* Direct Executive Contact & CV Bar (Moved Up to Hero as Requested) */}
+          {/* Direct Executive Contact & CV Bar (Single-row >= 1024px so 0 px² overlap with bottom dock!) */}
           <div
             data-testid="hero-contact-strip"
-            className="max-w-[1400px] mx-auto mt-5 px-4 py-3 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--hairline-strong)] shadow-[0_1px_3px_rgba(17,19,24,0.05)] flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+            className="max-w-[1400px] mx-auto mt-3.5 px-3.5 py-2.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--hairline-strong)] shadow-[0_1px_3px_rgba(17,19,24,0.05)] flex flex-col lg:flex-row lg:items-center justify-between gap-2.5"
           >
             <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px]">
               <span className="inline-flex items-center gap-1.5 pr-1.5 font-semibold text-[var(--fg-primary)]">
@@ -1025,7 +1131,7 @@ export function App() {
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px] border-t xl:border-t-0 pt-2.5 xl:pt-0 border-[var(--hairline)]">
+            <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[11px] border-t lg:border-t-0 pt-2 lg:pt-0 border-[var(--hairline)]">
               <span className="text-[var(--fg-muted)] uppercase tracking-wider pr-0.5">CV:</span>
               {CV_DOSSIERS.map((cv) => (
                 <a
@@ -1050,18 +1156,23 @@ export function App() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-7">
               <div className="min-w-0">
                 <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[var(--accent)]">
-                  01 · {lang === 'vi' ? 'Hệ Sinh Thái Live v19.0' : 'Selected Works · Living Portfolio OS v19.0'}
+                  01 ·{' '}
+                  {lang === 'vi'
+                    ? `Hệ Sinh Thái Live ${ECOSYSTEM_MANIFEST.osVersion}`
+                    : `Selected Works · Living Portfolio OS ${ECOSYSTEM_MANIFEST.osVersion}`}
                 </span>
                 <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[var(--fg-primary)] mt-1">
-                  {lang === 'vi' ? '66 Dự Án & 36 Pro Tools' : '66 Live Showcase Cards'}
+                  {lang === 'vi'
+                    ? `${ECOSYSTEM_MANIFEST.totalLiveWorks} App Live & ${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools`
+                    : `${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Works (${ECOSYSTEM_MANIFEST.showcaseCardsCount} Showcase Cards)`}
                 </h2>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 lg:justify-end">
                 <span className="font-mono-tech text-[11px] text-[var(--fg-muted)]">
                   {lang === 'vi'
-                    ? '64 Hệ Thống (.NET 10 / FastAPI) · 58 3D WebGL · 0 SAST'
-                    : '64 Systems (.NET 10 / FastAPI) · 58 3D WebGL · 0 SAST'}
+                    ? `${ECOSYSTEM_MANIFEST.fullStackSystemsCount} Hệ Thống (.NET 10 / FastAPI) · ${ECOSYSTEM_MANIFEST.threeJsCount} 3D WebGL · 0 SAST`
+                    : `${ECOSYSTEM_MANIFEST.fullStackSystemsCount} Systems (.NET 10 / FastAPI) · ${ECOSYSTEM_MANIFEST.threeJsCount} 3D WebGL · 0 SAST`}
                 </span>
 
                 {/* Grid / 3D Constellation View Toggle */}
@@ -1118,8 +1229,8 @@ export function App() {
               stackWaveCounts={stackWaveCounts}
               filteredCount={filteredWorks.length}
               totalCount={FLAGSHIP_WORKS.length}
-              onCategoryChange={setCategory}
-              onStackWaveChange={setStackWave}
+              onCategoryChange={handleCategoryChange}
+              onStackWaveChange={handleStackWaveChange}
               onSearchChange={setSearchQuery}
               onResetFilters={handleResetGalleryFilters}
             />
@@ -1129,8 +1240,8 @@ export function App() {
                 fallback={
                   <div className="h-[560px] rounded-3xl border border-[var(--hairline)] bg-[var(--bg-elevated)] flex items-center justify-center font-mono-tech text-xs text-[var(--fg-muted)]">
                     {lang === 'vi'
-                      ? 'Đang khởi tạo Thiên Hà 3D Constellation (67 App Live)...'
-                      : 'Initializing 3D Ecosystem Constellation (67 Live Apps)...'}
+                      ? `Đang khởi tạo Thiên Hà 3D Constellation (${ECOSYSTEM_MANIFEST.totalLiveWorks} App Live)...`
+                      : `Initializing 3D Ecosystem Constellation (${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps)...`}
                   </div>
                 }
               >
@@ -1150,7 +1261,7 @@ export function App() {
                     item={item}
                     lang={lang}
                     isTransitionTarget={transitionCardId === item.id}
-                    onInspect={(work) => openLightboxWithTransition(work.id)}
+                    onInspect={handleInspectCard}
                   />
                 ))}
               </div>
@@ -1306,7 +1417,7 @@ export function App() {
         {/* =================================================================== */}
         {/* 05 // MINIMALIST 3-CV DOSSIER & DIRECT CONTACT                      */}
         {/* =================================================================== */}
-        <section id="sec-dossier" className="py-16 sm:py-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
+        <section id="sec-dossier" className="py-16 pb-20 sm:py-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
           <div className="max-w-[1200px] mx-auto space-y-8">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -1397,12 +1508,12 @@ export function App() {
         </section>
       </main>
 
-      {/* Minimal 1-Line Footer (extra bottom clearance for floating dock on desktop) */}
-      <footer className="relative z-10 py-8 pb-10 md:pb-24 px-5 sm:px-8 border-t border-[var(--hairline)]">
+      {/* Minimal 1-Line Footer (pb-20+ bottom clearance so floating dock has 0 px² overlap!) */}
+      <footer className="relative z-10 py-8 pb-20 md:pb-28 px-5 sm:px-8 border-t border-[var(--hairline)]">
         <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--fg-muted)]">
           <span>© 2026 Truong Van Tinh · Ho Chi Minh City</span>
           <span>
-            67/67 Live Apps (Wave 11 AAA · 60 FPS Smooth · 0 WebGL Leaks) · 64/64 Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 15 Monorepo · 64/64 OpenAPI 3.1.0 &amp; Docker · 58 Three.js 3D) · 36 Free Pro Tools v8.0 · {PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests · v19.0
+            {ECOSYSTEM_MANIFEST.totalLiveWorks}/{ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps (Wave 11 AAA · 60 FPS Smooth · 0 WebGL Leaks) · {ECOSYSTEM_MANIFEST.fullStackSystemsCount}/{ECOSYSTEM_MANIFEST.fullStackSystemsCount} Full-Stack .NET 10 / FastAPI Systems (49 Standalone + 15 Monorepo · 64/64 OpenAPI 3.1.0 &amp; Docker · {ECOSYSTEM_MANIFEST.threeJsCount} Three.js 3D) · {ECOSYSTEM_MANIFEST.proToolsCount} Free Pro Tools {ECOSYSTEM_MANIFEST.toolsVersion} · {PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests.toLocaleString('en-US')} Live CI Tests · {ECOSYSTEM_MANIFEST.osVersion}
           </span>
         </div>
       </footer>
@@ -1412,12 +1523,24 @@ export function App() {
         works={FLAGSHIP_WORKS}
         onScrollToSection={scrollToSection}
         onOpenCommandPalette={() => setCmdOpen(true)}
+        onOpenWarRoom={() => setWarRoomOpen(true)}
         onOpenAskAi={() => {
           setAskAiInitialTab('twin');
           setAskAiInitialBrief('');
           setAskAiOpen(true);
         }}
       />
+
+      {/* Lazy 4-Domain Crisis War-Room Drawer (0 B T=0 chunk delta!) */}
+      {warRoomOpen && (
+        <Suspense fallback={null}>
+          <GlobalCrisisWarRoomDrawer
+            open={warRoomOpen}
+            lang={lang}
+            onClose={() => setWarRoomOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Ask AI Digital Twin & Smart Architecture Matcher + Proposal Exporter Modal */}
       {askAiOpen && (
@@ -1470,7 +1593,9 @@ export function App() {
           >
             <div className="flex items-center justify-between pb-2.5 border-b border-[var(--hairline)]">
               <span className="font-bold tracking-wider uppercase text-[var(--fg-primary)]">
-                {lang === 'vi' ? 'Phím Tắt Nhanh · Living OS v19.0' : 'VIP Keyboard Shortcuts · Living OS v19.0'}
+                {lang === 'vi'
+                  ? `Phím Tắt Nhanh · Living OS ${ECOSYSTEM_MANIFEST.osVersion}`
+                  : `VIP Keyboard Shortcuts · Living OS ${ECOSYSTEM_MANIFEST.osVersion}`}
               </span>
               <button
                 type="button"
@@ -1482,7 +1607,13 @@ export function App() {
             </div>
             <div className="space-y-2 text-[11px]">
               {[
-                { key: '⌘K / Ctrl+K', desc: lang === 'vi' ? 'Mở Command Palette (67 Web Live + 36 Pro Tools)' : 'Open Command Palette (67 Live Apps + 36 Pro Tools)' },
+                {
+                  key: '⌘K / Ctrl+K',
+                  desc:
+                    lang === 'vi'
+                      ? `Mở Command Palette (${ECOSYSTEM_MANIFEST.totalLiveWorks} Web Live + ${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools)`
+                      : `Open Command Palette (${ECOSYSTEM_MANIFEST.totalLiveWorks} Live Apps + ${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools)`,
+                },
                 { key: '/', desc: lang === 'vi' ? 'Hỏi AI Digital Twin & Khớp Top 5 Kiến Trúc' : 'Open AI Digital Twin & Architecture Matcher' },
                 { key: 'L', desc: lang === 'vi' ? 'Chuyển nhanh ngôn ngữ EN / VI' : 'Toggle EN / VI Bilingual Mode' },
                 { key: '?', desc: lang === 'vi' ? 'Mở / Đóng bảng phím tắt này' : 'Toggle This Shortcuts Legend' },

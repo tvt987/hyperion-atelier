@@ -222,12 +222,13 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
     expect(hub).toBe(2);
   });
 
-  it('retires Lenis scroll-hijacking and removes external Google Fonts CDN (strict zero-CDN OWASP CSP)', () => {
+  it('retires Lenis scroll-hijacking, unused GSAP, and removes external Google Fonts CDN (strict zero-CDN OWASP CSP)', () => {
     const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf-8'));
     const appSrc = readFileSync(resolve(SRC_DIR, 'App.tsx'), 'utf-8');
     const html = readFileSync(resolve(ROOT, 'index.html'), 'utf-8');
-    expect(pkg.version).toBe('19.0.0');
+    expect(pkg.version).toBe('20.0.0');
     expect(pkg.dependencies?.lenis).toBeUndefined();
+    expect(pkg.dependencies?.gsap).toBeUndefined();
     expect(appSrc).not.toContain("from 'lenis'");
     expect(appSrc).not.toContain('new Lenis(');
     expect(html).not.toContain('fonts.googleapis.com');

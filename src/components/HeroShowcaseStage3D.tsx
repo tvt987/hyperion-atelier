@@ -89,16 +89,20 @@ const SHOWCASE_PRISM_FRAG = /* glsl */ `
     float diag = uv.x * 0.72 + (1.0 - uv.y) * 0.28;
     float sheen = smoothstep(0.18, 0.0, abs(diag - sweepPos)) * (0.08 + 0.07 * uFocus);
 
-    // Thin titanium bezel border & corner specular
+    // Crisp brushed obsidian-titanium bezel & subtle 1.5px warm amber chamfer glint
     float edgeX = min(uv.x, 1.0 - uv.x);
     float edgeY = min(uv.y, 1.0 - uv.y);
-    float border = 1.0 - smoothstep(0.012, 0.024, min(edgeX, edgeY));
-    vec3 borderCol = mix(vec3(0.75, 0.80, 0.88), uAccent, 0.55 * uFocus);
+    float edgeMin = min(edgeX, edgeY);
+    float outerBorder = 1.0 - smoothstep(0.008, 0.018, edgeMin);
+    float amberChamfer = smoothstep(0.006, 0.010, edgeMin) * (1.0 - smoothstep(0.010, 0.015, edgeMin));
+    vec3 obsidianBezel = mix(vec3(0.10, 0.12, 0.17), vec3(0.24, 0.28, 0.36), uFocus);
 
     // Dim non-focused flanking wings gently without muddy washing
-    float dimFactor = mix(0.68, 1.04, uFocus);
-    vec3 lit = baseCol * dimFactor + vec3(sheen) + borderCol * border * (0.42 + 0.45 * uFocus);
-    lit += mix(vec3(0.55, 0.68, 0.88), uAccent, 0.5) * fresnel * (0.14 + 0.16 * uFocus);
+    float dimFactor = mix(0.70, 1.04, uFocus);
+    vec3 lit = baseCol * dimFactor + vec3(sheen);
+    lit = mix(lit, obsidianBezel, outerBorder * 0.92);
+    lit += vec3(0.96, 0.62, 0.12) * amberChamfer * (0.28 + 0.42 * uFocus);
+    lit += mix(vec3(0.48, 0.62, 0.84), uAccent, 0.55) * fresnel * (0.12 + 0.14 * uFocus);
 
     gl_FragColor = vec4(lit, 1.0);
   }
@@ -226,10 +230,10 @@ function createBrushedTitaniumMap(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#6c7484';
+    ctx.fillStyle = '#181c26';
     ctx.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 1) {
-      const v = 98 + ((y * 17) % 34);
+      const v = 24 + ((y * 19) % 26);
       ctx.fillStyle = `rgb(${v},${v + 4},${v + 12})`;
       ctx.fillRect(0, y, 256, 1);
     }
@@ -357,20 +361,22 @@ export function HeroShowcaseStage3D({
     let rafId = 0;
     let timeoutId = 0;
 
-    // Detect software SwiftShader for honest DPR & smooth compositor yielding
+    // Detect software SwiftShader vs Integrated GPU for honest DPR & smooth compositor yielding
     let isSwiftShader = false;
+    let isIntegratedGpu = false;
     try {
       const gl = renderer.getContext();
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
       const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
       isSwiftShader = /swiftshader|llvmpipe|software|angle.+basic/i.test(rStr);
+      isIntegratedGpu = /intel|iris|uhd|hd graphics|radeon\(tm\) graphics|vega|apple m1|adreno|mali/i.test(rStr);
     } catch {
       isSwiftShader = false;
     }
 
-    const maxDpr = isSwiftShader ? 1.0 : 1.5;
+    const maxDpr = isSwiftShader ? 1.0 : isIntegratedGpu ? 1.25 : 1.5;
     let currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-    renderer.setPixelRatio(currentDpr);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
@@ -426,23 +432,31 @@ export function HeroShowcaseStage3D({
     const microNormalMap = createMicroGridNormalMap();
 
     const frameMaterial = new THREE.MeshStandardMaterial({
-      color: 0x3b4456,
+      color: 0x1a202c,
       map: titaniumMap,
       roughnessMap: plinthRoughMap,
       normalMap: microNormalMap,
-      normalScale: new THREE.Vector2(0.16, 0.16),
-      metalness: 0.88,
-      roughness: 0.26,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      metalness: 0.92,
+      roughness: 0.22,
+    });
+
+    const amberBevelMaterial = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.52,
+      metalness: 0.86,
+      roughness: 0.20,
     });
 
     const plinthMaterial = new THREE.MeshStandardMaterial({
-      color: 0x161923,
+      color: 0x12151e,
       map: titaniumMap,
       roughnessMap: plinthRoughMap,
       normalMap: microNormalMap,
       normalScale: new THREE.Vector2(0.14, 0.14),
-      metalness: 0.72,
-      roughness: 0.34,
+      metalness: 0.80,
+      roughness: 0.30,
     });
 
     // SHADER 3: Architectural Radial Orbital Studio Floor (StarfieldLatticeGLSL)
@@ -495,9 +509,12 @@ export function HeroShowcaseStage3D({
 
     const curvedScreenGeom = createCurvedMonolithGeometry(3.46, 2.16, 0.16, 28, 12);
     const wingScreenGeom = createCurvedMonolithGeometry(2.42, 1.51, 0.11, 22, 10);
-    const centerChassisGeom = new THREE.BoxGeometry(3.62, 2.30, 0.12);
-    const wingChassisGeom = new THREE.BoxGeometry(2.54, 1.62, 0.10);
+    const centerChassisGeom = new THREE.BoxGeometry(3.60, 2.28, 0.10);
+    const wingChassisGeom = new THREE.BoxGeometry(2.52, 1.60, 0.09);
+    const centerAmberBevelGeom = new THREE.BoxGeometry(3.64, 2.32, 0.06);
+    const wingAmberBevelGeom = new THREE.BoxGeometry(2.55, 1.63, 0.055);
     const strutGeom = new THREE.CylinderGeometry(0.055, 0.075, 1.05, 16);
+    const strutCollarGeom = new THREE.TorusGeometry(0.078, 0.011, 8, 24);
 
     const createMonolithSlot = (
       isCenter: boolean,
@@ -527,20 +544,35 @@ export function HeroShowcaseStage3D({
       screen.userData = { slotOffset };
       group.add(screen);
 
+      // Brushed obsidian-titanium chassis cleanly behind curved screen edge (z <= -0.03)
       const chassis = new THREE.Mesh(isCenter ? centerChassisGeom : wingChassisGeom, frameMaterial);
-      chassis.position.z = -0.05;
+      chassis.position.z = -0.085;
       chassis.castShadow = true;
       chassis.receiveShadow = true;
       chassis.userData = { slotOffset };
       group.add(chassis);
 
-      // Twin grounded titanium support struts bolted to plinth
+      // Razor-thin warm amber outer bevel framing the obsidian-titanium chassis
+      const bevelRim = new THREE.Mesh(
+        isCenter ? centerAmberBevelGeom : wingAmberBevelGeom,
+        amberBevelMaterial
+      );
+      bevelRim.position.z = -0.105;
+      group.add(bevelRim);
+
+      // Twin grounded obsidian-titanium support struts with warm amber collar rings
       const strutX = isCenter ? 0.95 : 0.62;
+      const strutY = isCenter ? -1.48 : -1.16;
       for (const sx of [-strutX, strutX]) {
         const strut = new THREE.Mesh(strutGeom, frameMaterial);
-        strut.position.set(sx, isCenter ? -1.48 : -1.16, -0.04);
+        strut.position.set(sx, strutY, -0.08);
         strut.castShadow = true;
         group.add(strut);
+
+        const collar = new THREE.Mesh(strutCollarGeom, amberBevelMaterial);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.set(sx, strutY - 0.44, -0.08);
+        group.add(collar);
       }
 
       monolithGroup.add(group);
@@ -730,14 +762,36 @@ export function HeroShowcaseStage3D({
       apiBarMeshes.push(mesh);
     });
 
-    // Dirty-guarded Resize Observer (Exact CSS 100% × 100%, setSize(w, h, false))
+    // Dirty-guarded Resize Observer + Cached Canvas Rect (0 getBoundingClientRect spam on pointermove!)
     let lastCssW = 0;
     let lastCssH = 0;
+    let cachedRect = { left: 0, top: 0, width: 1, height: 1 };
+    let rectDirty = true;
+
+    const refreshCachedRect = () => {
+      if (!renderer) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      cachedRect = {
+        left: r.left,
+        top: r.top,
+        width: Math.max(1, r.width),
+        height: Math.max(1, r.height),
+      };
+      rectDirty = false;
+    };
+
     const syncSize = () => {
       if (!renderer || !container) return;
       const rect = container.getBoundingClientRect();
       const w = Math.max(240, Math.round(rect.width));
       const h = Math.max(240, Math.round(rect.height));
+      cachedRect = {
+        left: rect.left,
+        top: rect.top,
+        width: Math.max(1, rect.width),
+        height: Math.max(1, rect.height),
+      };
+      rectDirty = false;
       if (w === lastCssW && h === lastCssH) return;
       lastCssW = w;
       lastCssH = h;
@@ -749,11 +803,19 @@ export function HeroShowcaseStage3D({
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null;
     ro?.observe(container);
 
-    // Interactive Pointer Orbit + Direct 3D Raycasting on Monoliths, 67 Stars & API Beacons
+    // Interactive Pointer Orbit + Throttled 45ms 3D Raycasting on Monoliths, 67 Stars & API Beacons
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerX = 0;
     let pointerY = 0;
+    let dragYaw = 0;
+    let dragPitch = 0;
+    let isDragging = false;
+    let dragMoved = false;
+    let dragLastX = 0;
+    let dragLastY = 0;
+    let lastPointerAt = 0;
+    let lastRaycastAt = 0;
     let lastHoveredId: string | null = null;
     let lastCursor = '';
 
@@ -772,20 +834,51 @@ export function HeroShowcaseStage3D({
       }
     };
 
-    const getRaycastHit = (ev: MouseEvent) => {
-      const rect = renderer!.domElement.getBoundingClientRect();
-      pointerNdc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-      pointerNdc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    const getRaycastHit = (clientX: number, clientY: number) => {
+      if (rectDirty) refreshCachedRect();
+      pointerNdc.x = ((clientX - cachedRect.left) / cachedRect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - cachedRect.top) / cachedRect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
     };
 
+    const onPointerDown = (ev: PointerEvent) => {
+      isDragging = true;
+      dragMoved = false;
+      dragLastX = ev.clientX;
+      dragLastY = ev.clientY;
+    };
+
+    const onPointerUp = () => {
+      if (isDragging) {
+        isDragging = false;
+      }
+    };
+
     const onPointerMove = (ev: PointerEvent) => {
-      const rect = renderer!.domElement.getBoundingClientRect();
-      pointerX = ((ev.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
-      pointerY = ((ev.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+      const now = performance.now();
+      if (isDragging) {
+        const dx = ev.clientX - dragLastX;
+        const dy = ev.clientY - dragLastY;
+        if (Math.abs(dx) + Math.abs(dy) > 3) dragMoved = true;
+        dragYaw = Math.max(-0.9, Math.min(0.9, dragYaw + dx * 0.0045));
+        dragPitch = Math.max(-0.45, Math.min(0.45, dragPitch + dy * 0.0035));
+        dragLastX = ev.clientX;
+        dragLastY = ev.clientY;
+        setCursorDeduped('grabbing');
+        return;
+      }
+
+      if (now - lastPointerAt < 32) return;
+      lastPointerAt = now;
+      if (rectDirty) refreshCachedRect();
+
+      pointerX = ((ev.clientX - cachedRect.left) / cachedRect.width - 0.5) * 2;
+      pointerY = ((ev.clientY - cachedRect.top) / cachedRect.height - 0.5) * 2;
 
       if (propsRef.current.stageMode === 'galaxy') {
-        getRaycastHit(ev);
+        if (now - lastRaycastAt < 45) return;
+        lastRaycastAt = now;
+        getRaycastHit(ev.clientX, ev.clientY);
         const hits = raycaster.intersectObject(starInstanced, false);
         if (hits.length > 0 && hits[0].instanceId !== undefined) {
           const hitNode = graph.nodes[hits[0].instanceId] ?? null;
@@ -802,7 +895,11 @@ export function HeroShowcaseStage3D({
     };
 
     const onPointerClick = (ev: MouseEvent) => {
-      getRaycastHit(ev);
+      if (dragMoved) {
+        dragMoved = false;
+        return;
+      }
+      getRaycastHit(ev.clientX, ev.clientY);
       const mode = propsRef.current.stageMode;
       if (mode === 'api') {
         const apiHits = raycaster.intersectObjects(apiBarMeshes, false);
@@ -845,19 +942,27 @@ export function HeroShowcaseStage3D({
       }
     };
 
+    renderer.domElement.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    window.addEventListener('pointercancel', onPointerUp, { passive: true });
     renderer.domElement.addEventListener('pointermove', onPointerMove, { passive: true });
     renderer.domElement.addEventListener('click', onPointerClick);
 
-    // Visibility, IntersectionObserver & Reduced-Motion Loop Control
+    // Visibility, IntersectionObserver, Modal Pause & Reduced-Motion Loop Control
     let isInView = true;
+    let isModalPaused = Boolean(
+      (window as Window & { __TVT_BG_WEBGL_PAUSED__?: boolean }).__TVT_BG_WEBGL_PAUSED__
+    );
     const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     let isReduced = reducedMq.matches;
     let lastNow = performance.now();
     let elapsedTime = 0;
     let fpsClock = lastNow;
+    let lastMetricsAt = 0;
     let workAccumMs = 0;
     let workSamples = 0;
     let rollingFps = 60;
+    const dprSteps = [1.5, 1.25, 1.0, 0.85];
 
     const targetCamPos = new THREE.Vector3(0, 1.12, 5.75);
     const targetLookAt = new THREE.Vector3(0, 0.16, 0);
@@ -891,10 +996,15 @@ export function HeroShowcaseStage3D({
     let warmupSkipped = 0;
 
     const onScrollBurst = () => {
-      scrollingUntil = performance.now() + 120;
+      rectDirty = true;
+      scrollingUntil = performance.now() + 140;
+    };
+    const onWinResize = () => {
+      rectDirty = true;
     };
     window.addEventListener('wheel', onScrollBurst, { passive: true });
     window.addEventListener('scroll', onScrollBurst, { passive: true });
+    window.addEventListener('resize', onWinResize, { passive: true });
 
     // Pre-compile all shaders upfront to prevent first-click compilation hitches
     apiGroup.visible = true;
@@ -905,12 +1015,14 @@ export function HeroShowcaseStage3D({
     }
     apiGroup.visible = false;
 
+    const shouldRun = () => !disposed && !document.hidden && isInView && !isModalPaused;
+
     const scheduleNext = () => {
-      if (!disposed && !document.hidden && isInView) {
+      if (shouldRun()) {
         if (isSwiftShader) {
           timeoutId = window.setTimeout(() => {
             timeoutId = 0;
-            if (!disposed) rafId = requestAnimationFrame(renderStep);
+            if (shouldRun()) rafId = requestAnimationFrame(renderStep);
           }, 145);
         } else {
           rafId = requestAnimationFrame(renderStep);
@@ -922,10 +1034,10 @@ export function HeroShowcaseStage3D({
 
     const renderStep = (now: number) => {
       rafId = 0;
-      if (disposed || !renderer) return;
+      if (!shouldRun() || !renderer) return;
 
       // Scroll-burst GPU throttle: yield 100% compositor bandwidth during active wheel flicks
-      if (now < scrollingUntil) {
+      if (now < scrollingUntil && !isDragging) {
         lastNow = now;
         scheduleNext();
         return;
@@ -948,13 +1060,14 @@ export function HeroShowcaseStage3D({
       lastNow = now;
       if (!isReduced) elapsedTime += dt;
 
-      // Adaptive DPR scaler on real GPUs if real frame pacing > 26ms sustained
+      // Hardware adaptive DPR stepping (1.5 -> 1.25 -> 1.0 -> 0.85) on real GPUs if frame pacing > 24ms
       if (!isSwiftShader && warmupSkipped >= 4) {
-        if (rawDtMs > 26 && currentDpr > 1.0) {
+        if (rawDtMs > 24 && currentDpr > 0.85) {
           slowFrames += 1;
-          if (slowFrames >= 8) {
-            currentDpr = Math.max(1.0, Number((currentDpr - 0.25).toFixed(2)));
-            renderer.setPixelRatio(currentDpr);
+          if (slowFrames >= 6) {
+            const nextStep = dprSteps.find((s) => s < currentDpr - 0.02) ?? 0.85;
+            currentDpr = nextStep;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
             lastCssW = 0;
             syncSize();
             slowFrames = 0;
@@ -972,7 +1085,7 @@ export function HeroShowcaseStage3D({
       if (isPaper !== lastThemePaper) {
         lastThemePaper = isPaper;
         scene.background = isPaper ? bgPaper : bgDark;
-        frameMaterial.color.setHex(isPaper ? 0xcfd5e0 : 0x3b4456);
+        frameMaterial.color.setHex(isPaper ? 0x363f52 : 0x1a202c);
       }
       if (curMode !== lastStageMode) {
         lastStageMode = curMode;
@@ -988,20 +1101,22 @@ export function HeroShowcaseStage3D({
         slots[i].mat.uniforms.uIsPaper.value = paperFloat;
       }
 
-      // Smooth exponential camera presets across all 3 modes on ONE persistent <canvas>
+      // Smooth exponential camera presets + pointer/drag orbit across all 3 modes on ONE persistent <canvas>
+      const effX = pointerX + dragYaw;
+      const effY = pointerY + dragPitch;
       if (curMode === 'monoliths') {
-        targetCamPos.set(pointerX * 0.48, 0.88 - pointerY * 0.24, 5.55);
+        targetCamPos.set(effX * 0.48, 0.88 - effY * 0.24, 5.55);
         targetLookAt.set(0, 0.16, 0.15);
         monolithGroup.visible = true;
         apiGroup.visible = false;
       } else if (curMode === 'galaxy') {
-        const orbitAngle = elapsedTime * 0.14 + pointerX * 0.85;
-        targetCamPos.set(Math.sin(orbitAngle) * 11.4, 3.85 - pointerY * 1.1, Math.cos(orbitAngle) * 11.4);
+        const orbitAngle = elapsedTime * 0.14 + effX * 0.85;
+        targetCamPos.set(Math.sin(orbitAngle) * 11.4, 3.85 - effY * 1.1, Math.cos(orbitAngle) * 11.4);
         targetLookAt.set(0, 0.4, -0.5);
         monolithGroup.visible = true;
         apiGroup.visible = false;
       } else {
-        targetCamPos.set(pointerX * 0.8, 2.35 - pointerY * 0.3, 6.95);
+        targetCamPos.set(effX * 0.8, 2.35 - effY * 0.3, 6.95);
         targetLookAt.set(0, -0.15, 0.6);
         monolithGroup.visible = true;
         apiGroup.visible = true;
@@ -1027,7 +1142,7 @@ export function HeroShowcaseStage3D({
         fenceIssuedAt = now;
       }
 
-      const frameWorkMs = Math.max(0.2, performance.now() - frameStart);
+      const frameWorkMs = Math.max(0.4, performance.now() - frameStart);
       if (warmupSkipped < 4) {
         warmupSkipped += 1;
       } else {
@@ -1035,15 +1150,20 @@ export function HeroShowcaseStage3D({
         workSamples += 1;
       }
 
-      if (now - fpsClock >= 500 && workSamples >= 1) {
-        const avgWork = workAccumMs / workSamples;
-        rollingFps = Math.min(60, Math.max(1, Math.round(1000 / Math.max(16.6, avgWork))));
+      if (now - fpsClock >= 540 && workSamples >= 1) {
+        const avgWork = Math.max(0.4, workAccumMs / workSamples);
+        rollingFps = Math.min(60, Math.max(1, Math.round(1000 / Math.max(16.67, avgWork))));
         const label = `${rollingFps} FPS · ${avgWork.toFixed(1)}ms${isSwiftShader ? ' | SW' : ''}`;
         if (fpsPillRef.current) {
           fpsPillRef.current.textContent = label;
         }
-        window.dispatchEvent(new CustomEvent('tvt:stage-fps', { detail: { label, fps: rollingFps, ms: avgWork } }));
-        publishMetrics(false);
+        window.dispatchEvent(
+          new CustomEvent('tvt:stage-fps', { detail: { label, fps: rollingFps, ms: avgWork } })
+        );
+        if (now - lastMetricsAt >= 1500) {
+          publishMetrics(false);
+          lastMetricsAt = now;
+        }
         fpsClock = now;
         workAccumMs = 0;
         workSamples = 0;
@@ -1054,7 +1174,7 @@ export function HeroShowcaseStage3D({
 
     const syncLoop = () => {
       if (disposed) return;
-      if (!document.hidden && isInView) {
+      if (shouldRun()) {
         if (!rafId && !timeoutId) {
           lastNow = performance.now();
           rafId = requestAnimationFrame(renderStep);
@@ -1072,6 +1192,10 @@ export function HeroShowcaseStage3D({
     };
 
     const onVis = () => syncLoop();
+    const onPauseBgWebgl = (ev: Event) => {
+      isModalPaused = Boolean((ev as CustomEvent<{ paused?: boolean }>).detail?.paused);
+      syncLoop();
+    };
     const onReduced = (ev: MediaQueryListEvent) => {
       isReduced = ev.matches;
     };
@@ -1087,11 +1211,15 @@ export function HeroShowcaseStage3D({
         : null;
     io?.observe(container);
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('tvt:pause-bg-webgl', onPauseBgWebgl);
     reducedMq.addEventListener('change', onReduced);
 
-    // Render frame 0 immediately & publish metrics
-    renderStep(performance.now());
+    // Render frame 0 immediately & publish metrics (unless modal already open)
+    if (!isModalPaused) {
+      renderStep(performance.now());
+    }
     publishMetrics(false);
+    lastMetricsAt = performance.now();
 
     return () => {
       disposed = true;
@@ -1103,10 +1231,15 @@ export function HeroShowcaseStage3D({
       }
       window.removeEventListener('wheel', onScrollBurst);
       window.removeEventListener('scroll', onScrollBurst);
+      window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('tvt:pause-bg-webgl', onPauseBgWebgl);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       ro?.disconnect();
       io?.disconnect();
       document.removeEventListener('visibilitychange', onVis);
       reducedMq.removeEventListener('change', onReduced);
+      renderer?.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer?.domElement.removeEventListener('pointermove', onPointerMove);
       renderer?.domElement.removeEventListener('click', onPointerClick);
 
@@ -1157,20 +1290,14 @@ export function HeroShowcaseStage3D({
     <div className="relative w-full h-full">
       <div ref={hostRef} className="w-full h-full" />
 
-      {/* Minimal Solid HUD Telemetry Pill (zero over WebGL2!) */}
+      {/* Minimal Solid HUD Telemetry Pill (Unified Rule 14 readout lives in Hero header — zero dual-pill drift!) */}
       <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-1.5 font-mono-tech text-[10px]">
         <span className="px-2.5 py-1 rounded-full bg-[#090b10]/90 border border-white/15 text-[#f5f4f0] font-semibold">
           {stageMode === 'monoliths'
-            ? 'WEBGL2 · WAVE 11 MONOLITHS'
+            ? 'WEBGL2 · OBSIDIAN MONOLITHS'
             : stageMode === 'galaxy'
             ? 'WEBGL2 · 67-STAR ORRERY'
             : 'WEBGL2 · API LATENCY PROOF'}
-        </span>
-        <span
-          ref={fpsPillRef}
-          className="hidden sm:inline-block px-2 py-1 rounded-full bg-[#090b10]/90 border border-white/15 text-[#22c55e] font-semibold tabular-nums"
-        >
-          60 FPS · 1.4ms
         </span>
       </div>
 

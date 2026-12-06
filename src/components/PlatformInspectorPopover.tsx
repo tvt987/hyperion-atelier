@@ -205,7 +205,7 @@ export function PlatformInspectorPopover({
             2026 PLATFORM TELEMETRY
           </span>
         </div>
-        <span className="text-[10px] text-[var(--fg-muted)]">v17.0 · 11 APIS</span>
+        <span className="text-[10px] text-[var(--fg-muted)]">v20.0 · 11 APIS</span>
       </div>
 
       {/* Live Engine Toggle Strip */}
