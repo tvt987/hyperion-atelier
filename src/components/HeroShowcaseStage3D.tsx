@@ -455,7 +455,9 @@ export function HeroShowcaseStage3D({
       isSwiftShader = false;
     }
 
-    const maxDpr = isSwiftShader ? 1.0 : isIntegratedGpu ? 1.25 : 1.5;
+    const maxDpr = isSwiftShader ? 0.72 : isIntegratedGpu ? 1.25 : 1.5;
+    const radSeg = (n: number) => Math.max(12, Math.round(n * (isSwiftShader ? 0.36 : isIntegratedGpu ? 0.68 : 0.88)));
+    const tubeSeg = isSwiftShader ? 6 : 8;
     let currentDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentDpr));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -583,7 +585,7 @@ export function HeroShowcaseStage3D({
 
     // Tier 1: Wide beveled brushed-obsidian foundation disc + outer copper rim
     const lowerPlinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.86, 4.24, 0.15, 64),
+      new THREE.CylinderGeometry(3.86, 4.24, 0.15, radSeg(64)),
       plinthMaterial
     );
     lowerPlinth.position.set(0, -1.53, 0.04);
@@ -591,7 +593,7 @@ export function HeroShowcaseStage3D({
     plinthGroup.add(lowerPlinth);
 
     const outerCopperHairline = new THREE.Mesh(
-      new THREE.TorusGeometry(4.04, 0.015, 10, 88),
+      new THREE.TorusGeometry(4.04, 0.015, tubeSeg, radSeg(88)),
       roseCopperMaterial
     );
     outerCopperHairline.rotation.x = Math.PI / 2;
@@ -600,7 +602,7 @@ export function HeroShowcaseStage3D({
 
     // Tier 2: Stepped mid obsidian terrace + recessed 18K rose-copper glowing telemetry ring
     const midPlinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.92, 3.32, 0.13, 64),
+      new THREE.CylinderGeometry(2.92, 3.32, 0.13, radSeg(64)),
       frameMaterial
     );
     midPlinth.position.set(0, -1.395, 0.10);
@@ -608,7 +610,7 @@ export function HeroShowcaseStage3D({
     plinthGroup.add(midPlinth);
 
     const recessedCopperRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.08, 0.026, 12, 96),
+      new THREE.TorusGeometry(3.08, 0.026, tubeSeg, radSeg(96)),
       roseCopperMaterial
     );
     recessedCopperRing.rotation.x = Math.PI / 2;
@@ -616,7 +618,7 @@ export function HeroShowcaseStage3D({
     plinthGroup.add(recessedCopperRing);
 
     const sapphireInnerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.44, 0.012, 10, 84),
+      new THREE.TorusGeometry(2.44, 0.012, tubeSeg, radSeg(84)),
       sapphireTelemetryMaterial
     );
     sapphireInnerRing.rotation.x = Math.PI / 2;
@@ -625,7 +627,7 @@ export function HeroShowcaseStage3D({
 
     // Tier 3: Central machined chrome-titanium crown dais + 18K rose-copper crown chamfer
     const crownDais = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.42, 1.78, 0.13, 56),
+      new THREE.CylinderGeometry(1.42, 1.78, 0.13, radSeg(56)),
       chromeTitaniumMaterial
     );
     crownDais.position.set(0, -1.26, 0.24);
@@ -633,7 +635,7 @@ export function HeroShowcaseStage3D({
     plinthGroup.add(crownDais);
 
     const crownCopperBevel = new THREE.Mesh(
-      new THREE.TorusGeometry(1.46, 0.019, 12, 72),
+      new THREE.TorusGeometry(1.46, 0.019, tubeSeg, radSeg(72)),
       roseCopperMaterial
     );
     crownCopperBevel.rotation.x = Math.PI / 2;
@@ -642,7 +644,7 @@ export function HeroShowcaseStage3D({
 
     // 4 Precision Radial Titanium Spider-Bridge Stabilizer Struts on Crown Dais
     const radialStrutGeom = new THREE.BoxGeometry(0.095, 0.058, 0.88);
-    const strutAnchorGeom = new THREE.CylinderGeometry(0.056, 0.068, 0.052, 16);
+    const strutAnchorGeom = new THREE.CylinderGeometry(0.056, 0.068, 0.052, radSeg(16));
     for (const deg of [40, 140, 220, 320]) {
       const rad = (deg * Math.PI) / 180;
       const strutPivot = new THREE.Group();
@@ -652,7 +654,6 @@ export function HeroShowcaseStage3D({
       const strutArm = new THREE.Mesh(radialStrutGeom, chromeTitaniumMaterial);
       strutArm.position.set(0, 0.02, 0.86);
       strutArm.rotation.x = 0.14;
-      strutArm.castShadow = true;
       strutPivot.add(strutArm);
 
       const anchorCap = new THREE.Mesh(strutAnchorGeom, roseCopperMaterial);
@@ -664,19 +665,17 @@ export function HeroShowcaseStage3D({
 
     // Central Machined Hydraulic Chrome-Titanium Neck directly beneath hero center monolith
     const hydraulicBaseCollar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.58, 0.20, 40),
+      new THREE.CylinderGeometry(0.36, 0.58, 0.20, radSeg(40)),
       plinthMaterial
     );
     hydraulicBaseCollar.position.set(0, -1.10, 0.27);
-    hydraulicBaseCollar.castShadow = true;
     plinthGroup.add(hydraulicBaseCollar);
 
     const hydraulicCorePiston = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.35, 0.24, 40),
+      new THREE.CylinderGeometry(0.28, 0.35, 0.24, radSeg(40)),
       chromeTitaniumMaterial
     );
     hydraulicCorePiston.position.set(0, -0.94, 0.27);
-    hydraulicCorePiston.castShadow = true;
     plinthGroup.add(hydraulicCorePiston);
 
     for (const [ry, rMaj, rMin] of [
@@ -684,7 +683,7 @@ export function HeroShowcaseStage3D({
       [-0.89, 0.30, 0.014],
     ] as const) {
       const collarRing = new THREE.Mesh(
-        new THREE.TorusGeometry(rMaj, rMin, 12, 48),
+        new THREE.TorusGeometry(rMaj, rMin, tubeSeg, radSeg(48)),
         roseCopperMaterial
       );
       collarRing.rotation.x = Math.PI / 2;
@@ -693,8 +692,8 @@ export function HeroShowcaseStage3D({
     }
 
     // Grounded circular brushed-obsidian & rose-copper emitter pads under flanking wing monoliths
-    const wingPadGeom = new THREE.CylinderGeometry(0.66, 0.82, 0.09, 36);
-    const wingPadRingGeom = new THREE.TorusGeometry(0.68, 0.014, 10, 48);
+    const wingPadGeom = new THREE.CylinderGeometry(0.66, 0.82, 0.09, radSeg(36));
+    const wingPadRingGeom = new THREE.TorusGeometry(0.68, 0.014, tubeSeg, radSeg(48));
     for (const wx of [-2.95, 2.95]) {
       const wPad = new THREE.Mesh(wingPadGeom, frameMaterial);
       wPad.position.set(wx, -1.49, -1.05);
@@ -740,14 +739,14 @@ export function HeroShowcaseStage3D({
     });
 
     const orbitalRingInner = new THREE.Mesh(
-      new THREE.TorusGeometry(3.46, 0.013, 10, 112),
+      new THREE.TorusGeometry(3.46, 0.013, tubeSeg, radSeg(112)),
       orbitalRingMatA
     );
     orbitalRingInner.rotation.set(0.38, 0.16, -0.24);
     orbitalRig.add(orbitalRingInner);
 
     const orbitalRingOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(4.16, 0.010, 10, 120),
+      new THREE.TorusGeometry(4.16, 0.010, tubeSeg, radSeg(120)),
       orbitalRingMatB
     );
     orbitalRingOuter.rotation.set(-0.32, -0.18, 0.28);
@@ -759,12 +758,12 @@ export function HeroShowcaseStage3D({
     const monolithGroup = new THREE.Group();
     scene.add(monolithGroup);
 
-    const curvedScreenGeom = createCurvedMonolithGeometry(3.46, 2.16, 0.16, 28, 12);
-    const wingScreenGeom = createCurvedMonolithGeometry(2.42, 1.51, 0.11, 22, 10);
-    const centerChassisGeom = createCurvedChassisGeometry(3.60, 2.28, 0.085, 0.16, 24);
-    const wingChassisGeom = createCurvedChassisGeometry(2.52, 1.60, 0.075, 0.11, 18);
-    const centerRoseRimGeom = createCurvedChassisGeometry(3.64, 2.32, 0.048, 0.16, 24);
-    const wingRoseRimGeom = createCurvedChassisGeometry(2.55, 1.63, 0.044, 0.11, 18);
+    const curvedScreenGeom = createCurvedMonolithGeometry(3.46, 2.16, 0.16, radSeg(28), isSwiftShader ? 6 : 10);
+    const wingScreenGeom = createCurvedMonolithGeometry(2.42, 1.51, 0.11, radSeg(22), isSwiftShader ? 6 : 8);
+    const centerChassisGeom = createCurvedChassisGeometry(3.60, 2.28, 0.085, 0.16, radSeg(24));
+    const wingChassisGeom = createCurvedChassisGeometry(2.52, 1.60, 0.075, 0.11, radSeg(18));
+    const centerRoseRimGeom = createCurvedChassisGeometry(3.64, 2.32, 0.048, 0.16, radSeg(24));
+    const wingRoseRimGeom = createCurvedChassisGeometry(2.55, 1.63, 0.044, 0.11, radSeg(18));
 
     const centerCradleBeamGeom = new THREE.BoxGeometry(1.62, 0.082, 0.22);
     const centerCradleBladeGeom = new THREE.BoxGeometry(1.68, 0.024, 0.24);
@@ -777,14 +776,14 @@ export function HeroShowcaseStage3D({
     const centerRearHaloGroup = new THREE.Group();
     centerRearHaloGroup.position.set(0, -0.04, 0.12);
     const haloTitaniumArch = new THREE.Mesh(
-      new THREE.TorusGeometry(1.96, 0.024, 12, 96, haloArcSpan),
+      new THREE.TorusGeometry(1.96, 0.024, tubeSeg, radSeg(96), haloArcSpan),
       chromeTitaniumMaterial
     );
     haloTitaniumArch.rotation.z = haloStartRotZ;
     centerRearHaloGroup.add(haloTitaniumArch);
 
     const haloCopperArc = new THREE.Mesh(
-      new THREE.TorusGeometry(1.915, 0.012, 10, 96, haloArcSpan),
+      new THREE.TorusGeometry(1.915, 0.012, tubeSeg, radSeg(96), haloArcSpan),
       roseCopperMaterial
     );
     haloCopperArc.rotation.z = haloStartRotZ;
@@ -1276,7 +1275,18 @@ export function HeroShowcaseStage3D({
 
     const onScrollBurst = () => {
       rectDirty = true;
-      scrollingUntil = performance.now() + 140;
+      scrollingUntil = performance.now() + 240;
+      if (isSwiftShader) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (timeoutId) {
+          window.clearTimeout(timeoutId);
+          timeoutId = 0;
+        }
+        scheduleNext();
+      }
     };
     const onWinResize = () => {
       rectDirty = true;
@@ -1302,7 +1312,7 @@ export function HeroShowcaseStage3D({
           timeoutId = window.setTimeout(() => {
             timeoutId = 0;
             if (shouldRun()) rafId = requestAnimationFrame(renderStep);
-          }, 145);
+          }, Math.max(175, Math.ceil(scrollingUntil - performance.now())));
         } else {
           rafId = requestAnimationFrame(renderStep);
         }
