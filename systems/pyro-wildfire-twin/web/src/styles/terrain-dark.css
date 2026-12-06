@@ -519,7 +519,7 @@ input[type="range"].range-magenta {
   padding: 7px 13px;
   border-radius: 10px;
   background: var(--bg-glass);
-  backdrop-filter: blur(12px);
+
   border: 1px solid var(--border-subtle);
   pointer-events: none;
   z-index: 10;
@@ -572,7 +572,7 @@ input[type="range"].range-magenta {
   font-size: 0.69rem;
   font-weight: 600;
   letter-spacing: 0.03em;
-  backdrop-filter: blur(10px);
+
   border: 1px solid var(--border-subtle);
 }
 
@@ -622,7 +622,7 @@ input[type="range"].range-magenta {
   display: flex;
   flex-direction: column;
   background: var(--bg-glass-heavy);
-  backdrop-filter: blur(16px);
+
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
@@ -1224,7 +1224,7 @@ input[type="range"].range-magenta {
   padding: 12px;
   border-radius: 10px;
   background: var(--bg-glass-heavy);
-  backdrop-filter: blur(14px);
+
   border: 1px solid var(--border-strong);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
   z-index: 60;

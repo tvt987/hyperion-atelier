@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TRANSLATIONS } from "../i18n/translations";
+import { deriveRule14Fps } from "../graphics/studioStageRuntime";
 
 const WEB_ROOT = resolve(__dirname, "../..");
 const readWeb = (rel: string) => readFileSync(resolve(WEB_ROOT, rel), "utf-8");
@@ -18,8 +19,17 @@ describe("Wave 9 VIP Pro Ultra & 60 FPS Smoothness Regressions (aurora-fusion-to
     expect(runtimeSrc).toContain("shadowMap.autoUpdate = false");
     expect(runtimeSrc).toContain("fenceSync");
     expect(runtimeSrc).toContain("clientWaitSync");
+    expect(runtimeSrc).toContain("scrollingUntilMs");
+    expect(runtimeSrc).toContain("fenceIssuedAtMs");
     expect(runtimeSrc).toMatch(/scene\.traverse\s*\(/);
     expect(sceneSrc).toMatch(/1\s*-\s*Math\.exp\(-[\d.]+\s*\*\s*dt\)/);
+
+    // Rule 14 intra-pill unified FPS/ms mathematical invariant across full latency spectrum
+    for (const ms of [0.4, 2.5, 8.2, 16.6, 25.0, 48.5, 120.0, 354.6, 1200.0]) {
+      const fps = deriveRule14Fps(ms);
+      expect(fps).toBeGreaterThanOrEqual(1);
+      expect(fps).toBeLessThanOrEqual(Math.min(60, Math.ceil(1000 / Math.max(0.1, ms)) + 2));
+    }
   });
 
   it("supports prefers-reduced-motion in CSS and JS plus smooth GPU compositing properties", () => {

@@ -429,7 +429,7 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
           </div>
         </div>
 
-        {/* Top-left camera presets + lighting mode + zoom controls (ZERO backdrop-blur!) */}
+        {/* Top-left camera presets + lighting mode + zoom controls (ZERO!) */}
         <div className="stage-hud-top">
           <div className="hud-cluster" role="group" aria-label="Camera Presets">
             {(

@@ -229,7 +229,7 @@ function buildVacuumVesselPocheCap(
 }
 
 /** Build a sculpted V-shaped ITER Tungsten Divertor Cassette block geometry (instanced 54x around lower X-point) */
-function buildDivertorCassetteGeometry(): THREE.ExtrudeGeometry {
+function buildDivertorCassetteGeometry(bevelEnabled = true): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(-0.52, 0.34);
   shape.lineTo(-0.36, -0.22);
@@ -246,7 +246,7 @@ function buildDivertorCassetteGeometry(): THREE.ExtrudeGeometry {
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.24,
-    bevelEnabled: true,
+    bevelEnabled,
     bevelSegments: 1,
     steps: 1,
     bevelSize: 0.02,
@@ -442,7 +442,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         scene,
         camera,
         hasRaycast: true,
-        swiftshaderMinFrameIntervalMs: 145,
+        swiftshaderMinFrameIntervalMs: 130,
         swiftshaderMaxDpr: 1.0,
         onFrameMetrics: (clampedFps, cpuMs, tier) => {
           if (fpsRef?.current) {
@@ -588,7 +588,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       metalnessMap: titaniumPbr.metalnessMap,
       metalness: 0.86,
       roughness: 0.34,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     const obsidianSteelMat = new THREE.MeshStandardMaterial({
       map: obsidianSteelPbr.map,
@@ -599,6 +599,17 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       metalness: 0.84,
       roughness: 0.36,
     });
+    const obsidianInnerMat = new THREE.MeshStandardMaterial({
+      map: obsidianSteelPbr.map,
+      normalMap: obsidianSteelPbr.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap: obsidianSteelPbr.roughnessMap,
+      metalnessMap: obsidianSteelPbr.metalnessMap,
+      metalness: 0.84,
+      roughness: 0.38,
+      side: THREE.BackSide,
+    });
+    // buildMillerPlasmaGeometry winds normals inward, so FrontSide faces the concave plasma bore
     const blanketMat = new THREE.MeshStandardMaterial({
       map: blanketPbr.map,
       normalMap: blanketPbr.normalMap,
@@ -607,7 +618,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       metalnessMap: blanketPbr.metalnessMap,
       metalness: 0.78,
       roughness: 0.4,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     const galleryMat = new THREE.MeshStandardMaterial({
       map: galleryPbr.map,
@@ -620,7 +631,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       emissiveIntensity: 0.9,
       metalness: 0.5,
       roughness: 0.22,
-      side: THREE.DoubleSide,
+      side: THREE.BackSide,
     });
     const deckMat = new THREE.MeshStandardMaterial({
       map: deckPbr.map,
@@ -785,13 +796,13 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
         cryoInnerRadius,
         cryoInnerRadius,
         cryoHeight,
-        36,
+        isSwiftShader ? 28 : 36,
         1,
         true,
         CRYO_THETA_START,
         CRYO_THETA_LEN,
       ),
-      obsidianSteelMat,
+      obsidianInnerMat,
     );
     cryoInnerWall.position.y = cryoCenterY;
     tokamakGroup.add(cryoInnerWall);
@@ -799,7 +810,13 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     // Cryostat upper & lower stiffening flange rings (270 deg solid sector)
     for (const fy of [-3.06, -1.35, 1.45, 3.22]) {
       const flange = new THREE.Mesh(
-        new THREE.TorusGeometry(cryoOuterRadius + 0.08, 0.1, 8, 36, VV_PHI_LEN),
+        new THREE.TorusGeometry(
+          cryoOuterRadius + 0.08,
+          0.1,
+          isSwiftShader ? 6 : 8,
+          isSwiftShader ? 24 : 36,
+          VV_PHI_LEN,
+        ),
         obsidianSteelMat,
       );
       flange.rotation.x = Math.PI / 2;
@@ -876,13 +893,19 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       params.elongation,
       params.triangularity,
       1.2,
-      40,
-      18,
+      isSwiftShader ? 28 : 40,
+      isSwiftShader ? 14 : 18,
       VV_PHI_START,
       VV_PHI_LEN,
     );
     const blanketMesh = new THREE.Mesh(blanketGeo, blanketMat);
     tokamakGroup.add(blanketMesh);
+    if (!isSwiftShader) {
+      const blanketOuterMat = blanketMat.clone();
+      blanketOuterMat.side = THREE.BackSide;
+      const blanketOuterMesh = new THREE.Mesh(blanketGeo, blanketOuterMat);
+      tokamakGroup.add(blanketOuterMesh);
+    }
 
     const vvCapStart = new THREE.Mesh(
       buildVacuumVesselPocheCap(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, VV_PHI_START),
@@ -904,8 +927,8 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       params.elongation,
       params.triangularity,
       0.11,
-      36,
-      8,
+      isSwiftShader ? 24 : 36,
+      isSwiftShader ? 6 : 8,
       1.0,
     );
     const tfCoilInst = new THREE.InstancedMesh(tfCoilGeo, copperCoilMat, NUM_TF_COILS);
@@ -928,8 +951,8 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       params.elongation * 0.97,
       params.triangularity,
       0.028,
-      28,
-      5,
+      isSwiftShader ? 20 : 28,
+      isSwiftShader ? 4 : 5,
       0.94,
     );
     const cryoRibbonInst = new THREE.InstancedMesh(cryoRibbonGeo, cryoRibbonMat, NUM_TF_COILS);
@@ -960,7 +983,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     csCore.castShadow = true;
     tokamakGroup.add(csCore);
 
-    const csPancakeGeo = new THREE.TorusGeometry(0.81, 0.06, 8, 32);
+    const csPancakeGeo = new THREE.TorusGeometry(0.81, 0.06, isSwiftShader ? 6 : 8, isSwiftShader ? 20 : 32);
     csPancakeGeo.rotateX(Math.PI / 2);
     const csPancakeInst = new THREE.InstancedMesh(csPancakeGeo, copperCoilMat, 7);
     for (let i = 0; i < 7; i++) {
@@ -984,7 +1007,13 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     ];
     for (const pf of pfSpecs) {
       const pfMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(pf.r, pf.tube, 8, 36, VV_PHI_LEN + 0.12),
+        new THREE.TorusGeometry(
+          pf.r,
+          pf.tube,
+          isSwiftShader ? 6 : 8,
+          isSwiftShader ? 24 : 36,
+          VV_PHI_LEN + 0.12,
+        ),
         obsidianSteelMat,
       );
       pfMesh.rotation.x = Math.PI / 2;
@@ -993,7 +1022,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       tokamakGroup.add(pfMesh);
     }
 
-    // 6 Outboard 3D RWM Saddle Control Coils aligned to solid 270 deg sector (never blocking cutaway!)
+    // 6 Outboard 3D RWM Saddle Control Coils bolted onto TF ribs & cryostat inner wall (Rule 4)
     const saddleMat = new THREE.MeshStandardMaterial({
       color: 0x26d9e8,
       emissive: 0x06b6d4,
@@ -1001,25 +1030,33 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       metalness: 0.5,
       roughness: 0.2,
     });
-    const saddleGeo = new THREE.TorusGeometry(0.54, 0.042, 8, 24);
+    const saddleGeo = new THREE.TorusGeometry(0.48, 0.042, 8, isSwiftShader ? 18 : 24);
     const saddleInst = new THREE.InstancedMesh(saddleGeo, saddleMat, 6);
+    const saddleStrutGeo = new THREE.BoxGeometry(0.11, 0.14, 0.96);
+    const saddleStrutInst = new THREE.InstancedMesh(saddleStrutGeo, obsidianSteelMat, 6);
     const dummyObj = new THREE.Object3D();
     for (let i = 0; i < 6; i++) {
       const ang = VV_PHI_START + 0.16 + (i / 5) * (VV_PHI_LEN - 0.32);
-      dummyObj.position.set(Math.cos(ang) * 4.92, 0, Math.sin(ang) * 4.92);
+      dummyObj.position.set(Math.cos(ang) * 4.72, 0, Math.sin(ang) * 4.72);
       dummyObj.lookAt(0, 0, 0);
       dummyObj.updateMatrix();
       saddleInst.setMatrixAt(i, dummyObj.matrix);
+
+      dummyObj.position.set(Math.cos(ang) * 5.18, 0, Math.sin(ang) * 5.18);
+      dummyObj.lookAt(0, 0, 0);
+      dummyObj.updateMatrix();
+      saddleStrutInst.setMatrixAt(i, dummyObj.matrix);
     }
     saddleInst.instanceMatrix.needsUpdate = true;
-    tokamakGroup.add(saddleInst);
+    saddleStrutInst.instanceMatrix.needsUpdate = true;
+    tokamakGroup.add(saddleInst, saddleStrutInst);
 
     // -----------------------------------------------------------------------
     // 6. 54 Faceted Tungsten-Armored Divertor Cassettes (1 InstancedMesh)
     //    Shader 3: TungstenDivertorThermalGLSL
     // -----------------------------------------------------------------------
     const divertorMat = createTungstenDivertorMaterial();
-    const divertorGeo = buildDivertorCassetteGeometry();
+    const divertorGeo = buildDivertorCassetteGeometry(!isSwiftShader);
     const divertorInst = new THREE.InstancedMesh(divertorGeo, divertorMat, NUM_DIVERTOR_CASSETTES);
     for (let i = 0; i < NUM_DIVERTOR_CASSETTES; i++) {
       const phi = (i / NUM_DIVERTOR_CASSETTES) * Math.PI * 2;
@@ -1043,25 +1080,44 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       coreLayer: 1.0,
       opacity: 0.96,
       shaderTag: "TokamakMhdPlasmaGLSL",
+      lowCostTier: isSwiftShader,
     });
     const plasmaMantleMat = createTokamakMhdPlasmaMaterial({
       coreLayer: 0.3,
       opacity: 0.68,
       shaderTag: "TokamakMhdPlasmaGLSL",
+      lowCostTier: isSwiftShader,
     });
     const separatrixMat = createVolumetricFieldMaterial({
       mode: "separatrix",
       primaryColorHex: "#9b6dff",
       accentColorHex: "#26d9e8",
       opacity: 0.28,
+      side: isSwiftShader ? THREE.FrontSide : THREE.DoubleSide,
     });
 
     const coreMesh = new THREE.Mesh(
-      buildMillerPlasmaGeometry(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, 0.64, 56, 20),
+      buildMillerPlasmaGeometry(
+        MAJOR_SCALE,
+        minorAInit,
+        params.elongation,
+        params.triangularity,
+        0.64,
+        isSwiftShader ? 36 : 56,
+        isSwiftShader ? 14 : 20,
+      ),
       plasmaCoreMat,
     );
     const mantleMesh = new THREE.Mesh(
-      buildMillerPlasmaGeometry(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, 0.98, 60, 22),
+      buildMillerPlasmaGeometry(
+        MAJOR_SCALE,
+        minorAInit,
+        params.elongation,
+        params.triangularity,
+        0.98,
+        isSwiftShader ? 40 : 60,
+        isSwiftShader ? 16 : 22,
+      ),
       plasmaMantleMat,
     );
     mantleMesh.userData.pickId = "plasma" satisfies PickableComponentId;
@@ -1069,7 +1125,15 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     pickableTargets.push(mantleMesh, coreMesh);
 
     const separatrixMesh = new THREE.Mesh(
-      buildMillerPlasmaGeometry(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, 1.08, 48, 16),
+      buildMillerPlasmaGeometry(
+        MAJOR_SCALE,
+        minorAInit,
+        params.elongation,
+        params.triangularity,
+        1.08,
+        isSwiftShader ? 32 : 48,
+        isSwiftShader ? 12 : 16,
+      ),
       separatrixMat,
     );
     tokamakGroup.add(coreMesh, mantleMesh, separatrixMesh);
@@ -1128,6 +1192,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       primaryColorHex: "#ff9b42",
       accentColorHex: "#f45d9b",
       opacity: 0.76,
+      side: isSwiftShader ? THREE.FrontSide : THREE.DoubleSide,
     });
     const nbiBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.34, 3.6, 14, 1, true),
@@ -1180,11 +1245,13 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       primaryColorHex: "#14e8d2",
       accentColorHex: "#2ef2a4",
       opacity: 0.0,
+      side: isSwiftShader ? THREE.FrontSide : THREE.DoubleSide,
     });
     const mgiJet = new THREE.Mesh(
       new THREE.CylinderGeometry(0.78, 0.14, 2.7, 14, 1, true),
       mgiJetMat,
     );
+    mgiJet.visible = false;
     mgiJet.position.set(4.65, 0.92, 0);
     mgiJet.rotation.z = Math.PI * 0.36;
     mgiGroup.add(mgiJet);
@@ -1582,6 +1649,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       nbiBeamMat.uniforms.uTime.value = simTime;
       mgiJetMat.uniforms.uTime.value = simTime;
       mgiJetMat.uniforms.uOpacity.value = st.quenchCurrent * 0.85;
+      mgiJet.visible = st.quenchCurrent > 0.01;
       mgiCollarMat.emissiveIntensity = 0.8 + st.quenchCurrent * 1.4 + 0.25 * Math.sin(simTime * 4.0);
 
       // Step Wave 12 MHD plasma compute particles (WebGPU 50K or zero-alloc WebGL2 fallback)

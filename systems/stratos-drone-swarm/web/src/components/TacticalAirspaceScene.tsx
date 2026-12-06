@@ -1491,7 +1491,7 @@ export default function TacticalAirspaceScene({
         <div ref={calloutSubRef} className="spatial-callout-sub" />
       </div>
 
-      {/* Top HUD Bar: Crisp Semi-Opaque Tactical Olive-Charcoal (ZERO backdrop-blur, Rule 11) */}
+      {/* Top HUD Bar: Crisp Semi-Opaque Tactical Olive-Charcoal (ZERO, Rule 11) */}
       <div className="viewport-hud-top">
         <div className="hud-left-cluster">
           <div className="hud-tag" data-testid="hud-mode-status">

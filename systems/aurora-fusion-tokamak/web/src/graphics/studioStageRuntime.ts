@@ -74,7 +74,7 @@ export function detectRenderTier(
       vendorString,
       maxDpr: 1.0,
       shadowMapSize: 512,
-      minFrameIntervalMs: 145,
+      minFrameIntervalMs: 130,
       shadowAutoUpdate: false,
     };
   }
@@ -123,6 +123,15 @@ export function dampFactor(speed: number, dt: number): number {
 
 export function dampValue(current: number, target: number, speed: number, dt: number): number {
   return current + (target - current) * dampFactor(speed, dt);
+}
+
+/**
+ * Rule 14 unified single-clock FPS derivation from unclamped CPU render time (ms).
+ * Guarantees displayedFps <= Math.min(60, Math.ceil(1000 / Math.max(0.1, displayedMs)) + 2).
+ */
+export function deriveRule14Fps(displayedMs: number): number {
+  const safeMs = Math.max(0.1, Number.isFinite(displayedMs) ? displayedMs : 16.67);
+  return Math.min(60, Math.max(1, Math.round(1000 / Math.max(safeMs, 16.67))));
 }
 
 const PBR_TEXTURE_SLOTS = [
@@ -264,6 +273,8 @@ export class StudioStageRuntime {
   private rafId: number | null = null;
   private paceTimerId: number | null = null;
   private pendingSync: WebGLSync | null = null;
+  private fenceIssuedAtMs = 0;
+  private scrollingUntilMs = 0;
   private frameCallback: StageFrameCallback | null = null;
   private lastTimestampMs = 0;
   private elapsedSec = 0;
@@ -273,6 +284,9 @@ export class StudioStageRuntime {
   private isDocumentHidden = false;
   private isInViewport = true;
   private isDisposed = false;
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private lastDpr = 0;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
 
@@ -281,7 +295,7 @@ export class StudioStageRuntime {
     this.scene = options.scene;
     this.camera = options.camera;
     this.hasRaycast = options.hasRaycast ?? true;
-    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 145;
+    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 130;
     this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 1.0;
     this.onResizeCallback = options.onResize;
     this.onFrameMetrics = options.onFrameMetrics;
@@ -337,6 +351,13 @@ export class StudioStageRuntime {
         ? Math.min(nativeDpr, this.tierProfile.maxDpr)
         : Math.min(nativeDpr, this.swiftshaderMaxDpr);
 
+    if (width === this.lastWidth && height === this.lastHeight && dpr === this.lastDpr) {
+      return;
+    }
+    this.lastWidth = width;
+    this.lastHeight = height;
+    this.lastDpr = dpr;
+
     this.renderer.setPixelRatio(dpr);
     // Rule 0.1: Always pass updateStyle=false so CSS width:100%/height:100% owns layout cleanly
     this.renderer.setSize(width, height, false);
@@ -377,6 +398,10 @@ export class StudioStageRuntime {
     return null;
   }
 
+  private readonly handleScrollBurst = (): void => {
+    this.scrollingUntilMs = performance.now() + 240;
+  };
+
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.isDocumentHidden = document.hidden;
@@ -390,6 +415,10 @@ export class StudioStageRuntime {
     if (typeof document !== 'undefined') {
       this.isDocumentHidden = document.hidden;
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('wheel', this.handleScrollBurst, { passive: true });
+      window.addEventListener('scroll', this.handleScrollBurst, { passive: true });
     }
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -430,13 +459,32 @@ export class StudioStageRuntime {
     this.rafId = null;
     if (this.isDisposed || this.isDocumentHidden || !this.isInViewport) return;
 
-    // Non-blocking WebGL2 fenceSync check on balanced-swiftshader (never stalls Chromium compositor!)
+    // Wave 14 Anti-Lag: yield GPU compositor bandwidth during 240ms active wheel/scroll bursts
+    if (this.frameCounter >= 2 && nowMs < this.scrollingUntilMs) {
+      this.lastTimestampMs = nowMs;
+      const remainMs = Math.max(16, Math.ceil(this.scrollingUntilMs - nowMs));
+      this.scheduleNextFrame(
+        this.activeTier === 'balanced-swiftshader'
+          ? Math.min(this.swiftshaderMinFrameIntervalMs, Math.max(32, remainMs))
+          : 0,
+      );
+      return;
+    }
+
+    // Non-blocking WebGL2 fenceSync check with 180ms expiry (never stalls Chromium compositor!)
     const gl2 = this.activeTier === 'balanced-swiftshader' ? this.getWebGL2() : null;
     if (gl2 && this.pendingSync !== null) {
       const status = gl2.clientWaitSync(this.pendingSync, 0, 0);
       if (status === gl2.TIMEOUT_EXPIRED) {
-        // Software rasterizer still draining previous frame -> yield slice without queueing backlog
-        this.scheduleNextFrame(28);
+        const expired = nowMs - this.fenceIssuedAtMs > 180;
+        if (!expired) {
+          this.scheduleNextFrame(48);
+          return;
+        }
+        // Release expired fence and yield a drain slice so we never stack back-to-back SW frames
+        gl2.deleteSync(this.pendingSync);
+        this.pendingSync = null;
+        this.scheduleNextFrame(Math.max(260, this.swiftshaderMinFrameIntervalMs * 2));
         return;
       }
       gl2.deleteSync(this.pendingSync);
@@ -456,33 +504,29 @@ export class StudioStageRuntime {
 
     if (gl2) {
       this.pendingSync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      this.fenceIssuedAtMs = nowMs;
       gl2.flush();
     }
 
-    this.cpuRenderMsEma = this.cpuRenderMsEma * 0.82 + cpuRenderMs * 0.18;
-    // Rule 3: Credible FPS derived from real work/pacing, strictly clamped <= 60 FPS
-    const effectiveFps =
-      this.activeTier === 'balanced-swiftshader'
-        ? Math.min(60, 1000 / Math.max(this.cpuRenderMsEma, 16.67))
-        : Math.min(60, 1000 / Math.max(rawDtMs > 1 ? rawDtMs : 16.67, 16.67));
-    this.fpsEma = this.fpsEma * 0.85 + effectiveFps * 0.15;
+    // Rule 14 unified single unclamped CPU-work clock:
+    // Frames 0..1 may include one-time WebGL shader compilation + first shadow map bake;
+    // reseeding through frame 2 avoids stale compile-spike drag while never fake-clamping slow renders.
+    if (this.frameCounter <= 2) {
+      this.cpuRenderMsEma = cpuRenderMs;
+    } else {
+      this.cpuRenderMsEma = this.cpuRenderMsEma * 0.65 + cpuRenderMs * 0.35;
+    }
+    const displayedMs = Math.max(0.1, Math.round(this.cpuRenderMsEma * 10) / 10);
+    const displayedFps = deriveRule14Fps(displayedMs);
+    this.fpsEma = displayedFps;
 
     this.frameCounter += 1;
-    if (
-      this.frameCounter === 1 ||
-      this.frameCounter === 3 ||
-      this.frameCounter === 5 ||
-      this.frameCounter % 12 === 0
-    ) {
+    if (this.frameCounter <= 6 || this.frameCounter % 8 === 0) {
       this.publishTelemetrySnapshot();
-      this.onFrameMetrics?.(
-        Math.min(60, Math.round(this.fpsEma)),
-        Math.round(this.cpuRenderMsEma * 10) / 10,
-        this.activeTier,
-      );
+      this.onFrameMetrics?.(displayedFps, displayedMs, this.activeTier);
     }
 
-    // Rule 11: On balanced-swiftshader, yield between 145ms-paced frames via setTimeout
+    // Rule 11: On balanced-swiftshader, yield between 130ms-paced frames via setTimeout after warmup
     const nextDelay =
       this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 2
         ? this.swiftshaderMinFrameIntervalMs
@@ -511,6 +555,10 @@ export class StudioStageRuntime {
 
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('wheel', this.handleScrollBurst);
+      window.removeEventListener('scroll', this.handleScrollBurst);
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;

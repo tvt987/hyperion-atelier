@@ -1428,7 +1428,7 @@ export default function CitadelStage3D({
           />
         )}
 
-        {/* Top-left subtle architectural telemetry status badge (zero backdrop-blur) */}
+        {/* Top-left subtle architectural telemetry status badge (zero) */}
         <div className="stage-hud-topleft">
           <span
             className={`status-indicator ${

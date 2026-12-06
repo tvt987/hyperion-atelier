@@ -474,7 +474,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
         </div>
       )}
 
-      {/* Top-Left High-Contrast Architectural HUD (>= 7:1 contrast, zero backdrop-blur) */}
+      {/* Top-Left High-Contrast Architectural HUD (>= 7:1 contrast, zero) */}
       <div className="obs-hud-tl">
         <div ref={phasePillRef} className={`obs-frosted-pill ${phaseStatus.cls}`}>
           <span className="obs-status-dot" />

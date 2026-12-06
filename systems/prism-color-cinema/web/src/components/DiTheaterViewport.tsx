@@ -370,7 +370,7 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       <div className="di-stage-shell">
         <div ref={containerRef} className="di-canvas-mount" />
 
-        {/* Subtle Split-Wipe & Spatial Stage Labels (Zero backdrop-blur per Rule 11!) */}
+        {/* Subtle Split-Wipe & Spatial Stage Labels (Zero per Rule 11!) */}
         <div className="stage-hud-top-left" aria-live="polite">
           <span className="stage-chip chip-log">ACEScct RAW</span>
           <span className="stage-chip chip-aces">ACES 2.0 GRADED</span>

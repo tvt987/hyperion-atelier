@@ -629,7 +629,7 @@ body {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
-  backdrop-filter: blur(8px);
+
 }
 
 .telemetry-dot {
@@ -673,7 +673,7 @@ body {
   font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+
   transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro);
 }
 
@@ -702,7 +702,7 @@ body {
   border-radius: 8px;
   background: var(--hud-glass-bg);
   border: 1px solid var(--hud-glass-border);
-  backdrop-filter: blur(8px);
+
   z-index: 6;
 }
 

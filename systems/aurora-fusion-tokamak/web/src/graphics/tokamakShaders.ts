@@ -83,16 +83,25 @@ export const TOKAMAK_MHD_PLASMA_FRAG = /* glsl */ `
     vec3 N = normalize(vWorldNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
     float ndv = abs(dot(N, V));
-    float fresnel = pow(1.0 - ndv, 2.05);
-    float coreDensity = pow(ndv, 1.15);
-
     float safeQ = max(1.2, uSafetyFactorQ);
-    // Exact q95 helical magnetic flux-surface striations
-    float helicalPhase1 = vTheta * safeQ - vPhi + uTime * 2.1;
-    float helicalPhase2 = vTheta * (safeQ * 1.5) - vPhi * 2.0 - uTime * 3.2;
-    float filament1 = pow(0.5 + 0.5 * sin(helicalPhase1 * 4.0), 2.4);
-    float filament2 = pow(0.5 + 0.5 * sin(helicalPhase2 * 3.0), 3.0);
-    float fluxBands = filament1 * 0.65 + filament2 * 0.35;
+    #ifdef SW_FAST_TIER
+      float invNdv = 1.0 - ndv;
+      float fresnel = invNdv * invNdv;
+      float coreDensity = ndv;
+      // Halved helical filament octave on software rasterizer (single harmonic, no pow())
+      float helicalPhase1 = vTheta * safeQ - vPhi + uTime * 2.1;
+      float s1 = 0.5 + 0.5 * sin(helicalPhase1 * 4.0);
+      float fluxBands = s1 * s1;
+    #else
+      float fresnel = pow(1.0 - ndv, 2.05);
+      float coreDensity = pow(ndv, 1.15);
+      // Exact q95 helical magnetic flux-surface striations
+      float helicalPhase1 = vTheta * safeQ - vPhi + uTime * 2.1;
+      float helicalPhase2 = vTheta * (safeQ * 1.5) - vPhi * 2.0 - uTime * 3.2;
+      float filament1 = pow(0.5 + 0.5 * sin(helicalPhase1 * 4.0), 2.4);
+      float filament2 = pow(0.5 + 0.5 * sin(helicalPhase2 * 3.0), 3.0);
+      float fluxBands = filament1 * 0.65 + filament2 * 0.35;
+    #endif
 
     // 18.2 keV Burning D-T Cherenkov-Violet -> Electric Magenta -> Warm Gold Filament palette
     vec3 colDeepPlum    = vec3(0.20, 0.08, 0.48);
@@ -140,6 +149,7 @@ export function createTokamakMhdPlasmaMaterial(opts: {
   coreLayer?: number;
   opacity?: number;
   shaderTag?: string;
+  lowCostTier?: boolean;
 } = {}): THREE.ShaderMaterial {
   const isCore = (opts.coreLayer ?? 1.0) >= 0.65;
   const mat = new THREE.ShaderMaterial({
@@ -147,6 +157,7 @@ export function createTokamakMhdPlasmaMaterial(opts: {
     depthWrite: false,
     blending: isCore ? THREE.NormalBlending : THREE.AdditiveBlending,
     side: THREE.FrontSide,
+    defines: opts.lowCostTier ? { SW_FAST_TIER: 1 } : undefined,
     vertexShader: TOKAMAK_MHD_PLASMA_VERT,
     fragmentShader: TOKAMAK_MHD_PLASMA_FRAG,
     uniforms: {
@@ -324,11 +335,12 @@ export function createVolumetricFieldMaterial(opts: {
   primaryColorHex: string;
   accentColorHex: string;
   opacity?: number;
+  side?: THREE.Side;
 }): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: opts.side ?? THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     vertexShader: VOLUMETRIC_FIELD_VERT,
     fragmentShader: VOLUMETRIC_FIELD_FRAG,
