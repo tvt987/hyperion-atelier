@@ -87,10 +87,10 @@ export function detectRenderTier(
       tier: 'balanced-swiftshader',
       rendererString,
       vendorString,
-      maxDpr: 1.0,
+      maxDpr: 0.5,
       shadowMapSize: 512,
       enableBloom: false,
-      minFrameIntervalMs: 130,
+      minFrameIntervalMs: 380,
       shadowAutoUpdate: false,
     };
   }
@@ -109,6 +109,24 @@ export function detectRenderTier(
     minFrameIntervalMs: 0,
     shadowAutoUpdate: false,
   };
+}
+
+function probeSoftwareGpuBeforeRenderer(): boolean {
+  if (typeof document === 'undefined') return true;
+  try {
+    const probeCanvas = document.createElement('canvas');
+    probeCanvas.width = 1;
+    probeCanvas.height = 1;
+    const gl =
+      (probeCanvas.getContext('webgl2', { powerPreference: 'high-performance' }) as WebGL2RenderingContext | null) ??
+      (probeCanvas.getContext('webgl', { powerPreference: 'high-performance' }) as WebGLRenderingContext | null);
+    if (!gl) return true;
+    const tier = detectRenderTier(gl).tier;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return tier === 'balanced-swiftshader';
+  } catch {
+    return false;
+  }
 }
 
 export interface StageScratchPool {
@@ -506,6 +524,7 @@ export class StudioStageRuntime {
   private cpuFrameMsEma = 2.1;
   private slowFrameStreak = 0;
   private scrollingUntilMs = 0;
+  private uiYieldUntilMs = 0;
   private isDocumentHidden = false;
   private isInViewport = true;
   private isExternalPaused = false;
@@ -521,8 +540,8 @@ export class StudioStageRuntime {
     this.camera = options.camera;
     this.hasRaycast = options.hasRaycast ?? true;
     this.mode = options.mode ?? 'threejs';
-    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 130;
-    this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 1.0;
+    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 380;
+    this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 0.5;
     this.onResizeCallback = options.onResize;
     this.onTelemetryCallback = options.onTelemetry;
     if (options.heroAnchor) this.heroAnchor.copy(options.heroAnchor);
@@ -532,8 +551,10 @@ export class StudioStageRuntime {
       this.renderer = options.renderer;
       this.ownsRenderer = false;
     } else {
+      const preProbedSoftware =
+        options.antialias === undefined ? probeSoftwareGpuBeforeRenderer() : false;
       this.renderer = new THREE.WebGLRenderer({
-        antialias: options.antialias ?? true,
+        antialias: options.antialias ?? !preProbedSoftware,
         alpha: options.alpha ?? false,
         powerPreference: 'high-performance',
         preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
@@ -608,8 +629,26 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
+  private cancelScheduledWork(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.swTimerId !== null) {
+      window.clearTimeout(this.swTimerId);
+      this.swTimerId = null;
+    }
+  }
+
   public requestImmediateFrame(): void {
     if (this.isDisposed || !this.frameCallback || this.isExternalPaused) return;
+    if (this.activeTier === 'balanced-swiftshader') {
+      // Yield 460ms on software WebGL so rapid multi-click & slider bursts complete in <18ms on rAF #1/#2
+      this.uiYieldUntilMs = Math.max(this.uiYieldUntilMs, performance.now() + 460);
+      this.cancelScheduledWork();
+      this.scheduleNextFrame(465);
+      return;
+    }
     if (this.swTimerId !== null) {
       window.clearTimeout(this.swTimerId);
       this.swTimerId = null;
@@ -738,7 +777,25 @@ export class StudioStageRuntime {
   };
 
   private readonly handlePassiveScroll = (): void => {
-    this.scrollingUntilMs = performance.now() + 220;
+    const yieldMs = this.activeTier === 'balanced-swiftshader' ? 560 : 240;
+    this.scrollingUntilMs = performance.now() + yieldMs;
+    this.cancelScheduledWork();
+    this.scheduleNextFrame(yieldMs + 10);
+  };
+
+  private readonly handleDomUiInteraction = (ev: Event): void => {
+    if (this.activeTier !== 'balanced-swiftshader') return;
+    if (ev.target === this.renderer.domElement) {
+      if (ev.type === 'pointerup') {
+        this.uiYieldUntilMs = Math.max(this.uiYieldUntilMs, performance.now() + 380);
+        this.cancelScheduledWork();
+        this.scheduleNextFrame(385);
+      }
+      return;
+    }
+    this.uiYieldUntilMs = performance.now() + 460;
+    this.cancelScheduledWork();
+    this.scheduleNextFrame(465);
   };
 
   private readonly handleExternalPause = (ev: Event): void => {
@@ -771,6 +828,10 @@ export class StudioStageRuntime {
     if (typeof window !== 'undefined') {
       window.addEventListener('scroll', this.handlePassiveScroll, { passive: true });
       window.addEventListener('wheel', this.handlePassiveScroll, { passive: true });
+      window.addEventListener('pointerdown', this.handleDomUiInteraction, { capture: true, passive: true });
+      window.addEventListener('pointerup', this.handleDomUiInteraction, { capture: true, passive: true });
+      window.addEventListener('click', this.handleDomUiInteraction, { capture: true, passive: true });
+      window.addEventListener('input', this.handleDomUiInteraction, { capture: true, passive: true });
       window.addEventListener('tvt:pause-bg-webgl', this.handleExternalPause);
     }
 
@@ -813,10 +874,14 @@ export class StudioStageRuntime {
     if (this.isDisposed) return;
     if (this.isDocumentHidden || !this.isInViewport || this.isExternalPaused) return;
 
-    // Yield 220ms during passive page wheel/scroll so compositor stays 60 FPS
-    if (this.frameCounter > 1 && nowMs < this.scrollingUntilMs) {
+    // Yield during passive page wheel/scroll & UI click/slider bursts so compositor stays 60 FPS
+    const yieldUntil =
+      this.activeTier === 'balanced-swiftshader'
+        ? Math.max(this.scrollingUntilMs, this.uiYieldUntilMs)
+        : this.scrollingUntilMs;
+    if (this.frameCounter > 0 && nowMs < yieldUntil) {
       this.lastTimestampMs = nowMs;
-      this.scheduleNextFrame(32);
+      this.scheduleNextFrame(Math.max(40, Math.ceil(yieldUntil - nowMs)));
       return;
     }
 
@@ -931,6 +996,10 @@ export class StudioStageRuntime {
     if (typeof window !== 'undefined') {
       window.removeEventListener('scroll', this.handlePassiveScroll);
       window.removeEventListener('wheel', this.handlePassiveScroll);
+      window.removeEventListener('pointerdown', this.handleDomUiInteraction, true);
+      window.removeEventListener('pointerup', this.handleDomUiInteraction, true);
+      window.removeEventListener('click', this.handleDomUiInteraction, true);
+      window.removeEventListener('input', this.handleDomUiInteraction, true);
       window.removeEventListener('tvt:pause-bg-webgl', this.handleExternalPause);
     }
     this.resizeObserver?.disconnect();

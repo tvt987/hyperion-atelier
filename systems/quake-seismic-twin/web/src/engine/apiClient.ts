@@ -51,16 +51,34 @@ export function detectInitialApiMode(
   return 'deterministic-twin';
 }
 
-export function evaluateDeterministicBundle(input: SeismicScenarioInput): SeismicSimulationBundle {
+export interface CoreSeismicMetrics {
+  readonly rupture: RuptureResult;
+  readonly eew: EarlyWarningResult;
+  readonly isolation: BuildingIsolationResult;
+}
+
+export function evaluateCoreSimulationMetrics(input: SeismicScenarioInput): CoreSeismicMetrics {
   const rupture = simulateRupture(input);
   const eew = computeEarlyWarning(input, rupture.momentMagnitude);
   const isolation = computeBuildingIsolation(input, rupture.pgaG, rupture.momentMagnitude);
-  const exportBundle = exportQuakeMLAndShakeMap(input, rupture, eew, isolation);
+  return { rupture, eew, isolation };
+}
+
+export function evaluateExportBundleOnly(
+  input: SeismicScenarioInput,
+  core: CoreSeismicMetrics,
+): QuakeMLExportResult {
+  return exportQuakeMLAndShakeMap(input, core.rupture, core.eew, core.isolation);
+}
+
+export function evaluateDeterministicBundle(input: SeismicScenarioInput): SeismicSimulationBundle {
+  const core = evaluateCoreSimulationMetrics(input);
+  const exportBundle = evaluateExportBundleOnly(input, core);
   return {
     mode: 'deterministic-twin',
-    rupture,
-    eew,
-    isolation,
+    rupture: core.rupture,
+    eew: core.eew,
+    isolation: core.isolation,
     exportBundle,
   };
 }

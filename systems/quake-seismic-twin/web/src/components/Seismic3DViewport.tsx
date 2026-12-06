@@ -44,7 +44,7 @@ export interface Seismic3DViewportProps {
   t: Translations;
 }
 
-export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
+export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   input,
   rupture,
   eew,
@@ -177,8 +177,8 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
         camera,
         hasRaycast: true,
         preserveDrawingBuffer: false,
-        swiftshaderMaxDpr: 1.0,
-        swiftshaderMinFrameIntervalMs: 130,
+        swiftshaderMaxDpr: 0.5,
+        swiftshaderMinFrameIntervalMs: 380,
         enablePostBloomOnHighGpu: false,
         onResize: (w, h) => {
           const r = container.getBoundingClientRect();
@@ -270,7 +270,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
         if (rect.width <= 0 || rect.height <= 0) return;
         const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-        const pick = engine.pickSceneAtNdc(ndcX, ndcY, camera, runtime.scratch);
+        const pick = engine.pickSceneAtNdc(ndcX, ndcY, camera, runtime.scratch, false);
         const nextHover =
           pick.kind === 'tower-fixed'
             ? 'tower-fixed'
@@ -454,7 +454,10 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       hoveredTargetId: hoveredId,
       selectedTargetId: selectedId,
     });
-    const shadowKey = `${diurnalPreset}|${input.stories}`;
+    const shadowKey =
+      runtime?.renderTier === 'balanced-swiftshader'
+        ? diurnalPreset
+        : `${diurnalPreset}|${input.stories}`;
     if (shadowKey !== lastShadowKeyRef.current) {
       lastShadowKeyRef.current = shadowKey;
       runtime?.invalidateShadows();
@@ -620,6 +623,6 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       </div>
     </section>
   );
-};
+});
 
 export default Seismic3DViewport;

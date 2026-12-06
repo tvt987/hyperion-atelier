@@ -510,6 +510,7 @@ export class SeismicBasin3DEngine {
 
     const slabTierGeo = registry.track(createChamferedSlabGeometry(4.56, 4.56, 0.14, 0.34, 0.025));
     const glassTierGeo = registry.track(new THREE.BoxGeometry(4.14, 0.56, 4.14));
+    glassTierGeo.computeBoundingSphere();
     const mullionPostGeo = registry.track(new THREE.BoxGeometry(0.15, 0.68, 0.15));
     const sheathGeo = registry.track(new THREE.BoxGeometry(4.74, 1.0, 4.74));
 
@@ -1101,6 +1102,7 @@ export class SeismicBasin3DEngine {
     ndcY: number,
     camera: THREE.Camera,
     scratch: StageScratchPool,
+    includeCrustAndSkirt = true,
   ): CrustPickResult {
     scratch.vec2A.set(ndcX, ndcY);
     scratch.raycaster.setFromCamera(scratch.vec2A, camera);
@@ -1114,6 +1116,19 @@ export class SeismicBasin3DEngine {
     if (lrbHits.length > 0) {
       const p = lrbHits[0].point;
       return { kind: 'tower-lrb', worldX: p.x, worldY: p.y, worldZ: p.z };
+    }
+    if (!includeCrustAndSkirt) {
+      // O(1) analytic bounding-sphere check for epicenter beacon + hypocenter on hover (skips 15,600 terrain tris!)
+      const epiY = evaluateBasinElevation(this.epiWorldX, this.epiWorldZ) + 0.75;
+      scratch.vec3B.set(this.epiWorldX, epiY, this.epiWorldZ);
+      if (scratch.raycaster.ray.distanceSqToPoint(scratch.vec3B) <= 5.76) {
+        return { kind: 'fault', worldX: this.epiWorldX, worldY: epiY, worldZ: this.epiWorldZ };
+      }
+      scratch.vec3B.set(this.epiWorldX, -this.hypDepthWorld, this.epiWorldZ);
+      if (scratch.raycaster.ray.distanceSqToPoint(scratch.vec3B) <= 6.76) {
+        return { kind: 'fault', worldX: this.epiWorldX, worldY: -this.hypDepthWorld, worldZ: this.epiWorldZ };
+      }
+      return { kind: 'none', worldX: 0, worldY: 0, worldZ: 0 };
     }
     const crustHits = scratch.raycaster.intersectObjects(this.crustPickMeshes, false);
     if (crustHits.length > 0) {

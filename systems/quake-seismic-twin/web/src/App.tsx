@@ -1,7 +1,8 @@
-import { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   detectInitialApiMode,
-  evaluateDeterministicBundle,
+  evaluateCoreSimulationMetrics,
+  evaluateExportBundleOnly,
   fetchSimulationBundle,
   probeSameOriginHealth,
   type ApiConnectionMode,
@@ -35,6 +36,7 @@ export function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [activePresetId, setActivePresetId] = useState<ScenarioPreset['id']>('san_andreas');
   const [input, setInput] = useState<SeismicScenarioInput>(SCENARIO_PRESETS[0].input);
+  const [simInput, setSimInput] = useState<SeismicScenarioInput>(SCENARIO_PRESETS[0].input);
   const [overlayMode, setOverlayMode] = useState<SeismicOverlayMode>('wavefield');
   const [probeMode, setProbeMode] = useState<SeismicProbeMode>('epicenter');
   const [cameraPreset, setCameraPreset] = useState<SeismicCameraPreset>('basin');
@@ -51,7 +53,17 @@ export function App() {
   const liveClockRef = useRef<number>(12.6);
   const dockClockRef = useRef<HTMLSpanElement | null>(null);
   const dockScrubberRef = useRef<HTMLInputElement | null>(null);
-  const deferredInput = useDeferredValue(input);
+  const scrubTimerRef = useRef<number | null>(null);
+  const deferredInput = simInput;
+
+  useEffect(
+    () => () => {
+      if (scrubTimerRef.current !== null) {
+        window.clearTimeout(scrubTimerRef.current);
+      }
+    },
+    [],
+  );
 
   // Pause background WebGL stage when modal/shortcuts dialog is open (v2 runtime hook)
   useEffect(() => {
@@ -74,49 +86,53 @@ export function App() {
         if (cancelled || !res.valid || !p || p.appId !== 'quake-seismic-twin') return;
         const s = p.params;
         startTransition(() => {
-          setInput((prev) => ({
-            ...prev,
-            faultType:
-              typeof s.faultType === 'string' && FAULT_TYPES.includes(s.faultType as FaultType)
-                ? (s.faultType as FaultType)
-                : prev.faultType,
-            faultLengthKm:
-              typeof s.faultLengthKm === 'number'
-                ? Math.max(10, Math.min(400, s.faultLengthKm))
-                : prev.faultLengthKm,
-            faultWidthKm:
-              typeof s.faultWidthKm === 'number'
-                ? Math.max(5, Math.min(120, s.faultWidthKm))
-                : prev.faultWidthKm,
-            averageSlipM:
-              typeof s.averageSlipM === 'number'
-                ? Math.max(0.2, Math.min(20, s.averageSlipM))
-                : prev.averageSlipM,
-            focalDepthKm:
-              typeof s.focalDepthKm === 'number'
-                ? Math.max(3, Math.min(65, s.focalDepthKm))
-                : prev.focalDepthKm,
-            epicentralDistanceKm:
-              typeof s.epicentralDistanceKm === 'number'
-                ? Math.max(5, Math.min(200, s.epicentralDistanceKm))
-                : prev.epicentralDistanceKm,
-            vs30Ms:
-              typeof s.vs30Ms === 'number'
-                ? Math.max(150, Math.min(1150, s.vs30Ms))
-                : prev.vs30Ms,
-            stories:
-              typeof s.stories === 'number'
-                ? Math.max(3, Math.min(24, Math.round(s.stories)))
-                : prev.stories,
-            isolatorPeriodS:
-              typeof s.isolatorPeriodS === 'number'
-                ? Math.max(1.8, Math.min(3.6, s.isolatorPeriodS))
-                : prev.isolatorPeriodS,
-            isolatorDampingRatio:
-              typeof s.isolatorDampingRatio === 'number'
-                ? Math.max(0.1, Math.min(0.32, s.isolatorDampingRatio))
-                : prev.isolatorDampingRatio,
-          }));
+          setInput((prev) => {
+            const next: SeismicScenarioInput = {
+              ...prev,
+              faultType:
+                typeof s.faultType === 'string' && FAULT_TYPES.includes(s.faultType as FaultType)
+                  ? (s.faultType as FaultType)
+                  : prev.faultType,
+              faultLengthKm:
+                typeof s.faultLengthKm === 'number'
+                  ? Math.max(10, Math.min(400, s.faultLengthKm))
+                  : prev.faultLengthKm,
+              faultWidthKm:
+                typeof s.faultWidthKm === 'number'
+                  ? Math.max(5, Math.min(120, s.faultWidthKm))
+                  : prev.faultWidthKm,
+              averageSlipM:
+                typeof s.averageSlipM === 'number'
+                  ? Math.max(0.2, Math.min(20, s.averageSlipM))
+                  : prev.averageSlipM,
+              focalDepthKm:
+                typeof s.focalDepthKm === 'number'
+                  ? Math.max(3, Math.min(65, s.focalDepthKm))
+                  : prev.focalDepthKm,
+              epicentralDistanceKm:
+                typeof s.epicentralDistanceKm === 'number'
+                  ? Math.max(5, Math.min(200, s.epicentralDistanceKm))
+                  : prev.epicentralDistanceKm,
+              vs30Ms:
+                typeof s.vs30Ms === 'number'
+                  ? Math.max(150, Math.min(1150, s.vs30Ms))
+                  : prev.vs30Ms,
+              stories:
+                typeof s.stories === 'number'
+                  ? Math.max(3, Math.min(24, Math.round(s.stories)))
+                  : prev.stories,
+              isolatorPeriodS:
+                typeof s.isolatorPeriodS === 'number'
+                  ? Math.max(1.8, Math.min(3.6, s.isolatorPeriodS))
+                  : prev.isolatorPeriodS,
+              isolatorDampingRatio:
+                typeof s.isolatorDampingRatio === 'number'
+                  ? Math.max(0.1, Math.min(0.32, s.isolatorDampingRatio))
+                  : prev.isolatorDampingRatio,
+            };
+            setSimInput(next);
+            return next;
+          });
         });
       })
       .catch(() => {
@@ -216,35 +232,92 @@ export function App() {
 
   const t = TRANSLATIONS[locale];
 
-  const deterministicBundle = useMemo(
-    () => evaluateDeterministicBundle(deferredInput),
+  const coreMetrics = useMemo(
+    () => evaluateCoreSimulationMetrics(deferredInput),
     [deferredInput],
   );
-  const bundle = apiMode === 'live-api' && liveBundle ? liveBundle : deterministicBundle;
-  const { rupture, eew, isolation, exportBundle } = bundle;
+  const rupture = apiMode === 'live-api' && liveBundle ? liveBundle.rupture : coreMetrics.rupture;
+  const eew = apiMode === 'live-api' && liveBundle ? liveBundle.eew : coreMetrics.eew;
+  const isolation =
+    apiMode === 'live-api' && liveBundle ? liveBundle.isolation : coreMetrics.isolation;
+
+  const exportBundle = useMemo(() => {
+    if (apiMode === 'live-api' && liveBundle) return liveBundle.exportBundle;
+    if (activeDrawer === null) {
+      return {
+        eventId: '',
+        momentMagnitude: coreMetrics.rupture.momentMagnitude,
+        mmiRoman: coreMetrics.rupture.mmiRoman,
+        pgaG: coreMetrics.rupture.pgaG,
+        sha256Digest: '',
+        quakemlSha256: '',
+        quakemlXml: '',
+        geojsonShakeMap: {
+          type: 'FeatureCollection' as const,
+          name: '',
+          metadata: {
+            generated_by: 'QuakeSeismic Twin v4.0',
+            standard: 'RFC 7946 / USGS ShakeMap Compatible',
+            event_id: '',
+            moment_magnitude: coreMetrics.rupture.momentMagnitude,
+          },
+          features: [],
+        },
+      };
+    }
+    return evaluateExportBundleOnly(deferredInput, coreMetrics);
+  }, [activeDrawer, apiMode, liveBundle, deferredInput, coreMetrics]);
 
   const handleSelectPreset = useCallback((preset: ScenarioPreset) => {
+    if (scrubTimerRef.current !== null) {
+      window.clearTimeout(scrubTimerRef.current);
+      scrubTimerRef.current = null;
+    }
     setActivePresetId(preset.id);
+    setInput({ ...preset.input });
     liveClockRef.current = 13.2;
     startTransition(() => {
-      setInput({ ...preset.input });
+      setSimInput({ ...preset.input });
       setRuptureClockS(13.2);
     });
   }, []);
 
   const handleUpdateInput = useCallback((patch: Partial<SeismicScenarioInput>) => {
-    setInput((prev) => ({ ...prev, ...patch }));
+    setInput((prev) => {
+      const next = { ...prev, ...patch };
+      if (scrubTimerRef.current !== null) {
+        window.clearTimeout(scrubTimerRef.current);
+        scrubTimerRef.current = null;
+      }
+      if ('faultType' in patch && Object.keys(patch).length === 1) {
+        startTransition(() => setSimInput(next));
+      } else {
+        scrubTimerRef.current = window.setTimeout(() => {
+          scrubTimerRef.current = null;
+          startTransition(() => setSimInput(next));
+        }, 140);
+      }
+      return next;
+    });
   }, []);
 
   const handleCrustInject = useCallback(
     (patch: Partial<SeismicScenarioInput>, restartWave = false) => {
-      startTransition(() => {
-        setInput((prev) => ({ ...prev, ...patch }));
-        if (restartWave) {
-          liveClockRef.current = 2.0;
-          setRuptureClockS(2.0);
-          setPaused(false);
-        }
+      if (scrubTimerRef.current !== null) {
+        window.clearTimeout(scrubTimerRef.current);
+        scrubTimerRef.current = null;
+      }
+      setInput((prev) => {
+        const next = { ...prev, ...patch };
+        startTransition(() => {
+          setSimInput(next);
+          if (restartWave) {
+            liveClockRef.current = 2.0;
+            setRuptureClockS(2.0);
+            setPaused(false);
+          }
+        });
+        return next;
       });
     },
     [],
