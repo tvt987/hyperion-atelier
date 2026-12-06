@@ -4,6 +4,7 @@ using NovaMart.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<MarketplaceStore>();
+builder.Services.AddSingleton<DisputeResolutionEngine>();
 
 var app = builder.Build();
 
@@ -64,6 +65,29 @@ app.MapPost("/api/seller/restock", (SellerRestockRequest request, MarketplaceSto
 {
     var updated = store.RestockProduct(request);
     return updated is null ? Results.NotFound(new { error = "PRODUCT_NOT_FOUND" }) : Results.Ok(updated);
+});
+
+app.MapPost("/api/checkout/validate", (CheckoutPersonalInfo info) =>
+{
+    var outcome = AuthCheckoutValidator.ValidatePersonalInfo(info);
+    return outcome.IsValid ? Results.Ok(outcome) : Results.BadRequest(outcome);
+});
+
+app.MapGet("/api/disputes", (DisputeResolutionEngine disputes) => Results.Ok(disputes.ListCases()));
+
+app.MapPost("/api/disputes/open", (OpenDisputeRequest req, DisputeResolutionEngine disputes) =>
+    Results.Ok(disputes.OpenDispute(req)));
+
+app.MapPost("/api/disputes/seller-respond", (SellerDisputeActionRequest req, DisputeResolutionEngine disputes) =>
+{
+    var updated = disputes.SellerRespond(req);
+    return updated is null ? Results.NotFound(new { error = "DISPUTE_NOT_FOUND" }) : Results.Ok(updated);
+});
+
+app.MapPost("/api/disputes/{disputeId}/arbitrate", (string disputeId, DisputeResolutionEngine disputes) =>
+{
+    var resolved = disputes.ArbitrateDispute(disputeId);
+    return resolved is null ? Results.NotFound(new { error = "DISPUTE_NOT_FOUND" }) : Results.Ok(resolved);
 });
 
 app.Run();

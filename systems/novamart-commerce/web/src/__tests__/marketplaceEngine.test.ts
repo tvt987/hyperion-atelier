@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  DEMO_ACCOUNTS,
+  arbitrateDisputeCase,
+  buyerAcceptPartialOffer,
+  hashPasswordDeterministic,
+  openDisputeCase,
+  sellerRespondToDispute,
+  validateCheckoutPersonalInfo,
+  validateRegistration,
+  verifyLuhnCard,
+} from '../engine/accountAndDisputeEngine';
 import { INITIAL_PRODUCTS, SHOPS, VOUCHERS } from '../engine/catalogData';
 import {
   buildVietQrPayload,
@@ -143,5 +154,130 @@ describe('NovaMart Live v3.0 — Cross-Language Golden Vectors & Concurrency', (
     expect(rtSrc).toContain('probeSoftwareWebGLRenderer');
     expect(rtSrc).toContain('2400');
     expect(rtSrc).toContain('tvt:pause-bg-webgl');
+    const hostSrc = readFileSync(resolve(process.cwd(), 'src/components/LiveHostStage3D.tsx'), 'utf-8');
+    expect(hostSrc).not.toContain('new THREE.PointLight');
+  });
+
+  it('validates personal checkout fields (VN phone, Email, Address, VAT MST, NovaPay balance & Card Luhn)', () => {
+    expect(verifyLuhnCard('4532 0151 1283 0366')).toBe(true);
+    expect(verifyLuhnCard('4111 1111 1111 1112')).toBe(false);
+
+    const ok = validateCheckoutPersonalInfo(
+      {
+        fullName: 'Trương Văn Tình',
+        phoneVn: '0931467024',
+        email: 'buyer@novamart.vn',
+        province: 'TP. Hồ Chí Minh',
+        district: 'Quận 1',
+        streetAddress: '128 Nguyễn Huệ, Bến Nghé',
+        shipperNote: '',
+        shippingSpeed: 'express-2h',
+        requireVatInvoice: true,
+        companyName: 'Công Ty TNHH TVT Studio',
+        taxCode: '0316889921',
+        paymentMethod: 'CARD',
+        cardNumber: '4532 0151 1283 0366',
+        cardExpiry: '08/29',
+        cardCvv: '842',
+        cardHolder: 'TRUONG VAN TINH',
+      },
+      2_000_000,
+      10_000_000,
+      'vi',
+    );
+    expect(ok.valid).toBe(true);
+
+    const bad = validateCheckoutPersonalInfo(
+      {
+        fullName: 'A',
+        phoneVn: '1234',
+        email: 'wrong',
+        province: 'TP. Hồ Chí Minh',
+        district: 'Quận 1',
+        streetAddress: '12',
+        shipperNote: '',
+        shippingSpeed: 'standard',
+        requireVatInvoice: true,
+        companyName: '',
+        taxCode: '99',
+        paymentMethod: 'NOVAPAY',
+        cardNumber: '',
+        cardExpiry: '',
+        cardCvv: '',
+        cardHolder: '',
+      },
+      20_000_000,
+      5_000_000,
+      'vi',
+    );
+    expect(bad.valid).toBe(false);
+    expect(bad.fieldErrors.phoneVn).toBeDefined();
+    expect(bad.fieldErrors.taxCode).toBeDefined();
+    expect(bad.fieldErrors.paymentMethod).toBeDefined();
+  });
+
+  it('registers & hashes new buyer/seller accounts cleanly without duplicates', () => {
+    const existing = new Set(DEMO_ACCOUNTS.map((a) => a.email));
+    const dup = validateRegistration({
+      fullName: 'Test User',
+      email: 'buyer@novamart.vn',
+      phoneVn: '0912345678',
+      password: 'Password123',
+      existingEmails: existing,
+      role: 'buyer',
+    });
+    expect(dup.valid).toBe(false);
+
+    const fresh = validateRegistration({
+      fullName: 'Lê Hoàng Nam',
+      email: 'nam.le@novamart.vn',
+      phoneVn: '0987654321',
+      password: 'SecurePassword',
+      existingEmails: existing,
+      role: 'seller',
+    });
+    expect(fresh.valid).toBe(true);
+    expect(fresh.account?.role).toBe('seller');
+    expect(fresh.account?.passwordHash).toBe(hashPasswordDeterministic('SecurePassword', 'nam.le@novamart.vn'));
+  });
+
+  it('enforces Escrow money conservation across Seller Partial Offer & Arbiter Verdicts', () => {
+    const c1 = openDisputeCase({
+      seq: 201,
+      orderGroupId: 'NM2612061005',
+      subOrderId: 'NM2612061005-S1',
+      shopId: 'shop-audio',
+      shopName: 'NovaAudio Flagship Mall',
+      buyerName: 'Trương Văn Tình',
+      buyerEmail: 'buyer@novamart.vn',
+      productSummary: 'NovaPods Studio ANC ×1',
+      escrowAmountVnd: 2_000_000,
+      reason: 'DAMAGED_ITEM',
+      buyerClaimText: 'Rè loa trái',
+      hasUnboxVideo: true,
+      hasCarrierWeightMismatch: true,
+      evidenceCode: 'VID-01',
+      requestedRefundVnd: 2_000_000,
+    });
+    const offered = sellerRespondToDispute(c1, {
+      decision: 'OFFER_PARTIAL',
+      proposedPartialRefundVnd: 800_000,
+      providedPackingCctv: true,
+      note: 'Hỗ trợ 40%',
+    });
+    expect(offered.status).toBe('SELLER_RESPONDED');
+    const accepted = buyerAcceptPartialOffer(offered);
+    expect(accepted.status).toBe('REFUNDED_PARTIAL');
+    expect(accepted.finalBuyerRefundVnd + accepted.finalSellerPayoutVnd).toBe(2_000_000);
+
+    const escalated = sellerRespondToDispute(c1, {
+      decision: 'ESCALATE_ARBITER',
+      providedPackingCctv: false,
+      note: 'Đẩy trọng tài',
+    });
+    const verdict = arbitrateDisputeCase(escalated);
+    expect(verdict.status).toBe('REFUNDED_FULL');
+    expect(verdict.finalBuyerRefundVnd).toBe(2_000_000);
+    expect(verdict.finalSellerPayoutVnd).toBe(0);
   });
 });

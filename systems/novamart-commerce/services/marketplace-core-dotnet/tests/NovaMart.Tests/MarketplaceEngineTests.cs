@@ -191,4 +191,99 @@ public sealed class MarketplaceEngineTests : IClassFixture<WebApplicationFactory
             new FlashSaleReserveRequest("novapods-anc", 1, "api-test-key", 999));
         Assert.Equal(HttpStatusCode.Conflict, badReserve.StatusCode);
     }
+
+    [Fact]
+    public void CheckoutPersonalInfoValidation_EnforcesVnPhoneEmailAddressVatAndLuhn()
+    {
+        var valid = AuthCheckoutValidator.ValidatePersonalInfo(new CheckoutPersonalInfo(
+            "Trương Văn Tình",
+            "0931467024",
+            "tinhkun102@gmail.com",
+            "TP. Hồ Chí Minh",
+            "Quận 1",
+            "123 Lê Lợi, Bến Nghé",
+            true,
+            "Công Ty TNHH TVT Studio",
+            "0316889921",
+            "CARD",
+            "4532015112830366"));
+        Assert.True(valid.IsValid);
+        Assert.Empty(valid.Errors);
+
+        var invalid = AuthCheckoutValidator.ValidatePersonalInfo(new CheckoutPersonalInfo(
+            "A",
+            "12345",
+            "bad-email",
+            "",
+            "",
+            "12",
+            true,
+            "",
+            "999",
+            "CARD",
+            "4111111111111112"));
+        Assert.False(invalid.IsValid);
+        Assert.Contains("INVALID_VN_PHONE", invalid.Errors);
+        Assert.Contains("INVALID_EMAIL", invalid.Errors);
+        Assert.Contains("INVALID_VN_TAX_CODE", invalid.Errors);
+        Assert.Contains("INVALID_CARD_LUHN", invalid.Errors);
+    }
+
+    [Fact]
+    public void DisputeResolution_EscrowInvariantsFullRefundAndEvidenceArbitration()
+    {
+        var engine = new DisputeResolutionEngine();
+        var opened = engine.OpenDispute(new OpenDisputeRequest(
+            "NM2612061001-S1",
+            "shop-audio",
+            "buyer@novamart.vn",
+            2_190_000,
+            DisputeReason.DamagedItem,
+            "Hộp bị móp, tai nghe bên trái mất chống ồn",
+            HasUnboxVideo: true,
+            HasCarrierWeightMismatch: true,
+            RequestedRefundVnd: 2_190_000));
+        Assert.Equal(EscrowStatus.DisputeOpened, opened.Status);
+
+        var escalated = engine.SellerRespond(new SellerDisputeActionRequest(
+            opened.DisputeId,
+            "ESCALATE_ARBITER",
+            null,
+            ProvidedPackingCctv: false,
+            "Shop kiểm tra kỹ trước khi gửi"));
+        Assert.NotNull(escalated);
+        Assert.Equal(EscrowStatus.EscalatedToArbiter, escalated!.Status);
+
+        var verdict = engine.ArbitrateDispute(opened.DisputeId);
+        Assert.NotNull(verdict);
+        Assert.Equal(EscrowStatus.RefundedFull, verdict!.Status);
+        Assert.Equal(2_190_000, verdict.FinalBuyerRefundVnd);
+        Assert.Equal(0, verdict.FinalSellerPayoutVnd);
+        Assert.Equal(verdict.EscrowAmountVnd, verdict.FinalBuyerRefundVnd + verdict.FinalSellerPayoutVnd);
+        Assert.Equal(3, verdict.AuditTrail.Count);
+    }
+
+    [Fact]
+    public void DisputeResolution_SellerCctvWithoutBuyerVideoReleasesEscrowToSeller()
+    {
+        var engine = new DisputeResolutionEngine();
+        var opened = engine.OpenDispute(new OpenDisputeRequest(
+            "NM2612061002-S1",
+            "shop-sport",
+            "buyer@novamart.vn",
+            1_690_000,
+            DisputeReason.NotAsDescribed3D,
+            "Không thích màu",
+            HasUnboxVideo: false,
+            HasCarrierWeightMismatch: false,
+            RequestedRefundVnd: 1_690_000));
+
+        engine.SellerRespond(new SellerDisputeActionRequest(
+            opened.DisputeId, "ESCALATE_ARBITER", null, ProvidedPackingCctv: true, "Có CCTV đóng gói nguyên seal + đúng SKU"));
+
+        var verdict = engine.ArbitrateDispute(opened.DisputeId)!;
+        Assert.Equal(EscrowStatus.ReleasedToSeller, verdict.Status);
+        Assert.Equal(0, verdict.FinalBuyerRefundVnd);
+        Assert.Equal(1_690_000, verdict.FinalSellerPayoutVnd);
+    }
 }

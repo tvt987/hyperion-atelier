@@ -7,16 +7,47 @@ import {
 } from '../engine/marketplaceEngine';
 import type {
   Currency,
+  DisputeCase,
   Lang,
   LiveChatMessage,
+  LiveTrafficEvent,
   MarketplaceProduct,
+  Model3DKind,
   OrderGroup,
+  ProductCategory,
   ProductColorway,
 } from '../engine/types';
-import { ProductStage3D, type LightingPreset } from './ProductStage3D';
+import { LiveHostStage3D } from './LiveHostStage3D';
+
+const HOST_PITCHES: Record<Model3DKind, { vi: string; en: string }> = {
+  headphones: {
+    vi: 'Anh chị xem tai nghe NovaPods Titan Đồng Hồng trên bàn Live nhé, chống ồn -48dB pin 65h, còn suất giảm 45% chốt ngay kẻo hết!',
+    en: 'Check out the NovaPods ANC Titanium right here on our live desk: -48dB ANC, 65h battery, 45% Flash Sale live!',
+  },
+  sneaker: {
+    vi: 'Đôi AeroStride Carbon X siêu nhẹ 198g tấm sợi carbon bật cực đã, bấm đổi màu 3D ngay dưới góc phải và chốt mã LIVE -250K nhé!',
+    en: 'Ultralight 198g AeroStride Carbon X with full carbon plate—switch colorways live and stack -250K voucher!',
+  },
+  smartwatch: {
+    vi: 'Đồng hồ PulseWatch Titanium Ultra kính Sapphire chống nước 10ATM, đo ECG & GPS băng tần kép đang giảm thẳng 2.5 triệu trên Live!',
+    en: 'PulseWatch Titanium Ultra with Sapphire glass & dual-band GPS is 42% off exclusively in this Live session!',
+  },
+  espresso: {
+    vi: 'Máy pha Espresso Barista Pro 15-Bar PID giữ nhiệt chuẩn Ý 93°C, tặng kèm tay pha gỗ óc chó và bảo hành Mall 24 tháng!',
+    en: 'Barista Pro 15-Bar PID espresso machine holds exact 93°C extraction—includes walnut portafilter & 24m warranty!',
+  },
+  speaker: {
+    vi: 'Loa SonicCube 360° chống nước IP67 công suất 40W RMS bass rung bàn, ghép đôi Stereo cực chất đang mở suất Flash Sale!',
+    en: 'SonicCube 360° IP67 waterproof 40W RMS spatial speaker—grab the Flash Sale drop while stock lasts!',
+  },
+  perfume: {
+    vi: 'Nước hoa Lumière de Saigon EDP lưu hương 12 tiếng chai pha lê cắt giác, tặng ngay ống chiết 10ml cho 30 anh chị chốt nhanh nhất!',
+    en: 'Lumière de Saigon EDP 12-hour longevity in a faceted crystal flacon—free 10ml travel spray for live buyers!',
+  },
+};
 
 /* =========================================================================
-   1. TIKTOK SHOP LIVE-COMMERCE STUDIO TAB
+   1. TIKTOK SHOP LIVE-COMMERCE STUDIO TAB (WITH ANIMATED 3D MC HOST!)
    ========================================================================= */
 export function TikTokLiveStudio({
   lang,
@@ -25,6 +56,7 @@ export function TikTokLiveStudio({
   activeProduct,
   activeColorway,
   chatMessages,
+  liveTrafficEvents,
   claimedVouchers,
   onSelectProduct,
   onSelectColorway,
@@ -38,6 +70,7 @@ export function TikTokLiveStudio({
   readonly activeProduct: MarketplaceProduct;
   readonly activeColorway: ProductColorway;
   readonly chatMessages: readonly LiveChatMessage[];
+  readonly liveTrafficEvents: readonly LiveTrafficEvent[];
   readonly claimedVouchers: ReadonlySet<string>;
   readonly onSelectProduct: (p: MarketplaceProduct) => void;
   readonly onSelectColorway: (cw: ProductColorway) => void;
@@ -47,33 +80,28 @@ export function TikTokLiveStudio({
 }) {
   const [draftMsg, setDraftMsg] = useState('');
   const [hearts, setHearts] = useState(48290);
-  const [lighting, setLighting] = useState<LightingPreset>('neon-live');
-  const [exploded, setExploded] = useState(false);
 
   const pinnedProducts = useMemo(() => products.filter((p) => p.livePinned), [products]);
   const liveVoucherClaimed = claimedVouchers.has('NOVA-LIVE-250K');
+  const pitchLine = HOST_PITCHES[activeProduct.model3d][lang];
 
   return (
     <section className="nm-live-layout">
-      {/* Left: 9:16 Vertical Live Stream Powered by Real 3D PBR Product Stage */}
+      {/* Left: 9:16 Vertical Live Stream Powered by Animated 3D MC Host + Live Product Desk */}
       <div className="nm-live-phone-col">
         <div className="nm-live-phone-frame">
-          <ProductStage3D
+          <LiveHostStage3D
             product={activeProduct}
             colorway={activeColorway}
             lang={lang}
-            exploded={exploded}
-            lighting={lighting}
-            liveOverlay
-            viewerCount={12480 + (hearts % 250)}
+            viewerCount={12480 + (hearts % 350)}
+            hostPitchLine={pitchLine}
             onSelectColorway={onSelectColorway}
-            onToggleExplode={() => setExploded((v) => !v)}
-            onChangeLighting={setLighting}
           />
           <div className="nm-live-pinned-bar">
             <div className="nm-live-pinned-info">
               <span className="nm-flash-tag">
-                {lang === 'vi' ? 'ĐANG GHIM GIỎ VÀNG' : 'PINNED LIVE DEAL'}
+                {lang === 'vi' ? 'MC ĐANG GIỚI THIỆU · GIỎ VÀNG' : 'MC SPOTLIGHT · GOLDEN BAG'}
               </span>
               <strong>{activeProduct.shortName[lang]}</strong>
               <span className="nm-live-price">{formatMoney(activeProduct.priceVnd, currency)}</span>
@@ -98,16 +126,16 @@ export function TikTokLiveStudio({
         </div>
       </div>
 
-      {/* Middle: Interactive Live Viewer Chat + Live Voucher Drop */}
+      {/* Middle: Live Voucher Drop + Real-Time Flash Sale Ticker + Interactive Live Chat */}
       <div className="nm-live-chat-col">
         <div className="nm-live-voucher-banner">
           <div>
-            <div className="nm-tag-live">TIKTOK LIVE EXCLUSIVE</div>
+            <div className="nm-tag-live">TIKTOK LIVE EXCLUSIVE · CHỐT TRÊN SÓNG</div>
             <h4>{lang === 'vi' ? 'Mã Độc Quyền Phiên Live Giảm 250K' : 'Live Exclusive 250K Voucher'}</h4>
             <p className="nm-muted-xs">
               {lang === 'vi'
-                ? 'Tự động xếp tầng cùng Voucher Shop + Freeship 50K khi chốt đơn trên Live'
-                : 'Auto-stacks with Shop Voucher + 50K Freeship during this Live session'}
+                ? 'Tự động xếp tầng cùng Voucher Shop + Freeship 50K · Bảo vệ Ký Quỹ Escrow 100%'
+                : 'Auto-stacks with Shop Voucher + 50K Freeship · 100% Escrow Protected'}
             </p>
           </div>
           <button
@@ -121,10 +149,21 @@ export function TikTokLiveStudio({
           </button>
         </div>
 
+        {/* Real-time Flash Sale Race Ticker */}
+        {liveTrafficEvents.length > 0 && (
+          <div className="nm-live-race-ticker">
+            <span className="nm-flash-tag">REAL-TIME FLASH RACE</span>
+            <span className="nm-race-text">{liveTrafficEvents[0].text}</span>
+            <span className={liveTrafficEvents[0].status === 200 ? 'nm-tag-emerald' : 'nm-flash-tag'}>
+              HTTP {liveTrafficEvents[0].status}
+            </span>
+          </div>
+        )}
+
         <div className="nm-chat-box">
           <div className="nm-chat-head">
-            <strong>{lang === 'vi' ? 'Bình Luận Trực Tiếp' : 'Live Stream Chat'}</strong>
-            <span className="nm-tag-emerald">0ms Auto-Reply Host</span>
+            <strong>{lang === 'vi' ? 'Bình Luận Trực Tiếp Với MC Bảo Trâm' : 'Live Stream Chat with MC'}</strong>
+            <span className="nm-tag-emerald">Host Auto-Reply · Real-Time</span>
           </div>
           <div className="nm-chat-feed">
             {chatMessages.map((m) => (
@@ -151,8 +190,8 @@ export function TikTokLiveStudio({
               className="nm-input"
               placeholder={
                 lang === 'vi'
-                  ? 'Hỏi shop về màu sắc, tồn kho, mã giảm giá...'
-                  : 'Ask host about colors, stock, or live deals...'
+                  ? 'Hỏi MC về màu sắc, tồn kho, bảo hành, mã giảm giá...'
+                  : 'Ask MC about colors, stock, warranty, or live deals...'
               }
             />
             <button type="submit" className="nm-btn-primary-sm">
@@ -166,7 +205,9 @@ export function TikTokLiveStudio({
       <div className="nm-live-bag-col">
         <div className="nm-bag-head">
           <h4>{lang === 'vi' ? `Giỏ Hàng Vàng (${pinnedProducts.length} Deal)` : `Golden Bag (${pinnedProducts.length} Deals)`}</h4>
-          <span className="nm-muted-xs">{lang === 'vi' ? 'Bấm để đổi sản phẩm xoay 3D trên Live' : 'Click to spotlight in 3D Live'}</span>
+          <span className="nm-muted-xs">
+            {lang === 'vi' ? 'Bấm để MC đổi ngay sản phẩm 3D trên bàn Live' : 'Click to have MC present product live'}
+          </span>
         </div>
         <div className="nm-bag-list">
           {pinnedProducts.map((p, idx) => {
@@ -189,6 +230,7 @@ export function TikTokLiveStudio({
                 <button
                   type="button"
                   className="nm-btn-primary-sm"
+                  disabled={rem === 0}
                   onClick={(e) => {
                     e.stopPropagation();
                     onQuickBuy(p);
@@ -206,47 +248,84 @@ export function TikTokLiveStudio({
 }
 
 /* =========================================================================
-   2. SELLER CENTER (KÊNH NGƯỜI BÁN ĐA GIAN HÀNG)
+   2. FULL SELLER MODE WORKSPACE (KÊNH NGƯỜI BÁN ĐA GIAN HÀNG)
    ========================================================================= */
 export function SellerCenterView({
   lang,
   currency,
   products,
   orders,
+  disputes,
   onRestockSku,
+  onAdvanceOrderFulfillment,
+  onPublishNewProduct,
+  onJumpToDisputes,
 }: {
   readonly lang: Lang;
   readonly currency: Currency;
   readonly products: readonly MarketplaceProduct[];
   readonly orders: readonly OrderGroup[];
+  readonly disputes: readonly DisputeCase[];
   readonly onRestockSku: (productId: string, addStock: number, addQuota: number) => void;
+  readonly onAdvanceOrderFulfillment: (orderGroupId: string, subOrderId: string) => void;
+  readonly onPublishNewProduct: (draft: {
+    shopId: string;
+    nameVi: string;
+    category: Exclude<ProductCategory, 'all'>;
+    priceVnd: number;
+    originalPriceVnd: number;
+    stock: number;
+    model3d: Model3DKind;
+  }) => void;
+  readonly onJumpToDisputes: () => void;
 }) {
   const [selectedShopId, setSelectedShopId] = useState(SHOPS[0].id);
+  const [newName, setNewName] = useState('');
+  const [newCat, setNewCat] = useState<Exclude<ProductCategory, 'all'>>('electronics');
+  const [newPrice, setNewPrice] = useState(1490000);
+  const [newStock, setNewStock] = useState(50);
+  const [newModel, setNewModel] = useState<Model3DKind>('headphones');
+
   const shop = SHOPS.find((s) => s.id === selectedShopId) ?? SHOPS[0];
   const shopProducts = useMemo(() => products.filter((p) => p.shopId === shop.id), [products, shop.id]);
 
-  const gmvVnd = useMemo(
-    () => shopProducts.reduce((sum, p) => sum + p.priceVnd * Math.min(240, Math.round(p.soldCount * 0.08)), 0),
-    [shopProducts],
-  );
-  const liveOrderRevenue = useMemo(
+  const shopSubOrders = useMemo(
     () =>
-      orders.reduce(
-        (sum, ord) =>
-          sum + ord.subOrders.filter((s) => s.shopId === shop.id).reduce((acc, s) => acc + s.payableVnd, 0),
-        0,
+      orders.flatMap((o) =>
+        o.subOrders
+          .filter((s) => s.shopId === shop.id)
+          .map((sub) => ({ orderGroupId: o.orderGroupId, customerName: o.customerName, address: o.address, sub })),
       ),
     [orders, shop.id],
   );
 
+  const shopOpenDisputes = useMemo(
+    () =>
+      disputes.filter(
+        (d) =>
+          d.shopId === shop.id &&
+          (d.status === 'DISPUTE_OPENED' || d.status === 'SELLER_RESPONDED' || d.status === 'ESCALATED_ARBITER'),
+      ),
+    [disputes, shop.id],
+  );
+
+  const escrowHeldVnd = shopSubOrders
+    .filter((x) => x.sub.escrowStatus === 'HELD_IN_ESCROW' || x.sub.escrowStatus === 'DISPUTE_OPENED')
+    .reduce((s, x) => s + x.sub.payableVnd, 0);
+
+  const releasedRevenueVnd =
+    shopProducts.reduce((sum, p) => sum + p.priceVnd * Math.min(80, Math.round(p.soldCount * 0.03)), 0) +
+    shopSubOrders.filter((x) => x.sub.escrowStatus === 'RELEASED_TO_SELLER').reduce((s, x) => s + x.sub.payableVnd, 0);
+
   return (
     <section className="nm-panel-stack">
-      <div className="nm-seller-header">
+      <div className="nm-seller-header nm-seller-mode-banner">
         <div>
-          <span className="nm-mall-tag">{lang === 'vi' ? 'KÊNH NGƯỜI BÁN ĐA GIAN HÀNG' : 'MULTI-VENDOR SELLER CENTER'}</span>
+          <span className="nm-tag-emerald">CHẾ ĐỘ NGƯỜI BÁN (SELLER CENTER)</span>
           <h2>{shop.name}</h2>
           <p className="nm-muted-xs">
-            {shop.city} · ★ {shop.rating} · {lang === 'vi' ? 'Phản hồi chat' : 'Response'} {shop.responseRate}%
+            {shop.city} · ★ {shop.rating} · {lang === 'vi' ? 'Phản hồi' : 'Response'} {shop.responseRate}% ·{' '}
+            {(shop.followers / 1000).toFixed(1)}K followers
           </p>
         </div>
         <div className="nm-shop-switcher">
@@ -263,31 +342,171 @@ export function SellerCenterView({
         </div>
       </div>
 
+      {/* KPI Row */}
       <div className="nm-kpi-row">
         <div className="nm-kpi-card">
-          <span>{lang === 'vi' ? 'Doanh Thu 30 Ngày (GMV)' : '30D Shop GMV'}</span>
-          <strong>{formatMoney(gmvVnd + liveOrderRevenue, currency)}</strong>
-          <small className="nm-save-xs">+24.8% vs tháng trước</small>
+          <span>{lang === 'vi' ? 'Doanh Thu Đã Giải Ngân' : 'Released Shop Revenue'}</span>
+          <strong className="nm-save-line">{formatMoney(releasedRevenueVnd, currency)}</strong>
+          <small className="nm-muted-xs">Đã về Ví Doanh Nghiệp Shop</small>
         </div>
         <div className="nm-kpi-card">
-          <span>{lang === 'vi' ? 'Tỷ Lệ Chuyển Đổi Live' : 'Live Conversion'}</span>
-          <strong>8.42%</strong>
-          <small className="nm-muted-xs">3D Studio + Giỏ Vàng</small>
+          <span>{lang === 'vi' ? 'Tiền Đang Giữ Ký Quỹ Escrow' : 'Pending Escrow Funds'}</span>
+          <strong style={{ color: '#D97706' }}>{formatMoney(escrowHeldVnd, currency)}</strong>
+          <small className="nm-muted-xs">Chờ người mua xác nhận nhận hàng</small>
         </div>
         <div className="nm-kpi-card">
-          <span>{lang === 'vi' ? 'Đơn Tách Về Shop (Phiên Này)' : 'Session Sub-Orders'}</span>
-          <strong>{orders.reduce((n, o) => n + o.subOrders.filter((s) => s.shopId === shop.id).length, 0)}</strong>
+          <span>{lang === 'vi' ? 'Đơn Hàng Cần Xử Lý' : 'Sub-Orders Queue'}</span>
+          <strong>{shopSubOrders.length}</strong>
           <small className="nm-muted-xs">SLA Đóng Gói &lt; 2H</small>
         </div>
         <div className="nm-kpi-card">
-          <span>{lang === 'vi' ? 'Tồn Kho Khả Dụng' : 'Available Inventory'}</span>
-          <strong>{shopProducts.reduce((s, p) => s + p.stock, 0)} SKU</strong>
-          <small className="nm-muted-xs">Optimistic Lock RowVersion</small>
+          <span>{lang === 'vi' ? 'Khiếu Nại / Tranh Chấp Mở' : 'Open Disputes'}</span>
+          <strong style={{ color: shopOpenDisputes.length > 0 ? '#EE4D2D' : '#059669' }}>
+            {shopOpenDisputes.length}
+          </strong>
+          <button type="button" className="nm-link-btn" style={{ textAlign: 'left', padding: 0 }} onClick={onJumpToDisputes}>
+            {lang === 'vi' ? 'Xử lý tranh chấp ngay →' : 'Resolve disputes →'}
+          </button>
         </div>
       </div>
 
+      {/* 1. LIVE FULFILLMENT ORDER QUEUE FOR THIS SHOP */}
       <div className="nm-table-card">
-        <h4>{lang === 'vi' ? 'Quản Lý Tồn Kho & Chiến Dịch Flash Sale (Trực Tiếp Cập Nhật Lên Sàn)' : 'Live SKU Inventory & Flash Sale Campaign Control'}</h4>
+        <h4>{lang === 'vi' ? 'Xử Lý Đơn Hàng Khách Đặt (Cập Nhật Trực Tiếp Về Phía Người Mua)' : 'Live Customer Sub-Order Fulfillment Queue'}</h4>
+        {shopSubOrders.length === 0 ? (
+          <p className="nm-muted-xs">
+            {lang === 'vi'
+              ? 'Shop này chưa có đơn mới. Chuyển sang Chế độ Người Mua đặt hàng từ shop này để xem đơn đổ về ngay lập tức!'
+              : 'No orders yet for this shop. Place an order in Buyer Mode to watch it appear here live!'}
+          </p>
+        ) : (
+          <div className="nm-table-wrap">
+            <table className="nm-table">
+              <thead>
+                <tr>
+                  <th>Mã Đơn Con</th>
+                  <th>Khách Hàng</th>
+                  <th>Sản Phẩm</th>
+                  <th>Giá Trị Escrow</th>
+                  <th>Trạng Thái</th>
+                  <th>Xử Lý Giao Vận</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shopSubOrders.map(({ orderGroupId, customerName, sub }) => (
+                  <tr key={sub.subOrderId}>
+                    <td>
+                      <code>{sub.subOrderId}</code>
+                      <div className="nm-muted-xs">{sub.trackingCode}</div>
+                    </td>
+                    <td>{customerName}</td>
+                    <td>{sub.items.map((x) => `${x.name[lang]} ×${x.quantity}`).join(', ')}</td>
+                    <td><strong>{formatMoney(sub.payableVnd, currency)}</strong></td>
+                    <td>
+                      <span className={sub.escrowStatus === 'DISPUTE_OPENED' ? 'nm-flash-tag' : 'nm-tag-emerald'}>
+                        {sub.escrowStatus} · B{sub.stage}/4
+                      </span>
+                    </td>
+                    <td>
+                      {sub.stage < 4 ? (
+                        <button
+                          type="button"
+                          className="nm-btn-primary-sm"
+                          onClick={() => onAdvanceOrderFulfillment(orderGroupId, sub.subOrderId)}
+                        >
+                          {sub.stage === 0
+                            ? 'Xác Nhận Đơn'
+                            : sub.stage === 1
+                              ? 'Đóng Gói & Giao ĐVVC'
+                              : sub.stage === 2
+                                ? 'Đang Giao Khách'
+                                : 'Báo Giao Thành Công'}
+                        </button>
+                      ) : (
+                        <span className="nm-muted-xs">Đã giao xong ✓</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* 2. PUBLISH NEW PRODUCT LIVE TO BUYER MARKETPLACE */}
+      <div className="nm-table-card">
+        <h4>{lang === 'vi' ? 'Đăng Bán Sản Phẩm Mới Lên Sàn (Xuất Hiện Ngay Bên Chế Độ Người Mua)' : 'Publish New SKU Directly to Marketplace'}</h4>
+        <form
+          className="nm-publish-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newName.trim().length < 3) return;
+            onPublishNewProduct({
+              shopId: shop.id,
+              nameVi: newName.trim(),
+              category: newCat,
+              priceVnd: Math.max(100_000, newPrice),
+              originalPriceVnd: Math.round(Math.max(100_000, newPrice) * 1.4),
+              stock: Math.max(5, newStock),
+              model3d: newModel,
+            });
+            setNewName('');
+          }}
+        >
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            className="nm-input nm-grow"
+            placeholder={lang === 'vi' ? 'Tên sản phẩm mới (VD: Tai Nghe Gaming NovaPro 7.1)...' : 'New product name...'}
+            required
+          />
+          <select value={newCat} onChange={(e) => setNewCat(e.target.value as Exclude<ProductCategory, 'all'>)} className="nm-select-sm">
+            <option value="electronics">Điện Tử</option>
+            <option value="fashion">Thời Trang</option>
+            <option value="home">Gia Dụng</option>
+            <option value="beauty">Làm Đẹp</option>
+            <option value="sports">Thể Thao</option>
+            <option value="accessories">Phụ Kiện</option>
+          </select>
+          <select value={newModel} onChange={(e) => setNewModel(e.target.value as Model3DKind)} className="nm-select-sm">
+            <option value="headphones">Mẫu 3D Tai Nghe</option>
+            <option value="sneaker">Mẫu 3D Giày</option>
+            <option value="smartwatch">Mẫu 3D Đồng Hồ</option>
+            <option value="espresso">Mẫu 3D Espresso</option>
+            <option value="speaker">Mẫu 3D Loa</option>
+            <option value="perfume">Mẫu 3D Nước Hoa</option>
+          </select>
+          <input
+            type="number"
+            min={100000}
+            step={50000}
+            value={newPrice}
+            onChange={(e) => setNewPrice(Number(e.target.value))}
+            className="nm-input-sm"
+            style={{ width: 120 }}
+            aria-label="Price VND"
+          />
+          <input
+            type="number"
+            min={5}
+            max={500}
+            value={newStock}
+            onChange={(e) => setNewStock(Number(e.target.value))}
+            className="nm-input-sm"
+            style={{ width: 76 }}
+            aria-label="Initial Stock"
+          />
+          <button type="submit" className="nm-btn-primary-sm">
+            {lang === 'vi' ? '+ Đăng Bán Ngay' : '+ Publish SKU'}
+          </button>
+        </form>
+      </div>
+
+      {/* 3. LIVE INVENTORY & FLASH SALE LAUNCHER */}
+      <div className="nm-table-card">
+        <h4>{lang === 'vi' ? 'Quản Lý Tồn Kho & Mở Suất Flash Sale Real-Time' : 'Live SKU Inventory & Flash Sale Campaign Control'}</h4>
         <div className="nm-table-wrap">
           <table className="nm-table">
             <thead>

@@ -18,7 +18,113 @@ export type Model3DKind =
   | 'speaker'
   | 'perfume';
 
-export type MainTab = 'mall' | 'live' | 'studio3d' | 'seller' | 'concurrency';
+export type MainTab = 'mall' | 'live' | 'studio3d' | 'disputes' | 'seller' | 'concurrency';
+
+export type AccountRole = 'buyer' | 'seller' | 'arbiter';
+
+export interface UserAccount {
+  readonly id: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly phoneVn: string;
+  readonly role: AccountRole;
+  readonly ownedShopId: string | null;
+  readonly tierLabel: BilingualText;
+  readonly novaPayBalanceVnd: number;
+  readonly novaXu: number;
+  readonly savedAddresses: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly province: string;
+    readonly district: string;
+    readonly street: string;
+  }[];
+  readonly passwordHash: string;
+}
+
+export type ShippingSpeed = 'express-2h' | 'standard' | 'economy';
+
+export interface CheckoutPersonalForm {
+  readonly fullName: string;
+  readonly phoneVn: string;
+  readonly email: string;
+  readonly province: string;
+  readonly district: string;
+  readonly streetAddress: string;
+  readonly shipperNote: string;
+  readonly shippingSpeed: ShippingSpeed;
+  readonly requireVatInvoice: boolean;
+  readonly companyName: string;
+  readonly taxCode: string;
+  readonly paymentMethod: 'VIETQR' | 'NOVAPAY' | 'CARD' | 'COD';
+  readonly cardNumber: string;
+  readonly cardExpiry: string;
+  readonly cardCvv: string;
+  readonly cardHolder: string;
+}
+
+export type EscrowStatus =
+  | 'HELD_IN_ESCROW'
+  | 'DISPUTE_OPENED'
+  | 'SELLER_RESPONDED'
+  | 'ESCALATED_ARBITER'
+  | 'REFUNDED_FULL'
+  | 'REFUNDED_PARTIAL'
+  | 'RELEASED_TO_SELLER';
+
+export type DisputeReason =
+  | 'DAMAGED_ITEM'
+  | 'WRONG_VARIANT_OR_MISSING'
+  | 'NOT_AS_DESCRIBED_3D'
+  | 'NEVER_DELIVERED';
+
+export interface DisputeTimelineEntry {
+  readonly timestamp: string;
+  readonly actorRole: 'BUYER' | 'SELLER' | 'ARBITER' | 'SYSTEM';
+  readonly action: string;
+  readonly note: string;
+}
+
+export interface DisputeCase {
+  readonly disputeId: string;
+  readonly orderGroupId: string;
+  readonly subOrderId: string;
+  readonly shopId: string;
+  readonly shopName: string;
+  readonly buyerName: string;
+  readonly buyerEmail: string;
+  readonly productSummary: string;
+  readonly escrowAmountVnd: number;
+  readonly reason: DisputeReason;
+  readonly buyerClaimText: string;
+  readonly hasUnboxVideo: boolean;
+  readonly hasCarrierWeightMismatch: boolean;
+  readonly evidenceCode: string;
+  readonly requestedRefundVnd: number;
+  readonly status: EscrowStatus;
+  readonly sellerProvidedPackingCctv: boolean;
+  readonly sellerResponseNote: string | null;
+  readonly proposedPartialRefundVnd: number | null;
+  readonly finalBuyerRefundVnd: number;
+  readonly finalSellerPayoutVnd: number;
+  readonly arbiterVerdictNote: string | null;
+  readonly slaHoursLeft: number;
+  readonly auditTrail: readonly DisputeTimelineEntry[];
+}
+
+export interface FlashHoldToken {
+  readonly productId: string;
+  readonly tokenCode: string;
+  readonly rowVersion: number;
+  readonly expiresAtMs: number;
+}
+
+export interface LiveTrafficEvent {
+  readonly id: string;
+  readonly text: string;
+  readonly status: 200 | 409;
+  readonly timestamp: string;
+}
 
 export interface BilingualText {
   readonly vi: string;
@@ -157,6 +263,7 @@ export interface SubOrder {
   readonly payableVnd: number;
   readonly trackingCode: string;
   readonly stage: OrderStage;
+  readonly escrowStatus: EscrowStatus;
   readonly items: readonly SubOrderItem[];
 }
 
@@ -164,9 +271,12 @@ export interface OrderGroup {
   readonly orderGroupId: string;
   readonly idempotencyKey: string;
   readonly createdAt: string;
+  readonly buyerEmail: string;
   readonly customerName: string;
+  readonly phoneVn: string;
   readonly address: string;
-  readonly paymentMethod: 'VIETQR' | 'COD' | 'NOVAPAY';
+  readonly vatInfo?: string;
+  readonly paymentMethod: 'VIETQR' | 'COD' | 'NOVAPAY' | 'CARD';
   readonly grandTotalVnd: number;
   readonly totalSavingsVnd: number;
   readonly vietQrPayload: string;
