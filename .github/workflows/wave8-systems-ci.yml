@@ -35,6 +35,8 @@ jobs:
             service: fabric-sim-dotnet
           - slug: aegis-zero-trust-iam
             service: iam-policy-dotnet
+          - slug: novamart-commerce
+            service: marketplace-core-dotnet
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/services/${{ matrix.service }}
@@ -117,6 +119,7 @@ jobs:
           - synapse-robotics-ik
           - aegis-zero-trust-iam
           - helios-climate-grid
+          - novamart-commerce
     defaults:
       run:
         working-directory: systems/${{ matrix.slug }}/web

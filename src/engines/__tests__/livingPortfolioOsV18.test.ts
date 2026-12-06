@@ -51,7 +51,7 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
 
   it('verifies all 15 monorepo systems exist under systems/<slug> and are wired into 30-job wave8-systems-ci.yml', () => {
     const monorepoItems = FLAGSHIP_WORKS.filter((w) => isMonorepoSystem(w));
-    expect(monorepoItems).toHaveLength(15);
+    expect(monorepoItems).toHaveLength(16);
 
     const ciYaml = readFileSync(resolve(ROOT, '.github/workflows/wave8-systems-ci.yml'), 'utf-8');
     for (const item of monorepoItems) {
@@ -66,16 +66,16 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
 
   it('builds deterministic 3D Constellation galaxy across all 67 Live Production Apps (37 .NET 10 + 27 FastAPI + 3 Hubs)', () => {
     const graph = buildEcosystemConstellation(FLAGSHIP_WORKS);
-    expect(graph.stats.total).toBe(67);
-    expect(graph.stats.dotnet).toBe(37);
+    expect(graph.stats.total).toBe(68);
+    expect(graph.stats.dotnet).toBe(38);
     expect(graph.stats.fastapi).toBe(27);
     expect(graph.stats.hubs).toBe(3);
     expect(graph.stats.wave10).toBe(4);
-    expect(graph.nodes).toHaveLength(67);
+    expect(graph.nodes).toHaveLength(68);
     expect(graph.edges.length).toBeGreaterThanOrEqual(20);
 
     const uniqueIds = new Set(graph.nodes.map((n) => n.id));
-    expect(uniqueIds.size).toBe(67);
+    expect(uniqueIds.size).toBe(68);
     expect(uniqueIds.has('hyperion-atelier')).toBe(true);
     expect(uniqueIds.has('tvt-studio')).toBe(true);
     expect(uniqueIds.has('tvt-tools')).toBe(true);
@@ -217,7 +217,7 @@ describe('HYPERION ATELIER v18.0 — Living Portfolio OS (Inspector, 3D Constell
       else if (g === 'fastapi') fastapi += 1;
       else hub += 1;
     }
-    expect(dotnet).toBe(37);
+    expect(dotnet).toBe(38);
     expect(fastapi).toBe(27);
     expect(hub).toBe(2);
   });

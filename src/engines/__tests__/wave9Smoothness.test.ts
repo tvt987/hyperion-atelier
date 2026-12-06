@@ -122,8 +122,8 @@ describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness
     expect(toolItems).toHaveLength(38);
     expect(toolItems.every((it) => it.hint.startsWith('#/'))).toBe(true);
 
-    // 1 root app (Hyperion Atelier v20.0) + 66 showcase cards = 67 live web apps
-    expect(1 + FLAGSHIP_WORKS.length).toBe(67);
+    // 1 root app (Hyperion Atelier v20.0) + 67 showcase cards = 68 live web apps
+    expect(1 + FLAGSHIP_WORKS.length).toBe(68);
 
     const pkceItem = toolItems.find((t) => t.id === 'tool-jwt-oauth-pkce-lab');
     expect(pkceItem).toBeDefined();
@@ -163,14 +163,14 @@ describe('HYPERION ATELIER v18.0 — Wave 9/10 VIP Pro Ultra & 60 FPS Smoothness
       FLAGSHIP_WORKS.find((w) => w.id === 'tvt-studio')?.ciBadge.split('/')[0] ?? 0
     );
 
-    expect(systemsTests).toBe(10331);
+    expect(systemsTests).toBe(10342);
     expect(toolsTests).toBe(465);
     expect(studioTests).toBe(114);
     expect(systemsTests + toolsTests + studioTests).toBe(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests);
-    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10910);
+    expect(PORTFOLIO_AUDIT_SUMMARY.showcaseCiTests).toBe(10921);
     expect(PORTFOLIO_AUDIT_SUMMARY.hyperionRootCiTests).toBe(62);
-    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10972);
-    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(11142);
+    expect(PORTFOLIO_AUDIT_SUMMARY.coreLiveCiTests).toBe(10983);
+    expect(PORTFOLIO_AUDIT_SUMMARY.totalAutomatedTests).toBe(11153);
   });
 
   it('maintains Strict OWASP CSP (frame-src tvt987.github.io, zero unsafe-eval, object-src none) and zero SAST findings', () => {

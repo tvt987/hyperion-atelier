@@ -1,0 +1,59 @@
+openapi: 3.1.0
+info:
+  title: NovaMart Live Multi-Vendor Marketplace & Live-Commerce API
+  version: 3.0.0
+  description: >-
+    High-concurrency .NET 10 marketplace core supporting multi-seller cart settlement,
+    3-layer voucher stacking (Shop + Platform + Freeship + NovaXu), optimistic-lock
+    Flash Sale reservation (409 Conflict anti-oversell & anti-double-spend), live-commerce
+    pinned product drops, Seller Center SKU ops, and EMVCo/NAPAS247 VietQR payloads.
+servers:
+  - url: http://localhost:8085
+    description: Local Docker / Kestrel runtime
+paths:
+  /health:
+    get:
+      summary: Service liveness and catalog readiness probe
+      responses:
+        "200":
+          description: Healthy marketplace core
+  /api/catalog:
+    get:
+      summary: List verified shops, products, and active Flash Sale slots
+      responses:
+        "200":
+          description: Marketplace catalog snapshot
+  /api/flash-sale/reserve:
+    post:
+      summary: Atomically reserve Flash Sale inventory with RowVersion & Idempotency-Key
+      responses:
+        "200":
+          description: Reservation accepted and stock decremented atomically
+        "409":
+          description: Conflict — stale RowVersion, duplicate Idempotency-Key, or quota exhausted
+  /api/flash-sale/stress-test:
+    post:
+      summary: Simulate N concurrent buyers competing for a bounded Flash Sale quota
+      responses:
+        "200":
+          description: Concurrency invariant proof (sold <= quota, p50/p99 latency, 409 conflict tally)
+  /api/cart/quote:
+    post:
+      summary: Calculate 3-layer stacked voucher settlement across multiple shops
+      responses:
+        "200":
+          description: Deterministic VND/USD breakdown per shop and grand total
+  /api/orders/checkout:
+    post:
+      summary: Split multi-shop cart into sub-orders and generate deterministic VietQR payload
+      responses:
+        "200":
+          description: Created order group and EMVCo VietQR payload
+        "409":
+          description: Duplicate checkout Idempotency-Key or voucher already redeemed
+  /api/seller/restock:
+    post:
+      summary: Seller Center SKU restock and Flash Sale quota update
+      responses:
+        "200":
+          description: Updated product and incremented RowVersion

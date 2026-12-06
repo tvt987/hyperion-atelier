@@ -1,0 +1,11 @@
+node_modules/
+dist/
+bin/
+obj/
+.vs/
+.idea/
+coverage/
+TestResults/
+*.user
+*.log
+.DS_Store

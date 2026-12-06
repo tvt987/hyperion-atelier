@@ -13,16 +13,16 @@ import {
 } from '../galleryFilter';
 
 describe('HYPERION ATELIER v18.0 — Instant Gallery Search & Stack/Wave Filter Engine', () => {
-  it('computes exact filter counts across all 66 showcase apps (66 / 4 / 21 / 10 / 3 / 37 / 27 / 58)', () => {
+  it('computes exact filter counts across all 67 showcase apps (67 / 4 / 21 / 10 / 3 / 38 / 27 / 59)', () => {
     const counts = countStackWaveFilters(FLAGSHIP_WORKS);
-    expect(counts.all).toBe(66);
+    expect(counts.all).toBe(67);
     expect(counts.wave10).toBe(4);
     expect(counts.wave8).toBe(21);
     expect(counts.wave7).toBe(10);
     expect(counts.wave6).toBe(3);
-    expect(counts.dotnet).toBe(37);
+    expect(counts.dotnet).toBe(38);
     expect(counts.fastapi).toBe(27);
-    expect(counts.webgl3d).toBe(58);
+    expect(counts.webgl3d).toBe(59);
     expect(WAVE10_WORK_IDS.size).toBe(4);
     expect(WAVE8_WORK_IDS.size).toBe(21);
     expect(WAVE7_WORK_IDS.size).toBe(10);
@@ -33,14 +33,14 @@ describe('HYPERION ATELIER v18.0 — Instant Gallery Search & Stack/Wave Filter 
     const counts = countStackWaveFilters(FLAGSHIP_WORKS);
     const pills = buildStackWavePills(counts);
     expect(pills.map((p) => p.labelEn)).toEqual([
-      'All (66)',
+      'All (67)',
       'Wave 10 (4)',
       'Wave 8 (21)',
       'Wave 7 Frontier v3.0',
       'Wave 6 Runtime v3.0',
-      '.NET 10 (37)',
+      '.NET 10 (38)',
       'FastAPI (27)',
-      '3D WebGL (58)',
+      '3D WebGL (59)',
     ]);
 
     const emojiRe = /\p{Emoji_Presentation}/u;
@@ -118,7 +118,7 @@ describe('HYPERION ATELIER v18.0 — Instant Gallery Search & Stack/Wave Filter 
       stackWave: 'fastapi',
       query: '',
     });
-    expect(dotnet).toHaveLength(37);
+    expect(dotnet).toHaveLength(38);
     expect(fastapi).toHaveLength(27);
 
     const overlap = dotnet.filter((d) => fastapi.some((f) => f.id === d.id));

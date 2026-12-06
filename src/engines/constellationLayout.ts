@@ -131,7 +131,7 @@ export function buildEcosystemConstellation(works: FlagshipWorkItem[]): Constell
     stackGroup: 'hub',
     waveLabel: 'Core Ecosystem Hub',
     ciBadge: 'Live OS Root',
-    highlightMetric: '67 Live Apps · 4-Domain War-Room · Live Inspector',
+    highlightMetric: '68 Live Apps · 4-Domain War-Room · Live Inspector',
     liveUrl: 'https://tvt987.github.io/',
     repoUrl: 'https://github.com/tvt987/hyperion-atelier',
     isWave10: false,

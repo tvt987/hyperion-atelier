@@ -25,12 +25,12 @@ export const FLAGSHIP_WORKS: FlagshipWorkItem[] = [
     title: 'TVT Studio',
     version: 'v18.0 · Supabase RLS',
     category: 'commerce',
-    taglineEn: '64 Full-Stack Systems Storefront (67/67 60 FPS Smooth · 58 Three.js 3D · 49 Standalone + 15 Monorepo) + 38 Pro Tools v9.0, SQL/OpenAPI Audit → Instant SOW, Scope Configurator + A4 Proposal Export & Live Preview',
-    taglineVi: 'Kho 64 Hệ Thống Full-Stack (67/67 60 FPS Mượt · 58 Web 3D · 49 Repo + 15 Monorepo) + 38 Pro Tools v9.0, Kiểm Toán SQL/OpenAPI → Báo Giá SOW, Cấu Hình Kiến Trúc & Xuất A4',
+    taglineEn: '65 Full-Stack Systems Storefront (68/68 60 FPS Smooth · 59 Three.js 3D · 49 Standalone + 16 Monorepo) + 38 Pro Tools v9.0, SQL/OpenAPI Audit → Instant SOW, Scope Configurator + A4 Proposal Export & Live Preview',
+    taglineVi: 'Kho 65 Hệ Thống Full-Stack (68/68 60 FPS Mượt · 59 Web 3D · 49 Repo + 16 Monorepo) + 38 Pro Tools v9.0, Kiểm Toán SQL/OpenAPI → Báo Giá SOW, Cấu Hình Kiến Trúc & Xuất A4',
     previewImage: 'previews/tvt-studio.webp',
-    highlightMetric: '64 Full-Stack Systems · 38 Pro Tools v9.0 · Audit→SOW',
+    highlightMetric: '65 Full-Stack Systems · 38 Pro Tools v9.0 · Audit→SOW',
     ciBadge: '114/114 CI',
-    keywords: ['64 Full-Stack Systems', '38 Free Pro Tools v9.0', 'Audit SQL/OpenAPI → SOW', '3-System Comparator', 'Supabase RLS + SePay'],
+    keywords: ['65 Full-Stack Systems', '38 Free Pro Tools v9.0', 'Audit SQL/OpenAPI → SOW', '3-System Comparator', 'Supabase RLS + SePay'],
     liveUrl: 'https://tvt987.github.io/tvt-studio/',
     repoUrl: 'https://github.com/tvt987/tvt-studio',
   },
@@ -1009,6 +1009,21 @@ export const FLAGSHIP_WORKS: FlagshipWorkItem[] = [
     liveUrl: 'https://tvt987.github.io/forge-k8s-scheduler/',
     repoUrl: 'https://github.com/tvt987/hyperion-atelier/tree/main/systems/forge-k8s-scheduler',
   },
+  {
+    id: 'novamart-commerce',
+    index: '67',
+    title: 'NovaMart Live',
+    version: 'v3.0 · .NET 10',
+    category: 'commerce',
+    taglineEn: 'Shopee × TikTok Shop Multi-Vendor Marketplace & Live-Commerce 3D Studio (.NET 10): 5,000+ RPS Flash Sale RowVersion 409 Lock, 3-Layer Voucher Stacking (Shop+Platform+Freeship+NovaXu), 9:16 Live Bag, Seller Center & VietQR',
+    taglineVi: 'Sàn TMĐT Đa Gian Hàng & Live-Commerce 3D chuẩn Shopee × TikTok Shop (.NET 10): Flash Sale 5,000+ RPS khóa lạc quan 409, Xếp tầng 3 lớp Voucher + NovaXu, Phiên Live 9:16 + Giỏ Vàng, Kênh Người Bán & VietQR',
+    previewImage: 'previews/novamart-commerce.webp',
+    highlightMetric: '.NET 10 · Shopee × TikTok Live 3D · 409 Lock',
+    ciBadge: '11/11 CI',
+    keywords: ['Shopee × TikTok Live', '3D Product Showroom', '5,000+ RPS 409 Lock', '3-Layer Stacked Voucher', 'Multi-Vendor VietQR'],
+    liveUrl: 'https://tvt987.github.io/novamart-commerce/',
+    repoUrl: 'https://github.com/tvt987/hyperion-atelier/tree/main/systems/novamart-commerce',
+  },
 ];
 
 export interface ExperienceRow {
@@ -1157,7 +1172,7 @@ export const ECOSYSTEM_MANIFEST: Readonly<EcosystemManifest> = {
     (w) => w.id !== 'tvt-studio' && w.id !== 'tvt-tools'
   ).length,
   proToolsCount: PRO_TOOLS_CATALOG.length,
-  threeJsCount: 58,
+  threeJsCount: 59,
 };
 
 export const PORTFOLIO_AUDIT_SUMMARY: PortfolioAuditSummary = {
@@ -1170,13 +1185,13 @@ export const PORTFOLIO_AUDIT_SUMMARY: PortfolioAuditSummary = {
   openApiValid: `${ECOSYSTEM_MANIFEST.fullStackSystemsCount}/${ECOSYSTEM_MANIFEST.fullStackSystemsCount} OpenAPI 3.1.0 Valid`,
   dockerComposeValid: `${ECOSYSTEM_MANIFEST.fullStackSystemsCount}/${ECOSYSTEM_MANIFEST.fullStackSystemsCount} Docker Compose Valid`,
   sastFindings: '0 SAST Findings',
-  verifiedTestsSummary: '10,972 Live CI Tests',
-  verifiedTestsSummaryVi: '10,972 Test CI Live',
+  verifiedTestsSummary: '10,983 Live CI Tests',
+  verifiedTestsSummaryVi: '10,983 Test CI Live',
   proToolsSummary: `${ECOSYSTEM_MANIFEST.proToolsCount} Pro Tools ${ECOSYSTEM_MANIFEST.toolsVersion}`,
   hyperionRootCiTests: 62,
-  showcaseCiTests: 10910,
-  coreLiveCiTests: 10972,
-  totalAutomatedTests: 11142,
+  showcaseCiTests: 10921,
+  coreLiveCiTests: 10983,
+  totalAutomatedTests: 11153,
 };
 
 export const VERIFIED_API_BENCHMARKS: VerifiedApiBenchmark[] = [

@@ -40,9 +40,9 @@ describe('HYPERION ATELIER v20.0 — 4-Domain Crisis War-Room, Anti-Lag Guards &
     expect(ECOSYSTEM_MANIFEST.osVersion).toBe('v20.0');
     expect(ECOSYSTEM_MANIFEST.studioVersion).toBe('v18.0');
     expect(ECOSYSTEM_MANIFEST.toolsVersion).toBe('v9.0');
-    expect(ECOSYSTEM_MANIFEST.totalLiveWorks).toBe(67);
-    expect(ECOSYSTEM_MANIFEST.showcaseCardsCount).toBe(66);
-    expect(ECOSYSTEM_MANIFEST.fullStackSystemsCount).toBe(64);
+    expect(ECOSYSTEM_MANIFEST.totalLiveWorks).toBe(68);
+    expect(ECOSYSTEM_MANIFEST.showcaseCardsCount).toBe(67);
+    expect(ECOSYSTEM_MANIFEST.fullStackSystemsCount).toBe(65);
     expect(ECOSYSTEM_MANIFEST.proToolsCount).toBe(38);
     expect(PORTFOLIO_AUDIT_SUMMARY.versionBadge).toBe('v20.0');
     expect(PORTFOLIO_AUDIT_SUMMARY.proToolsSummary).toBe('38 Pro Tools v9.0');

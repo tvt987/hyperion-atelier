@@ -1,0 +1,77 @@
+{
+  "version": "3.0.0",
+  "voucherStackingVectors": [
+    {
+      "name": "single_shop_all_3_layers_plus_xu",
+      "lines": [
+        { "shopId": "shop-audio", "productId": "novapods-anc", "unitPriceVnd": 2190000, "quantity": 1, "shippingFeeVnd": 30000 }
+      ],
+      "shopVoucherIds": { "shop-audio": "SHOP-AUDIO-120K" },
+      "platformVoucherId": "NOVA-MEGA-10PCT",
+      "freeshipVoucherId": "FREESHIP-XTRA-30K",
+      "useNovaXu": true,
+      "availableNovaXu": 50000,
+      "expected": {
+        "merchandiseSubtotalVnd": 2190000,
+        "shippingSubtotalVnd": 30000,
+        "shopDiscountVnd": 120000,
+        "platformDiscountVnd": 200000,
+        "freeshipDiscountVnd": 30000,
+        "novaXuDiscountVnd": 50000,
+        "grandTotalVnd": 1820000
+      }
+    },
+    {
+      "name": "multi_shop_split_with_shop_and_platform_cap",
+      "lines": [
+        { "shopId": "shop-audio", "productId": "novapods-anc", "unitPriceVnd": 2190000, "quantity": 1, "shippingFeeVnd": 30000 },
+        { "shopId": "shop-sport", "productId": "aerostride-carbon", "unitPriceVnd": 1690000, "quantity": 2, "shippingFeeVnd": 35000 }
+      ],
+      "shopVoucherIds": {
+        "shop-audio": "SHOP-AUDIO-120K",
+        "shop-sport": "SHOP-SPORT-150K"
+      },
+      "platformVoucherId": "NOVA-LIVE-250K",
+      "freeshipVoucherId": "FREESHIP-MAX-50K",
+      "useNovaXu": false,
+      "availableNovaXu": 0,
+      "expected": {
+        "merchandiseSubtotalVnd": 5570000,
+        "shippingSubtotalVnd": 65000,
+        "shopDiscountVnd": 270000,
+        "platformDiscountVnd": 250000,
+        "freeshipDiscountVnd": 50000,
+        "novaXuDiscountVnd": 0,
+        "grandTotalVnd": 5065000
+      }
+    },
+    {
+      "name": "below_min_spend_vouchers_ignored_gracefully",
+      "lines": [
+        { "shopId": "shop-beauty", "productId": "lumiere-edp", "unitPriceVnd": 690000, "quantity": 1, "shippingFeeVnd": 22000 }
+      ],
+      "shopVoucherIds": { "shop-beauty": "SHOP-BEAUTY-100K" },
+      "platformVoucherId": "NOVA-LIVE-250K",
+      "freeshipVoucherId": "FREESHIP-XTRA-30K",
+      "useNovaXu": true,
+      "availableNovaXu": 200000,
+      "expected": {
+        "merchandiseSubtotalVnd": 690000,
+        "shippingSubtotalVnd": 22000,
+        "shopDiscountVnd": 0,
+        "platformDiscountVnd": 0,
+        "freeshipDiscountVnd": 22000,
+        "novaXuDiscountVnd": 138000,
+        "grandTotalVnd": 552000
+      }
+    }
+  ],
+  "vietQrVector": {
+    "bankBin": "970436",
+    "accountNo": "1029876543",
+    "amountVnd": 1820000,
+    "orderCode": "NM261206001",
+    "expectedPrefix": "000201010212",
+    "expectedCrcHex": "6304"
+  }
+}

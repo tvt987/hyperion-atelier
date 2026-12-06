@@ -634,7 +634,7 @@ export function EcosystemConstellation3D({
           <span className="font-bold uppercase tracking-wider text-[var(--fg-primary)]">
             {lang === 'vi'
               ? 'Thiên Hà Hệ Sinh Thái 3D · 67 App Live'
-              : '3D Ecosystem Constellation · 67 Live Apps'}
+              : '3D Ecosystem Constellation · 68 Live Apps'}
           </span>
           <span
             ref={fpsPillRef}
@@ -683,7 +683,7 @@ export function EcosystemConstellation3D({
             viewBox="0 0 100 100"
             className="w-full h-full select-none"
             role="img"
-            aria-label="Interactive 67 Live Apps Ecosystem Constellation"
+            aria-label="Interactive 68 Live Apps Ecosystem Constellation"
           >
             {graph.edges.map((edge, idx) => {
               const a = nodeById.get(edge.fromId);
