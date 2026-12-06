@@ -6,6 +6,10 @@ import {
   type TerrainClickPayload,
   type TerrainClickTool,
 } from "../engines/sierraCanyonEngine";
+import {
+  WILDFIRE_ACTIVITY_PHASES,
+  type WildfireActivityPhaseId,
+} from "../engines/wildfireActivityDirector";
 import type { ProjectedCalloutPin, TacticalOverlayMode, TvtStageMetrics } from "../graphics";
 import {
   evaluateSpreadAtMinute,
@@ -25,10 +29,14 @@ export interface CanyonTheater3DProps {
   ignitionXZ: readonly [number, number];
   retardantAnchorXZ: readonly [number, number] | null;
   isPlaying: boolean;
+  activityPhase: WildfireActivityPhaseId;
+  autoCycle: boolean;
   cameraResetSignal: number;
   lastActionToast: string | null;
   t: TranslationBundle;
   onTerrainClick: (hit: TerrainClickPayload) => void;
+  onSelectActivityPhase: (phase: WildfireActivityPhaseId, fromAuto?: boolean) => void;
+  onToggleAutoCycle: () => void;
   onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
 }
 
@@ -98,22 +106,28 @@ export default function CanyonTheater3D({
   ignitionXZ,
   retardantAnchorXZ,
   isPlaying,
+  activityPhase,
+  autoCycle,
   cameraResetSignal,
   lastActionToast,
   t,
   onTerrainClick,
+  onSelectActivityPhase,
+  onToggleAutoCycle,
   onMetricsUpdate,
 }: CanyonTheater3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SierraCanyonEngine | null>(null);
   const onClickRef = useRef(onTerrainClick);
   const onMetricsRef = useRef(onMetricsUpdate);
+  const onPhaseRef = useRef(onSelectActivityPhase);
   const [webglFailed, setWebglFailed] = useState(false);
   const [hoverPins, setHoverPins] = useState<ProjectedCalloutPin[]>([]);
   const [viewportDims, setViewportDims] = useState<[number, number]>([1180, 796]);
 
   onClickRef.current = onTerrainClick;
   onMetricsRef.current = onMetricsUpdate;
+  onPhaseRef.current = onSelectActivityPhase;
 
   const liveSnapshot = evaluateSpreadAtMinute(sim, params, forecastMinute);
 
@@ -132,6 +146,8 @@ export default function CanyonTheater3D({
       ignitionXZ,
       retardantAnchorXZ,
       isPlaying,
+      activityPhase,
+      autoCycle,
     };
 
     try {
@@ -139,6 +155,7 @@ export default function CanyonTheater3D({
         onTerrainClick: (hit) => onClickRef.current(hit),
         onHoverCallout: (pins) => setHoverPins(pins),
         onMetrics: (m) => onMetricsRef.current?.(m),
+        onActivityPhaseChange: (phase) => onPhaseRef.current(phase, true),
       });
       engineRef.current = engine;
     } catch {
@@ -175,6 +192,8 @@ export default function CanyonTheater3D({
       ignitionXZ,
       retardantAnchorXZ,
       isPlaying,
+      activityPhase,
+      autoCycle,
     });
   }, [
     params,
@@ -187,6 +206,8 @@ export default function CanyonTheater3D({
     ignitionXZ,
     retardantAnchorXZ,
     isPlaying,
+    activityPhase,
+    autoCycle,
   ]);
 
   useEffect(() => {
@@ -255,17 +276,78 @@ export default function CanyonTheater3D({
         </div>
       </div>
 
-      {/* Bottom-Left Compact Tactical Interaction Badge */}
-      <div className="hud-bottom-left">
-        <span className={`hud-pill ${params.retardant_deployed ? "hud-pill-magenta" : "hud-pill-ember"}`}>
-          {params.retardant_deployed ? t.retardantActiveTag : t.retardantStandbyTag}
-        </span>
-        <span className="hud-pill hud-pill-neutral">{clickHintText}</span>
-        {lastActionToast && (
-          <span className="hud-pill hud-pill-cyan" data-testid="terrain-action-toast">
-            {lastActionToast}
+      {/* Bottom-Left Tactical Badges + Wave 18 4-Phase Living World Choreography Bar */}
+      <div className="hud-bottom-stack">
+        <div className="hud-bottom-left">
+          <span className={`hud-pill ${params.retardant_deployed ? "hud-pill-magenta" : "hud-pill-ember"}`}>
+            {params.retardant_deployed ? t.retardantActiveTag : t.retardantStandbyTag}
           </span>
-        )}
+          <span className="hud-pill hud-pill-neutral">{clickHintText}</span>
+          {lastActionToast && (
+            <span className="hud-pill hud-pill-cyan" data-testid="terrain-action-toast">
+              {lastActionToast}
+            </span>
+          )}
+        </div>
+
+        <nav
+          className="choreography-bar"
+          aria-label={t.choreoBarLabel}
+          data-testid="wildfire-choreography-bar"
+        >
+          <div className="choreo-phase-group" role="group" aria-label={t.choreoBarLabel}>
+            {WILDFIRE_ACTIVITY_PHASES.map((spec) => {
+              const label =
+                spec.id === "recon"
+                  ? t.choreoPhaseRecon
+                  : spec.id === "airtanker"
+                    ? t.choreoPhaseAirtanker
+                    : spec.id === "wind_gust"
+                      ? t.choreoPhaseWindGust
+                      : t.choreoPhaseLineHeld;
+              const isActive = activityPhase === spec.id;
+              return (
+                <button
+                  key={spec.id}
+                  type="button"
+                  data-testid={`choreo-phase-${spec.id}`}
+                  aria-pressed={isActive}
+                  className={`choreo-btn choreo-accent-${spec.accent} ${isActive ? "choreo-btn-active" : ""}`}
+                  onClick={() => onSelectActivityPhase(spec.id)}
+                >
+                  <span className="choreo-dot" aria-hidden="true" />
+                  <span className="choreo-label">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            data-testid="choreo-auto-toggle"
+            aria-pressed={autoCycle}
+            title={t.choreoAutoCycleTitle}
+            className={`choreo-auto-btn ${autoCycle ? "choreo-auto-active" : ""}`}
+            onClick={onToggleAutoCycle}
+          >
+            <svg
+              className="icon-xs"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
+            <span>{t.choreoAutoCycle}</span>
+          </button>
+        </nav>
       </div>
 
       {/* Zero-Inline-Style Vector Hover Callout Overlay (Anti-Label-Soup: hover-only) */}

@@ -4,6 +4,7 @@
  */
 
 import type { AlertTier, DamageState, FaultType } from '../engine/seismicPhysics';
+import type { SeismicActivityPhaseId } from '../engine/seismicActivityDirector';
 import type {
   DiurnalPresetId,
   SeismicCameraPreset,
@@ -17,6 +18,7 @@ export type DrawerPanelId = 'eew' | 'lrb' | 'compare' | 'export';
 export interface Translations {
   appTitle: string;
   badgeStandard: string;
+  docsLauncher: string;
   apiDeterministic: string;
   apiLive: string;
   presetCodes: Record<'san_andreas' | 'tohoku' | 'hayward' | 'cascadia', string>;
@@ -49,6 +51,13 @@ export interface Translations {
     stationStatusP: string;
     stationStatusS: string;
     fallbackBanner: string;
+    livingWorld: {
+      ariaLabel: string;
+      autoOff: string;
+      autoOn: string;
+      phases: Record<SeismicActivityPhaseId, string>;
+      statusTags: Record<SeismicActivityPhaseId, string>;
+    };
   };
   controls: {
     faultMechanism: string;
@@ -174,6 +183,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
     appTitle: 'QUAKESEISMIC',
     badgeStandard: 'v5.0 TWIN',
+    docsLauncher: 'Docs & Tech',
     apiDeterministic: 'DETERMINISTIC TWIN',
     apiLive: 'LIVE API',
     presetCodes: {
@@ -249,6 +259,23 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       stationStatusP: 'P-WAVE EEW TRIGGERED',
       stationStatusS: 'S-WAVE STRONG SHAKING',
       fallbackBanner: '2D Observatory Vector Schematic (WebGL Unavailable)',
+      livingWorld: {
+        ariaLabel: 'Living World Choreography',
+        autoOff: 'Auto',
+        autoOn: 'Auto ON',
+        phases: {
+          transit: '01 Urban Transit',
+          eew_brake: '02 P-Wave EEW Brake',
+          swave_dampen: '03 S-Wave Dampen',
+          drone_inspect: '04 Drone Inspect',
+        },
+        statusTags: {
+          transit: 'SHINKANSEN 270 KM/H',
+          eew_brake: 'EEW RAIL BRAKE ENGAGED',
+          swave_dampen: 'LRB GOLD DAMPERS ACTIVE',
+          drone_inspect: 'DRONE ALL-CLEAR VERIFIED',
+        },
+      },
     },
     controls: {
       faultMechanism: 'Mechanism',
@@ -403,6 +430,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   vi: {
     appTitle: 'QUAKESEISMIC',
     badgeStandard: 'v5.0 ĐÀI ĐO',
+    docsLauncher: 'Tài Liệu',
     apiDeterministic: 'MÔ PHỎNG TẤT ĐỊNH',
     apiLive: 'API TRỰC TIẾP',
     presetCodes: {
@@ -478,6 +506,23 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       stationStatusP: 'SÓNG P KÍCH HOẠT EEW',
       stationStatusS: 'SÓNG S RUNG LẮC MẠNH',
       fallbackBanner: 'Sơ Đồ Vector 2D (Không Có WebGL)',
+      livingWorld: {
+        ariaLabel: 'Kịch Bản Thế Giới Sống 3D',
+        autoOff: 'Tự động',
+        autoOn: 'Tự động BẬT',
+        phases: {
+          transit: '01 Đô Thị & Tàu Shinkansen',
+          eew_brake: '02 Sóng P & Phanh Tàu Tự Động',
+          swave_dampen: '03 Giảm Chấn Tòa Nhà Cao Tầng',
+          drone_inspect: '04 Drone Kiểm Định An Toàn',
+        },
+        statusTags: {
+          transit: 'SHINKANSEN 270 KM/H',
+          eew_brake: 'ĐÃ KÍCH HOẠT PHANH TÀU EEW',
+          swave_dampen: 'GỐI LRB ĐANG HẤP THỤ CẮT',
+          drone_inspect: 'DRONE XÁC NHẬN AN TOÀN',
+        },
+      },
     },
     controls: {
       faultMechanism: 'Cơ chế',

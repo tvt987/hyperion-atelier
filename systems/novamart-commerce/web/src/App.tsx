@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { CartCheckoutModal, OrdersModal } from './components/CartCheckoutModal';
 import { DisputeCenterView } from './components/DisputeCenterView';
@@ -54,6 +54,7 @@ import type {
 
 const SHOP_MAP = new Map<string, ShopProfile>(SHOPS.map((s) => [s.id, s]));
 const MALL_SHOP_IDS = new Set<string>(SHOPS.filter((s) => s.isMall).map((s) => s.id));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const CATEGORIES: readonly { id: ProductCategory; vi: string; en: string }[] = [
   { id: 'all', vi: 'Tất Cả', en: 'All' },
@@ -179,6 +180,7 @@ export default function App() {
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => setToast(msg);
@@ -209,7 +211,7 @@ export default function App() {
   }, []);
 
   // Real-Time Flash Sale Competitor Traffic Simulator (stops cleanly if off or modal open)
-  const anyModalOpen = cartOpen || ordersOpen || detailProductId !== null || authModalOpen;
+  const anyModalOpen = cartOpen || ordersOpen || detailProductId !== null || authModalOpen || docsOpen;
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: anyModalOpen } }));
   }, [anyModalOpen]);
@@ -767,6 +769,9 @@ export default function App() {
           </div>
 
           <div className="nm-account-bar">
+            <Suspense fallback={null}>
+              <ProjectDocsDrawer lang={lang} onOpenChange={setDocsOpen} />
+            </Suspense>
             {currentUser ? (
               <>
                 <span className="nm-wallet-pill">

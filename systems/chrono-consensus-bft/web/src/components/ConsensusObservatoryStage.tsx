@@ -13,6 +13,11 @@ import {
   ConsensusObservatoryScene,
   type ProjectedCalloutState
 } from '../graphics/ConsensusObservatoryScene';
+import {
+  CONSENSUS_ACTIVITY_PHASES,
+  type ConsensusActivityPhaseId,
+  type ConsensusActivitySnapshot
+} from '../engines/consensusActivityDirector';
 
 interface ConsensusObservatoryStageProps {
   t: Translations;
@@ -66,11 +71,18 @@ export function ConsensusObservatoryStage({
 
   const [autoOrbit, setAutoOrbit] = useState<boolean>(true);
   const [webglError, setWebglError] = useState<boolean>(false);
+  const [activityPhaseId, setActivityPhaseId] = useState<ConsensusActivityPhaseId>('LEADER_PROPOSE');
+  const [activityAutoCycle, setActivityAutoCycle] = useState<boolean>(true);
 
   const onSelectRef = useRef(onSelectValidator);
   useEffect(() => {
     onSelectRef.current = onSelectValidator;
   }, [onSelectValidator]);
+
+  const onPhaseChangeRef = useRef(onActivePhaseChange);
+  useEffect(() => {
+    onPhaseChangeRef.current = onActivePhaseChange;
+  }, [onActivePhaseChange]);
 
   // Mount persistent WebGL2 Observatory ONCE (never unmounts on state changes!)
   useEffect(() => {
@@ -112,10 +124,18 @@ export function ConsensusObservatoryStage({
         {
           onSelectValidator: (id) => onSelectRef.current(id),
           onCalloutUpdate: handleDirectDomCallout,
+          onActivityChange: (snap: ConsensusActivitySnapshot) => {
+            setActivityPhaseId(snap.phaseId);
+            setActivityAutoCycle(snap.autoCycle);
+            onPhaseChangeRef.current(snap.phaseSpec.hotStuffPhaseIndex);
+          },
           fpsElement: fpsPillRef.current
         }
       );
       sceneRef.current = observatory;
+      const initSnap = observatory.getActivitySnapshot();
+      setActivityPhaseId(initSnap.phaseId);
+      setActivityAutoCycle(initSnap.autoCycle);
       setWebglError(false);
     } catch {
       setWebglError(true);
@@ -178,6 +198,26 @@ export function ConsensusObservatoryStage({
       : lightingMode === 'MIDNIGHT_AUDIT'
         ? t.lightMidnight
         : t.lightObsidian;
+
+  const phaseLabels: Record<ConsensusActivityPhaseId, string> = {
+    LEADER_PROPOSE: t.phasePropose,
+    QUORUM_VOTE: t.phaseVote,
+    BYZANTINE_TRAP: t.phaseByzantine,
+    FINALITY_LOCK: t.phaseFinality
+  };
+
+  const handleSelectChoreographyPhase = (phaseId: ConsensusActivityPhaseId, hotStuffIdx: number) => {
+    setActivityPhaseId(phaseId);
+    setActivityAutoCycle(false);
+    onActivePhaseChange(hotStuffIdx);
+    sceneRef.current?.setActivityPhase(phaseId, true);
+  };
+
+  const handleToggleAutoCycle = () => {
+    const next = !activityAutoCycle;
+    setActivityAutoCycle(next);
+    sceneRef.current?.setActivityAutoCycle(next);
+  };
 
   return (
     <section className={`stage-card ${isDaylight ? 'daylight-frame' : ''}`} aria-label={t.stageTitle}>
@@ -334,7 +374,9 @@ export function ConsensusObservatoryStage({
             <div className="hud-sub">
               {lightingLabel} · {protocolMeshMode === 'HOTSTUFF_LINEAR' ? `O(n) ${round.metrics.hotStuffMessages}m` : `O(n^2) ${round.metrics.pbftMessages}m`} · V{round.pacemaker.effectiveView}
             </div>
-            <div className="hud-hlc">HLC {formatHlcCompact(hlcHead)}</div>
+            <div className="hud-hlc">
+              {phaseLabels[activityPhaseId]} · HLC {formatHlcCompact(hlcHead)}
+            </div>
           </div>
 
           {/* Top-Right Single Authoritative Rule-14 FPS Telemetry Pill */}
@@ -350,19 +392,39 @@ export function ConsensusObservatoryStage({
           </div>
         </div>
 
-        {/* Bottom-Left Compact 3-Phase Optical Wave Stepper + Legend (zero overlap) */}
+        {/* Bottom-Left Compact 4-Phase Interactive Choreography Bar + Auto-Cycle + Legend */}
         <div className="stage-hud-bottomleft">
-          <div className="phase-mini-stepper" role="group" aria-label="3-Chain phase focus">
-            {round.phases.map((p, idx) => (
-              <button
-                key={p.phase}
-                type="button"
-                className={`phase-mini-btn mono ${activePhaseIndex === idx ? 'active' : ''}`}
-                onClick={() => onActivePhaseChange(idx)}
-              >
-                {p.phase === 'PRE_COMMIT' ? 'PRE-CMT' : p.phase}
-              </button>
-            ))}
+          <div
+            className="choreography-bar"
+            role="group"
+            aria-label={t.choreographyLabel}
+            data-testid="consensus-choreography-bar"
+          >
+            {CONSENSUS_ACTIVITY_PHASES.map((phase) => {
+              const isActive = activityPhaseId === phase.id;
+              return (
+                <button
+                  key={phase.id}
+                  type="button"
+                  className={`choreo-btn mono ${isActive ? `active phase-${phase.code}` : ''}`}
+                  aria-pressed={isActive}
+                  onClick={() => handleSelectChoreographyPhase(phase.id, phase.hotStuffPhaseIndex)}
+                >
+                  <span className="choreo-dot" style={{ background: phase.accentHex }} />
+                  <span>{phaseLabels[phase.id]}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              className={`choreo-auto-btn mono ${activityAutoCycle ? 'active' : ''}`}
+              aria-pressed={activityAutoCycle}
+              onClick={handleToggleAutoCycle}
+              data-testid="choreography-auto-toggle"
+            >
+              <span className={`choreo-auto-dot ${activityAutoCycle ? 'on' : ''}`} />
+              <span>{activityAutoCycle ? t.autoCycleOn : t.autoCycleOff}</span>
+            </button>
           </div>
           <div className="stage-legend-inline">
             <span className="legend-item">

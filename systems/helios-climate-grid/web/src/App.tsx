@@ -19,8 +19,10 @@ import type {
   LightingPreset,
   PickHitResult,
 } from "./engines/heliosSceneEngine";
+import type { ClimateActivityPhase } from "./engines/climateActivityDirector";
 import type { DrawerTabId } from "./components/AnalyticsDrawer";
 import {
+  DocsIcon,
   GlobeJetIcon,
   KeyboardIcon,
   PauseIcon,
@@ -31,6 +33,7 @@ import {
 const HeliosClimateStage3D = lazy(() => import("./components/HeliosClimateStage3D"));
 const AnalyticsDrawer = lazy(() => import("./components/AnalyticsDrawer"));
 const ShortcutsModal = lazy(() => import("./components/ShortcutsModal"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 type ScrubberMode = "24h" | "10d";
 
@@ -42,9 +45,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("horizon");
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("offshore");
   // Rule 6: default arrival lighting to crisp Synoptic Daylight / North Sea Clarity ('noon')
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>("noon");
+  const [activityPhase, setActivityPhase] = useState<ClimateActivityPhase>("approach");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
   const [scrubberMode, setScrubberMode] = useState<ScrubberMode>("24h");
   const [dispatchHour, setDispatchHour] = useState<number>(12);
   const [forecastDay, setForecastDay] = useState<number>(5);
@@ -52,13 +57,14 @@ export default function App() {
   const [leftRailOpen, setLeftRailOpen] = useState<boolean>(true);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTabId>("ensemble");
-  const [selectedTurbineId, setSelectedTurbineId] = useState<string | null>("WTG-R2C3");
+  const [selectedTurbineId, setSelectedTurbineId] = useState<string | null>(null);
   const [selectedOrbitalTarget, setSelectedOrbitalTarget] = useState<
     "cyclone" | "north-sea-hub" | null
   >(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [resetToken, setResetToken] = useState<number>(0);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [replayVerifiedBadge, setReplayVerifiedBadge] = useState<string | null>(null);
   const [apiMode] = useState(() => getInitialApiMode());
 
@@ -85,9 +91,9 @@ export default function App() {
   // Modal WebGL pause guard ('tvt:pause-bg-webgl')
   useEffect(() => {
     window.dispatchEvent(
-      new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: shortcutsOpen } })
+      new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: shortcutsOpen || docsOpen } })
     );
-  }, [shortcutsOpen]);
+  }, [shortcutsOpen, docsOpen]);
 
   // Lazy Wave 13 ?replay= 51-member AI ensemble proof verifier (0 B T=0 delta when absent!)
   useEffect(() => {
@@ -163,15 +169,41 @@ export default function App() {
       setAtmosphereParams(DEFAULT_ATMOSPHERE_PARAMS);
       setWakeParams(DEFAULT_WAKE_PARAMS);
       setGridParams(DEFAULT_GRID_PARAMS);
-      setCameraPreset("horizon");
+      setCameraPreset("offshore");
       setLightingPreset("noon");
+      setActivityPhase("approach");
+      setAutoCycle(true);
       setDispatchHour(12);
       setForecastDay(5);
       setShowWakeDiff(false);
-      setSelectedTurbineId("WTG-R2C3");
+      setSelectedTurbineId(null);
       setSelectedOrbitalTarget(null);
       setIsPlaying(true);
       setResetToken((n) => n + 1);
+    });
+  }, []);
+
+  const handleSelectActivityPhase = useCallback((phase: ClimateActivityPhase) => {
+    startTransition(() => {
+      setActivityPhase(phase);
+      setAutoCycle(false);
+      setIsPlaying(true);
+      // Frame the Living World hero stage cleanly on each choreography phase!
+      if (phase === "touchdown") {
+        setCameraPreset("gridflow");
+      } else {
+        setCameraPreset("offshore");
+      }
+    });
+  }, []);
+
+  const handleToggleAutoCycle = useCallback(() => {
+    setAutoCycle((prev) => !prev);
+  }, []);
+
+  const handleAutoPhaseAdvance = useCallback((nextPhase: ClimateActivityPhase) => {
+    startTransition(() => {
+      setActivityPhase(nextPhase);
     });
   }, []);
 
@@ -257,6 +289,7 @@ export default function App() {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape") {
         setShortcutsOpen(false);
+        setDocsOpen(false);
         setDrawerOpen(false);
         return;
       }
@@ -357,6 +390,19 @@ export default function App() {
 
           <button
             type="button"
+            className="cmd-btn cmd-btn-docs"
+            onClick={() => {
+              setShortcutsOpen(false);
+              setDocsOpen(true);
+            }}
+            data-testid="project-docs-launcher"
+          >
+            <DocsIcon className="btn-svg" />
+            <span>{copy.actions.docsLauncher}</span>
+          </button>
+
+          <button
+            type="button"
             className="cmd-btn cmd-btn-accent"
             onClick={() => setLocale((prev) => (prev === "en" ? "vi" : "en"))}
             data-testid="btn-locale"
@@ -367,7 +413,10 @@ export default function App() {
           <button
             type="button"
             className="cmd-btn"
-            onClick={() => setShortcutsOpen(true)}
+            onClick={() => {
+              setDocsOpen(false);
+              setShortcutsOpen(true);
+            }}
             aria-label={copy.actions.shortcuts}
             data-testid="btn-shortcuts"
           >
@@ -651,6 +700,8 @@ export default function App() {
             <HeliosClimateStage3D
               cameraPreset={cameraPreset}
               lightingPreset={lightingPreset}
+              activityPhase={activityPhase}
+              autoCycle={autoCycle}
               dispatchHour={deferredDispatchHour}
               forecastDay={deferredForecastDay}
               showWakeDiff={showWakeDiff}
@@ -666,6 +717,9 @@ export default function App() {
               gridResult={gridResult}
               copy={copy}
               onPickHit={handlePickHit}
+              onSelectPhase={handleSelectActivityPhase}
+              onToggleAutoCycle={handleToggleAutoCycle}
+              onAutoPhaseAdvance={handleAutoPhaseAdvance}
             />
           </Suspense>
 
@@ -802,6 +856,12 @@ export default function App() {
       {shortcutsOpen && (
         <Suspense fallback={null}>
           <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} copy={copy} />
+        </Suspense>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer open={docsOpen} onClose={() => setDocsOpen(false)} locale={locale} />
         </Suspense>
       )}
     </div>

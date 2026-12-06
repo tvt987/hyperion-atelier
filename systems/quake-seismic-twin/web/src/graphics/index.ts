@@ -121,6 +121,12 @@ export {
 } from './studioStageRuntime';
 
 export {
+  LivingSeismicActors,
+  type LivingSeismicActorsMaterials,
+  type TowerDynamicMeta,
+} from './livingSeismicActors';
+
+export {
   projectWorldToViewport,
   MeasurementRulerTool,
   evaluateRayAabbSightline,

@@ -21,7 +21,13 @@ import {
   createNvlinkBackplaneMaterial,
   createSuperPodFloorMaterial,
 } from "../graphics/superpodShaders";
+import { createLivingSuperPodWorld } from "../graphics/livingSuperpodActors";
 import type { ExtendedCollectiveAlgo } from "./fabricEngine";
+import {
+  SUPERPOD_RACK_XS,
+  SuperPodActivityDirector,
+  type SuperPodActivityPhase,
+} from "./superpodActivityDirector";
 import {
   BLADES_PER_RACK,
   formatBladeId,
@@ -46,6 +52,8 @@ export interface SuperPodSceneSyncState {
   selectedRackIndex: number | null;
   selectedLinkId: string | null;
   replay: StepReplaySnapshot;
+  activityPhase: SuperPodActivityPhase;
+  autoCycleActivity: boolean;
 }
 
 export interface PickedHardwareTarget {
@@ -60,9 +68,10 @@ export interface SuperPodStageCallbacks {
   onPick: (target: PickedHardwareTarget) => void;
   onHoverChange?: (hoveredId: string | null, pins: ProjectedCalloutPin[]) => void;
   onFpsSample?: (fps: number, avgMs: number, tierLabel?: string) => void;
+  onActivityPhaseChange?: (phase: SuperPodActivityPhase) => void;
 }
 
-export const RACK_WORLD_XS: readonly [number, number, number, number] = [-4.95, -1.65, 1.65, 4.95];
+export const RACK_WORLD_XS: readonly [number, number, number, number] = SUPERPOD_RACK_XS;
 const RACK_HEIGHT = 5.35;
 const RACK_WIDTH = 2.38;
 const RACK_DEPTH = 1.72;
@@ -131,8 +140,8 @@ function createBeveledRectShape(width: number, height: number, radius: number): 
 
 const CAMERA_PRESETS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
   SUPERPOD: {
-    pos: new THREE.Vector3(6.2, 5.15, 13.4),
-    target: new THREE.Vector3(-0.15, 2.75, 0.0),
+    pos: new THREE.Vector3(6.3, 5.2, 14.5),
+    target: new THREE.Vector3(-0.15, 2.48, 0.45),
   },
   NVSWITCH: {
     pos: new THREE.Vector3(-4.2, 3.25, 5.65),
@@ -180,16 +189,15 @@ export function mountSuperPodHall3D(
     hasRaycast: true,
     enablePostBloomOnHighGpu: true,
     bloomOptions: { strength: 0.26, radius: 0.42, threshold: 1.05, resolutionScale: 0.5 },
-    swiftshaderMinFrameIntervalMs: 180,
+    swiftshaderMinFrameIntervalMs: 260,
     swiftshaderMaxDpr: 0.8,
     antialias: true,
   });
 
   const { renderer, registry, scratch } = runtime;
   const obsidianPmrem = new ObsidianLabPMREM(renderer);
-  const daylightPmrem = new ClinicalDaylightPMREM(renderer);
   registry.track(obsidianPmrem);
-  registry.track(daylightPmrem);
+  let daylightPmrem: ClinicalDaylightPMREM | null = null;
   obsidianPmrem.applyToScene(scene, 1.05);
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -214,9 +222,10 @@ export function mountSuperPodHall3D(
   // -------------------------------------------------------------------------
   // 1. Procedural PBR Foundry Stacks (18+ unique GPU DataTextures)
   // -------------------------------------------------------------------------
+  const pbrSize: 256 | 512 = runtime.renderTier === "balanced-swiftshader" ? 256 : 512;
   const flutedBronzePbr = createBrushedMetalPbr({
     preset: "fluted-bronze",
-    size: 512,
+    size: pbrSize,
     flutedRibs: 28,
     repeatX: 2,
     repeatY: 4,
@@ -224,34 +233,34 @@ export function mountSuperPodHall3D(
   });
   const obsidianMetalPbr = createBrushedMetalPbr({
     preset: "anodized-obsidian",
-    size: 512,
+    size: pbrSize,
     repeatX: 2,
     repeatY: 3,
     registry,
   });
   const titaniumPbr = createBrushedMetalPbr({
     preset: "brushed-titanium",
-    size: 512,
+    size: pbrSize,
     repeatX: 3,
     repeatY: 2,
     registry,
   });
   const copperPcbPbr = createCopperPcbPbr({
     solderMask: "obsidian",
-    size: 512,
+    size: pbrSize,
     repeatX: 2,
     repeatY: 4,
     registry,
   });
   const breadboardPbr = createOpticalBreadboardPbr({
-    size: 512,
+    size: pbrSize,
     holesPerTile: 8,
     repeatX: 10,
     repeatY: 6,
     registry,
   });
   const doorMeshPbr = createCurtainWallMullionPbr({
-    size: 512,
+    size: pbrSize,
     cols: 4,
     rows: 10,
     includeEmissive: false,
@@ -279,17 +288,14 @@ export function mountSuperPodHall3D(
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
-  const rimCyanLight = new THREE.DirectionalLight(0x38bdf8, 1.95);
+  const rimCyanLight = new THREE.DirectionalLight(0x38bdf8, 2.05);
   rimCyanLight.position.copy(new THREE.Vector3(11.0, 9.5, 6.5));
   scene.add(rimCyanLight);
 
-  const coolantGlowLight = new THREE.PointLight(0x10b981, 3.2, 22);
-  coolantGlowLight.position.copy(new THREE.Vector3(0, 1.4, 3.6));
-  scene.add(coolantGlowLight);
-
-  const warmCopperPoint = new THREE.PointLight(0xf59e0b, 3.4, 22);
-  warmCopperPoint.position.copy(new THREE.Vector3(-2.0, 4.6, 5.2));
-  scene.add(warmCopperPoint);
+  // Zero-PointLight warm aisle fill directional rig (illuminates Architect face, cart & front racks at 0 GPU light cost)
+  const aisleFillLight = new THREE.DirectionalLight(0xffe6c4, 1.25);
+  aisleFillLight.position.copy(new THREE.Vector3(4.8, 5.2, 11.2));
+  scene.add(aisleFillLight);
 
   // -------------------------------------------------------------------------
   // 3. Datacenter Hall Architectural Enclosure (ZERO Blank Black Void!)
@@ -933,7 +939,7 @@ export function mountSuperPodHall3D(
     ),
     new THREE.QuadraticBezierCurve3(
       new THREE.Vector3(RACK_WORLD_XS[3], 5.55, -0.2),
-      new THREE.Vector3(0.0, 7.95, -1.15),
+      new THREE.Vector3(0.0, 7.05, -1.05),
       new THREE.Vector3(RACK_WORLD_XS[0], 5.55, -0.2)
     ),
   ];
@@ -993,7 +999,7 @@ export function mountSuperPodHall3D(
   // Hot-Spare Emerald Failover Bypass Arc (bypasses faulted rack -> Hot-Spare Rack 3)
   const bypassCurve = new THREE.QuadraticBezierCurve3(
     new THREE.Vector3(RACK_WORLD_XS[1], 5.6, 0.58),
-    new THREE.Vector3(1.65, 7.45, 1.85),
+    new THREE.Vector3(1.65, 6.72, 1.65),
     new THREE.Vector3(RACK_WORLD_XS[3], 5.6, 0.58)
   );
   const bypassArcMesh = new THREE.Mesh(
@@ -1029,6 +1035,19 @@ export function mountSuperPodHall3D(
   scene.add(faultShieldMesh);
 
   // -------------------------------------------------------------------------
+  // 8B. Wave 18 Living World Actors (Sculpted Architect, Cart, Shuttles, Drone, Halo)
+  // -------------------------------------------------------------------------
+  const activityDirector = new SuperPodActivityDirector({
+    initialPhase: initialState.activityPhase,
+    autoCycle: initialState.autoCycleActivity,
+    onPhaseAutoAdvance: (nextPhase) => {
+      callbacks.onActivityPhaseChange?.(nextPhase);
+    },
+  });
+  const livingWorld = createLivingSuperPodWorld(registry);
+  scene.add(livingWorld.root);
+
+  // -------------------------------------------------------------------------
   // 9. State Synchronization, Hover/Click Raycaster & Callout Pin Manager
   // -------------------------------------------------------------------------
   let liveState: SuperPodSceneSyncState = initialState;
@@ -1042,6 +1061,9 @@ export function mountSuperPodHall3D(
     lastLightingMode = mode;
 
     if (mode === "SERVICE_BAY") {
+      if (!daylightPmrem) {
+        daylightPmrem = registry.track(new ClinicalDaylightPMREM(renderer));
+      }
       daylightPmrem.applyToScene(scene, 1.32);
       scene.background = new THREE.Color(0x9fb2c9);
       if (scene.fog instanceof THREE.FogExp2) {
@@ -1055,7 +1077,8 @@ export function mountSuperPodHall3D(
       hemiLight.color.setHex(0xf8fafc);
       hemiLight.groundColor.setHex(0x64748b);
       hemiLight.intensity = 1.95;
-      warmCopperPoint.intensity = 1.8;
+      aisleFillLight.color.setHex(0xffffff);
+      aisleFillLight.intensity = 1.35;
       obsidianWallMat.color.setHex(0x8899b0);
       renderer.toneMappingExposure = 1.24;
       floorShaderMat.uniforms.uServiceMode.value = 1.0;
@@ -1075,7 +1098,8 @@ export function mountSuperPodHall3D(
       hemiLight.color.setHex(0x6d28d9);
       hemiLight.groundColor.setHex(0x1e1b4b);
       hemiLight.intensity = 1.15;
-      warmCopperPoint.intensity = 4.6;
+      aisleFillLight.color.setHex(0xfed7aa);
+      aisleFillLight.intensity = 1.4;
       obsidianWallMat.color.setHex(0x312e81);
       renderer.toneMappingExposure = 1.24;
       floorShaderMat.uniforms.uServiceMode.value = 0.0;
@@ -1089,13 +1113,14 @@ export function mountSuperPodHall3D(
         scene.fog.density = 0.017;
       }
       keyLight.color.setHex(0xffd29d);
-      keyLight.intensity = 2.85;
+      keyLight.intensity = 2.95;
       rimCyanLight.color.setHex(0x38bdf8);
-      rimCyanLight.intensity = 1.95;
+      rimCyanLight.intensity = 2.05;
       hemiLight.color.setHex(0xaad8ff);
       hemiLight.groundColor.setHex(0x1c2538);
-      hemiLight.intensity = 1.05;
-      warmCopperPoint.intensity = 3.4;
+      hemiLight.intensity = 1.25;
+      aisleFillLight.color.setHex(0xffe6c4);
+      aisleFillLight.intensity = 1.25;
       obsidianWallMat.color.setHex(0x35435c);
       renderer.toneMappingExposure = 1.12;
       floorShaderMat.uniforms.uServiceMode.value = 0.0;
@@ -1378,11 +1403,14 @@ export function mountSuperPodHall3D(
     updateVolumetricFieldUniforms(bypassRibbonMat, animTime * 1.35);
     updateVolumetricFieldUniforms(flapAlertRibbonMat, animTime * 2.4);
 
-    // Hot-spare bypass arc visibility
-    const showBypass = st.autoFailoverEnabled && (st.replay.activeFaultCount > 0 || st.replay.activeFlapLinkCount > 0);
+    // Hot-spare bypass arc visibility (also illuminates during Living World Phase 3 Hot-Spare Swap!)
+    const isPhaseFailover = st.activityPhase === "hot_spare_swap";
+    const showBypass =
+      isPhaseFailover ||
+      (st.autoFailoverEnabled && (st.replay.activeFaultCount > 0 || st.replay.activeFlapLinkCount > 0));
     bypassArcMesh.visible = showBypass;
 
-    // Fault containment Fresnel barrier cage around worst unmitigated rack (or selected rack in Thermal-IR)
+    // Fault containment Fresnel barrier cage around worst unmitigated rack (or degraded Rack 2 during Phase 3)
     let worstRackIdx = -1;
     let worstTemp = 0;
     for (const rk of st.replay.racks) {
@@ -1391,6 +1419,9 @@ export function mountSuperPodHall3D(
         worstTemp = rk.maxTempC;
         worstRackIdx = rk.rackIndex;
       }
+    }
+    if (isPhaseFailover) {
+      worstRackIdx = 2;
     }
     if (worstRackIdx >= 0) {
       faultShieldMesh.visible = true;
@@ -1447,6 +1478,13 @@ export function mountSuperPodHall3D(
     }
     packetInstanced.instanceMatrix.needsUpdate = true;
     if (packetInstanced.instanceColor) packetInstanced.instanceColor.needsUpdate = true;
+
+    // Advance Wave 18 Living World Actors (Architect, Cart, Overhead Shuttles, Drone, Halo)
+    const kin = activityDirector.step(dt, {
+      isPlaying: st.isPlaying,
+      reducedMotion,
+    });
+    livingWorld.update(kin, st.lightingMode === "SERVICE_BAY");
   };
 
   runtime.start((dt) => {
@@ -1481,7 +1519,12 @@ export function mountSuperPodHall3D(
     syncState(next: SuperPodSceneSyncState) {
       const lightingChanged = next.lightingMode !== liveState.lightingMode;
       const cutawayChanged = next.cutawayEnabled !== liveState.cutawayEnabled;
+      const phaseChanged = next.activityPhase !== activityDirector.getPhase();
       liveState = next;
+      activityDirector.setAutoCycle(next.autoCycleActivity);
+      if (phaseChanged) {
+        activityDirector.setPhase(next.activityPhase, false);
+      }
       if (lightingChanged) {
         applyLightingMode(next.lightingMode);
       }
@@ -1532,6 +1575,7 @@ export function mountSuperPodHall3D(
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       reducedMotionQuery.removeEventListener("change", onReducedMotionChange);
       controls.removeEventListener("start", onControlStart);
+      livingWorld.dispose();
       controls.dispose();
       renderer.renderLists.dispose();
       runtime.dispose();

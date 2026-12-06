@@ -169,6 +169,16 @@ export interface TranslationBundle {
   shortcutLanguage: string;
   shortcutToggleLegend: string;
   shortcutClose: string;
+  // Living World Activity Director (Wave 18)
+  choreoBarLabel: string;
+  choreoPhaseRecon: string;
+  choreoPhaseAirtanker: string;
+  choreoPhaseWindGust: string;
+  choreoPhaseLineHeld: string;
+  choreoAutoCycle: string;
+  choreoAutoCycleTitle: string;
+  docsLauncher: string;
+  docsLauncherTitle: string;
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
@@ -327,6 +337,15 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     shortcutLanguage: "Toggle EN / VI",
     shortcutToggleLegend: "Toggle Shortcuts",
     shortcutClose: "Close",
+    choreoBarLabel: "Living World Activity Director",
+    choreoPhaseRecon: "01 Recon Sweep",
+    choreoPhaseAirtanker: "02 Airtanker Drop",
+    choreoPhaseWindGust: "03 Wind Gust",
+    choreoPhaseLineHeld: "04 Line Held",
+    choreoAutoCycle: "Auto",
+    choreoAutoCycleTitle: "Toggle automatic 4-phase choreography cycle",
+    docsLauncher: "Docs",
+    docsLauncherTitle: "Open PyroTwin Engineering Dossier & Guide",
   },
   vi: {
     brandTitle: "PYROTWIN",
@@ -483,5 +502,14 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     shortcutLanguage: "Chuyển EN / VI",
     shortcutToggleLegend: "Hiện/ẩn bảng phím tắt",
     shortcutClose: "Đóng",
+    choreoBarLabel: "Điều Phối Hoạt Cảnh 3D Trực Tiếp",
+    choreoPhaseRecon: "01 Trực Thăng Trinh Sát Nhiệt",
+    choreoPhaseAirtanker: "02 Máy Bay Thả Chất Chống Cháy",
+    choreoPhaseWindGust: "03 Cảnh Báo Gió Giật Santa Ana",
+    choreoPhaseLineHeld: "04 Khống Chế Vành Đai 100%",
+    choreoAutoCycle: "Tự động",
+    choreoAutoCycleTitle: "Bật/tắt tự động luân chuyển 4 pha tác chiến",
+    docsLauncher: "Tài liệu",
+    docsLauncherTitle: "Mở Hồ Sơ Kỹ Thuật & Hướng Dẫn PyroTwin",
   },
 };

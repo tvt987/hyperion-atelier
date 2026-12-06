@@ -24,6 +24,8 @@ import { TRANSLATIONS, type DrawerPanelId, type Locale } from './i18n/translatio
 
 const Seismic3DViewport = lazy(() => import('./components/Seismic3DViewport'));
 const ObservatoryWorkbenchDrawer = lazy(() => import('./components/ObservatoryWorkbenchDrawer'));
+const loadProjectDocsDrawer = () => import('./components/ProjectDocsDrawer');
+const ProjectDocsDrawer = lazy(loadProjectDocsDrawer);
 
 const DRAWER_KEYS: readonly DrawerPanelId[] = ['eew', 'lrb', 'compare', 'export'];
 const CAMERA_PRESETS: readonly SeismicCameraPreset[] = ['basin', 'fault', 'lrb', 'aerial'];
@@ -41,16 +43,17 @@ export function App() {
   const [probeMode, setProbeMode] = useState<SeismicProbeMode>('epicenter');
   const [cameraPreset, setCameraPreset] = useState<SeismicCameraPreset>('basin');
   const [diurnalPreset, setDiurnalPreset] = useState<DiurnalPresetId>('coastal');
-  const [ruptureClockS, setRuptureClockS] = useState<number>(12.6);
+  const [ruptureClockS, setRuptureClockS] = useState<number>(4.4);
   const [paused, setPaused] = useState(false);
   const [resetCameraToken, setResetCameraToken] = useState(0);
   const [leftRailOpen, setLeftRailOpen] = useState(true);
   const [activeDrawer, setActiveDrawer] = useState<DrawerPanelId | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [apiMode, setApiMode] = useState<ApiConnectionMode>(() => detectInitialApiMode());
   const [liveBundle, setLiveBundle] = useState<SeismicSimulationBundle | null>(null);
 
-  const liveClockRef = useRef<number>(12.6);
+  const liveClockRef = useRef<number>(4.4);
   const dockClockRef = useRef<HTMLSpanElement | null>(null);
   const dockScrubberRef = useRef<HTMLInputElement | null>(null);
   const scrubTimerRef = useRef<number | null>(null);
@@ -65,12 +68,30 @@ export function App() {
     [],
   );
 
-  // Pause background WebGL stage when modal/shortcuts dialog is open (v2 runtime hook)
+  // Pause background WebGL stage when modal/shortcuts/docs dialog is open (v2 runtime hook)
   useEffect(() => {
     window.dispatchEvent(
-      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts } }),
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts || docsOpen } }),
     );
-  }, [showShortcuts]);
+  }, [showShortcuts, docsOpen]);
+
+  // Idle prefetch of lazy Docs Reader strictly after initial 3D frame settles so click opens in <16ms
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(() => {
+        void loadProjectDocsDrawer();
+      }, { timeout: 1500 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(() => {
+      void loadProjectDocsDrawer();
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Lazy ?replay= QuakeML 1.2 proof verification (0 B T=0 delta unless ?replay= is present)
   useEffect(() => {
@@ -182,6 +203,13 @@ export function App() {
     });
   }, []);
 
+  const handleDirectorPhaseClock = useCallback((nextClockS: number) => {
+    liveClockRef.current = nextClockS;
+    startTransition(() => {
+      setRuptureClockS(nextClockS);
+    });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -200,7 +228,11 @@ export function App() {
 
       if (e.key === 'Escape') {
         setShowShortcuts(false);
+        setDocsOpen(false);
         setActiveDrawer(null);
+        return;
+      }
+      if (docsOpen) {
         return;
       }
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
@@ -228,7 +260,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleResetCamera]);
+  }, [handleResetCamera, docsOpen]);
 
   const t = TRANSLATIONS[locale];
 
@@ -372,6 +404,36 @@ export function App() {
           >
             {apiMode === 'live-api' ? t.apiLive : t.apiDeterministic}
           </span>
+
+          <button
+            type="button"
+            className={`obs-docs-launcher-btn ${docsOpen ? 'active' : ''}`}
+            data-testid="project-docs-launcher"
+            onPointerEnter={() => void loadProjectDocsDrawer()}
+            onFocus={() => void loadProjectDocsDrawer()}
+            onClick={() => {
+              setShowShortcuts(false);
+              setDocsOpen((v) => !v);
+            }}
+            aria-expanded={docsOpen}
+            aria-haspopup="dialog"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M8 7h8M8 11h8M8 15h5"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t.docsLauncher}</span>
+          </button>
 
           <button
             type="button"
@@ -665,6 +727,7 @@ export function App() {
               activeDrawer={activeDrawer}
               onCrustInject={handleCrustInject}
               onOpenDrawer={handleOpenDrawer}
+              onDirectorPhaseClock={handleDirectorPhaseClock}
               t={t}
             />
           </Suspense>
@@ -814,6 +877,16 @@ export function App() {
           </ul>
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            locale={locale}
+            onClose={() => setDocsOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

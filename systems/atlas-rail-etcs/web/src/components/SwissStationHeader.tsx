@@ -12,6 +12,8 @@ interface SwissStationHeaderProps {
   readonly delayReductionPercent: number;
   readonly drawerOpen: boolean;
   readonly onToggleDrawer: () => void;
+  readonly docsOpen: boolean;
+  readonly onToggleDocs: () => void;
   readonly showShortcuts: boolean;
   readonly onToggleShortcuts: () => void;
 }
@@ -26,6 +28,8 @@ export function SwissStationHeader({
   delayReductionPercent,
   drawerOpen,
   onToggleDrawer,
+  docsOpen,
+  onToggleDocs,
   showShortcuts,
   onToggleShortcuts,
 }: SwissStationHeaderProps) {
@@ -133,6 +137,27 @@ export function SwissStationHeader({
       </div>
 
       <div className="masthead-actions">
+        <button
+          type="button"
+          className={`masthead-docs-btn ${docsOpen ? 'active' : ''}`}
+          onClick={onToggleDocs}
+          aria-expanded={docsOpen}
+          aria-label={t.controls.docsTitle}
+          title={t.controls.docsTitle}
+          data-testid="project-docs-launcher"
+        >
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M3 2.5A1.5 1.5 0 0 1 4.5 1h8A1.5 1.5 0 0 1 14 2.5v11a.5.5 0 0 1-.8.4l-1.9-1.4H4.5A1.5 1.5 0 0 1 3 11v-8.5Z"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <path d="M5.5 5h5.5M5.5 8h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          </svg>
+          <span>{t.controls.docsButton}</span>
+        </button>
+
         <button
           type="button"
           className={`masthead-lab-btn ${drawerOpen ? 'active' : ''}`}

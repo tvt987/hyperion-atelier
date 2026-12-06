@@ -9,6 +9,7 @@ export interface Translations {
   apiModeLive: string;
   lightingDaylight: string;
   lightingNightShift: string;
+  docsLauncher: string;
   inspectorTabs: {
     ikDiff: string;
     optimizer: string;
@@ -75,6 +76,15 @@ export interface Translations {
       wp_vault: string;
       wp_align: string;
       wp_place: string;
+    };
+    activityLabel: string;
+    autoCycleOn: string;
+    autoCycleOff: string;
+    activityPhases: {
+      conveyor_feed: string;
+      six_dof_pick: string;
+      iso_safe_guard: string;
+      qc_pass: string;
     };
   };
   tree: {
@@ -218,6 +228,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     apiModeLive: 'LIVE FASTAPI',
     lightingDaylight: 'Daylight Cleanroom',
     lightingNightShift: 'Night-Shift Thermal',
+    docsLauncher: 'Docs & Tech',
     inspectorTabs: {
       ikDiff: 'IK & A/B Diff',
       optimizer: 'Optimizer',
@@ -260,7 +271,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       camCell: 'CELL',
       camWrist: 'WRIST',
       camTop: 'TOP-DOWN',
-      camIso: 'ISO-CLOSE',
+      camIso: 'CLOSE-UP',
       pause: 'Pause',
       resume: 'Play',
       resetCam: 'Reset',
@@ -284,6 +295,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         wp_vault: 'WP-4 Vault Apex',
         wp_align: 'WP-5 Pre-Align',
         wp_place: 'WP-6 Place Nest',
+      },
+      activityLabel: 'Workcell Choreography',
+      autoCycleOn: 'Auto: ON',
+      autoCycleOff: 'Auto: OFF',
+      activityPhases: {
+        conveyor_feed: '01 Conveyor Feed',
+        six_dof_pick: '02 6-DOF Pick',
+        iso_safe_guard: '03 ISO Safe Guard',
+        qc_pass: '04 0.02mm QC Pass',
       },
     },
     tree: {
@@ -425,6 +445,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     apiModeLive: 'FASTAPI TRỰC TIẾP',
     lightingDaylight: 'Phòng Sạch Ban Ngày',
     lightingNightShift: 'Ca Đêm Nhiệt Học',
+    docsLauncher: 'Tài Liệu',
     inspectorTabs: {
       ikDiff: 'IK & A/B',
       optimizer: 'Tối Ưu',
@@ -491,6 +512,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         wp_vault: 'WP-4 Đỉnh Vượt',
         wp_align: 'WP-5 Căn Chỉnh',
         wp_place: 'WP-6 Đặt Khay Đo',
+      },
+      activityLabel: 'Kịch Bản Buồng Robot Sống',
+      autoCycleOn: 'Tự Động: BẬT',
+      autoCycleOff: 'Tự Động: TẮT',
+      activityPhases: {
+        conveyor_feed: '01 Băng Tải Nạp Linh Kiện',
+        six_dof_pick: '02 Cánh Tay IK Gắp Chính Xác',
+        iso_safe_guard: '03 Hàng Rào Laser An Toàn ISO',
+        qc_pass: '04 Kiểm Định Sai Số 0.02mm',
       },
     },
     tree: {

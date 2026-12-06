@@ -15,6 +15,12 @@ import {
   type SeismicCameraPreset,
   type SeismicProbeMode,
 } from '../engine/seismicBasin3dEngine';
+import {
+  SEISMIC_ACTIVITY_PHASES,
+  SeismicActivityDirector,
+  getRecommendedClockForPhase,
+  type SeismicActivityPhaseId,
+} from '../engine/seismicActivityDirector';
 import type {
   BuildingIsolationResult,
   EarlyWarningResult,
@@ -41,6 +47,7 @@ export interface Seismic3DViewportProps {
   activeDrawer: DrawerPanelId | null;
   onCrustInject: (patch: Partial<SeismicScenarioInput>, restartWave?: boolean) => void;
   onOpenDrawer: (panel: DrawerPanelId) => void;
+  onDirectorPhaseClock: (nextClockS: number) => void;
   t: Translations;
 }
 
@@ -62,6 +69,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   activeDrawer,
   onCrustInject,
   onOpenDrawer,
+  onDirectorPhaseClock,
   t,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -73,9 +81,12 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activityPhase, setActivityPhase] = useState<SeismicActivityPhaseId>('transit');
+  const [autoCycle, setAutoCycle] = useState(false);
 
   const engineRef = useRef<SeismicBasin3DEngine | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
+  const directorRef = useRef<SeismicActivityDirector>(new SeismicActivityDirector('transit', false));
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const camTargetPosRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.pos));
@@ -91,6 +102,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   const tViewportRef = useRef(t.viewport);
   const onCrustInjectRef = useRef(onCrustInject);
   const onOpenDrawerRef = useRef(onOpenDrawer);
+  const onDirectorPhaseClockRef = useRef(onDirectorPhaseClock);
 
   pausedRef.current = paused;
   probeModeRef.current = probeMode;
@@ -100,6 +112,29 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   tViewportRef.current = t.viewport;
   onCrustInjectRef.current = onCrustInject;
   onOpenDrawerRef.current = onOpenDrawer;
+  onDirectorPhaseClockRef.current = onDirectorPhaseClock;
+
+  const handleSelectPhase = useCallback((phase: SeismicActivityPhaseId) => {
+    const director = directorRef.current;
+    director.setPhase(phase, true);
+    setActivityPhase(phase);
+    setAutoCycle(false);
+    const nextClock = getRecommendedClockForPhase(
+      phase,
+      eewRef.current.pArrivalS,
+      eewRef.current.sArrivalS,
+    );
+    liveClockRef.current = nextClock;
+    engineRef.current?.setRuptureClock(nextClock);
+    onDirectorPhaseClockRef.current(nextClock);
+    runtimeRef.current?.requestImmediateFrame();
+  }, [liveClockRef]);
+
+  const handleToggleAutoCycle = useCallback(() => {
+    const next = directorRef.current.toggleAutoCycle();
+    setAutoCycle(next);
+    runtimeRef.current?.requestImmediateFrame();
+  }, []);
 
   const reprojectCallouts = useCallback(() => {
     const engine = engineRef.current;
@@ -412,8 +447,23 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
           }
         }
 
+        const directorSnapshot = pausedRef.current
+          ? directorRef.current.getSnapshot()
+          : directorRef.current.step(dt, prefersReducedMotion);
+
+        if (directorSnapshot.phaseChangedThisStep) {
+          const autoClock = getRecommendedClockForPhase(
+            directorSnapshot.phase,
+            eewRef.current.pArrivalS,
+            eewRef.current.sArrivalS,
+          );
+          liveClockRef.current = autoClock;
+          setActivityPhase(directorSnapshot.phase);
+          onDirectorPhaseClockRef.current(autoClock);
+        }
+
         controls.update();
-        engine.updateFrame(elapsedSec, liveClockRef.current);
+        engine.updateFrame(elapsedSec, liveClockRef.current, directorSnapshot);
       });
 
       return () => {
@@ -516,6 +566,10 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
         <div className="obs-frosted-pill muted">
           <span ref={metricsTextRef}>60 FPS | 1.8ms | SW</span>
           <span className="obs-hud-sep">|</span>
+          <span data-testid="living-world-status" className={`obs-live-tag phase-${activityPhase}`}>
+            {t.viewport.livingWorld.statusTags[activityPhase]}
+          </span>
+          <span className="obs-hud-sep">|</span>
           <span>{t.viewport.probeHint[probeMode]}</span>
         </div>
       </div>
@@ -575,6 +629,40 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
           ))}
         </div>
       )}
+
+      {/* Compact 4-Phase Living World Choreography Bar + Auto-Cycle Toggle */}
+      <div
+        className="obs-director-bar"
+        role="toolbar"
+        aria-label={t.viewport.livingWorld.ariaLabel}
+        data-testid="living-world-director"
+      >
+        {SEISMIC_ACTIVITY_PHASES.map((phaseId) => {
+          const active = activityPhase === phaseId;
+          return (
+            <button
+              key={phaseId}
+              type="button"
+              data-testid={`phase-${phaseId}`}
+              className={`obs-phase-btn phase-${phaseId} ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => handleSelectPhase(phaseId)}
+            >
+              <span className="obs-phase-dot" aria-hidden="true" />
+              <span>{t.viewport.livingWorld.phases[phaseId]}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          data-testid="btn-auto-cycle"
+          className={`obs-auto-btn ${autoCycle ? 'active' : ''}`}
+          aria-pressed={autoCycle}
+          onClick={handleToggleAutoCycle}
+        >
+          {autoCycle ? t.viewport.livingWorld.autoOn : t.viewport.livingWorld.autoOff}
+        </button>
+      </div>
 
       {/* Bottom-Left Wavefront & Dual-Tower Legend */}
       <div className="obs-hud-bl">

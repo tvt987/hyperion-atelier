@@ -7,6 +7,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -38,6 +39,15 @@ export default defineConfig({
             n.includes("/src/components/QuenchTimelineSvg")
           ) {
             return "workbench-deep";
+          }
+          if (
+            n.includes("/src/components/ProjectDocsDrawer") ||
+            n.includes("/docs/01-project-overview.md") ||
+            n.includes("/docs/02-user-guide.md") ||
+            n.includes("/docs/03-tech-architecture.md") ||
+            n.includes("/docs/04-engineering-skills.md")
+          ) {
+            return "project-docs";
           }
           return undefined;
         },

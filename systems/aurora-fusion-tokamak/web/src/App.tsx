@@ -8,6 +8,11 @@ import {
   type ReactorPresetId,
 } from "./engine/tokamakPhysics";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
+import {
+  TOKAMAK_ACTIVITY_PHASES,
+  getPhaseSpec,
+  type TokamakActivityPhaseId,
+} from "./engines/tokamakActivityDirector";
 import type {
   CameraPreset,
   HallLightingPreset,
@@ -19,6 +24,14 @@ import { PoloidalFluxSvg } from "./components/PoloidalFluxSvg";
 
 const TokamakScene3D = lazy(() => import("./components/TokamakScene3D"));
 const DeepWorkbench = lazy(() => import("./components/DeepWorkbench"));
+let projectDocsPromise: Promise<typeof import("./components/ProjectDocsDrawer")> | null = null;
+const loadProjectDocs = () => {
+  if (!projectDocsPromise) {
+    projectDocsPromise = import("./components/ProjectDocsDrawer");
+  }
+  return projectDocsPromise;
+};
+const ProjectDocsDrawer = lazy(loadProjectDocs);
 
 const PRESET_ORDER: readonly ReactorPresetId[] = [
   "ITER_Q10",
@@ -64,9 +77,12 @@ export const App: React.FC = () => {
   const [zoomStepToken, setZoomStepToken] = useState<number>(0);
   const [zoomStepDir, setZoomStepDir] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [deepModule, setDeepModule] = useState<DeepModuleId>("lawson");
   const [deepDrawerOpen, setDeepDrawerOpen] = useState<boolean>(false);
   const [deepChunkArmed, setDeepChunkArmed] = useState<boolean>(false);
+  const [activityPhase, setActivityPhase] = useState<TokamakActivityPhaseId>("coil_charge");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
   const [lastPickNote, setLastPickNote] = useState<string>("Cadarache Sector 270 Active");
 
   const fpsRef = useRef<HTMLSpanElement | null>(null);
@@ -98,11 +114,19 @@ export const App: React.FC = () => {
           obs.disconnect();
         }
       },
-      { rootMargin: "120px" },
+      { rootMargin: "0px" },
     );
     obs.observe(node);
     return () => obs.disconnect();
   }, [deepChunkArmed]);
+
+  // Warm lazy ProjectDocsDrawer chunk after initial T=0 paint so opening Docs is <16ms instant
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadProjectDocs();
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -123,6 +147,10 @@ export const App: React.FC = () => {
       if (e.key === "Escape") {
         setShowShortcuts(false);
         setDeepDrawerOpen(false);
+        setDocsOpen(false);
+        return;
+      }
+      if (docsOpen) {
         return;
       }
       if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
@@ -150,7 +178,7 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleResetCamera]);
+  }, [handleResetCamera, docsOpen]);
 
   const t = TRANSLATIONS[locale];
   const simResult = useMemo(() => simulatePlasma(params), [params]);
@@ -181,6 +209,16 @@ export const App: React.FC = () => {
   const handleUpdateParams = (patch: Partial<PlasmaSimulationParams>) => {
     setParams((prev) => ({ ...prev, ...patch }));
   };
+
+  const handleSelectActivityPhase = useCallback((phaseId: TokamakActivityPhaseId) => {
+    const spec = getPhaseSpec(phaseId);
+    setActivityPhase(phaseId);
+    setAutoCycle(false);
+    setParams((prev) => ({ ...prev, ...spec.recommendedPatch }));
+    setVisualMode(spec.visualModeHint);
+    setLightingPreset((prev) => (prev === "CRYO_QUENCH" ? "CADARACHE_BURN" : prev));
+    setLastPickNote(spec.consoleTagEn);
+  }, []);
 
   const handleInjectFault = useCallback(() => {
     setParams({ ...REACTOR_PRESETS.ITER_MHD_FAULT.params });
@@ -313,6 +351,48 @@ export const App: React.FC = () => {
 
           <div className="masthead-actions">
             <span className="twin-pill">{t.twinModeBadge}</span>
+            <button
+              type="button"
+              className={`docs-launcher-btn ${docsOpen ? "active" : ""}`}
+              data-testid="project-docs-launcher"
+              onPointerEnter={() => {
+                void loadProjectDocs();
+              }}
+              onPointerDown={() => {
+                void loadProjectDocs();
+              }}
+              onFocus={() => {
+                void loadProjectDocs();
+              }}
+              onClick={() => {
+                void loadProjectDocs();
+                window.dispatchEvent(
+                  new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: true } }),
+                );
+                setDocsOpen(true);
+              }}
+              aria-haspopup="dialog"
+              aria-expanded={docsOpen}
+              title={locale === "vi" ? "Mở Hồ Sơ Tài Liệu Kỹ Thuật (4 tệp .md)" : "Open Engineering Documentation Dossier (4 .md docs)"}
+            >
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <path
+                  d="M3.2 2.2h6.4l3.2 3.2v8.4H3.2z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M9.4 2.2v3.4h3.4M5.4 8.2h5.2M5.4 10.8h4.2"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span>{locale === "vi" ? "Tài Liệu" : "Docs & Tech"}</span>
+            </button>
             <button
               type="button"
               className={`shortcut-trigger ${showShortcuts ? "active" : ""}`}
@@ -452,6 +532,74 @@ export const App: React.FC = () => {
               </div>
             </div>
 
+            {/* Compact Wave 18 Living World 4-Phase Activity Director Bar (Zero blur, Zero emojis) */}
+            <div
+              className="activity-director-bar"
+              role="region"
+              aria-label={t.activityDirector.barLabel}
+            >
+              <span className="director-badge">
+                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                  <circle cx="6" cy="6" r="4.5" fill="currentColor" />
+                </svg>
+                <span>{t.activityDirector.barLabel}</span>
+              </span>
+
+              <div className="director-phase-group" role="group" aria-label="Activity phases">
+                {TOKAMAK_ACTIVITY_PHASES.map((phase) => {
+                  const isActive = activityPhase === phase.id;
+                  return (
+                    <button
+                      key={phase.id}
+                      type="button"
+                      className={`director-phase-btn director-phase-${phase.id} ${
+                        isActive ? "director-phase-active" : ""
+                      }`}
+                      aria-pressed={isActive}
+                      onClick={() => handleSelectActivityPhase(phase.id)}
+                    >
+                      <span className="director-phase-dot" aria-hidden="true" />
+                      <span>{t.activityDirector.phases[phase.id]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                className={`director-auto-btn ${autoCycle ? "director-auto-active" : ""}`}
+                aria-pressed={autoCycle}
+                onClick={() => setAutoCycle((prev) => !prev)}
+              >
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                  <path
+                    d="M12.5 5.5A5 5 0 0 0 3.7 4.2M3.5 10.5a5 5 0 0 0 8.8 1.3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                  <polyline
+                    points="10.2,5.5 12.8,5.5 12.8,2.9"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <polyline
+                    points="5.8,10.5 3.2,10.5 3.2,13.1"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>{autoCycle ? t.activityDirector.autoCycleOn : t.activityDirector.autoCycleOff}</span>
+              </button>
+            </div>
+
             <div className="viewport-body">
               <Suspense
                 fallback={
@@ -471,6 +619,10 @@ export const App: React.FC = () => {
                   resetCameraToken={resetCameraToken}
                   zoomStepToken={zoomStepToken}
                   zoomStepDir={zoomStepDir}
+                  activityPhase={activityPhase}
+                  autoCycle={autoCycle}
+                  locale={locale}
+                  onActivityPhaseChange={setActivityPhase}
                   fpsRef={fpsRef}
                   computeBadgeRef={computeBadgeRef}
                   onPickComponent={handlePick3D}
@@ -897,6 +1049,21 @@ export const App: React.FC = () => {
           </ul>
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            onClose={() => {
+              setDocsOpen(false);
+              window.dispatchEvent(
+                new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: false } }),
+              );
+            }}
+            locale={locale}
+          />
+        </Suspense>
       )}
     </div>
   );

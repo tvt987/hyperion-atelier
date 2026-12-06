@@ -15,9 +15,11 @@ import type {
   TerrainClickPayload,
   TerrainClickTool,
 } from "./engines/sierraCanyonEngine";
+import type { WildfireActivityPhaseId } from "./engines/wildfireActivityDirector";
 import type { TacticalOverlayMode, TvtStageMetrics } from "./graphics";
 import type { DrawerPanelId } from "./components/workbench/IncidentDrawer";
 import {
+  BookOpenIcon,
   CrosshairIcon,
   FlameIcon,
   PauseIcon,
@@ -28,6 +30,7 @@ import {
 
 const CanyonTheater3D = lazy(() => import("./components/CanyonTheater3D"));
 const IncidentDrawer = lazy(() => import("./components/workbench/IncidentDrawer"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const DEFAULT_IGNITION: readonly [number, number] = [-16.0, 16.0];
 
@@ -49,8 +52,11 @@ export default function App() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerPanelId | null>(null);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(false);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [activityPhase, setActivityPhase] = useState<WildfireActivityPhaseId>("recon");
+  const [autoCycle, setAutoCycle] = useState<boolean>(false);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [lastActionToast, setLastActionToast] = useState<string | null>(null);
   const [stageMetrics, setStageMetrics] = useState<TvtStageMetrics | null>(null);
 
@@ -85,6 +91,29 @@ export default function App() {
 
   const toggleDrawer = useCallback((panel: DrawerPanelId) => {
     setActiveDrawer((prev) => (prev === panel ? null : panel));
+  }, []);
+
+  const handleSelectActivityPhase = useCallback(
+    (phase: WildfireActivityPhaseId, fromAuto = false) => {
+      setActivityPhase(phase);
+      if (!fromAuto) {
+        setAutoCycle(false);
+        if (phase === "airtanker") {
+          setParams((prev) => (prev.retardant_deployed ? prev : { ...prev, retardant_deployed: true }));
+        }
+      }
+    },
+    [],
+  );
+
+  const handleToggleAutoCycle = useCallback(() => {
+    setAutoCycle((prev) => {
+      const next = !prev;
+      if (next) {
+        setIsPlaying(true);
+      }
+      return next;
+    });
   }, []);
 
   const handleTerrainClick = useCallback(
@@ -153,6 +182,7 @@ export default function App() {
       } else if (event.key === "Escape") {
         setShowShortcuts(false);
         setActiveDrawer(null);
+        setDocsOpen(false);
       }
     };
 
@@ -275,6 +305,19 @@ export default function App() {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            data-testid="project-docs-launcher"
+            className={`docs-launcher-btn ${docsOpen ? "docs-launcher-btn-active" : ""}`}
+            onClick={() => setDocsOpen((prev) => !prev)}
+            aria-expanded={docsOpen}
+            aria-label={t.docsLauncherTitle}
+            title={t.docsLauncherTitle}
+          >
+            <BookOpenIcon className="icon-xs" />
+            <span>{t.docsLauncher}</span>
+          </button>
 
           <button
             type="button"
@@ -555,10 +598,14 @@ export default function App() {
               ignitionXZ={ignitionXZ}
               retardantAnchorXZ={retardantAnchorXZ}
               isPlaying={isPlaying}
+              activityPhase={activityPhase}
+              autoCycle={autoCycle}
               cameraResetSignal={cameraResetSignal}
               lastActionToast={lastActionToast}
               t={t}
               onTerrainClick={handleTerrainClick}
+              onSelectActivityPhase={handleSelectActivityPhase}
+              onToggleAutoCycle={handleToggleAutoCycle}
               onMetricsUpdate={setStageMetrics}
             />
           </Suspense>
@@ -675,6 +722,16 @@ export default function App() {
             <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcutToggleLegend}</span></div>
           </div>
         </aside>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            locale={locale}
+            onClose={() => setDocsOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

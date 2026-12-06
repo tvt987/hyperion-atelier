@@ -12,6 +12,8 @@ import { TRANSLATIONS } from './i18n/translations';
 
 const TacticalAirspaceScene = lazy(() => import('./components/TacticalAirspaceScene'));
 const WorkbenchDeepLabs = lazy(() => import('./components/WorkbenchDeepLabs'));
+const loadProjectDocsDrawer = () => import('./components/ProjectDocsDrawer');
+const ProjectDocsDrawer = lazy(loadProjectDocsDrawer);
 
 const FORMATIONS: readonly FormationType[] = [
   'v_wedge',
@@ -38,6 +40,7 @@ export default function App() {
   const [vioCutawayActive, setVioCutawayActive] = useState<boolean>(false);
   const [selectedDroneIdx, setSelectedDroneIdx] = useState<number | null>(null);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [deepWorkbenchMounted, setDeepWorkbenchMounted] = useState<boolean>(false);
   const deepSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -48,9 +51,9 @@ export default function App() {
   // Pause WebGL background stage when modal/dialog is open (v2 runtime hook)
   useEffect(() => {
     window.dispatchEvent(
-      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts } }),
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts || docsOpen } }),
     );
-  }, [showShortcuts]);
+  }, [showShortcuts, docsOpen]);
 
   // Lazy ?replay= URL verification (0 B T=0 bundle delta unless ?replay= is present)
   useEffect(() => {
@@ -160,6 +163,13 @@ export default function App() {
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
+      if (docsOpen) {
+        if (event.key === 'Escape') {
+          setDocsOpen(false);
+        }
+        return;
+      }
+
       if (event.key === '1') {
         setCameraPreset('CANYON_HERO');
       } else if (event.key === '2') {
@@ -187,7 +197,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [docsOpen]);
 
   const handleConfigPatch = (patch: Partial<SwarmSimulationRequest>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
@@ -327,6 +337,44 @@ export default function App() {
               </span>
             </div>
           </div>
+
+          <button
+            type="button"
+            className={`docs-launcher-btn ${docsOpen ? 'active' : ''}`}
+            data-testid="project-docs-launcher"
+            onPointerEnter={() => {
+              void loadProjectDocsDrawer();
+            }}
+            onFocus={() => {
+              void loadProjectDocsDrawer();
+            }}
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: true } }),
+              );
+              void loadProjectDocsDrawer();
+              setDocsOpen(true);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+            title={t.docs.launcherTitle}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3 2.5h6.5L13 6v7.5H3V2.5Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M9.5 2.5V6H13M5.5 8.5h5M5.5 11h3.5"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t.docs.launcherLabel}</span>
+          </button>
 
           <button
             type="button"
@@ -664,6 +712,16 @@ export default function App() {
             <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcuts.toggleLegend}</span></div>
           </div>
         </aside>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            isOpen={docsOpen}
+            lang={lang}
+            onClose={() => setDocsOpen(false)}
+          />
+        </Suspense>
       )}
 
       <footer className="stratos-footer">

@@ -131,3 +131,8 @@ export {
   createSonarSwathFanMaterial,
   type BathymetrySonarOptions,
 } from './abyssalSonarShaders';
+
+export {
+  LivingAbyssalWorld,
+  type LivingAbyssalSharedMaterials,
+} from './livingAbyssalActors';

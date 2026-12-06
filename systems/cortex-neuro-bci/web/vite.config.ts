@@ -23,7 +23,8 @@ export default defineConfig({
           if (
             norm.includes("/src/graphics/") ||
             norm.includes("/src/components/CorticalViewport3D") ||
-            norm.includes("/src/engine/neuroDsp")
+            norm.includes("/src/engine/neuroDsp") ||
+            norm.includes("/src/engines/")
           ) {
             return "graphics-aaa";
           }

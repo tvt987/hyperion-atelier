@@ -54,6 +54,23 @@ export interface CopyBundle {
     wakeDiffActive: string;
     dayPrefix: string;
   };
+  director: {
+    ariaLabel: string;
+    autoOn: string;
+    autoOff: string;
+    phases: {
+      approach: string;
+      touchdown: string;
+      gale_feather: string;
+      clean_dispatch: string;
+    };
+    phaseSummary: {
+      approach: string;
+      touchdown: string;
+      gale_feather: string;
+      clean_dispatch: string;
+    };
+  };
   actions: {
     play: string;
     pause: string;
@@ -71,6 +88,7 @@ export interface CopyBundle {
     syncBackend: string;
     localTwinMode: string;
     liveApiMode: string;
+    docsLauncher: string;
   };
   kpi: {
     geostrophicJet: string;
@@ -239,6 +257,23 @@ export const COPY: Record<Locale, CopyBundle> = {
       wakeDiffActive: "A/B WAKE DIFF",
       dayPrefix: "D",
     },
+    director: {
+      ariaLabel: "Offshore Operations Choreography Director",
+      autoOn: "Auto: ON",
+      autoOff: "Auto: OFF",
+      phases: {
+        approach: "01 Heli Approach",
+        touchdown: "02 Helipad Touchdown",
+        gale_feather: "03 Gale Feather",
+        clean_dispatch: "04 100% Clean Dispatch",
+      },
+      phaseSummary: {
+        approach: "H145 wind-corridor approach & marshaling",
+        touchdown: "Flush helipad touchdown & SCADA sync",
+        gale_feather: "Force-11 gale blade feather protection",
+        clean_dispatch: "100% net-zero HVDC surge dispatch",
+      },
+    },
     actions: {
       play: "Play",
       pause: "Pause",
@@ -256,6 +291,7 @@ export const COPY: Record<Locale, CopyBundle> = {
       syncBackend: "Verify Live API",
       localTwinMode: "DETERMINISTIC TWIN",
       liveApiMode: "LIVE API",
+      docsLauncher: "Docs & Tech",
     },
     kpi: {
       geostrophicJet: "Jet Core",
@@ -438,6 +474,23 @@ export const COPY: Record<Locale, CopyBundle> = {
       wakeDiffActive: "ĐỐI CHIẾU ĐUÔI GIÓ",
       dayPrefix: "N",
     },
+    director: {
+      ariaLabel: "Đạo Diễn Vận Hành Trạm Điện Gió Ngoài Khơi",
+      autoOn: "Tự Động: BẬT",
+      autoOff: "Tự Động: TẮT",
+      phases: {
+        approach: "01 Trực Thăng Tiếp Cận Trạm",
+        touchdown: "02 Hạ Cánh Bãi Đáp Trạm HVDC",
+        gale_feather: "03 Bảo Vệ Cánh Quạt Bão Cấp 11",
+        clean_dispatch: "04 Phát Lưới Sạch 100% HVDC",
+      },
+      phaseSummary: {
+        approach: "Trực thăng H145 tiếp cận hành lang gió & dẫn đường",
+        touchdown: "Hạ cánh sát bãi đáp xanh H & đồng bộ SCADA",
+        gale_feather: "Xoay cánh bảo vệ bão cấp 11 & gió giật vàng",
+        clean_dispatch: "Phát lưới sạch 100% HVDC & hào quang cân bằng",
+      },
+    },
     actions: {
       play: "Chạy",
       pause: "Dừng",
@@ -455,6 +508,7 @@ export const COPY: Record<Locale, CopyBundle> = {
       syncBackend: "Kiểm Chứng API",
       localTwinMode: "BẢN SAO 1:1",
       liveApiMode: "API TRỰC TIẾP",
+      docsLauncher: "Tài Liệu",
     },
     kpi: {
       geostrophicJet: "Dòng Tia",

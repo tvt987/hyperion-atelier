@@ -68,6 +68,17 @@ export interface Translations {
     legendJammer: string;
     legendUwbMesh: string;
   };
+  activityDirector: {
+    barLabel: string;
+    autoOn: string;
+    autoOff: string;
+    phases: {
+      swarm_launch: string;
+      lidar_sar_sweep: string;
+      cbf_evade: string;
+      target_rtb: string;
+    };
+  };
   kpis: {
     minSeparation: string;
     vsEnvelope: string;
@@ -218,6 +229,10 @@ export interface Translations {
     toggleLegend: string;
     close: string;
   };
+  docs: {
+    launcherLabel: string;
+    launcherTitle: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -314,6 +329,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       legendQuarantined: 'Quarantined',
       legendJammer: 'EW RF Dome',
       legendUwbMesh: 'UWB Link',
+    },
+    activityDirector: {
+      barLabel: 'LIVE OPS',
+      autoOn: 'Auto: ON',
+      autoOff: 'Auto: OFF',
+      phases: {
+        swarm_launch: '01 Swarm Launch',
+        lidar_sar_sweep: '02 LiDAR SAR Sweep',
+        cbf_evade: '03 CBF Evade',
+        target_rtb: '04 Target & RTB',
+      },
     },
     kpis: {
       minSeparation: 'Min Separation & CBF',
@@ -465,6 +491,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       toggleLegend: 'Toggle Shortcuts',
       close: 'Close',
     },
+    docs: {
+      launcherLabel: 'Docs & Tech',
+      launcherTitle: 'Open Engineering Documentation Dossier (4 Docs)',
+    },
   },
   vi: {
     appCode: 'STRATOS // CHI HUY BAY',
@@ -559,6 +589,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       legendQuarantined: 'Cach ly',
       legendJammer: 'Vom nhieu RF',
       legendUwbMesh: 'Lien ket UWB',
+    },
+    activityDirector: {
+      barLabel: 'TRỰC CHIẾN',
+      autoOn: 'Tự động: BẬT',
+      autoOff: 'Tự động: TẮT',
+      phases: {
+        swarm_launch: '01 Cất Cánh Đội Hình UAV',
+        lidar_sar_sweep: '02 Quét Tìm Kiếm LiDAR',
+        cbf_evade: '03 Né Chướng Ngại Vật CBF',
+        target_rtb: '04 Khóa Mục Tiêu & Về Đích',
+      },
     },
     kpis: {
       minSeparation: 'Gian cach & CBF',
@@ -709,6 +750,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       language: 'Doi EN / VI',
       toggleLegend: 'Bang Phim tat',
       close: 'Dong',
+    },
+    docs: {
+      launcherLabel: 'Tài Liệu',
+      launcherTitle: 'Mở Hồ Sơ Tài Liệu Kỹ Thuật (4 Tài Liệu)',
     },
   },
 };

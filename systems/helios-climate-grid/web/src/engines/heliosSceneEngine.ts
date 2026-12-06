@@ -18,12 +18,17 @@ import {
   updateWaterUniforms,
   updateVolumetricFieldUniforms,
   HoverCalloutManager,
+  LivingClimateActorsRig,
   dampVector3,
   type CalloutAnchor,
   type ProjectedCalloutPin,
   type StageScratchPool,
   type StudioStageRuntime,
 } from '../graphics';
+import {
+  ClimateActivityDirector,
+  type ClimateActivityPhase,
+} from './climateActivityDirector';
 import type {
   AtmosphereParams,
   AtmosphereResult,
@@ -38,6 +43,8 @@ export type LightingPreset = 'golden' | 'noon' | 'night';
 export interface HeliosSceneSyncState {
   cameraPreset: CameraPreset;
   lightingPreset: LightingPreset;
+  activityPhase: ClimateActivityPhase;
+  autoCycle: boolean;
   dispatchHour: number; // 0..23
   forecastDay: number; // 1..10
   showWakeDiff: boolean;
@@ -60,6 +67,7 @@ export interface PickHitResult {
 
 const PLANET_RADIUS = 30.0;
 const PLANET_CENTER = new THREE.Vector3(-19.5, -25.5, -13.0);
+const HVDC_WORLD_POS = new THREE.Vector3(-21.5, 0.0, 38.5);
 const EARTH_ROT_Y = -0.94;
 const NORTH_SEA_LAT = 54.15;
 const NORTH_SEA_LON = 2.85;
@@ -460,9 +468,19 @@ export class HeliosSceneEngine {
   private readonly turbineHitMesh: THREE.InstancedMesh;
   private readonly selectedRingMesh: THREE.Mesh;
   private readonly hvdcHitMesh: THREE.Mesh;
+  private readonly hvdcGroup: THREE.Group;
   private readonly bessSocBarMesh: THREE.Mesh;
   private readonly bessSocMat: THREE.MeshStandardMaterial;
+  private readonly beaconMat: THREE.MeshStandardMaterial;
   private readonly ctvVesselGroup = new THREE.Group();
+  private readonly activityDirector: ClimateActivityDirector;
+  private readonly livingActors: LivingClimateActorsRig;
+  private onAutoPhaseChange?: (phase: ClimateActivityPhase) => void;
+  private lastSyncedPhase: ClimateActivityPhase = 'approach';
+  private reducedMotionQuery: MediaQueryList | null = null;
+  private readonly handleReducedMotionChange = (): void => {
+    this.activityDirector.setReducedMotion(Boolean(this.reducedMotionQuery?.matches));
+  };
 
   // Interactive camera orbit state (zero allocations in rAF!)
   private readonly camTargetPos = new THREE.Vector3();
@@ -706,7 +724,7 @@ export class HeliosSceneEngine {
 
     // B2. Churning North Sea WaterFresnelGLSL Ocean Swells + Turbine & HVDC Reflection Lobes
     const waterReflectors: Array<{ x: number; z: number; width: number; heightWeight: number; colorHex: string }> = [
-      { x: -24, z: -22, width: 5.5, heightWeight: 1.25, colorHex: '#2dd4bf' },
+      { x: HVDC_WORLD_POS.x, z: HVDC_WORLD_POS.z, width: 6.8, heightWeight: 1.35, colorHex: '#2dd4bf' },
       { x: -16, z: -12, width: 2.2, heightWeight: 0.95, colorHex: '#e2e8f0' },
       { x: 0, z: -12, width: 2.2, heightWeight: 0.95, colorHex: '#e2e8f0' },
       { x: 16, z: -12, width: 2.2, heightWeight: 0.95, colorHex: '#e2e8f0' },
@@ -725,7 +743,8 @@ export class HeliosSceneEngine {
       reflectors: waterReflectors,
     });
     reg.track(this.waterMat);
-    const oceanGeo = new THREE.PlaneGeometry(760, 760, 64, 64);
+    const oceanSegs = runtime.renderTier === 'balanced-swiftshader' ? 28 : 64;
+    const oceanGeo = new THREE.PlaneGeometry(760, 760, oceanSegs, oceanSegs);
     oceanGeo.rotateX(-Math.PI / 2);
     reg.track(oceanGeo);
     const oceanMesh = new THREE.Mesh(oceanGeo, this.waterMat);
@@ -781,6 +800,7 @@ export class HeliosSceneEngine {
       roughness: 0.2,
       metalness: 0.1,
     });
+    this.beaconMat = beaconMat;
     reg.trackMany([yellowJacketMat, whiteTowerMat, nacelleMat, bladeMat, beaconMat]);
 
     this.monopileInst = new THREE.InstancedMesh(monopileGeo, yellowJacketMat, this.maxTurbines);
@@ -853,23 +873,51 @@ export class HeliosSceneEngine {
       metalness: 0.4,
     });
     reg.track(this.bessSocMat);
-    const { hitMesh, socBarMesh } = this.buildHvdcSubstation(
+    const { hvdcGroup, hitMesh, socBarMesh } = this.buildHvdcSubstation(
       yellowJacketMat,
       titaniumPbr,
       marineConcretePbr,
       invisibleHitMat,
     );
+    this.hvdcGroup = hvdcGroup;
     this.hvdcHitMesh = hitMesh;
     this.bessSocBarMesh = socBarMesh;
+
+    // B6. Wave 18 Living World Actors (Airbus H145 Chopper, Sculpted Offshore Engineer, SCADA Console,
+    // Glowing 'H' Helipad, HVDC Power Pulses, Gale Wind Streaks & Emerald Net-Zero Halo!)
+    const prefersReduced =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    this.reducedMotionQuery = prefersReduced;
+    if (prefersReduced && typeof prefersReduced.addEventListener === 'function') {
+      prefersReduced.addEventListener('change', this.handleReducedMotionChange);
+    }
+    this.activityDirector = new ClimateActivityDirector({
+      initialPhase: 'approach',
+      autoCycle: true,
+      reducedMotion: Boolean(prefersReduced?.matches),
+    });
+    this.livingActors = new LivingClimateActorsRig({
+      hvdcGroup: this.hvdcGroup,
+      offshoreGroup: this.offshoreGroup,
+      hvdcWorldPos: HVDC_WORLD_POS,
+      registry: reg,
+    });
+    this.livingActors.update(0, this.activityDirector.getSnapshot());
 
     this.buildCrewTransferVessel(nacelleMat, yellowJacketMat);
     this.offshoreGroup.add(this.ctvVesselGroup);
 
-    // Apply initial camera position (ISS Golden-Terminator Horizon Limb!)
-    this.applyCameraTargetImmediate('horizon', false);
+    // Apply initial camera position (syncState immediately aligns to active camera preset!)
+    this.applyCameraTargetImmediate('offshore', false);
     this.camera.position.copy(this.camTargetPos);
     this.camCurrentLook.copy(this.camTargetLook);
     this.camera.lookAt(this.camCurrentLook);
+  }
+
+  public setAutoPhaseChangeListener(cb?: (phase: ClimateActivityPhase) => void): void {
+    this.onAutoPhaseChange = cb;
   }
 
   private positionOnEarthSurface(
@@ -1117,95 +1165,135 @@ export class HeliosSceneEngine {
     titaniumPbr: ReturnType<typeof createBrushedMetalPbr>,
     concretePbr: ReturnType<typeof createArchitecturalConcretePbr>,
     invisibleHitMat: THREE.MeshBasicMaterial,
-  ): { hitMesh: THREE.Mesh; socBarMesh: THREE.Mesh } {
+  ): { hvdcGroup: THREE.Group; hitMesh: THREE.Mesh; socBarMesh: THREE.Mesh } {
     const reg = this.runtime.registry;
     const hvdcGroup = new THREE.Group();
-    hvdcGroup.position.set(-25.5, 0, -21.0);
+    hvdcGroup.position.copy(HVDC_WORLD_POS);
     this.offshoreGroup.add(hvdcGroup);
 
     const hullMat = new THREE.MeshStandardMaterial({
-      color: '#475569',
+      color: '#334155',
       map: concretePbr.map,
       normalMap: concretePbr.normalMap,
       normalScale: new THREE.Vector2(0.22, 0.22),
       roughnessMap: concretePbr.roughnessMap,
       roughness: 0.56,
-      metalness: 0.45,
+      metalness: 0.48,
     });
     const topsideMat = new THREE.MeshStandardMaterial({
-      color: '#cbd5e1',
+      color: '#dbe6f2',
       map: titaniumPbr.map,
       normalMap: titaniumPbr.normalMap,
       normalScale: new THREE.Vector2(0.18, 0.18),
       roughnessMap: titaniumPbr.roughnessMap,
-      roughness: 0.38,
-      metalness: 0.64,
+      roughness: 0.36,
+      metalness: 0.62,
     });
-    const helipadMat = new THREE.MeshStandardMaterial({
-      color: '#15803d',
-      roughness: 0.62,
-      metalness: 0.12,
+    const darkTrimMat = new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.4,
+      metalness: 0.7,
     });
-    reg.trackMany([hullMat, topsideMat, helipadMat]);
+    reg.trackMany([hullMat, topsideMat, darkTrimMat]);
 
-    // 4 battered yellow offshore steel jacket legs
-    const legGeo = new THREE.CylinderGeometry(0.42, 0.52, 4.6, 12);
+    // 4 battered yellow offshore steel jacket legs + diagonal splash-zone cross-braces
+    const legGeo = new THREE.CylinderGeometry(0.46, 0.58, 4.8, 12);
     const legOffsets: ReadonlyArray<readonly [number, number]> = [
-      [-3.1, -2.4],
-      [3.1, -2.4],
-      [-3.1, 2.4],
-      [3.1, 2.4],
+      [-3.6, -2.8],
+      [3.8, -2.8],
+      [-3.6, 2.8],
+      [3.8, 2.8],
     ];
     for (const [lx, lz] of legOffsets) {
       const leg = new THREE.Mesh(legGeo, yellowJacketMat);
-      leg.position.set(lx, 1.2, lz);
+      leg.position.set(lx, 1.3, lz);
       leg.castShadow = true;
       hvdcGroup.add(leg);
     }
 
     // Steel structural sub-deck + HVDC Converter Valve Hall + LFP BESS Container Module
-    const deckGeo = new THREE.BoxGeometry(8.2, 0.65, 6.4);
+    const deckGeo = new THREE.BoxGeometry(9.6, 0.72, 7.6);
     const deck = new THREE.Mesh(deckGeo, hullMat);
-    deck.position.set(0, 3.6, 0);
+    deck.position.set(0.15, 3.6, 0.1);
     deck.castShadow = true;
     deck.receiveShadow = true;
 
-    const hallGeo = new THREE.BoxGeometry(5.6, 2.5, 4.4);
+    const hallGeo = new THREE.BoxGeometry(5.4, 2.5, 4.0);
     const hall = new THREE.Mesh(hallGeo, topsideMat);
-    hall.position.set(-0.7, 5.15, 0);
+    hall.position.set(-1.6, 5.15, -0.75);
     hall.castShadow = true;
+    hall.receiveShadow = true;
 
-    const heliGeo = new THREE.CylinderGeometry(1.9, 1.9, 0.22, 20);
-    const heli = new THREE.Mesh(heliGeo, helipadMat);
-    heli.position.set(3.4, 6.5, 0.8);
+    // Industrial cooling louvers & luminous HVDC accent stripe along valve hall walls
+    const hallLouverGeo = new THREE.BoxGeometry(5.48, 0.24, 4.08);
+    const hallLouverTop = new THREE.Mesh(hallLouverGeo, darkTrimMat);
+    hallLouverTop.position.set(-1.6, 5.85, -0.75);
+    const hallLouverMid = new THREE.Mesh(hallLouverGeo, darkTrimMat);
+    hallLouverMid.position.set(-1.6, 5.25, -0.75);
+    const hallAccentGeo = new THREE.BoxGeometry(5.52, 0.14, 4.12);
+    const hallAccent = new THREE.Mesh(hallAccentGeo, this.bessSocMat);
+    hallAccent.position.set(-1.6, 4.35, -0.75);
+
+    // Converter hall roof HVAC louver unit & SCADA telemetry dish mast
+    const louverUnitGeo = new THREE.BoxGeometry(1.8, 0.52, 1.4);
+    const louverUnit = new THREE.Mesh(louverUnitGeo, darkTrimMat);
+    louverUnit.position.set(-2.4, 6.66, -1.25);
+
+    const commsMastGeo = new THREE.CylinderGeometry(0.06, 0.09, 2.4, 8);
+    const commsMast = new THREE.Mesh(commsMastGeo, yellowJacketMat);
+    commsMast.position.set(-3.8, 7.55, -2.1);
 
     // Live animated LFP BESS State-of-Charge vertical energy column
-    const socFrameGeo = new THREE.BoxGeometry(0.95, 2.4, 0.95);
+    const socFrameGeo = new THREE.BoxGeometry(1.05, 2.45, 1.05);
     const socFrame = new THREE.Mesh(socFrameGeo, hullMat);
-    socFrame.position.set(2.9, 5.1, -1.5);
-    const socBarGeo = new THREE.BoxGeometry(0.72, 2.1, 0.72);
-    socBarGeo.translate(0, 1.05, 0);
+    socFrame.position.set(2.9, 5.15, -1.65);
+    const socBarGeo = new THREE.BoxGeometry(0.78, 2.15, 0.78);
+    socBarGeo.translate(0, 1.075, 0);
     const socBarMesh = new THREE.Mesh(socBarGeo, this.bessSocMat);
-    socBarMesh.position.set(2.9, 4.05, -1.5);
+    socBarMesh.position.set(2.9, 4.05, -1.65);
 
     // Export HVDC power cable curving out from platform into the North Sea floor
     const exportCurve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(-4.0, 3.5, 0),
-      new THREE.Vector3(-12.0, 2.2, -5.0),
-      new THREE.Vector3(-24.0, 0.3, -14.0),
+      new THREE.Vector3(-4.5, 3.5, 0.2),
+      new THREE.Vector3(-12.5, 1.9, 4.5),
+      new THREE.Vector3(-23.0, 0.28, 10.5),
     );
     const exportGeo = new THREE.TubeGeometry(exportCurve, 24, 0.22, 8, false);
     const exportMesh = new THREE.Mesh(exportGeo, this.hvdcRibbonMat);
 
     // Clickable invisible hit volume
-    const hitGeo = new THREE.BoxGeometry(9.5, 7.2, 7.6);
+    const hitGeo = new THREE.BoxGeometry(10.8, 7.8, 8.6);
     const hitMesh = new THREE.Mesh(hitGeo, invisibleHitMat);
-    hitMesh.position.set(0, 4.0, 0);
+    hitMesh.position.set(0.2, 4.3, 0.2);
     hitMesh.userData.pickHit = { kind: 'hvdc-substation', id: 'HVDC-BESS-HUB-01' } as PickHitResult;
 
-    reg.trackMany([legGeo, deckGeo, hallGeo, heliGeo, socFrameGeo, socBarGeo, exportGeo, hitGeo]);
-    hvdcGroup.add(deck, hall, heli, socFrame, socBarMesh, exportMesh, hitMesh);
-    return { hitMesh, socBarMesh };
+    reg.trackMany([
+      legGeo,
+      deckGeo,
+      hallGeo,
+      hallLouverGeo,
+      hallAccentGeo,
+      louverUnitGeo,
+      commsMastGeo,
+      socFrameGeo,
+      socBarGeo,
+      exportGeo,
+      hitGeo,
+    ]);
+    hvdcGroup.add(
+      deck,
+      hall,
+      hallLouverTop,
+      hallLouverMid,
+      hallAccent,
+      louverUnit,
+      commsMast,
+      socFrame,
+      socBarMesh,
+      exportMesh,
+      hitMesh,
+    );
+    return { hvdcGroup, hitMesh, socBarMesh };
   }
 
   private buildCrewTransferVessel(
@@ -1379,15 +1467,24 @@ export class HeliosSceneEngine {
     this.wakeGhostMesh.geometry.dispose();
     this.wakeGhostMesh.geometry = buildBatchedWakePlumesGeometry(wakeParams, wakeResult, true);
 
-    this.updateRotorMatrices(0);
+    // Sync glowing HVDC collector cables from nearest turbines straight into the substation
+    this.livingActors.syncTurbineCollectorLinks(
+      this.turbineWorldX,
+      this.turbineWorldZ,
+      this.activeTurbineCount,
+    );
+
+    this.updateRotorMatrices(0, 1.0, 0.0);
     this.runtime.invalidateShadows();
   }
 
-  private updateRotorMatrices(dt: number): void {
+  private updateRotorMatrices(dt: number, spinMultiplier = 1.0, featherNorm = 0.0): void {
+    const featherYawDelta = featherNorm * 0.42;
     for (let i = 0; i < this.activeTurbineCount; i++) {
-      this.turbineRotorSpin[i] = (this.turbineRotorSpin[i] + this.turbineSpinSpeed[i] * dt) % (Math.PI * 2.0);
-      const yaw = this.turbineYawRad[i];
-      // Hub offset forward of tower axis (+1.05 in local nacelle +X -> upwind face)
+      this.turbineRotorSpin[i] =
+        (this.turbineRotorSpin[i] + this.turbineSpinSpeed[i] * spinMultiplier * dt) % (Math.PI * 2.0);
+      const yaw = this.turbineYawRad[i] + featherYawDelta;
+      // Hub offset forward of tower axis (+1.12 in local nacelle +X -> upwind face)
       const hx = this.turbineWorldX[i] - Math.cos(yaw) * 1.12;
       const hz = this.turbineWorldZ[i] + Math.sin(yaw) * 1.12;
 
@@ -1418,13 +1515,13 @@ export class HeliosSceneEngine {
       this.camTargetPos.y += 2.0;
       this.camTargetLook.copy(worldEye).addScaledVector(normal, -1.2);
     } else if (preset === 'offshore') {
-      // Sweeping low-oblique North Sea 20-Turbine Offshore Wind Park showcasing WaterFresnelGLSL + yaw-deflected wakes!
-      this.camTargetPos.set(-37.0, 20.0, 35.5);
-      this.camTargetLook.set(2.5 + drawerShift * 1.1, 4.8, -3.5);
+      // Sweeping Living World North Sea Panorama: HVDC Substation + Helipad + Sculpted Engineer + Approaching H145 + 20-Turbine Wind Park!
+      this.camTargetPos.set(-34.5, 10.6, 56.5);
+      this.camTargetLook.set(-18.5 + drawerShift * 0.85, 5.4, 37.8);
     } else {
-      // 24h Grid Flow elevated vista showing HVDC/BESS Substation + full 4x5 wind array + Kelvin CTV
-      this.camTargetPos.set(-44.0, 26.5, 16.0);
-      this.camTargetLook.set(-4.0 + drawerShift * 1.1, 4.8, -8.5);
+      // Close-up Hero Framing on HVDC Substation Helipad Touchdown, Sculpted Engineer & Illuminated SCADA Console with Turbines Behind!
+      this.camTargetPos.set(-29.8, 9.6, 50.2);
+      this.camTargetLook.set(-19.8 + drawerShift * 0.65, 6.2, 38.6);
     }
   }
 
@@ -1570,6 +1667,22 @@ export class HeliosSceneEngine {
       }
     }
 
+    // 4b. Sync Wave 18 Living World Activity Director & SCADA Display
+    this.activityDirector.setAutoCycle(state.autoCycle);
+    if (state.activityPhase !== this.lastSyncedPhase) {
+      this.lastSyncedPhase = state.activityPhase;
+      if (this.activityDirector.getPhase() !== state.activityPhase) {
+        this.activityDirector.setPhase(state.activityPhase, false);
+      }
+      this.livingActors.update(0, this.activityDirector.getSnapshot());
+    }
+    this.livingActors.syncScadaReadout(
+      state.activityPhase,
+      state.wakeParams.freestreamWindMs,
+      state.wakeResult.totalPowerMw,
+      hourPt ? hourPt.socPct : 62.0,
+    );
+
     // 5. Sync Selected Turbine Halo in Offshore Park
     if (state.selectedTurbineId && targetScale === 'offshore') {
       const idx = this.turbineIds.indexOf(state.selectedTurbineId);
@@ -1609,7 +1722,7 @@ export class HeliosSceneEngine {
         .add(PLANET_CENTER);
       this.runtime.setHeroTarget(hubWorld, 5.5);
     } else {
-      this.runtime.setHeroTarget(this.tmpVecB.set(0, 5.5, 0), 8.0);
+      this.runtime.setHeroTarget(this.tmpVecB.set(HVDC_WORLD_POS.x + 1.5, 6.8, HVDC_WORLD_POS.z), 7.5);
     }
     if (scaleChanged) {
       this.camera.position.copy(this.camTargetPos);
@@ -1665,7 +1778,7 @@ export class HeliosSceneEngine {
       const hr = state.gridResult.hourly[Math.max(0, Math.min(23, state.dispatchHour))];
       this.calloutAnchors.push({
         id: 'HVDC-BESS-HUB-01',
-        worldPos: [-25.5, 8.2, -21.0],
+        worldPos: [HVDC_WORLD_POS.x, 8.8, HVDC_WORLD_POS.z],
         title: 'Dogger Bank HVDC & BESS',
         subtitle: `SoC ${hr ? hr.socPct.toFixed(1) : '45.0'}% · ${state.gridResult.renewablePenetrationPct.toFixed(1)}% Clean`,
         badge: `${hr ? hr.gridFrequencyHz.toFixed(2) : '50.00'} Hz`,
@@ -1783,30 +1896,54 @@ export class HeliosSceneEngine {
       this.satelliteGroup.position.y = 7.5 + Math.sin(simTime * 0.75) * 0.12;
       this.satelliteGroup.rotation.z = -0.18 + Math.sin(simTime * 0.45) * 0.035;
     } else {
-      // Spin all 20 offshore wind turbine rotors at their exact Jensen inflow speed!
-      if (simDt > 0) {
-        this.updateRotorMatrices(simDt);
+      // Step Wave 18 Living World Activity Director (strict dt clamping <= 0.05s inside director!)
+      const autoAdvanced = simDt > 0 ? this.activityDirector.step(simDt) : false;
+      const choreo = this.activityDirector.getSnapshot();
+      if (autoAdvanced) {
+        this.lastSyncedPhase = choreo.phase;
+        this.onAutoPhaseChange?.(choreo.phase);
+      }
+      this.livingActors.update(simDt, choreo);
+
+      // Update turbine aviation beacons (amber warning glow during Gale Feather, red/emerald otherwise)
+      if (choreo.phase === 'gale_feather') {
+        this.beaconMat.color.set('#fbbf24');
+        this.beaconMat.emissive.set('#f59e0b');
+        this.beaconMat.emissiveIntensity = 1.8 + Math.sin(simTime * 7.0) * 1.1;
+      } else if (choreo.phase === 'clean_dispatch') {
+        this.beaconMat.color.set('#34d399');
+        this.beaconMat.emissive.set('#10b981');
+        this.beaconMat.emissiveIntensity = 2.4;
+      } else {
+        this.beaconMat.color.set('#ff4d6d');
+        this.beaconMat.emissive.set('#f43f5e');
+        this.beaconMat.emissiveIntensity = 2.2;
       }
 
-      // Animate Crew Transfer Vessel (CTV) carving a live Kelvin V-wake through WaterFresnelGLSL
+      // Spin all 20 offshore wind turbine rotors at Jensen inflow * choreography storm-feather multiplier!
+      if (simDt > 0 || choreo.turbineBladeFeatherNorm > 0.01) {
+        this.updateRotorMatrices(simDt, choreo.turbineSpinMultiplier, choreo.turbineBladeFeatherNorm);
+      }
+
+      // Animate Crew Transfer Vessel (CTV) carving a live Kelvin V-wake cleanly across foreground-right channel
       const boatAngle = simTime * 0.16;
-      const bx = -10.0 + Math.cos(boatAngle) * 14.5;
-      const bz = 20.5 + Math.sin(boatAngle) * 5.2;
-      const vx = -Math.sin(boatAngle) * 14.5;
-      const vz = Math.cos(boatAngle) * 5.2;
+      const bx = -2.0 + Math.cos(boatAngle) * 11.0;
+      const bz = 36.2 + Math.sin(boatAngle) * 4.0;
+      const vx = -Math.sin(boatAngle) * 11.0;
+      const vz = Math.cos(boatAngle) * 4.0;
       const heading = Math.atan2(vz, vx);
       this.ctvVesselGroup.position.set(bx, Math.sin(simTime * 2.2) * 0.08, bz);
       this.ctvVesselGroup.rotation.set(Math.sin(simTime * 1.8) * 0.04, -heading, Math.cos(simTime * 2.1) * 0.03);
       this.ctvBoats[0] = [bx, bz, heading, 0.92];
 
-      this.waterMat.uniforms.uTime.value = simTime;
+      this.waterMat.uniforms.uTime.value = simTime * choreo.galeWindSpeedFactor;
       const boatsUniform = this.waterMat.uniforms.uBoatPos.value as THREE.Vector4[];
       boatsUniform[0].set(bx, bz, heading, 0.92);
 
-      this.offshoreSkyMat.uniforms.uTime.value = simTime;
-      this.wakePlumeMat.uniforms.uTime.value = simTime;
+      this.offshoreSkyMat.uniforms.uTime.value = simTime * (0.8 + choreo.galeWindSpeedFactor * 0.35);
+      this.wakePlumeMat.uniforms.uTime.value = simTime * choreo.galeWindSpeedFactor;
       this.wakeGhostMat.uniforms.uTime.value = simTime;
-      updateVolumetricFieldUniforms(this.hvdcRibbonMat, simTime * 1.25);
+      updateVolumetricFieldUniforms(this.hvdcRibbonMat, simTime * (0.9 + choreo.hvdcPulseSpeed * 1.2));
 
       if (this.selectedRingMesh.visible) {
         const pulse = 1.0 + Math.sin(elapsedSec * 3.2) * 0.08;
@@ -1818,6 +1955,10 @@ export class HeliosSceneEngine {
   public dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;
+    if (this.reducedMotionQuery && typeof this.reducedMotionQuery.removeEventListener === 'function') {
+      this.reducedMotionQuery.removeEventListener('change', this.handleReducedMotionChange);
+    }
+    this.livingActors.dispose();
     while (this.rossbyGroup.children.length > 0) {
       const m = this.rossbyGroup.children[0] as THREE.Mesh;
       m.geometry.dispose();

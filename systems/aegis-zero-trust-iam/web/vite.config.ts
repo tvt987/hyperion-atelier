@@ -22,6 +22,7 @@ export default defineConfig({
     target: "es2022",
     sourcemap: false,
     modulePreload: false,
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -38,7 +39,8 @@ export default defineConfig({
           }
           if (
             n.includes("/src/components/CitadelStage3D") ||
-            n.includes("/src/graphics/")
+            n.includes("/src/graphics/") ||
+            n.includes("/src/engines/")
           ) {
             return "citadel-stage";
           }
@@ -52,6 +54,12 @@ export default defineConfig({
             n.includes("/src/engine/policyPrecedenceTwin")
           ) {
             return "workbench-deep";
+          }
+          if (
+            n.includes("/src/components/ProjectDocsDrawer") ||
+            n.includes("/docs/")
+          ) {
+            return "project-docs";
           }
           return undefined;
         },

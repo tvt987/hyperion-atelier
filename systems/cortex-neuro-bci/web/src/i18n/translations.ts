@@ -204,6 +204,34 @@ export interface Translations {
     toggleLegend: string;
     close: string;
   };
+  director: {
+    ariaLabel: string;
+    eyebrow: string;
+    autoOn: string;
+    autoOff: string;
+    phases: {
+      spike_listen: string;
+      kalman_decode: string;
+      bionic_grasp: string;
+      closed_loop: string;
+    };
+    status: {
+      spike_listen: string;
+      kalman_decode: string;
+      bionic_grasp: string;
+      closed_loop: string;
+    };
+  };
+  docs: {
+    launcherLabel: string;
+    eyebrow: string;
+    modalTitle: string;
+    tabsAriaLabel: string;
+    tocTitle: string;
+    copyLabel: string;
+    copiedLabel: string;
+    closeLabel: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Lang, Translations> = {
@@ -411,6 +439,34 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       toggleLegend: "Toggle Legend",
       close: "Close",
     },
+    director: {
+      ariaLabel: "Living Neuro-BCI Activity Choreography",
+      eyebrow: "NEURO-BIONIC LOOP",
+      autoOn: "AUTO ON",
+      autoOff: "AUTO OFF",
+      phases: {
+        spike_listen: "01 Spike Listen",
+        kalman_decode: "02 Kalman Decode",
+        bionic_grasp: "03 Bionic Grasp",
+        closed_loop: "04 Closed-Loop",
+      },
+      status: {
+        spike_listen: "1024-CH SPIKE LISTEN · EMG TRACK",
+        kalman_decode: "KALMAN VELOCITY DECODE · NOISE SUPPRESS",
+        bionic_grasp: "BIONIC HAND GRASP · SPHERE LOCK",
+        closed_loop: "12MS CLOSED-LOOP LOCK · TACTILE RETURN",
+      },
+    },
+    docs: {
+      launcherLabel: "Docs & Tech",
+      eyebrow: "ENGINEERING DOSSIER",
+      modalTitle: "Cortex Neuro BCI Documentation Dossier",
+      tabsAriaLabel: "Project documentation chapters",
+      tocTitle: "Quick Section Jump",
+      copyLabel: "Copy MD",
+      copiedLabel: "Copied",
+      closeLabel: "Close",
+    },
   },
   vi: {
     appTitle: "CORTEX NEURO BCI",
@@ -615,6 +671,34 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       language: "Đổi Ngôn Ngữ EN / VI",
       toggleLegend: "Ẩn / Hiện Phím Tắt",
       close: "Đóng",
+    },
+    director: {
+      ariaLabel: "Đạo Diễn Vòng Kín Thần Kinh - Tay Sinh Học",
+      eyebrow: "VÒNG KÍN BCI",
+      autoOn: "TỰ ĐỘNG BẬT",
+      autoOff: "TỰ ĐỘNG TẮT",
+      phases: {
+        spike_listen: "01 Thu Tín Hiệu Nơ-ron",
+        kalman_decode: "02 Giải Mã Ý Định Vận Động",
+        bionic_grasp: "03 Điều Khiển Tay Sinh Học",
+        closed_loop: "04 Vòng Kín Phản Hồi 12ms",
+      },
+      status: {
+        spike_listen: "THU XUNG 1024 KÊNH · THEO DÕI EMG",
+        kalman_decode: "GIẢI MÃ KALMAN · KHỬ NHIỄU TRÔI",
+        bionic_grasp: "TAY SINH HỌC NẮM CẦU HIỆU CHUẨN",
+        closed_loop: "KHÓA VÒNG KÍN 12MS · PHẢN HỒI XÚC GIÁC",
+      },
+    },
+    docs: {
+      launcherLabel: "Tài Liệu & Công Nghệ",
+      eyebrow: "HỒ SƠ KỸ THUẬT DỰ ÁN",
+      modalTitle: "Hồ Sơ Tài Liệu Cortex Neuro BCI",
+      tabsAriaLabel: "Các mục tài liệu dự án",
+      tocTitle: "Mục Lục Nhanh",
+      copyLabel: "Sao chép MD",
+      copiedLabel: "Đã chép",
+      closeLabel: "Đóng",
     },
   },
 };

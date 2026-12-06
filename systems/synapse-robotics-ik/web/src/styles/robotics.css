@@ -93,8 +93,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
+  gap: 6px;
+  padding: 0 8px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-grid);
   min-width: 0;
@@ -104,13 +104,13 @@ body {
 .cad-brand-cluster {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .cad-logo-mark {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 7px;
   background: linear-gradient(135deg, var(--servo-cobalt) 0%, #1e40af 100%);
   display: flex;
@@ -122,12 +122,12 @@ body {
 .cad-brand-text {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 
 .cad-title {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -135,9 +135,9 @@ body {
 
 .cad-badge {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 999px;
   background: var(--servo-cobalt-soft);
   color: var(--servo-cobalt);
@@ -148,7 +148,7 @@ body {
 .cad-preset-bar {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   overflow: hidden;
 }
@@ -157,9 +157,9 @@ body {
   border: 1px solid var(--border-grid);
   background: var(--bg-well);
   color: var(--ink-secondary);
-  padding: 4px 8px;
+  padding: 4px 6px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -180,7 +180,7 @@ body {
 .cad-topbar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -197,9 +197,9 @@ body {
   border-right: 1px solid var(--border-grid);
   background: transparent;
   color: var(--ink-secondary);
-  padding: 4px 7px;
+  padding: 4px 5.5px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
@@ -218,9 +218,9 @@ body {
   border: 1px solid var(--border-grid);
   background: #0f172a;
   color: #f8fafc;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -236,17 +236,52 @@ body {
 .cad-api-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
+  gap: 4px;
+  padding: 4px 6px;
   border-radius: 6px;
   border: 1px solid var(--border-grid);
   background: var(--bg-well);
   color: var(--ink-primary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.cad-docs-launcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(37, 99, 235, 0.42);
+  background: var(--servo-cobalt-soft);
+  color: var(--servo-cobalt);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
+}
+
+.cad-docs-launcher-btn:hover,
+.cad-docs-launcher-btn.active {
+  background: var(--servo-cobalt);
+  border-color: var(--servo-cobalt-dark);
+  color: #ffffff;
+}
+
+.theme-night .cad-docs-launcher-btn {
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.44);
+}
+
+.theme-night .cad-docs-launcher-btn:hover,
+.theme-night .cad-docs-launcher-btn.active {
+  background: var(--servo-cobalt);
+  color: #ffffff;
+  border-color: #60a5fa;
 }
 
 .cad-live-dot {
@@ -735,6 +770,121 @@ body {
   font-size: 10px;
   pointer-events: none;
   z-index: 6;
+}
+
+/* Wave 18 Living World 4-Phase Interactive Choreography Director Bar */
+.cad-choreography-bar {
+  position: absolute;
+  bottom: 46px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  background: rgba(11, 22, 40, 0.90);
+  border: 1px solid var(--hud-glass-border);
+  z-index: 6;
+}
+
+.cad-choreo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
+}
+
+.cad-choreo-btn:hover {
+  background: rgba(148, 163, 184, 0.16);
+  color: #ffffff;
+}
+
+.cad-choreo-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #64748b;
+}
+
+.cad-choreo-btn.phase-conveyor_feed .cad-choreo-dot {
+  background: #38bdf8;
+}
+
+.cad-choreo-btn.phase-six_dof_pick .cad-choreo-dot {
+  background: #60a5fa;
+}
+
+.cad-choreo-btn.phase-iso_safe_guard .cad-choreo-dot {
+  background: #fbbf24;
+}
+
+.cad-choreo-btn.phase-qc_pass .cad-choreo-dot {
+  background: #34d399;
+}
+
+.cad-choreo-btn.phase-conveyor_feed.active {
+  background: rgba(14, 165, 233, 0.90);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.cad-choreo-btn.phase-six_dof_pick.active {
+  background: rgba(37, 99, 235, 0.94);
+  border-color: #93c5fd;
+  color: #ffffff;
+}
+
+.cad-choreo-btn.phase-iso_safe_guard.active {
+  background: rgba(217, 119, 6, 0.94);
+  border-color: #fde68a;
+  color: #ffffff;
+}
+
+.cad-choreo-btn.phase-qc_pass.active {
+  background: rgba(5, 150, 105, 0.94);
+  border-color: #6ee7b7;
+  color: #ffffff;
+}
+
+.cad-choreo-btn.active .cad-choreo-dot {
+  background: #ffffff;
+}
+
+.cad-choreo-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.85);
+  color: #cbd5e1;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  margin-left: 2px;
+  transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
+}
+
+.cad-choreo-auto-btn.active {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #6ee7b7;
 }
 
 .cad-callout-pin {
@@ -1553,6 +1703,460 @@ body {
 }
 
 /* ------------------------------------------------------------------------- */
+/* 5b. Wave 18 Interactive Engineering Dossier Modal (Solid Surface)         */
+/* ------------------------------------------------------------------------- */
+.pdocs-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 15, 29, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 60;
+}
+
+.pdocs-sheet {
+  width: 100%;
+  max-width: 1060px;
+  height: min(88vh, 840px);
+  max-height: 92vh;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(8, 15, 29, 0.36);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.pdocs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--bg-ceramic);
+  border-bottom: 1px solid var(--border-grid);
+  flex-shrink: 0;
+}
+
+.pdocs-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pdocs-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--servo-cobalt) 0%, #1e40af 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pdocs-header-titles {
+  min-width: 0;
+}
+
+.pdocs-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--servo-cobalt);
+}
+
+.theme-night .pdocs-eyebrow {
+  color: #60a5fa;
+}
+
+.pdocs-file-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-grid);
+  color: var(--ink-secondary);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.pdocs-modal-title {
+  margin: 2px 0 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pdocs-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pdocs-action-btn,
+.pdocs-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
+}
+
+.pdocs-action-btn:hover,
+.pdocs-close-btn:hover {
+  border-color: var(--servo-cobalt);
+  background: var(--servo-cobalt-soft);
+}
+
+.pdocs-action-btn.copied {
+  border-color: var(--lidar-emerald);
+  background: var(--lidar-emerald-soft);
+  color: var(--lidar-emerald);
+}
+
+.theme-night .pdocs-action-btn.copied {
+  background: rgba(5, 150, 105, 0.22);
+  color: #34d399;
+}
+
+.pdocs-close-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-grid);
+  color: var(--ink-secondary);
+}
+
+.pdocs-tabbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-grid);
+  flex-shrink: 0;
+}
+
+.pdocs-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-grid);
+  background: var(--bg-well);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro), color 160ms var(--ease-pro);
+}
+
+.pdocs-tab:hover {
+  border-color: var(--servo-cobalt);
+  color: var(--ink-primary);
+}
+
+.pdocs-tab.active {
+  background: var(--servo-cobalt);
+  border-color: var(--servo-cobalt-dark);
+  color: #ffffff;
+}
+
+.pdocs-tab-primary {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pdocs-tab-sub {
+  font-size: 10.5px;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.pdocs-jump-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  background: var(--bg-ceramic);
+  border-bottom: 1px solid var(--border-grid);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.pdocs-jump-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.pdocs-jump-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.pdocs-jump-pill {
+  border: 1px solid var(--border-grid);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pdocs-jump-pill:hover {
+  border-color: var(--servo-cobalt);
+  color: var(--servo-cobalt);
+}
+
+.theme-night .pdocs-jump-pill:hover {
+  color: #93c5fd;
+}
+
+.pdocs-scroll-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 26px 28px;
+  background: var(--bg-surface);
+  min-height: 0;
+}
+
+.pdocs-article {
+  max-width: 920px;
+  margin: 0 auto;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-primary);
+}
+
+.pdocs-h1 {
+  margin: 0 0 12px;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--border-grid);
+}
+
+.pdocs-h2 {
+  margin: 22px 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--servo-cobalt);
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border-grid);
+}
+
+.theme-night .pdocs-h2 {
+  color: #60a5fa;
+}
+
+.pdocs-h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.pdocs-h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.pdocs-p {
+  margin: 0 0 10px;
+  color: var(--ink-secondary);
+}
+
+.pdocs-p strong,
+.pdocs-list strong,
+.pdocs-table strong,
+.pdocs-quote strong {
+  color: var(--ink-primary);
+}
+
+.pdocs-hr {
+  border: none;
+  border-top: 1px solid var(--border-grid);
+  margin: 16px 0;
+}
+
+.pdocs-quote {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--servo-cobalt);
+  border-radius: 0 8px 8px 0;
+  background: var(--bg-well);
+  color: var(--ink-secondary);
+}
+
+.pdocs-quote p {
+  margin: 0 0 4px;
+}
+
+.pdocs-quote p:last-child {
+  margin-bottom: 0;
+}
+
+.pdocs-list {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  color: var(--ink-secondary);
+}
+
+.pdocs-list li {
+  margin-bottom: 5px;
+}
+
+.pdocs-inline-code {
+  font-family: var(--font-mono);
+  font-size: 11.8px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-grid);
+  color: var(--ink-primary);
+}
+
+.pdocs-link {
+  color: var(--servo-cobalt);
+  text-decoration: underline;
+}
+
+.theme-night .pdocs-link {
+  color: #60a5fa;
+}
+
+.pdocs-code-wrap {
+  margin: 0 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-grid);
+  background: #0b1628;
+  color: #e2e8f0;
+  overflow: hidden;
+}
+
+.pdocs-code-lang {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #93c5fd;
+  background: #11223d;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.pdocs-pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #e2e8f0;
+}
+
+.pdocs-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0 0 14px;
+  border: 1px solid var(--border-grid);
+  border-radius: 8px;
+}
+
+.pdocs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pdocs-table th {
+  background: var(--bg-well);
+  color: var(--ink-primary);
+  font-weight: 700;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.pdocs-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-grid);
+  color: var(--ink-secondary);
+  vertical-align: top;
+}
+
+.pdocs-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pdocs-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--bg-ceramic);
+  border-top: 1px solid var(--border-grid);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.pdocs-footer-meta {
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+/* ------------------------------------------------------------------------- */
 /* 6. Responsive Mobile Layout (390x844 — Zero Horizontal Overflow!)         */
 /* ------------------------------------------------------------------------- */
 @media (max-width: 1120px) {
@@ -1643,8 +2247,24 @@ body {
   }
 
   .cad-viewport-stage {
-    height: 340px;
-    min-height: 320px;
+    height: 390px;
+    min-height: 360px;
+  }
+
+  .cad-choreography-bar {
+    top: 44px;
+    bottom: auto;
+    left: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .cad-choreo-btn,
+  .cad-choreo-auto-btn {
+    padding: 3px 5px;
+    font-size: 9px;
   }
 
   .cad-hud-top-right {
@@ -1663,6 +2283,40 @@ body {
   .cad-hud-mode-btn {
     padding: 4px 5px;
     font-size: 9.5px;
+  }
+
+  .pdocs-backdrop {
+    padding: 8px;
+  }
+
+  .pdocs-sheet {
+    height: 94vh;
+    max-height: 94vh;
+  }
+
+  .pdocs-header {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 12px;
+  }
+
+  .pdocs-header-actions {
+    justify-content: flex-end;
+  }
+
+  .pdocs-tabbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 6px 10px;
+  }
+
+  .pdocs-scroll-body {
+    padding: 14px 14px 22px;
+  }
+
+  .pdocs-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 6px 12px;
   }
 }
 

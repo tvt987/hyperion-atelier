@@ -45,3 +45,8 @@ export {
   type Vec3Tuple,
   type ProjectedPoint2D,
 } from "./spatialToolsOverlay";
+
+export {
+  createLivingCitadelActors,
+  type LivingCitadelEnsemble,
+} from "./livingCitadelActors";

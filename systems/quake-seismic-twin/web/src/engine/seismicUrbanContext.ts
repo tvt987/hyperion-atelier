@@ -289,6 +289,8 @@ export function populateCoastalUrbanContext(
     const wx = -BASIN_BLOCK_WIDTH * 0.45 + nextRand() * 21.0;
     const wz = (nextRand() - 0.5) * (BASIN_BLOCK_DEPTH * 0.86);
     if (Math.hypot(wx + 12, wz - 2) < 3.6) continue;
+    // Keep elevated Shinkansen viaduct & western tunnel portal corridor clear of trees
+    if (Math.abs(wz - 18.2) < 2.8 && wx > -17.5) continue;
     const wy = evaluateBasinElevation(wx, wz);
     if (wy < 1.38) continue;
 
@@ -329,6 +331,7 @@ export function populateCoastalUrbanContext(
     bGuard++;
     const wx = -BASIN_BLOCK_WIDTH * 0.44 + nextRand() * 19.5;
     const wz = (nextRand() - 0.5) * (BASIN_BLOCK_DEPTH * 0.84);
+    if (Math.abs(wz - 18.2) < 2.8 && wx > -17.5) continue;
     const wy = evaluateBasinElevation(wx, wz);
     if (wy < 1.65) continue;
     const sc = 0.48 + nextRand() * 0.65;

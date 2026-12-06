@@ -11,7 +11,12 @@ import {
   seedTokamakParticleBuffer,
   stepTokamakParticlesInPlace,
 } from "../engine/tokamakComputeBridge";
-import type { TranslationCatalog } from "../i18n/translations";
+import type { Locale, TranslationCatalog } from "../i18n/translations";
+import {
+  TokamakActivityDirector,
+  type TokamakActivityPhaseId,
+} from "../engines/tokamakActivityDirector";
+import { LivingTokamakActorsRig } from "../graphics/livingTokamakActors";
 import { ObsidianLabPMREM } from "../graphics/proceduralPmrem";
 import {
   createArchitecturalConcretePbr,
@@ -46,6 +51,10 @@ interface TokamakScene3DProps {
   resetCameraToken: number;
   zoomStepToken?: number;
   zoomStepDir?: number;
+  activityPhase?: TokamakActivityPhaseId;
+  autoCycle?: boolean;
+  locale?: Locale;
+  onActivityPhaseChange?: (phase: TokamakActivityPhaseId) => void;
   fpsRef?: React.RefObject<HTMLSpanElement | null>;
   computeBadgeRef?: React.RefObject<HTMLSpanElement | null>;
   onPickComponent?: (id: PickableComponentId) => void;
@@ -323,8 +332,8 @@ function getCameraTarget(preset: CameraPreset): { pos: THREE.Vector3; look: THRE
     case "HERO":
     default:
       return {
-        pos: new THREE.Vector3(8.9, 4.7, 6.6),
-        look: new THREE.Vector3(-0.15, -0.2, -0.1),
+        pos: new THREE.Vector3(11.4, 5.0, 8.6),
+        look: new THREE.Vector3(0.35, -0.45, 0.25),
       };
   }
 }
@@ -340,6 +349,10 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
   resetCameraToken,
   zoomStepToken = 0,
   zoomStepDir = 0,
+  activityPhase = "coil_charge",
+  autoCycle = true,
+  locale = "en",
+  onActivityPhaseChange,
   fpsRef,
   computeBadgeRef,
   onPickComponent,
@@ -357,6 +370,9 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
 
   const onPickRef = useRef(onPickComponent);
   onPickRef.current = onPickComponent;
+
+  const onActivityPhaseChangeRef = useRef(onActivityPhaseChange);
+  onActivityPhaseChangeRef.current = onActivityPhaseChange;
 
   const reducedMotionRef = useRef(false);
   useEffect(() => {
@@ -384,6 +400,9 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     resetCameraToken: number;
     zoomStepToken: number;
     zoomStepDir: number;
+    activityPhase: TokamakActivityPhaseId;
+    autoCycle: boolean;
+    locale: Locale;
     wobbleCurrent: number;
     quenchCurrent: number;
     elmCurrent: number;
@@ -400,6 +419,9 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     resetCameraToken,
     zoomStepToken,
     zoomStepDir,
+    activityPhase,
+    autoCycle,
+    locale,
     wobbleCurrent: result.kinkWobbleAmplitude,
     quenchCurrent: visualMode === "MGI_QUENCH" ? 1.0 : 0.0,
     elmCurrent: visualMode === "ELM_INSTABILITY" ? 1.0 : 0.14,
@@ -418,8 +440,24 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     liveRef.current.resetCameraToken = resetCameraToken;
     liveRef.current.zoomStepToken = zoomStepToken;
     liveRef.current.zoomStepDir = zoomStepDir;
+    liveRef.current.activityPhase = activityPhase;
+    liveRef.current.autoCycle = autoCycle;
+    liveRef.current.locale = locale;
     liveRef.current.dirty = true;
-  }, [params, result, cameraPreset, visualMode, lightingPreset, cryostatCutaway, resetCameraToken, zoomStepToken, zoomStepDir]);
+  }, [
+    params,
+    result,
+    cameraPreset,
+    visualMode,
+    lightingPreset,
+    cryostatCutaway,
+    resetCameraToken,
+    zoomStepToken,
+    zoomStepDir,
+    activityPhase,
+    autoCycle,
+    locale,
+  ]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -473,7 +511,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     // Rule 12: bare mouse wheel scrolls page natively; zoom only on Ctrl/Meta/Alt + wheel or +/- buttons
     controls.enableZoom = false;
     controls.minDistance = 4.2;
-    controls.maxDistance = 13.8;
+    controls.maxDistance = 18.5;
     controls.maxPolarAngle = Math.PI * 0.84;
     controls.target.copy(initCam.look);
     controls.update();
@@ -481,7 +519,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     const applyCameraZoomFactor = (scale: number) => {
       runtime.scratch.vec3A.copy(camera.position).sub(controls.target);
       const curDist = runtime.scratch.vec3A.length();
-      const nextDist = Math.min(13.8, Math.max(4.2, curDist * scale));
+      const nextDist = Math.min(18.5, Math.max(4.2, curDist * scale));
       runtime.scratch.vec3A.setLength(nextDist);
       camera.position.copy(controls.target).add(runtime.scratch.vec3A);
       controls.update();
@@ -507,11 +545,11 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       runtime.tierProfile.shadowMapSize,
     );
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 30;
-    keyLight.shadow.camera.left = -9.5;
-    keyLight.shadow.camera.right = 9.5;
-    keyLight.shadow.camera.top = 9.5;
-    keyLight.shadow.camera.bottom = -9.5;
+    keyLight.shadow.camera.far = 34;
+    keyLight.shadow.camera.left = -11.5;
+    keyLight.shadow.camera.right = 11.5;
+    keyLight.shadow.camera.top = 11.5;
+    keyLight.shadow.camera.bottom = -11.5;
     keyLight.shadow.bias = -0.0008;
     scene.add(keyLight);
 
@@ -1333,7 +1371,33 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
     });
 
     // -----------------------------------------------------------------------
-    // 10. Direct 3D Raycasting + Dynamic Hover Callouts (Rule 7.2)
+    // 10. Wave 18 Living World Actors & Interactive Choreography Director
+    // -----------------------------------------------------------------------
+    const livingActors = new LivingTokamakActorsRig({ lowCostTier: isSwiftShader });
+    scene.add(livingActors.root);
+
+    let syncedActivityPhase: TokamakActivityPhaseId = liveRef.current.activityPhase;
+    let syncedAutoCycle: boolean = liveRef.current.autoCycle;
+    const activityDirector = new TokamakActivityDirector({
+      initialPhase: syncedActivityPhase,
+      autoCycle: syncedAutoCycle,
+      onPhaseChange: (nextPhase) => {
+        syncedActivityPhase = nextPhase;
+        liveRef.current.activityPhase = nextPhase;
+        onActivityPhaseChangeRef.current?.(nextPhase);
+      },
+    });
+    livingActors.update({
+      snapshot: activityDirector.getSnapshot(),
+      energyGainQ: result.energyGainQ,
+      coreTempKev: params.coreTempKev,
+      toroidalFieldT: params.toroidalFieldT,
+      safetyFactorQ95: result.safetyFactorQ95,
+      locale: liveRef.current.locale,
+    });
+
+    // -----------------------------------------------------------------------
+    // 10b. Direct 3D Raycasting + Dynamic Hover Callouts (Rule 7.2)
     // -----------------------------------------------------------------------
     const calloutManager = new HoverCalloutManager();
     const buildDynamicAnchor = (id: PickableComponentId): CalloutAnchor => {
@@ -1590,6 +1654,29 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       const simDt = isPlayingRef.current ? dt * motionScale : 0;
       simTime += simDt;
 
+      // Sync external React choreography phase / autoCycle props into Activity Director
+      if (st.activityPhase !== syncedActivityPhase) {
+        syncedActivityPhase = st.activityPhase;
+        activityDirector.selectPhase(syncedActivityPhase, false);
+      }
+      if (st.autoCycle !== syncedAutoCycle) {
+        syncedAutoCycle = st.autoCycle;
+        activityDirector.setAutoCycle(syncedAutoCycle);
+      }
+
+      const directorSnap = activityDirector.step(
+        isPlayingRef.current ? dt : 0,
+        reducedMotionRef.current,
+      );
+      livingActors.update({
+        snapshot: directorSnap,
+        energyGainQ: st.result.energyGainQ,
+        coreTempKev: st.params.coreTempKev,
+        toroidalFieldT: st.params.toroidalFieldT,
+        safetyFactorQ95: st.result.safetyFactorQ95,
+        locale: st.locale,
+      });
+
       // Smoothly damp camera toward preset target (framerate-independent exponential damping)
       if (camTransitioning) {
         const alpha = 1 - Math.exp(-5.4 * dt);
@@ -1604,17 +1691,18 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       }
       controls.update();
 
-      // Smoothly damp MHD physics shader targets
+      // Smoothly damp MHD physics shader targets coupled cleanly with Living World choreography
       const targetKink =
         st.visualMode === "ELM_INSTABILITY"
           ? Math.max(0.65, st.result.kinkWobbleAmplitude)
-          : st.result.kinkWobbleAmplitude;
+          : Math.max(st.result.kinkWobbleAmplitude, directorSnap.elmAlertLevel * 0.34);
       const targetElm =
         st.visualMode === "ELM_INSTABILITY"
           ? 0.95
-          : st.result.disruptionRiskScore > 45
-            ? 0.45
-            : 0.1;
+          : Math.max(
+              st.result.disruptionRiskScore > 45 ? 0.45 : 0.1,
+              directorSnap.elmAlertLevel * 0.85,
+            );
       const mgiActive =
         st.visualMode === "MGI_QUENCH" ||
         st.lightingPreset === "CRYO_QUENCH" ||
@@ -1630,6 +1718,19 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       st.wobbleCurrent = dampValue(st.wobbleCurrent, targetKink, 4.5, dt);
       st.elmCurrent = dampValue(st.elmCurrent, targetElm, 4.5, dt);
       st.quenchCurrent = dampValue(st.quenchCurrent, targetQuench, 4.2, dt);
+
+      // Modulate superconducting TF cryo ribbons, NBI beam & saddle feedback from Activity Director
+      cryoRibbonMat.emissiveIntensity =
+        0.65 + directorSnap.coilChargeGlow * 1.15 + 0.12 * Math.sin(simTime * 4.2);
+      nbiBeamMat.uniforms.uOpacity.value = Math.min(
+        0.96,
+        0.2 + (st.params.auxHeatingMw / 120) * 0.34 + directorSnap.nbiBeamPower * 0.48,
+      );
+      const saddleActiveLive =
+        st.params.mitigationMode === "MAGNETIC_FEEDBACK" ||
+        st.params.mitigationMode === "HYBRID_AI_MGI";
+      saddleMat.emissiveIntensity =
+        (saddleActiveLive ? 1.25 : 0.25) + directorSnap.elmFeedbackClamp * 0.95;
 
       // Update GLSL uniforms (0 heap allocations)
       plasmaCoreMat.uniforms.uTime.value = simTime;
@@ -1715,6 +1816,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = ({
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+      livingActors.dispose();
       controls.dispose();
       runtime.dispose();
     };

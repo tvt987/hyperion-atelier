@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
+  ACTIVE_BALISE_XS,
   clamp01,
   createAlpineBallastPbr,
   createArchitecturalConcretePbr,
@@ -11,8 +12,10 @@ import {
   createVolumetricFieldMaterial,
   createWaterFresnelMaterial,
   dampVector3,
+  DISPATCH_PLATFORM_POS,
   fbmPeriodic,
   HoverCalloutManager,
+  LivingRailActorsRig,
   normalizeBoxProjectedUvs,
   SkyDiurnalPMREM,
   StudioStageRuntime,
@@ -25,6 +28,14 @@ import {
   type ProjectedCalloutPin,
   type TvtStageMetrics,
 } from '../graphics';
+import {
+  computeTrainSpeedMultiplier,
+  createInitialRailDirectorState,
+  getRailPhaseSpec,
+  stepRailDirectorInPlace,
+  type RailActivityPhaseId,
+  type RailDirectorState,
+} from './railActivityDirector';
 import type {
   BrakingCurveResponse,
   CameraPreset,
@@ -40,6 +51,7 @@ export interface AlpineStageCallbacks {
   readonly onTelemetry?: (metrics: TvtStageMetrics, cpuFrameMs: number) => void;
   readonly onCallouts?: (pins: ProjectedCalloutPin[]) => void;
   readonly onCabSpeedTick?: (speedKmh: number, distEoaM: number, regenMw: number) => void;
+  readonly onActivityPhaseChange?: (phase: RailActivityPhaseId) => void;
 }
 
 export interface AlpineSceneState {
@@ -50,6 +62,8 @@ export interface AlpineSceneState {
   readonly isPlaying: boolean;
   readonly activeIncident: InjectedIncident | null;
   readonly selectedEntityId: string | null;
+  readonly activityPhase?: RailActivityPhaseId;
+  readonly autoCycleActivity?: boolean;
 }
 
 interface LiveryColors {
@@ -669,6 +683,9 @@ interface TrainConsistRig {
   readonly regenHalo: THREE.Mesh;
   readonly regenWaveMesh: THREE.Mesh;
   readonly regenWaveMat: THREE.ShaderMaterial;
+  readonly pantoHead: THREE.Group;
+  readonly headlampBeamMesh: THREE.Mesh;
+  readonly headlampBeamMat: THREE.MeshBasicMaterial;
 }
 
 export class AlpineCorridor3DEngine {
@@ -705,9 +722,14 @@ export class AlpineCorridor3DEngine {
 
   private readonly trains: TrainConsistRig[] = [];
   private readonly l2GatesMesh: THREE.InstancedMesh;
+  private readonly livingActors: LivingRailActorsRig;
+  private readonly directorState: RailDirectorState;
   private readonly clickableMeshes: THREE.Object3D[] = [];
   private readonly entityRegistry = new Map<string, SelectedSceneEntity>();
   private readonly calloutAnchors: CalloutAnchor[] = [];
+  private currentNightFactor = 0.0;
+  private baseL3RibbonLen = 24.0;
+  private baseL2RibbonLen = 36.0;
 
   private state: AlpineSceneState;
   private hoveredId: string | null = null;
@@ -969,7 +991,7 @@ export class AlpineCorridor3DEngine {
     this.buildTractionSubstation(concreteMat, steelMat, darkSteelMat);
     this.spruceCrownMat = this.buildAlpineFloraAndBoulders(riverBoulderMat);
 
-    // 5. Instanced ETCS L2 Fixed-Block Gates (1 draw call!) + Sculpted Articulated Train Fleet
+    // 5. Instanced ETCS L2 Fixed-Block Gates (1 draw call!) + Sculpted Articulated Train Fleet + Living World Actors
     this.fixedBlockGateMat = createVolumetricFieldMaterial({
       mode: 'fixed-block-gate',
       primaryColorHex: '#0284c7',
@@ -979,6 +1001,21 @@ export class AlpineCorridor3DEngine {
     this.l2GatesMesh = this.buildL2FixedBlockGates();
     this.scene.add(this.l2GatesMesh);
     this.buildTrainFleet(darkSteelMat, steelMat);
+
+    this.directorState = createInitialRailDirectorState(
+      initialState.activityPhase ?? 'cruise',
+      initialState.autoCycleActivity ?? false,
+    );
+    this.livingActors = new LivingRailActorsRig(
+      this.scene,
+      { concreteMat, steelMat, darkSteelMat },
+      this.runtime.registry,
+      TRACK_1_Z,
+      TRACK_2_Z,
+    );
+    for (const m of this.livingActors.clickableMeshes) {
+      this.clickableMeshes.push(m);
+    }
 
     const dom = this.runtime.renderer.domElement;
     dom.addEventListener('pointermove', this.handlePointerMove);
@@ -1978,6 +2015,33 @@ export class AlpineCorridor3DEngine {
       regenWaveMesh.visible = spec.isBraking;
       group.add(regenWaveMesh);
 
+      // Animated dynamic pantograph collector bar riding the 25 kV contact wire
+      const pantoHead = new THREE.Group();
+      pantoHead.position.set(0.32, CONTACT_WIRE_Y - 0.02, 0);
+      const pantoCollector = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 1.56), steelMat);
+      const pantoSparkBar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.42), drlHaloMat);
+      pantoSparkBar.position.set(0, 0.04, 0);
+      pantoHead.add(pantoCollector, pantoSparkBar);
+      pantoHead.userData.ignoreSightline = true;
+      group.add(pantoHead);
+
+      // Sleek feathered volumetric LED headlamp beam projecting softly ahead of the nose (zero sharp cut-off ring!)
+      const headlampConeGeo = new THREE.ConeGeometry(0.68, 5.8, 14, 1, true);
+      headlampConeGeo.translate(0, -2.9, 0);
+      headlampConeGeo.rotateZ(spec.direction === 1 ? Math.PI / 2 : -Math.PI / 2);
+      const headlampBeamMat = new THREE.MeshBasicMaterial({
+        color: 0xfff4c8,
+        transparent: true,
+        opacity: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const headlampBeamMesh = new THREE.Mesh(headlampConeGeo, headlampBeamMat);
+      headlampBeamMesh.position.set(leadX + spec.direction * 0.52, 1.12, 0);
+      headlampBeamMesh.userData.ignoreSightline = true;
+      group.add(headlampBeamMesh);
+
       group.position.set(spec.baseOffset, 0, spec.trackZ);
       this.scene.add(group);
 
@@ -1995,6 +2059,9 @@ export class AlpineCorridor3DEngine {
         regenHalo,
         regenWaveMesh,
         regenWaveMat,
+        pantoHead,
+        headlampBeamMesh,
+        headlampBeamMat,
       });
     }
   }
@@ -2002,6 +2069,14 @@ export class AlpineCorridor3DEngine {
   public syncState(next: AlpineSceneState, force = false): void {
     this.state = next;
     const { config, braking, capacity, activeIncident } = next;
+
+    if (next.activityPhase && next.activityPhase !== this.directorState.phase) {
+      this.directorState.phase = next.activityPhase;
+      this.directorState.phaseElapsedSec = 0;
+    }
+    if (next.autoCycleActivity !== undefined) {
+      this.directorState.autoCycle = next.autoCycleActivity;
+    }
 
     const sig = [
       config.trainId,
@@ -2016,6 +2091,8 @@ export class AlpineCorridor3DEngine {
       config.regenPulseActive,
       activeIncident?.id ?? 'none',
       activeIncident?.kind ?? 'none',
+      this.directorState.phase,
+      this.directorState.autoCycle ? 'auto' : 'manual',
     ].join('|');
 
     if (!force && sig === this.lastSyncSig) {
@@ -2036,6 +2113,7 @@ export class AlpineCorridor3DEngine {
         sunDistance: 130,
       },
     );
+    this.currentNightFactor = atmo.nightFactor;
 
     const cloudCov = config.adhesionMode === 'dry' ? 0.44 : config.adhesionMode === 'wet' ? 0.78 : 0.64;
     updateSkyUniforms(this.skyMat, atmo, 0, cloudCov);
@@ -2062,25 +2140,28 @@ export class AlpineCorridor3DEngine {
     const showL2Gates = config.abSplitCompare || config.etcsLevel === 'L2';
     this.l2GatesMesh.visible = showL2Gates;
 
+    const phaseSpec = getRailPhaseSpec(this.directorState.phase);
     const alertActive = activeIncident !== null || config.adhesionMode === 'frost' || config.targetSpeedKmh > 0;
-    const isEbiAlert = activeIncident?.kind === 'ebi';
-    this.signalLampMat.color.setHex(isEbiAlert ? 0xef4444 : alertActive ? 0xf59e0b : 0x10b981);
+    const isEbiAlert = activeIncident?.kind === 'ebi' || this.directorState.phase === 'auto-brake';
+    this.signalLampMat.color.setHex(
+      isEbiAlert ? 0xef4444 : alertActive ? 0xf59e0b : phaseSpec.signalColorHex,
+    );
 
-    const l3RibbonLen = THREE.MathUtils.clamp(braking.serviceBrakingDistanceM / 185, 14, 46);
-    const l2RibbonLen = THREE.MathUtils.clamp(braking.l2FixedBlockSpacingM / 220, 22, 56);
+    this.baseL3RibbonLen = THREE.MathUtils.clamp(braking.serviceBrakingDistanceM / 185, 14, 46);
+    this.baseL2RibbonLen = THREE.MathUtils.clamp(braking.l2FixedBlockSpacingM / 220, 22, 56);
 
     for (const tr of this.trains) {
       const useL2OnThisTrack = config.abSplitCompare
         ? tr.trackZ === TRACK_2_Z
         : config.etcsLevel === 'L2';
-      const ribbonLen = useL2OnThisTrack ? l2RibbonLen : l3RibbonLen;
+      const ribbonLen = (useL2OnThisTrack ? this.baseL2RibbonLen : this.baseL3RibbonLen) * phaseSpec.ribbonLengthFactor;
       tr.ribbonMesh.scale.set(ribbonLen, 1, 1);
       tr.eoaMarker.position.x = tr.direction * (15.6 + ribbonLen);
 
-      const alertVal = isEbiAlert ? 1.0 : config.adhesionMode === 'frost' ? 0.65 : useL2OnThisTrack ? 0.42 : 0.0;
-      tr.ribbonMat.uniforms.uAlertLevel.value = alertVal;
+      const baseAlert = isEbiAlert ? 1.0 : config.adhesionMode === 'frost' ? 0.65 : useL2OnThisTrack ? 0.42 : 0.0;
+      tr.ribbonMat.uniforms.uAlertLevel.value = Math.max(baseAlert, phaseSpec.ribbonAlertLevel);
 
-      const showRegen = config.regenPulseActive && (tr.isBraking || isEbiAlert);
+      const showRegen = config.regenPulseActive && (tr.isBraking || isEbiAlert || this.directorState.phase === 'balise-handover');
       tr.regenHalo.visible = showRegen;
       tr.regenWaveMesh.visible = showRegen;
       tr.regenWaveMat.uniforms.uOpacity.value = showRegen ? 0.92 : 0.0;
@@ -2152,7 +2233,24 @@ export class AlpineCorridor3DEngine {
       trackLabel: `Receptivity ${(config.gridReceptivity * 100).toFixed(0)}%`,
     };
 
-    for (const ent of [ic501, ic503, ic502, viaduct, portal, sub]) {
+    const dispatch: SelectedSceneEntity = {
+      id: 'etcs-dispatch-platform',
+      kind: 'dispatch',
+      title: 'SBB Chief Signalling Engineer · ETCS-3',
+      subtitle: getRailPhaseSpec(this.directorState.phase).consoleStatusCode,
+      badge: `PHASE ${getRailPhaseSpec(this.directorState.phase).code}`,
+      trackLabel: 'Alpine Dispatch Overlook · RBC-GOT-01',
+    };
+    const drone: SelectedSceneEntity = {
+      id: 'alpine-patrol-drone',
+      kind: 'drone',
+      title: 'SBB Alpine Catenary Patrol Heli-Drone',
+      subtitle: `LiDAR 25 kV & Eurobalise Telemetry Sweep`,
+      badge: getRailPhaseSpec(this.directorState.phase).droneScanMode.toUpperCase(),
+      trackLabel: 'Catenary Inspection Corridor',
+    };
+
+    for (const ent of [ic501, ic503, ic502, viaduct, portal, sub, dispatch, drone]) {
       this.entityRegistry.set(ent.id, ent);
     }
 
@@ -2164,6 +2262,8 @@ export class AlpineCorridor3DEngine {
       { id: viaduct.id, worldPos: [-12, 2.8, 0], title: viaduct.title, subtitle: viaduct.subtitle, badge: viaduct.badge, widthPx: 232, heightPx: 54 },
       { id: portal.id, worldPos: [PORTAL_X - 1, 9.8, 0], title: portal.title, subtitle: portal.subtitle, badge: portal.badge, widthPx: 232, heightPx: 54 },
       { id: sub.id, worldPos: [-58, 4.2, -17.5], title: sub.title, subtitle: sub.subtitle, badge: sub.badge, widthPx: 232, heightPx: 54 },
+      { id: dispatch.id, worldPos: [DISPATCH_PLATFORM_POS.x, DISPATCH_PLATFORM_POS.y + 2.3, DISPATCH_PLATFORM_POS.z], title: dispatch.title, subtitle: dispatch.subtitle, badge: dispatch.badge, widthPx: 244, heightPx: 54 },
+      { id: drone.id, worldPos: [6, 11.4, 5.5], title: drone.title, subtitle: drone.subtitle, badge: drone.badge, widthPx: 240, heightPx: 54 },
     );
   }
 
@@ -2231,23 +2331,48 @@ export class AlpineCorridor3DEngine {
     const { config, braking, capacity, isPlaying, cameraPreset, activeIncident } = this.state;
     const speedFactor = this.reducedMotion ? 0.25 : 1.0;
 
+    const lead = this.trains[0];
+    const follow = this.trains[1];
+    const west = this.trains[2];
+
+    const prevPhase = this.directorState.phase;
+    const nextPhase = stepRailDirectorInPlace(this.directorState, dt, {
+      paused: !isPlaying,
+      reducedMotion: this.reducedMotion,
+      leadTrainX: lead?.x ?? -18,
+      balisePositionsX: ACTIVE_BALISE_XS,
+    });
+    if (nextPhase !== prevPhase) {
+      this.callbacks.onActivityPhaseChange?.(nextPhase);
+    }
+
+    const phaseSpec = getRailPhaseSpec(this.directorState.phase);
+
     this.skyMat.uniforms.uTime.value = elapsedSec;
     this.waterMat.uniforms.uTime.value = elapsedSec;
     updateVolumetricFieldUniforms(this.fixedBlockGateMat, elapsedSec, {
-      alertLevel: activeIncident ? 0.85 : 0.2,
+      alertLevel: Math.max(activeIncident ? 0.85 : 0.2, this.directorState.ribbonAlertLevel * 0.85),
     });
 
-    const speedNorm = config.cruiseSpeedKmh / 300.0;
-    const effectiveSpeed = activeIncident?.kind === 'ebi' ? 0.22 : activeIncident?.kind === 'tsr' ? 0.45 : speedNorm;
+    const effectiveSpeed = computeTrainSpeedMultiplier(
+      this.directorState,
+      config.cruiseSpeedKmh,
+      activeIncident?.kind ?? null,
+    );
     const moveStep = isPlaying ? dt * 13.5 * effectiveSpeed * speedFactor : 0;
 
     const targetGap = config.etcsLevel === 'L3' || config.abSplitCompare
       ? THREE.MathUtils.clamp(braking.l3MovingBlockSpacingM / 108, 36, 62)
       : THREE.MathUtils.clamp(braking.l2FixedBlockSpacingM / 120, 56, 82);
 
-    const lead = this.trains[0];
-    const follow = this.trains[1];
-    const west = this.trains[2];
+    const isEbiPhase = activeIncident?.kind === 'ebi' || this.directorState.phase === 'auto-brake';
+    const signalHex =
+      isEbiPhase
+        ? 0xef4444
+        : activeIncident !== null || config.adhesionMode === 'frost'
+          ? 0xf59e0b
+          : phaseSpec.signalColorHex;
+    this.signalLampMat.color.setHex(signalHex);
 
     if (lead) {
       lead.x += moveStep;
@@ -2257,7 +2382,6 @@ export class AlpineCorridor3DEngine {
         lead.x = -108;
       }
       lead.group.position.x = lead.x;
-      updateVolumetricFieldUniforms(lead.ribbonMat, elapsedSec);
     }
     if (follow && lead) {
       let fx = lead.x - targetGap;
@@ -2268,16 +2392,67 @@ export class AlpineCorridor3DEngine {
       }
       follow.x = fx;
       follow.group.position.x = follow.x;
-      updateVolumetricFieldUniforms(follow.ribbonMat, elapsedSec);
     }
     if (west) {
       west.x -= moveStep * 0.92;
       if (west.x < -112) west.x = PORTAL_X + 14;
       west.group.position.x = west.x;
-      updateVolumetricFieldUniforms(west.ribbonMat, elapsedSec);
-      updateVolumetricFieldUniforms(west.regenWaveMat, elapsedSec);
-      west.regenHalo.rotation.z = elapsedSec * 2.4;
     }
+
+    // Update volumetric ETCS moving-block ribbons, pantograph dynamics, headlamp beams & 25kV regen arcs (0 allocs!)
+    const headlampOpacity =
+      (0.025 + this.directorState.headlampIntensity * 0.045 + this.currentNightFactor * 0.26) *
+      (cameraPreset === 'cab' ? 0.15 : 1.0);
+    for (let i = 0; i < this.trains.length; i++) {
+      const tr = this.trains[i];
+      const useL2OnThisTrack = config.abSplitCompare
+        ? tr.trackZ === TRACK_2_Z
+        : config.etcsLevel === 'L2';
+      const dynLen =
+        (useL2OnThisTrack ? this.baseL2RibbonLen : this.baseL3RibbonLen) *
+        this.directorState.ribbonLengthFactor;
+      tr.ribbonMesh.scale.x = dynLen;
+      tr.eoaMarker.position.x = tr.direction * (15.6 + dynLen);
+
+      const baseAlert =
+        activeIncident?.kind === 'ebi'
+          ? 1.0
+          : config.adhesionMode === 'frost'
+            ? 0.65
+            : useL2OnThisTrack
+              ? 0.42
+              : 0.0;
+      const alertVal = Math.max(baseAlert, this.directorState.ribbonAlertLevel);
+      updateVolumetricFieldUniforms(tr.ribbonMat, elapsedSec, {
+        alertLevel: alertVal,
+        opacity: isEbiPhase ? 0.96 : 0.88,
+      });
+
+      const showRegen =
+        config.regenPulseActive &&
+        (tr.isBraking || isEbiPhase || this.directorState.brakingIntensity > 0.35);
+      tr.regenHalo.visible = showRegen;
+      tr.regenWaveMesh.visible = showRegen;
+      if (showRegen) {
+        const regenAlpha = Math.max(tr.isBraking ? 0.82 : 0.0, this.directorState.brakingIntensity * 0.95);
+        tr.regenWaveMat.uniforms.uOpacity.value = regenAlpha;
+        updateVolumetricFieldUniforms(tr.regenWaveMat, elapsedSec);
+        tr.regenHalo.rotation.z = elapsedSec * (2.4 + this.directorState.brakingIntensity * 2.8);
+      }
+
+      tr.pantoHead.position.y = CONTACT_WIRE_Y - 0.02 + this.directorState.pantographCompliance;
+      tr.headlampBeamMat.opacity = headlampOpacity;
+    }
+
+    // Update Living World Actors (Chief Signalling Engineer, Illuminated Console, Eurobalises & Alpine Heli-Drone!)
+    this.livingActors.update({
+      director: this.directorState,
+      leadTrainX: lead?.x ?? -18,
+      westTrainX: west?.x ?? 24,
+      cruiseSpeedKmh: config.cruiseSpeedKmh,
+      nightFactor: this.currentNightFactor,
+      elapsedSec,
+    });
 
     if (cameraPreset === 'cab' && lead) {
       // Locked 1:1 to lead EMU front windshield at driver eye level (y=2.48m), bypassing OrbitControls clamp!
@@ -2334,11 +2509,11 @@ export class AlpineCorridor3DEngine {
     if (cameraPreset === 'cab' && nowMs - this.lastCabEmitMs > 650) {
       this.lastCabEmitMs = nowMs;
       const liveSpeed =
-        activeIncident?.kind === 'ebi'
-          ? Math.max(40, config.cruiseSpeedKmh * 0.42)
+        isEbiPhase
+          ? Math.max(40, config.cruiseSpeedKmh * 0.36)
           : activeIncident?.kind === 'tsr'
             ? Math.min(config.cruiseSpeedKmh, activeIncident.speedLimitKmh ?? 120)
-            : config.cruiseSpeedKmh * (0.96 + 0.03 * Math.sin(elapsedSec * 0.8));
+            : config.cruiseSpeedKmh * this.directorState.speedRatio * (0.97 + 0.02 * Math.sin(elapsedSec * 0.8));
       const distEoa = Math.max(
         350,
         braking.serviceBrakingDistanceM * (0.72 + 0.24 * Math.cos(elapsedSec * 0.45)),
@@ -2346,7 +2521,9 @@ export class AlpineCorridor3DEngine {
       this.callbacks.onCabSpeedTick?.(
         liveSpeed,
         distEoa,
-        config.regenPulseActive ? capacity.regenerativeBraking.peakRegenPowerMw * 0.78 : 0,
+        config.regenPulseActive
+          ? capacity.regenerativeBraking.peakRegenPowerMw * Math.max(0.78, this.directorState.brakingIntensity)
+          : 0,
       );
     }
   };
@@ -2359,6 +2536,7 @@ export class AlpineCorridor3DEngine {
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
     dom.removeEventListener('wheel', this.handleModifierWheel);
+    this.livingActors.dispose();
     this.controls.dispose();
     this.runtime.dispose();
   }

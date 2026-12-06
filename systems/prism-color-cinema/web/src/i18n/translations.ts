@@ -122,6 +122,11 @@ export interface TranslationStrings {
   shortcutLanguage: string;
   shortcutToggleLegend: string;
   shortcutClose: string;
+  directorLabel: string;
+  directorAutoOn: string;
+  directorAutoOff: string;
+  docsLauncherLabel: string;
+  docsLauncherTitle: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
@@ -247,6 +252,11 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     shortcutLanguage: "Switch EN / VI",
     shortcutToggleLegend: "Toggle Shortcuts",
     shortcutClose: "Close",
+    directorLabel: "DI SUITE DIRECTOR",
+    directorAutoOn: "Auto Cycle",
+    directorAutoOff: "Manual",
+    docsLauncherLabel: "Docs & Tech",
+    docsLauncherTitle: "Open Project Dossier & User Guide",
   },
   vi: {
     brandTitle: "PRISM COLOR CINEMA",
@@ -370,5 +380,10 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     shortcutLanguage: "\u0110\u1ED5i EN / VI",
     shortcutToggleLegend: "\u1EA8n / Hi\u1EC7n Ph\u00EDm T\u1EAFt",
     shortcutClose: "\u0110\u00F3ng",
+    directorLabel: "\u0110\u1EA0O DI\u1EC4N PH\u00D2NG DI",
+    directorAutoOn: "T\u1EF1 \u0110\u1ED9ng",
+    directorAutoOff: "Th\u1EE7 C\u00F4ng",
+    docsLauncherLabel: "T\u00E0i Li\u1EC7u D\u1EF1 \u00C1n",
+    docsLauncherTitle: "M\u1EDF T\u00E0i Li\u1EC7u K\u1EF9 Thu\u1EADt & H\u01B0\u1EDBng D\u1EABn",
   },
 };

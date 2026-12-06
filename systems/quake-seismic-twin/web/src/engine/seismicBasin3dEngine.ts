@@ -4,6 +4,7 @@ import {
   BASIN_BLOCK_WIDTH,
   BASIN_CRUST_DEPTH,
   HoverCalloutManager,
+  LivingSeismicActors,
   OVERLAY_MODE_INDEX,
   SkyDiurnalPMREM,
   bakeCrustalTerrainDataTextures,
@@ -42,6 +43,7 @@ import {
   createWatertightCutawaySkirtGeometry,
 } from './seismicGeometryBuilders';
 import { buildTowerCrown, populateCoastalUrbanContext } from './seismicUrbanContext';
+import type { SeismicDirectorSnapshot } from './seismicActivityDirector';
 import type {
   BuildingIsolationResult,
   EarlyWarningResult,
@@ -168,6 +170,18 @@ export class SeismicBasin3DEngine {
 
   private readonly boatGroupA: THREE.Group;
   private readonly boatGroupB: THREE.Group;
+  private readonly livingActors: LivingSeismicActors;
+  private readonly towerMetaScratch: {
+    stationBaseX: number;
+    towerFixedZ: number;
+    towerLrbZ: number;
+    plazaY: number;
+    activeStories: number;
+    storyStepH: number;
+    fixedRoofDisp: number;
+    lrbBearingDisp: number;
+    lrbSuperDisp: number;
+  };
 
   private lastAtmosphere: DiurnalAtmosphereState;
   private lastSyncSignature = '';
@@ -662,6 +676,25 @@ export class SeismicBasin3DEngine {
     this.boatGroupA = ctx.boatGroupA;
     this.boatGroupB = ctx.boatGroupB;
 
+    this.towerMetaScratch = {
+      stationBaseX: STATION_BASE_X,
+      towerFixedZ: TOWER_FIXED_Z,
+      towerLrbZ: TOWER_LRB_Z,
+      plazaY,
+      activeStories: this.activeStories,
+      storyStepH: this.storyStepH,
+      fixedRoofDisp: 0,
+      lrbBearingDisp: 0,
+      lrbSuperDisp: 0,
+    };
+    this.livingActors = new LivingSeismicActors(this.scene, registry, isSwiftShader, {
+      concreteMat,
+      travertineMat,
+      titaniumMat,
+      bronzeMat,
+      leadCollarMat,
+    });
+
     this.lastAtmosphere = this.applyAtmosphere(DIURNAL_PRESET_HOURS.coastal);
     this.updateTowerDeformation(0, 0);
   }
@@ -870,7 +903,11 @@ export class SeismicBasin3DEngine {
     this.strataMat.uniforms.uElapsed.value = state.elapsedS;
   }
 
-  public updateFrame(elapsedSec: number, ruptureClockS: number): void {
+  public updateFrame(
+    elapsedSec: number,
+    ruptureClockS: number,
+    directorSnapshot?: Readonly<SeismicDirectorSnapshot>,
+  ): void {
     if (this.isDisposed) return;
 
     this.currentElapsedS = ruptureClockS;
@@ -947,6 +984,15 @@ export class SeismicBasin3DEngine {
     }
 
     this.updateTowerDeformation(fixedRoofWave, lrbBearingWave, lrbSuperWave);
+
+    if (directorSnapshot) {
+      this.towerMetaScratch.activeStories = this.activeStories;
+      this.towerMetaScratch.storyStepH = this.storyStepH;
+      this.towerMetaScratch.fixedRoofDisp = fixedRoofWave;
+      this.towerMetaScratch.lrbBearingDisp = lrbBearingWave;
+      this.towerMetaScratch.lrbSuperDisp = lrbSuperWave;
+      this.livingActors.update(elapsedSec, directorSnapshot, this.towerMetaScratch);
+    }
   }
 
   private updateTowerDeformation(fixedRoofDisp: number, lrbBearingDisp: number, lrbSuperDisp = 0): void {
@@ -1171,6 +1217,7 @@ export class SeismicBasin3DEngine {
   public dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;
+    this.livingActors.dispose();
     if (this.pRayTube) {
       this.pRayTube.geometry.dispose();
       if (this.pRayTube.material instanceof THREE.Material) this.pRayTube.material.dispose();

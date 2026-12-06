@@ -18,6 +18,7 @@ export interface TranslationBundle {
     signalExcess: string;
     modePelagic: string;
     modeBackscatter: string;
+    docsLauncher: string;
   };
   cameras: {
     trench: string;
@@ -188,6 +189,18 @@ export interface TranslationBundle {
     toggleLegend: string;
     close: string;
   };
+  activity: {
+    groupLabel: string;
+    autoCycle: string;
+    phaseSubDive: string;
+    phaseMultibeam: string;
+    phaseBioContact: string;
+    phaseSeabedLock: string;
+    statusSubDive: string;
+    statusMultibeam: string;
+    statusBioContact: string;
+    statusSeabedLock: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Language, TranslationBundle> = {
@@ -204,6 +217,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       signalExcess: "SE",
       modePelagic: "Pelagic",
       modeBackscatter: "Backscatter",
+      docsLauncher: "Docs & Tech",
     },
     cameras: {
       trench: "Trench",
@@ -374,6 +388,18 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       toggleLegend: "Toggle Shortcuts",
       close: "Close",
     },
+    activity: {
+      groupLabel: "Abyssal Activity Choreography",
+      autoCycle: "Auto",
+      phaseSubDive: "01 Sub Dive",
+      phaseMultibeam: "02 Multibeam Ping",
+      phaseBioContact: "03 Bio Contact",
+      phaseSeabedLock: "04 Seabed Lock",
+      statusSubDive: "01 Sub Dive — Bathysphere pilot & HUGIN-6000 descending to abyssal ridge",
+      statusMultibeam: "02 Multibeam Ping — Active 128-beam sonar sweep & waterfall telemetry",
+      statusBioContact: "03 Bio Contact — Bioluminescent manta ray & lantern fish acoustic echo",
+      statusSeabedLock: "04 Seabed Lock — Emerald beacon precision lock & vent plume surge",
+    },
   },
   vi: {
     brandTitle: "ECHO SONAR",
@@ -388,6 +414,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       signalExcess: "DƯ SE",
       modePelagic: "Biển Sâu",
       modeBackscatter: "Tán Xạ",
+      docsLauncher: "Tài Liệu",
     },
     cameras: {
       trench: "Vực Sâu",
@@ -557,6 +584,18 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       lighting: "Đổi Biển Sâu / Tán Xạ",
       toggleLegend: "Ẩn / Hiện Phím Tắt",
       close: "Đóng",
+    },
+    activity: {
+      groupLabel: "Biên Đạo Hoạt Động Biển Sâu",
+      autoCycle: "Tự Động",
+      phaseSubDive: "01 Lặn Thám Hiểm",
+      phaseMultibeam: "02 Quét Sonar Đa Tia",
+      phaseBioContact: "03 Sinh Vật Biển Sâu",
+      phaseSeabedLock: "04 Khóa Đáy Đại Dương",
+      statusSubDive: "Tàu Ngầm Lặn Thám Hiểm — Khoang cầu ngầm & AUV hạ độ cao xuống vực Mariana",
+      statusMultibeam: "Quét Sonar Đa Chùm Tia — Phát xung 128 tia MBES quét địa hình đáy biển",
+      statusBioContact: "Phát Hiện Sinh Vật Biển Sâu — Cá đuối Manta phát quang & đàn cá đèn lồng",
+      statusSeabedLock: "Khóa Bản Đồ Đáy Đại Dương — Khóa chuẩn phao thủy âm ngọc lục bảo & ống khói đen",
     },
   },
 };

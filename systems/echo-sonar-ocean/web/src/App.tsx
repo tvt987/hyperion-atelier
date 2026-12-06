@@ -20,6 +20,7 @@ import type {
   StageClickMode,
   StageOverlaysState,
 } from "./engine/abyssalSceneEngine";
+import type { AbyssalActivityPhase } from "./engine/abyssalActivityDirector";
 import type { WorkbenchTabId } from "./components/AcousticsWorkbenchDrawer";
 import { TRANSLATIONS, type Language } from "./i18n/translations";
 
@@ -27,6 +28,7 @@ const BathymetryCanvas3D = lazy(() => import("./components/BathymetryCanvas3D"))
 const AcousticsWorkbenchDrawer = lazy(
   () => import("./components/AcousticsWorkbenchDrawer")
 );
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const INITIAL_BEACON: DeployedBeaconState = {
   worldX: -2.6,
@@ -43,6 +45,7 @@ export default function App() {
   const [activeDrawerTab, setActiveDrawerTab] = useState<WorkbenchTabId | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showPrintReport, setShowPrintReport] = useState(false);
+  const [showDocs, setShowDocs] = useState(false);
 
   // 3D Stage & Camera controls
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("TRENCH");
@@ -52,6 +55,8 @@ export default function App() {
   const [scanning, setScanning] = useState(true);
   const [missionProgress, setMissionProgress] = useState(0.32);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [activityPhase, setActivityPhase] = useState<AbyssalActivityPhase>("SUB_DIVE");
+  const [autoCycleActivity, setAutoCycleActivity] = useState(true);
   const [overlays, setOverlays] = useState<StageOverlaysState>({
     swathPaint: true,
     contours: true,
@@ -142,6 +147,11 @@ export default function App() {
     setActiveDrawerTab((prev) => (prev === tab ? null : tab));
   }, []);
 
+  const handleSelectActivityPhase = useCallback((next: AbyssalActivityPhase) => {
+    setActivityPhase(next);
+    setAutoCycleActivity(false);
+  }, []);
+
   // Studio keyboard shortcuts (ignores form controls)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -183,6 +193,7 @@ export default function App() {
       } else if (event.key === "Escape") {
         setShowShortcuts(false);
         setShowPrintReport(false);
+        setShowDocs(false);
         setActiveDrawerTab(null);
       }
     };
@@ -342,6 +353,8 @@ export default function App() {
       beacon,
       beaconEval,
       selectedAssetId,
+      activityPhase,
+      autoCycleActivity,
       lang,
     }),
     [
@@ -364,9 +377,20 @@ export default function App() {
       beacon,
       beaconEval,
       selectedAssetId,
+      activityPhase,
+      autoCycleActivity,
       lang,
     ]
   );
+
+  const activeActivityStatus =
+    activityPhase === "SUB_DIVE"
+      ? t.activity.statusSubDive
+      : activityPhase === "MULTIBEAM_PING"
+      ? t.activity.statusMultibeam
+      : activityPhase === "BIO_CONTACT"
+      ? t.activity.statusBioContact
+      : t.activity.statusSeabedLock;
 
   const activeClickHint =
     clickMode === "TARGET_BEACON"
@@ -465,6 +489,29 @@ export default function App() {
             {visualMode === "ABYSSAL_PELAGIC"
               ? t.masthead.modePelagic
               : t.masthead.modeBackscatter}
+          </button>
+
+          <button
+            type="button"
+            data-testid="project-docs-launcher"
+            className={`docs-launcher-btn mono ${showDocs ? "active" : ""}`}
+            onClick={() => setShowDocs((v) => !v)}
+            aria-expanded={showDocs}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width="13"
+              height="13"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden="true"
+            >
+              <path d="M3 2.5h6.5L13 6v7.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" />
+              <path d="M9.5 2.5V6H13" />
+              <path d="M5 8.5h6M5 11.2h4.2" />
+            </svg>
+            <span>{t.masthead.docsLauncher}</span>
           </button>
 
           <button
@@ -729,6 +776,7 @@ export default function App() {
               onRelocateSourceDepth={setSourceDepthM}
               onSelectAsset={setSelectedAssetId}
               onMissionProgressTick={setMissionProgress}
+              onActivityPhaseChange={setActivityPhase}
               t={t}
             />
           </Suspense>
@@ -747,6 +795,55 @@ export default function App() {
             </span>
             <span className="hud-hint">{activeClickHint}</span>
           </div>
+
+          {/* Wave 18 Interactive 4-Phase Living World Activity Director Bar */}
+          <section
+            className="living-activity-bar"
+            role="region"
+            aria-label={t.activity.groupLabel}
+            data-testid="living-activity-bar"
+          >
+            <div className="activity-pill-row" role="group" aria-label={t.activity.groupLabel}>
+              {(
+                [
+                  ["SUB_DIVE", t.activity.phaseSubDive],
+                  ["MULTIBEAM_PING", t.activity.phaseMultibeam],
+                  ["BIO_CONTACT", t.activity.phaseBioContact],
+                  ["SEABED_LOCK", t.activity.phaseSeabedLock],
+                ] as const
+              ).map(([phaseId, label]) => (
+                <button
+                  key={phaseId}
+                  type="button"
+                  data-testid={`activity-phase-${phaseId}`}
+                  aria-pressed={activityPhase === phaseId}
+                  className={`activity-pill-btn mono ${
+                    activityPhase === phaseId ? `active phase-${phaseId.toLowerCase()}` : ""
+                  }`}
+                  onClick={() => handleSelectActivityPhase(phaseId)}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                data-testid="activity-auto-toggle"
+                aria-pressed={autoCycleActivity}
+                className={`activity-auto-btn mono ${autoCycleActivity ? "active" : ""}`}
+                onClick={() => setAutoCycleActivity((v) => !v)}
+              >
+                <span className="auto-dot" aria-hidden="true" />
+                {t.activity.autoCycle}
+              </button>
+            </div>
+            <div className="activity-status-line" data-testid="activity-status-line">
+              <span
+                className={`activity-status-dot phase-${activityPhase.toLowerCase()}`}
+                aria-hidden="true"
+              />
+              <span>{activeActivityStatus}</span>
+            </div>
+          </section>
 
           {/* Compact Bottom-Left Legend Strip (zero overlap!) */}
           <div className="stage-hud-legend" aria-hidden="true">
@@ -1050,6 +1147,12 @@ export default function App() {
             </section>
           </div>
         </div>
+      )}
+      {/* Lazy-Loaded Wave 18 Engineering Dossier & Interactive Docs Reader */}
+      {showDocs && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer lang={lang} onClose={() => setShowDocs(false)} />
+        </Suspense>
       )}
     </div>
   );

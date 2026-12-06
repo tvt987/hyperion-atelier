@@ -19,18 +19,19 @@ import {
   type BladeFaultType,
 } from "./engine/clusterTopologyEngine";
 import { probeBackendMode, type ApiRuntimeMode } from "./engine/apiClient";
+import type { SuperPodActivityPhase } from "./engine/superpodActivityDirector";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
-import type {
-  CameraPreset,
-  HallLightingMode,
-  PickedHardwareTarget,
+import SuperPodFabric3D, {
+  type CameraPreset,
+  type HallLightingMode,
+  type PickedHardwareTarget,
 } from "./components/SuperPodFabric3D";
 import type { InspectorTabId } from "./components/NocInspectorDrawer";
 
-const SuperPodFabric3D = lazy(() => import("./components/SuperPodFabric3D"));
 const TopologyHierarchyRail = lazy(() => import("./components/TopologyHierarchyRail"));
 const NcclFlamegraphDock = lazy(() => import("./components/NcclFlamegraphDock"));
 const NocInspectorDrawer = lazy(() => import("./components/NocInspectorDrawer"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const INSPECTOR_TABS: readonly InspectorTabId[] = [
   "chaos",
@@ -45,6 +46,7 @@ export default function App() {
   const [lang, setLang] = useState<Lang>("en");
   const [apiMode, setApiMode] = useState<ApiRuntimeMode>("DETERMINISTIC_TWIN");
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
 
   // Persistent NOC War-Room Dock State (3D Canvas NEVER unmounts!)
   const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -59,6 +61,8 @@ export default function App() {
   const [lightingMode, setLightingMode] = useState<HallLightingMode>("CRYO_OPS");
   const [cutawayEnabled, setCutawayEnabled] = useState(false);
   const [activeAlgo, setActiveAlgo] = useState<ExtendedCollectiveAlgo>("RING");
+  const [activityPhase, setActivityPhase] = useState<SuperPodActivityPhase>("tensor_train");
+  const [autoCycleActivity, setAutoCycleActivity] = useState(true);
 
   // 72-Blade / Optical Link Selection & Chaos State
   const [selectedBladeId, setSelectedBladeId] = useState<string | null>(DEFAULT_STRAGGLER_BLADE_ID);
@@ -320,6 +324,38 @@ export default function App() {
     setReplayStep(60);
   }, []);
 
+  const syncPhaseTelemetry = useCallback((phase: SuperPodActivityPhase) => {
+    if (phase === "tensor_train") {
+      setActiveAlgo("RING");
+      setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: false }));
+    } else if (phase === "ring_allreduce") {
+      setActiveAlgo("RING");
+    } else if (phase === "hot_spare_swap") {
+      setSelectedRackIndex(2);
+      setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: true }));
+    } else if (phase === "goodput_lock") {
+      setActiveAlgo("HIERARCHICAL_NVLS");
+      setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: true }));
+    }
+  }, []);
+
+  const handleSelectActivityPhase = useCallback(
+    (phase: SuperPodActivityPhase) => {
+      setActivityPhase(phase);
+      setAutoCycleActivity(false);
+      syncPhaseTelemetry(phase);
+    },
+    [syncPhaseTelemetry]
+  );
+
+  const handleActivityPhaseAutoAdvance = useCallback(
+    (phase: SuperPodActivityPhase) => {
+      setActivityPhase(phase);
+      syncPhaseTelemetry(phase);
+    },
+    [syncPhaseTelemetry]
+  );
+
   // NOC War-Room Keyboard Shortcuts (1-5, Space, C, T, R, L, ?, Esc) — input-guarded
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -337,6 +373,10 @@ export default function App() {
 
       if (e.key === "Escape") {
         setShowShortcuts(false);
+        setDocsOpen(false);
+        return;
+      }
+      if (docsOpen) {
         return;
       }
       if (e.key === "?") {
@@ -378,7 +418,7 @@ export default function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [docsOpen]);
 
   const activeBusBw =
     activeAlgo === "HIERARCHICAL_NVLS"
@@ -471,6 +511,28 @@ export default function App() {
           >
             {t.header.shortcutsBtn}
           </button>
+          <button
+            type="button"
+            className="btn-docs-launcher"
+            data-testid="project-docs-launcher"
+            onClick={() => setDocsOpen(true)}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3 2.5H10.5L13 5V13.5H3V2.5Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M5.5 7.5H10.5M5.5 10.2H9.2"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t.header.docsBtn}</span>
+          </button>
         </div>
       </header>
 
@@ -536,6 +598,11 @@ export default function App() {
               selectedRackIndex={selectedRackIndex}
               selectedLinkId={selectedLinkId}
               replay={replaySnap}
+              activityPhase={activityPhase}
+              autoCycleActivity={autoCycleActivity}
+              onSelectActivityPhase={handleSelectActivityPhase}
+              onToggleAutoCycle={() => setAutoCycleActivity((p) => !p)}
+              onActivityPhaseAutoAdvance={handleActivityPhaseAutoAdvance}
               onPickHardware={handlePickHardware}
             />
           </Suspense>
@@ -639,6 +706,14 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <Suspense fallback={null}>
+        <ProjectDocsDrawer
+          open={docsOpen}
+          onClose={() => setDocsOpen(false)}
+          lang={lang}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -6,6 +6,14 @@ import type {
   NodeAllocationSnapshot,
 } from "../engine/types";
 import {
+  type ClusterActivityPhaseId,
+  createClusterActivityState,
+  evaluateClusterKinematics,
+  selectActivityPhase,
+  stepClusterActivity,
+  toggleActivityAutoCycle,
+} from "../engines/clusterActivityDirector";
+import {
   UnifiedPerfClock,
   WebGL2FencePacer,
   detectRenderTier,
@@ -13,6 +21,7 @@ import {
   inspectSceneTelemetry,
   publishStageMetrics,
 } from "../graphics/clientPerfTelemetryGuard";
+import { createLivingClusterActors } from "../graphics/livingClusterActors";
 import {
   createDaylightSkylightDomeMaterial,
   createFragmentationHeatmapMaterial,
@@ -53,6 +62,10 @@ export interface ClusterScene3DProps {
   lightingPreset: StudioLightingPreset;
   autoOrbit: boolean;
   isPlaying: boolean;
+  activityPhase: ClusterActivityPhaseId;
+  activityResetToken: number;
+  autoCycleActivity: boolean;
+  onActivityPhaseChange: (phase: ClusterActivityPhaseId) => void;
   fpsRef: RefObject<HTMLSpanElement | null>;
   controlsApiRef: MutableRefObject<ClusterSceneControlsApi | null>;
   fallbackTitle: string;
@@ -299,8 +312,8 @@ function computeCameraView(
     case "HERO":
     default:
       return {
-        pos: [0.0, 4.35, 12.15],
-        target: [0.0, 2.02, -0.25],
+        pos: [0.0, 4.72, 14.15],
+        target: [0.0, 2.28, -0.1],
       };
   }
 }
@@ -329,6 +342,10 @@ export default function ClusterScene3D({
   lightingPreset,
   autoOrbit,
   isPlaying,
+  activityPhase,
+  activityResetToken,
+  autoCycleActivity,
+  onActivityPhaseChange,
   fpsRef,
   controlsApiRef,
   fallbackTitle,
@@ -351,6 +368,9 @@ export default function ClusterScene3D({
     lightingPreset,
     autoOrbit,
     isPlaying,
+    activityPhase,
+    activityResetToken,
+    autoCycleActivity,
   });
   stateRef.current = {
     nodes,
@@ -363,10 +383,16 @@ export default function ClusterScene3D({
     lightingPreset,
     autoOrbit,
     isPlaying,
+    activityPhase,
+    activityResetToken,
+    autoCycleActivity,
   };
 
   const onSelectRef = useRef(onSelectNode);
   onSelectRef.current = onSelectNode;
+
+  const onActivityPhaseChangeRef = useRef(onActivityPhaseChange);
+  onActivityPhaseChangeRef.current = onActivityPhaseChange;
 
   const syncSceneRef = useRef<(() => void) | null>(null);
 
@@ -1140,6 +1166,21 @@ export default function ClusterScene3D({
     };
 
     // -------------------------------------------------------------------------
+    // 7. Wave 18 Living World 3D Actors (SRE Commander, Console Deck, Intake Dock,
+    //    Overhead Automated Pod-Placement Gantry Crane, Eviction Beacon & Crown Seal)
+    // -------------------------------------------------------------------------
+    const livingActors = createLivingClusterActors(registry);
+    scene.add(livingActors.root);
+
+    let activityState = createClusterActivityState(
+      stateRef.current.activityPhase,
+      stateRef.current.autoCycleActivity
+    );
+    let lastSyncedResetToken = stateRef.current.activityResetToken;
+    let lastReportedPhase: ClusterActivityPhaseId = activityState.phase;
+    let simTime = 0;
+
+    // -------------------------------------------------------------------------
     // State -> 3D Scene Synchronization (Zero React setState, Dirty-Checked!)
     // -------------------------------------------------------------------------
     let activeMigrationCount = 0;
@@ -1448,6 +1489,28 @@ export default function ClusterScene3D({
         }
       }
 
+      // Sync Wave 18 Living World Activity Director & Lighting Mode
+      const {
+        activityPhase: nextPhase,
+        activityResetToken: nextResetToken,
+        autoCycleActivity: nextAutoCycle,
+      } = stateRef.current;
+
+      if (nextResetToken !== lastSyncedResetToken) {
+        lastSyncedResetToken = nextResetToken;
+        activityState = selectActivityPhase(activityState, nextPhase, nextAutoCycle);
+        lastReportedPhase = activityState.phase;
+      } else if (activityState.phase !== nextPhase) {
+        activityState = selectActivityPhase(activityState, nextPhase, nextAutoCycle);
+        lastReportedPhase = activityState.phase;
+      }
+      if (activityState.autoCycle !== nextAutoCycle) {
+        activityState = toggleActivityAutoCycle(activityState, nextAutoCycle);
+      }
+
+      livingActors.setDarkMode(lightMode === "twilight");
+      livingActors.update(evaluateClusterKinematics(activityState), simTime, 0.016);
+
       // Snap sleds immediately on initial sync if distance is tiny or refresh instances
       updateInstancesForSledPositions();
 
@@ -1561,10 +1624,10 @@ export default function ClusterScene3D({
     let isDisposed = false;
     let isTabHidden = typeof document !== "undefined" ? document.hidden : false;
     let isInViewport = true;
+    let isBgWebglPaused = false;
     let rafId: number | null = null;
     let swTimerId: number | null = null;
     let lastTickMs = performance.now();
-    let simTime = 0;
     let frameCounter = 0;
 
     const updateHoverCalloutDirectDom = () => {
@@ -1642,13 +1705,13 @@ export default function ClusterScene3D({
     };
 
     const scheduleNext = () => {
-      if (isDisposed || isTabHidden || !isInViewport) return;
+      if (isDisposed || isTabHidden || !isInViewport || isBgWebglPaused) return;
       if (isSoftware && frameCounter >= 4) {
         // Rule 11: Yield cleanly via setTimeout between paced SwiftShader frames so Chromium compositor never stalls
         if (swTimerId === null) {
           swTimerId = window.setTimeout(() => {
             swTimerId = null;
-            if (!isDisposed && !isTabHidden && isInViewport && rafId === null) {
+            if (!isDisposed && !isTabHidden && isInViewport && !isBgWebglPaused && rafId === null) {
               rafId = requestAnimationFrame(tick);
             }
           }, tierProfile.minFrameIntervalMs);
@@ -1660,7 +1723,7 @@ export default function ClusterScene3D({
 
     const tick = (nowMs: number) => {
       rafId = null;
-      if (isDisposed || isTabHidden || !isInViewport) return;
+      if (isDisposed || isTabHidden || !isInViewport || isBgWebglPaused) return;
 
       if (isSoftware && frameCounter > 4 && !fencePacer.isReadyForNextFrame()) {
         scheduleNext();
@@ -1673,9 +1736,18 @@ export default function ClusterScene3D({
       const { cameraPreset: curPreset, selectedNodeId: curSel, autoOrbit: curOrbit, isPlaying: playing } =
         stateRef.current;
 
+      const effectiveDt = dt * (reducedMotion ? 0.15 : 1.0);
       if (playing) {
-        simTime += dt * (reducedMotion ? 0.15 : 1.0);
+        simTime += effectiveDt;
       }
+
+      // Advance Wave 18 Living World Activity Director & 3D Actors (zero per-frame allocations)
+      activityState = stepClusterActivity(activityState, effectiveDt, playing);
+      if (activityState.phase !== lastReportedPhase) {
+        lastReportedPhase = activityState.phase;
+        onActivityPhaseChangeRef.current(activityState.phase);
+      }
+      livingActors.update(evaluateClusterKinematics(activityState), simTime, dt);
 
       if (curPreset !== lastPreset || (curPreset !== "HERO" && curPreset !== "TOPDOWN" && curSel !== lastSelectedForCam)) {
         lastPreset = curPreset;
@@ -1769,12 +1841,28 @@ export default function ClusterScene3D({
 
     const handleVisibility = () => {
       isTabHidden = document.hidden;
-      if (!isTabHidden && isInViewport) {
+      if (!isTabHidden && isInViewport && !isBgWebglPaused) {
         lastTickMs = performance.now();
         scheduleNext();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
+
+    const handlePauseBgWebgl = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ paused?: boolean } | boolean | undefined>;
+      const detail = customEv.detail;
+      isBgWebglPaused =
+        typeof detail === "boolean"
+          ? detail
+          : typeof detail === "object" && detail !== null && typeof detail.paused === "boolean"
+            ? detail.paused
+            : !isBgWebglPaused;
+      if (!isBgWebglPaused && !isTabHidden && isInViewport) {
+        lastTickMs = performance.now();
+        scheduleNext();
+      }
+    };
+    window.addEventListener("tvt:pause-bg-webgl", handlePauseBgWebgl);
 
     let intersectionObs: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== "undefined") {
@@ -1783,7 +1871,7 @@ export default function ClusterScene3D({
           const entry = entries[0];
           if (!entry) return;
           isInViewport = entry.isIntersecting;
-          if (isInViewport && !isTabHidden) {
+          if (isInViewport && !isTabHidden && !isBgWebglPaused) {
             lastTickMs = performance.now();
             scheduleNext();
           }
@@ -1803,6 +1891,7 @@ export default function ClusterScene3D({
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (swTimerId !== null) window.clearTimeout(swTimerId);
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("tvt:pause-bg-webgl", handlePauseBgWebgl);
       reducedMotionMq?.removeEventListener?.("change", onReducedChange);
       intersectionObs?.disconnect();
       resizeObserver.disconnect();
@@ -1832,6 +1921,9 @@ export default function ClusterScene3D({
     drainState,
     lightingPreset,
     cameraPreset,
+    activityPhase,
+    activityResetToken,
+    autoCycleActivity,
   ]);
 
   if (webglFailed) {

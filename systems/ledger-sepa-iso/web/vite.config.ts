@@ -9,7 +9,8 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 650,
     modulePreload: {
-      resolveDependencies: (_filename, deps) => deps.filter((dep) => !dep.includes('workbench-deep')),
+      resolveDependencies: (_filename, deps) =>
+        deps.filter((dep) => !dep.includes('workbench-deep') && !dep.includes('project-docs')),
     },
     rollupOptions: {
       output: {
@@ -22,10 +23,20 @@ export default defineConfig({
           ) {
             return 'vendor-react';
           }
+          if (n.includes('node_modules/three/')) {
+            return 'vendor-three';
+          }
           if (
-            n.includes('node_modules/three/') ||
+            n.includes('src/docs/') ||
+            n.includes('src/components/ProjectDocsDrawer') ||
+            n.includes('/docs/')
+          ) {
+            return 'project-docs';
+          }
+          if (
             n.includes('src/graphics/') ||
             n.includes('src/engine/') ||
+            n.includes('src/engines/') ||
             n.includes('src/components/ClearingHub3D')
           ) {
             return 'stage-webgl';

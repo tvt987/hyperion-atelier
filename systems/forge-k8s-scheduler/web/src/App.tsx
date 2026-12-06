@@ -3,6 +3,10 @@ import { AVAILABLE_SCENARIOS, DEFAULT_SCENARIO_ID } from "./engine/clusterPreset
 import { consolidateCluster } from "./engine/gangConsolidatorTwin";
 import { computeStrandingMetrics, evaluateNodeDrain } from "./engine/pdbDrainTwin";
 import type { EvaluateNodeDrainResponse } from "./engine/types";
+import {
+  CLUSTER_ACTIVITY_PHASES,
+  type ClusterActivityPhaseId,
+} from "./engines/clusterActivityDirector";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
 import type {
   CameraPreset,
@@ -13,6 +17,7 @@ import type { StudioLightingPreset } from "./graphics/proceduralPmrem";
 
 const ClusterScene3D = lazy(() => import("./components/ClusterScene3D"));
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const CAMERA_KEYS: readonly CameraPreset[] = ["HERO", "SLED", "MIG", "TOPDOWN"];
 
@@ -28,13 +33,20 @@ export default function App() {
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [activityPhase, setActivityPhase] = useState<ClusterActivityPhaseId>("intake");
+  const [activityResetToken, setActivityResetToken] = useState<number>(0);
+  const [autoCycleActivity, setAutoCycleActivity] = useState<boolean>(true);
   const [drainState, setDrainState] = useState<EvaluateNodeDrainResponse | null>(null);
   const [activeLab, setActiveLab] = useState<WorkbenchLabId>("filter");
   const [workbenchReady, setWorkbenchReady] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
+  const [docsMounted, setDocsMounted] = useState<boolean>(false);
 
   const fpsRef = useRef<HTMLSpanElement | null>(null);
   const controlsApiRef = useRef<ClusterSceneControlsApi | null>(null);
+  const docsOpenRef = useRef<boolean>(false);
+  docsOpenRef.current = docsOpen;
 
   // Rule 5: Defer below-the-fold workbench-deep chunk by +200ms so T=0 <= 4 chunks
   useEffect(() => {
@@ -66,6 +78,10 @@ export default function App() {
       }
       if (e.key === "Escape") {
         setShowShortcuts(false);
+        setDocsOpen(false);
+        return;
+      }
+      if (docsOpenRef.current) {
         return;
       }
       if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
@@ -122,6 +138,17 @@ export default function App() {
   const handleSelectNode = useCallback((nodeId: string) => {
     setSelectedNodeId(nodeId);
     setDrainState((prev) => (prev && prev.targetNodeId === nodeId ? prev : null));
+  }, []);
+
+  const handleSelectActivityPhase = useCallback((phase: ClusterActivityPhaseId) => {
+    setActivityPhase(phase);
+    setActivityResetToken((n) => n + 1);
+    setAutoCycleActivity(false);
+    setIsPlaying(true);
+  }, []);
+
+  const handleAutoActivityPhaseChange = useCallback((phase: ClusterActivityPhaseId) => {
+    setActivityPhase(phase);
   }, []);
 
   const handleTriggerNodeDrain = useCallback(
@@ -192,6 +219,35 @@ export default function App() {
               ? `KARPENTER -${consolidation.costSavingsPct.toFixed(1)}%`
               : `FRAGMENTED ${summary.fragmentationIndex.toFixed(2)}`}
           </span>
+          <button
+            type="button"
+            className="docs-launcher-btn"
+            data-testid="project-docs-launcher"
+            onClick={() => {
+              setDocsMounted(true);
+              setDocsOpen(true);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <path
+                d="M3 2.5h7.5L13 5v8.5H3V2.5z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M5.5 7h5M5.5 9.8h5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{locale === "vi" ? "Tài Liệu Dự Án" : "Docs & Tech"}</span>
+          </button>
           <div className="lang-switch" role="group" aria-label="Locale switch">
             <button
               type="button"
@@ -292,36 +348,81 @@ export default function App() {
                 lightingPreset={lightingPreset}
                 autoOrbit={autoOrbit}
                 isPlaying={isPlaying}
+                activityPhase={activityPhase}
+                activityResetToken={activityResetToken}
+                autoCycleActivity={autoCycleActivity}
+                onActivityPhaseChange={handleAutoActivityPhaseChange}
                 fpsRef={fpsRef}
                 controlsApiRef={controlsApiRef}
                 fallbackTitle={t.hud.fallbackTitle}
               />
             </Suspense>
+
+            {/* Bottom-Inside Canvas Status & Legend Strip (Zero Fixed Bottom Dock!) */}
+            <div className="hud-bottom-bar">
+              <span className="hud-pill mono">
+                {inspectedNode.nodeId} ·{" "}
+                {inspectedNode.powerState === "PoweredDown"
+                  ? t.hud.standbyGlass
+                  : `${t.hud.slidOut} · ${inspectedNode.allocatedPhysicalGpus}/${inspectedNode.totalGpus} GPU`}
+              </span>
+              <div className="hud-legend-cluster">
+                <span className="leg-chip">
+                  <i className="sw azure" /> {t.legend.fsdp}
+                </span>
+                <span className="leg-chip">
+                  <i className="sw emerald" /> {t.legend.b200}
+                </span>
+                <span className="leg-chip">
+                  <i className="sw amber" /> {t.legend.mig}
+                </span>
+                <span className="leg-chip">
+                  <i className="sw standby" /> {t.legend.standby}
+                </span>
+                <span className="leg-hint mono">{t.controls.ctrlZoomHint}</span>
+              </div>
+            </div>
           </div>
 
-          {/* Bottom-Inside Canvas Status & Legend Strip (Zero Fixed Bottom Dock!) */}
-          <div className="hud-bottom-bar">
-            <span className="hud-pill mono">
-              {inspectedNode.nodeId} ·{" "}
-              {inspectedNode.powerState === "PoweredDown"
-                ? t.hud.standbyGlass
-                : `${t.hud.slidOut} · ${inspectedNode.allocatedPhysicalGpus}/${inspectedNode.totalGpus} GPU`}
-            </span>
-            <div className="hud-legend-cluster">
-              <span className="leg-chip">
-                <i className="sw azure" /> {t.legend.fsdp}
-              </span>
-              <span className="leg-chip">
-                <i className="sw emerald" /> {t.legend.b200}
-              </span>
-              <span className="leg-chip">
-                <i className="sw amber" /> {t.legend.mig}
-              </span>
-              <span className="leg-chip">
-                <i className="sw standby" /> {t.legend.standby}
-              </span>
-              <span className="leg-hint mono">{t.controls.ctrlZoomHint}</span>
+          {/* Wave 18 Compact 4-Phase Interactive Choreography Bar + Auto-Cycle Toggle */}
+          <div
+            className="activity-director-bar"
+            role="toolbar"
+            aria-label={t.activity.eyebrow}
+          >
+            <div className="activity-phase-strip">
+              {CLUSTER_ACTIVITY_PHASES.map((phaseId) => {
+                const isActive = activityPhase === phaseId;
+                const phaseCopy = t.activity.phases[phaseId];
+                return (
+                  <button
+                    key={phaseId}
+                    type="button"
+                    aria-pressed={isActive}
+                    title={phaseCopy.status}
+                    className={`activity-phase-btn phase-${phaseId}${isActive ? " active" : ""}`}
+                    onClick={() => handleSelectActivityPhase(phaseId)}
+                  >
+                    <i className={`phase-dot phase-${phaseId}`} aria-hidden="true" />
+                    <span>{phaseCopy.label}</span>
+                  </button>
+                );
+              })}
             </div>
+            <button
+              type="button"
+              aria-pressed={autoCycleActivity}
+              className={autoCycleActivity ? "activity-auto-btn active mono" : "activity-auto-btn mono"}
+              onClick={() => {
+                setAutoCycleActivity((v) => !v);
+                setIsPlaying(true);
+              }}
+            >
+              <i className={autoCycleActivity ? "live-dot on" : "live-dot"} aria-hidden="true" />
+              <span>
+                {autoCycleActivity ? t.activity.autoCycleOn : t.activity.autoCycleOff}
+              </span>
+            </button>
           </div>
         </section>
 
@@ -640,6 +741,16 @@ export default function App() {
           </ul>
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>
+      )}
+
+      {docsMounted && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            locale={locale}
+          />
+        </Suspense>
       )}
     </div>
   );

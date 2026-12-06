@@ -36,6 +36,15 @@ import {
   type StageScratchPool
 } from './studioStageRuntime';
 import type { TextContentTarget } from './clientPerfTelemetryGuard';
+import {
+  ConsensusActivityDirector,
+  type ConsensusActivityPhaseId,
+  type ConsensusActivitySnapshot
+} from '../engines/consensusActivityDirector';
+import {
+  LivingConsensusActorsRig,
+  type LivingActorValidatorAnchor
+} from './livingConsensusActors';
 
 export interface ProjectedCalloutState {
   readonly visible: boolean;
@@ -230,6 +239,11 @@ export class ConsensusObservatoryScene {
   private readonly lightningGroup: THREE.Group;
   private lightningMeshes: THREE.Mesh[] = [];
 
+  // Living World 3D Actors & Interactive Activity Director (Wave 18)
+  private readonly activityDirector: ConsensusActivityDirector;
+  private readonly livingActors: LivingConsensusActorsRig;
+  private readonly unsubscribeActivity: () => void;
+
   // Runtime state (zero rAF setState)
   private state: ObservatorySyncState;
   private anchors: ValidatorAnchor[] = [];
@@ -263,6 +277,7 @@ export class ConsensusObservatoryScene {
     callbacks: {
       onSelectValidator: (validatorId: string) => void;
       onCalloutUpdate?: (callout: ProjectedCalloutState) => void;
+      onActivityChange?: (snapshot: ConsensusActivitySnapshot) => void;
       fpsElement?: TextContentTarget | null;
     }
   ) {
@@ -791,6 +806,24 @@ export class ConsensusObservatoryScene {
     this.lightningGroup = new THREE.Group();
     this.scene.add(this.lightningGroup);
 
+    // =========================================================================
+    // 5. WAVE 18 LIVING WORLD 3D ACTORS & INTERACTIVE CHOREOGRAPHY DIRECTOR
+    // =========================================================================
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.activityDirector = new ConsensusActivityDirector({
+      initialPhase: 'LEADER_PROPOSE',
+      autoCycle: !prefersReducedMotion,
+      reducedMotion: prefersReducedMotion
+    });
+    this.unsubscribeActivity = this.activityDirector.subscribe((snap) => {
+      callbacks.onActivityChange?.(snap);
+    });
+    this.livingActors = new LivingConsensusActorsRig(this.runtime.registry);
+    this.scene.add(this.livingActors.root);
+
     // Bind pointer picking + Rule 12 modifier-gated wheel zoom
     this.handlePointerDownBound = this.handlePointerDown.bind(this);
     this.handlePointerMoveBound = this.handlePointerMove.bind(this);
@@ -846,6 +879,18 @@ export class ConsensusObservatoryScene {
 
   public triggerCameraReset(): void {
     this.setCameraPresetTarget('HERO', false);
+  }
+
+  public setActivityPhase(phaseId: ConsensusActivityPhaseId, pauseAutoCycle = true): void {
+    this.activityDirector.setPhase(phaseId, { pauseAutoCycle });
+  }
+
+  public setActivityAutoCycle(enabled: boolean): void {
+    this.activityDirector.setAutoCycle(enabled);
+  }
+
+  public getActivitySnapshot(): ConsensusActivitySnapshot {
+    return this.activityDirector.getSnapshot();
   }
 
   public zoomByFactor(factor: number): void {
@@ -1257,9 +1302,30 @@ export class ConsensusObservatoryScene {
       this.lightningGroup.add(mesh);
       this.lightningMeshes.push(mesh);
     }
+
+    // Sync Living World 3D Actors (Architect Console, Shuttles, Byzantine Trap & Emerald Shields)
+    const livingAnchors: LivingActorValidatorAnchor[] = this.anchors.map((a, idx) => {
+      const v = validators[idx];
+      return {
+        ...a,
+        isLeader: Boolean(v?.isLeader),
+        isQuarantined: Boolean(v?.isQuarantined),
+        isHonest: v?.status === 'HONEST'
+      };
+    });
+    this.livingActors.syncContext({
+      anchors: livingAnchors,
+      round: this.state.round,
+      lightingMode: this.state.lightingMode,
+      zigguratCenter: ZIGGURAT_CENTER
+    });
   }
 
   private onFrame(dt: number, elapsedSec: number, scratch: StageScratchPool): void {
+    // 0. Step Living World Choreography Director & animate 3D Actors (clamped dt, 0 allocs)
+    const activitySnap = this.activityDirector.step(dt);
+    this.livingActors.update(elapsedSec, activitySnap, this.state.lightingMode, scratch);
+
     // 1. Update all 5 GLSL shader clocks (zero allocations!)
     this.packetBusMat.uniforms.uTime.value = elapsedSec;
     this.quorumWaveMat.uniforms.uTime.value = elapsedSec;
@@ -1434,6 +1500,8 @@ export class ConsensusObservatoryScene {
     canvas.removeEventListener('pointermove', this.handlePointerMoveBound);
     canvas.removeEventListener('pointerleave', this.handlePointerLeaveBound);
     canvas.removeEventListener('wheel', this.handleWheelBound);
+    this.unsubscribeActivity();
+    this.livingActors.dispose();
     this.controls.dispose();
     for (const s of this.pbrStacks) {
       s.dispose();

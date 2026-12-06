@@ -135,3 +135,8 @@ export {
   JENSEN_WAKE_VERTEX_SHADER,
   JENSEN_WAKE_FRAGMENT_SHADER,
 } from './planetaryShaders';
+
+export {
+  LivingClimateActorsRig,
+  type LivingClimateActorsOptions,
+} from './livingClimateActors';

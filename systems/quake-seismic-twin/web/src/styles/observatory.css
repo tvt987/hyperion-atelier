@@ -218,6 +218,33 @@ body,
   color: var(--text-primary);
 }
 
+.obs-docs-launcher-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 118, 110, 0.34);
+  background: var(--accent-teal-soft);
+  color: #0f514b;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms var(--ease-expo), color 140ms var(--ease-expo), border-color 140ms var(--ease-expo);
+}
+
+.obs-docs-launcher-btn:hover,
+.obs-docs-launcher-btn.active {
+  background: var(--accent-teal);
+  border-color: var(--accent-teal);
+  color: #ffffff;
+}
+
 .obs-lang-toggle {
   display: inline-flex;
   border: 1px solid var(--border-subtle);
@@ -563,6 +590,123 @@ body,
 
 .obs-frosted-pill.status-s .obs-status-dot {
   background: #fb7185;
+}
+
+.obs-live-tag {
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.obs-live-tag.phase-transit {
+  color: #7dd3fc;
+}
+
+.obs-live-tag.phase-eew_brake {
+  color: #fcd34d;
+}
+
+.obs-live-tag.phase-swave_dampen {
+  color: #fda4af;
+}
+
+.obs-live-tag.phase-drone_inspect {
+  color: #6ee7b7;
+}
+
+/* Compact 4-Phase Living World Choreography Bar */
+.obs-director-bar {
+  position: absolute;
+  bottom: 44px;
+  left: 10px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: calc(100% - 92px);
+}
+
+.obs-phase-btn,
+.obs-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.28);
+  transition: background-color 140ms var(--ease-expo), border-color 140ms var(--ease-expo), color 140ms var(--ease-expo);
+}
+
+.obs-phase-btn:hover,
+.obs-auto-btn:hover {
+  background: rgba(15, 34, 62, 0.96);
+  border-color: rgba(125, 211, 252, 0.65);
+}
+
+.obs-phase-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.obs-phase-btn.phase-transit .obs-phase-dot {
+  background: #38bdf8;
+}
+
+.obs-phase-btn.phase-eew_brake .obs-phase-dot {
+  background: #f59e0b;
+}
+
+.obs-phase-btn.phase-swave_dampen .obs-phase-dot {
+  background: #f43f5e;
+}
+
+.obs-phase-btn.phase-drone_inspect .obs-phase-dot {
+  background: #10b981;
+}
+
+.obs-phase-btn.phase-transit.active {
+  background: #0369a1;
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.obs-phase-btn.phase-eew_brake.active {
+  background: #b45309;
+  border-color: #fcd34d;
+  color: #ffffff;
+}
+
+.obs-phase-btn.phase-swave_dampen.active {
+  background: #be123c;
+  border-color: #fda4af;
+  color: #ffffff;
+}
+
+.obs-phase-btn.phase-drone_inspect.active {
+  background: #047857;
+  border-color: #6ee7b7;
+  color: #ffffff;
+}
+
+.obs-auto-btn {
+  color: var(--hud-muted);
+}
+
+.obs-auto-btn.active {
+  background: #0f766e;
+  border-color: #5eead4;
+  color: #ffffff;
 }
 
 .obs-hud-tr {
@@ -1378,6 +1522,22 @@ body,
     right: 8px;
     left: 8px;
     flex-wrap: wrap;
+  }
+
+  .obs-director-bar {
+    bottom: auto;
+    top: 40px;
+    left: 8px;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    gap: 4px;
+  }
+
+  .obs-phase-btn,
+  .obs-auto-btn {
+    font-size: 9.5px;
+    padding: 3px 6px;
+    gap: 4px;
   }
 
   .obs-hud-drawer-btn {

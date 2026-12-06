@@ -24,6 +24,11 @@ import {
   createVaultSectionCutawayMaterial,
 } from './sepaShaders';
 import { dampValue, dampVector3, type StageScratchPool } from './studioStageRuntime';
+import {
+  ClearingActivityDirector,
+  type ClearingActivityPhase,
+} from '../engines/clearingActivityDirector';
+import { LivingClearingActors } from './livingClearingActors';
 
 export interface SepaSceneSyncState {
   readonly stageMode: ClearingStageMode;
@@ -36,6 +41,8 @@ export interface SepaSceneSyncState {
   readonly lastReasonCode: string | null;
   readonly amlQuarantined: boolean;
   readonly nettingSavingsPct: number;
+  readonly activityPhase?: ClearingActivityPhase;
+  readonly autoCycle?: boolean;
 }
 
 export interface PavilionHitInfo {
@@ -50,13 +57,13 @@ export interface CameraPose {
 }
 
 export const SEPA_CAMERA_POSES: Readonly<Record<CameraPreset, CameraPose>> = {
-  PROMENADE: { pos: [0.55, 10.1, 18.8], target: [0.45, 2.5, -2.8] },
-  NETWORK: { pos: [0.55, 10.1, 18.8], target: [0.45, 2.5, -2.8] },
-  TIPS_VAULT: { pos: [2.75, 5.95, 2.55], target: [0.0, 4.30, -9.6] },
-  TIPS_HUB: { pos: [2.75, 5.95, 2.55], target: [0.0, 4.30, -9.6] },
-  NETTING_CONDUIT: { pos: [-5.4, 7.5, 12.2], target: [0.0, 1.85, -3.2] },
-  AML_CAGE: { pos: [13.6, 6.6, 9.4], target: [8.95, 1.8, 0.6] },
-  AML_RING: { pos: [13.6, 6.6, 9.4], target: [8.95, 1.8, 0.6] },
+  PROMENADE: { pos: [0.45, 9.4, 17.6], target: [0.35, 2.45, -2.4] },
+  NETWORK: { pos: [0.45, 9.4, 17.6], target: [0.35, 2.45, -2.4] },
+  TIPS_VAULT: { pos: [2.75, 6.2, 3.1], target: [0.0, 4.5, -9.6] },
+  TIPS_HUB: { pos: [2.75, 6.2, 3.1], target: [0.0, 4.5, -9.6] },
+  NETTING_CONDUIT: { pos: [-4.6, 7.6, 14.2], target: [0.1, 2.05, -2.2] },
+  AML_CAGE: { pos: [2.75, 9.0, 16.5], target: [1.55, 2.85, -1.3] },
+  AML_RING: { pos: [2.75, 9.0, 16.5], target: [1.55, 2.85, -1.3] },
 };
 
 const VAULT_POS = new THREE.Vector3(0, 0, -9.6);
@@ -272,6 +279,10 @@ export class FrankfurtSepaStageScene {
   private lastExpressPairKey = '';
   private readonly activeOriginFrame: THREE.Mesh;
   private readonly activeBenefFrame: THREE.Mesh;
+  private readonly livingActors: LivingClearingActors;
+  private readonly activityDirector = new ClearingActivityDirector('PACS008_INGEST', true);
+  private lastSyncedActivityPhase: ClearingActivityPhase = 'PACS008_INGEST';
+  private onActivityPhaseChange?: (phase: ClearingActivityPhase) => void;
 
   private currentLighting: StageLightingMode | null = null;
   private lastCameraPreset: CameraPreset = 'PROMENADE';
@@ -826,7 +837,16 @@ export class FrankfurtSepaStageScene {
     this.amlBayHitProxy.position.set(AML_BAY_POS.x, 1.8, AML_BAY_POS.z);
     this.scene.add(this.amlBayHitProxy);
 
+    // 6. Wave 18 Living World: Sculpted ECB Clearing Officer, TARGET2 Console,
+    //    Euro Liquidity Shuttles, Sanctions Shield Gate & Emerald Finality Seal Crown
+    this.livingActors = new LivingClearingActors(registry);
+    this.scene.add(this.livingActors.root);
+
     this.applyLightingMode('DAYLIGHT', renderer);
+  }
+
+  public setOnActivityPhaseChange(cb: ((phase: ClearingActivityPhase) => void) | undefined): void {
+    this.onActivityPhaseChange = cb;
   }
 
   private syncAtmosphereUniforms(): void {
@@ -976,6 +996,14 @@ export class FrankfurtSepaStageScene {
         ? 1.0
         : 0.0;
 
+    if (typeof state.autoCycle === 'boolean') {
+      this.activityDirector.setAutoCycle(state.autoCycle);
+    }
+    if (state.activityPhase && state.activityPhase !== this.lastSyncedActivityPhase) {
+      this.lastSyncedActivityPhase = state.activityPhase;
+      this.activityDirector.setPhaseImmediate(state.activityPhase, !(state.autoCycle ?? false));
+    }
+
     if (state.cameraPreset !== this.lastCameraPreset) {
       this.lastCameraPreset = state.cameraPreset;
       this.orbitAzimuthOffset = 0;
@@ -1082,9 +1110,19 @@ export class FrankfurtSepaStageScene {
   }
 
   public update(dt: number, elapsedSec: number, scratch: StageScratchPool): void {
+    const prevPhase = this.activityDirector.getPhase();
+    const choreoSnap = this.activityDirector.step(dt);
+    if (choreoSnap.phase !== prevPhase) {
+      this.lastSyncedActivityPhase = choreoSnap.phase;
+      this.onActivityPhaseChange?.(choreoSnap.phase);
+    }
+
+    const effectiveNettingTarget = Math.max(this.targetNettingBlend, choreoSnap.nettingWeight);
+    const effectiveAmlTarget = Math.max(this.targetAmlBlend, choreoSnap.amlHoldWeight);
+
     this.nightFactor = dampValue(this.nightFactor, this.targetNightFactor, 12.0, dt);
-    this.nettingBlend = dampValue(this.nettingBlend, this.targetNettingBlend, 8.5, dt);
-    this.amlBlend = dampValue(this.amlBlend, this.targetAmlBlend, 8.5, dt);
+    this.nettingBlend = dampValue(this.nettingBlend, effectiveNettingTarget, 8.5, dt);
+    this.amlBlend = dampValue(this.amlBlend, effectiveAmlTarget, 8.5, dt);
 
     dampVector3(this.camTarget, this.desiredTarget, 10.5, dt);
     const offset = scratch.vec3A.copy(this.desiredPos).sub(this.desiredTarget);
@@ -1143,10 +1181,12 @@ export class FrankfurtSepaStageScene {
     this.amlCageMat.uniforms.uTime.value = elapsedSec;
     this.amlCageMat.uniforms.uActive.value = this.amlBlend;
 
-    this.rtgsCoreSpindle.rotation.y = elapsedSec * 0.35;
-    if (this.finalityGimbals[0]) this.finalityGimbals[0].rotation.y = elapsedSec * 0.55;
+    this.rtgsCoreSpindle.rotation.y = elapsedSec * (0.35 + choreoSnap.finalityWeight * 0.45);
+    if (this.finalityGimbals[0]) this.finalityGimbals[0].rotation.y = elapsedSec * (0.55 + choreoSnap.finalityWeight * 0.45);
     if (this.finalityGimbals[1]) this.finalityGimbals[1].rotation.x = -0.42 + Math.sin(elapsedSec * 0.7) * 0.22;
-    if (this.finalityGimbals[2]) this.finalityGimbals[2].rotation.z = -0.36 + elapsedSec * 0.45;
+    if (this.finalityGimbals[2]) this.finalityGimbals[2].rotation.z = -0.36 + elapsedSec * (0.45 + choreoSnap.finalityWeight * 0.35);
+
+    this.livingActors.update(choreoSnap, elapsedSec, scratch);
   }
 
   public disposeExtra(): void {

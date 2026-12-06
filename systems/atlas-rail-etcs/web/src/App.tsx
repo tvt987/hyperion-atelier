@@ -20,10 +20,12 @@ import type {
   SelectedSceneEntity,
   TrackClickTool,
 } from './engine/types';
+import type { RailActivityPhaseId } from './engine/railActivityDirector';
 import { TRANSLATIONS } from './i18n/translations';
 
 const CorridorScene3D = lazy(() => import('./components/CorridorScene3D'));
 const WorkbenchDrawer = lazy(() => import('./components/WorkbenchDrawer'));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const DRAWER_ORDER: readonly DrawerTabId[] = ['braking', 'regen', 'timetable', 'export'];
 
@@ -38,18 +40,21 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [activeDrawerTab, setActiveDrawerTab] = useState<DrawerTabId>('braking');
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [activityPhase, setActivityPhase] = useState<RailActivityPhaseId>('cruise');
+  const [autoCycleActivity, setAutoCycleActivity] = useState<boolean>(false);
   const [resetCameraToken, setResetCameraToken] = useState<number>(0);
   const [zoomRequest, setZoomRequest] = useState<{ token: number; factor: number }>({ token: 0, factor: 1 });
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [apiMode] = useState(() => resolveInitialApiMode());
   const deferredConfig = useDeferredValue(config);
 
   // Pause background WebGL stage when modal/popover is open (v2 runtime hook)
   useEffect(() => {
     window.dispatchEvent(
-      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts } }),
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts || docsOpen } }),
     );
-  }, [showShortcuts]);
+  }, [showShortcuts, docsOpen]);
 
   // Lazy ?replay= UNISIG Packet 15 proof verification (0 B T=0 delta unless ?replay= is present)
   useEffect(() => {
@@ -126,6 +131,7 @@ export function App() {
 
       if (e.key === 'Escape') {
         setShowShortcuts(false);
+        setDocsOpen(false);
         setSelectedEntity(null);
         return;
       }
@@ -217,7 +223,18 @@ export function App() {
     setActiveIncident(null);
     setSelectedEntity(null);
     setClickTool('inspect');
+    setActivityPhase('cruise');
+    setAutoCycleActivity(false);
     setConfig(DEFAULT_CONFIG);
+  }, []);
+
+  const handleSelectActivityPhase = useCallback((phase: RailActivityPhaseId) => {
+    setActivityPhase(phase);
+    setAutoCycleActivity(false);
+  }, []);
+
+  const handleToggleAutoCycle = useCallback(() => {
+    setAutoCycleActivity((v) => !v);
   }, []);
 
   const braking = useMemo(
@@ -304,8 +321,16 @@ export function App() {
         delayReductionPercent={timetable.delayReductionPercent}
         drawerOpen={drawerOpen}
         onToggleDrawer={() => setDrawerOpen((v) => !v)}
+        docsOpen={docsOpen}
+        onToggleDocs={() => {
+          setShowShortcuts(false);
+          setDocsOpen((v) => !v);
+        }}
         showShortcuts={showShortcuts}
-        onToggleShortcuts={() => setShowShortcuts((v) => !v)}
+        onToggleShortcuts={() => {
+          setDocsOpen(false);
+          setShowShortcuts((v) => !v);
+        }}
       />
 
       <main className="mission-theater">
@@ -563,6 +588,11 @@ export function App() {
               capacity={capacity}
               cameraPreset={cameraPreset}
               isPlaying={isPlaying}
+              activityPhase={activityPhase}
+              autoCycleActivity={autoCycleActivity}
+              onSelectActivityPhase={handleSelectActivityPhase}
+              onSyncActivityPhase={setActivityPhase}
+              onToggleAutoCycle={handleToggleAutoCycle}
               resetCameraToken={resetCameraToken}
               zoomRequest={zoomRequest}
               clickTool={clickTool}
@@ -760,6 +790,16 @@ export function App() {
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>
       )}
+
+      <Suspense fallback={null}>
+        {docsOpen && (
+          <ProjectDocsDrawer
+            isOpen={docsOpen}
+            locale={locale}
+            onClose={() => setDocsOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

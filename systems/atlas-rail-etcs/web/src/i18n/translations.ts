@@ -53,6 +53,8 @@ export interface TranslationDictionary {
     toggleRail: string;
     openLab: string;
     closeLab: string;
+    docsButton: string;
+    docsTitle: string;
   };
   scene3d: {
     heading: string;
@@ -80,6 +82,14 @@ export interface TranslationDictionary {
     btnPause: string;
     btnPlay: string;
     btnResetCam: string;
+  };
+  activity: {
+    ariaLabel: string;
+    cruise: string;
+    baliseHandover: string;
+    autoBrake: string;
+    clearBlock: string;
+    autoCycle: string;
   };
   shortcuts: {
     buttonLabel: string;
@@ -233,6 +243,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       toggleRail: 'Controls',
       openLab: 'Lab',
       closeLab: 'Close',
+      docsButton: 'Docs',
+      docsTitle: 'Project Documentation & Tech Architecture',
     },
     scene3d: {
       heading: 'Swiss Gotthard-Alpine High-Speed ETCS Twin-Track Viaduct',
@@ -260,6 +272,14 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       btnPause: 'Pause',
       btnPlay: 'Play',
       btnResetCam: 'Reset',
+    },
+    activity: {
+      ariaLabel: 'ETCS Living World Choreography',
+      cruise: '01 Cruise 300',
+      baliseHandover: '02 Balise Handover',
+      autoBrake: '03 Auto Brake',
+      clearBlock: '04 Clear Block',
+      autoCycle: 'Auto',
     },
     shortcuts: {
       buttonLabel: 'Keys',
@@ -411,6 +431,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       toggleRail: 'Tham Số',
       openLab: 'Phân Tích',
       closeLab: 'Đóng',
+      docsButton: 'Tài Liệu',
+      docsTitle: 'Tài Liệu Dự Án & Kiến Trúc Kỹ Thuật',
     },
     scene3d: {
       heading: 'Cầu Cạn Đôi Cao Tốc Gotthard-Alpine 3D',
@@ -438,6 +460,14 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       btnPause: 'Dừng',
       btnPlay: 'Chạy',
       btnResetCam: 'Đặt Lại',
+    },
+    activity: {
+      ariaLabel: 'Kịch Bản Hoạt Động ETCS 3D',
+      cruise: '01 Hành Trình 300 km/h',
+      baliseHandover: '02 Chuyển Giao Eurobalise',
+      autoBrake: '03 Phanh Khẩn Cấp ETCS-3',
+      clearBlock: '04 Mở Luồng An Toàn',
+      autoCycle: 'Tự Động',
     },
     shortcuts: {
       buttonLabel: 'Phím',

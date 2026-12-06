@@ -710,7 +710,8 @@ export class StudioStageRuntime {
       const glCtx = this.renderer.getContext();
       if (typeof WebGL2RenderingContext !== 'undefined' && glCtx instanceof WebGL2RenderingContext) {
         const waitStatus = glCtx.clientWaitSync(this.activeFence, 0, 0);
-        const expired = nowMs - this.fenceIssuedAtMs > 160;
+        const fenceCapMs = this.activeTier === 'balanced-swiftshader' ? 2400 : 220;
+        const expired = nowMs - this.fenceIssuedAtMs > fenceCapMs;
         if (waitStatus === glCtx.TIMEOUT_EXPIRED && !expired) {
           this.scheduleNextFrame();
           return;
@@ -765,6 +766,7 @@ export class StudioStageRuntime {
     const _glF = this.renderer.getContext();
     if (typeof WebGL2RenderingContext !== 'undefined' && _glF instanceof WebGL2RenderingContext) {
       this.activeFence = _glF.fenceSync(_glF.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      _glF.flush();
       this.fenceIssuedAtMs = nowMs;
     }
 

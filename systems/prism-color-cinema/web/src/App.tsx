@@ -9,12 +9,20 @@ import {
   runGradePipeline,
   TargetDisplayId,
 } from "./engine/colorScience";
+import {
+  CINEMA_ACTIVITY_PHASES,
+  CinemaActivityPhaseId,
+  getCinemaPhaseSpec,
+  getNextCinemaPhase,
+} from "./engines/cinemaActivityDirector";
 import { DiCameraPresetId, DiLayerVisibility } from "./graphics/buildDiTheaterScene";
 import { DarkroomLightingMode } from "./graphics/darkroomPmrem";
 import { Lang, TRANSLATIONS } from "./i18n/translations";
 
 // Rule 5 & TCP-burst safeguard: ONE single below-the-fold lazy chunk, deferred after hero paint
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
+// On-demand lazy chunk loaded strictly when user opens Docs & Tech drawer (0 bytes at T=0)
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const INITIAL_STUDIO_GRADE: GradeParameters = {
   exposureEv: 0.15,
@@ -37,12 +45,15 @@ export const App: React.FC = () => {
   const [cameraPreset, setCameraPreset] = useState<DiCameraPresetId>("DUAL_HERO");
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [lightingMode, setLightingMode] = useState<DarkroomLightingMode>("d65-mastering");
-  const [wipeX, setWipeX] = useState<number>(0.44);
+  const [wipeX, setWipeX] = useState<number>(0.48);
   const [halation, setHalation] = useState<number>(0.36);
   const [filmGrain, setFilmGrain] = useState<number>(0.22);
   const [selectedPatchIdx, setSelectedPatchIdx] = useState<number>(1);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [activityPhase, setActivityPhase] = useState<CinemaActivityPhaseId>("gamut-probe");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [showDocs, setShowDocs] = useState<boolean>(false);
   const [compareModeActive, setCompareModeActive] = useState<boolean>(false);
   const [mountWorkbench, setMountWorkbench] = useState<boolean>(false);
 
@@ -81,6 +92,12 @@ export const App: React.FC = () => {
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (showDocs) {
+        if (event.key === "Escape") {
+          setShowDocs(false);
+        }
+        return;
+      }
 
       if (event.key === "1") {
         setCameraPreset("DUAL_HERO");
@@ -108,7 +125,7 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [showDocs]);
 
   const gamutCoverage = useMemo(() => computeGamutCoverage(), []);
   const pipeline = useMemo(() => runGradePipeline(grade, true, 9), [grade]);
@@ -179,6 +196,58 @@ export const App: React.FC = () => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const applyActivityPhase = (phase: CinemaActivityPhaseId, disableAuto: boolean) => {
+    const spec = getCinemaPhaseSpec(phase);
+    setActivityPhase(phase);
+    if (disableAuto) {
+      setAutoCycle(false);
+    }
+    setWipeX(spec.recommendedWipeX);
+    if (phase === "log-ingest") {
+      setActiveWheel("lift");
+      setGrade((prev) => ({ ...prev, workingSpace: "ACEScg" }));
+    } else if (phase === "gamut-probe") {
+      setActiveWheel("gamma");
+      setGrade((prev) => ({ ...prev, targetDisplay: "HDR_PQ_1000" }));
+    } else if (phase === "color-grade") {
+      setActiveWheel("gamma");
+      setGrade({
+        ...INITIAL_STUDIO_GRADE,
+        exposureEv: 0.22,
+        temperatureK: 7300,
+        lift: [-0.03, 0.0, 0.03],
+        gamma: [1.05, 1.0, 0.94],
+        gain: [1.14, 1.03, 0.88],
+        saturation: 1.24,
+        contrast: 1.18,
+      });
+      setActivePresetId("teal-amber");
+      setHalation(0.46);
+    } else {
+      setActiveWheel("gain");
+      setGrade((prev) => ({
+        ...prev,
+        targetDisplay: "HDR_PQ_1000",
+        contrast: 1.16,
+        saturation: 1.2,
+      }));
+      setHalation(0.42);
+    }
+  };
+
+  useEffect(() => {
+    if (!autoCycle || !isPlaying) return;
+    const spec = getCinemaPhaseSpec(activityPhase);
+    const id = window.setTimeout(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      const next = getNextCinemaPhase(activityPhase);
+      applyActivityPhase(next, false);
+    }, Math.round(spec.durationSec * 1000));
+    return () => window.clearTimeout(id);
+  }, [autoCycle, isPlaying, activityPhase]);
+
+  const activePhaseSpec = getCinemaPhaseSpec(activityPhase);
+
   const targetLabel = (id: TargetDisplayId) => {
     if (id === "SDR_100") return t.targetSdr100;
     if (id === "HDR_PQ_1000") return t.targetHdr1000;
@@ -229,6 +298,37 @@ export const App: React.FC = () => {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            className={`docs-launcher-btn ${showDocs ? "active" : ""}`}
+            data-testid="project-docs-launcher"
+            onClick={() => {
+              setShowShortcuts(false);
+              setShowDocs((prev) => !prev);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={showDocs}
+            title={t.docsLauncherTitle}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <path
+                d="M3 2.5h6.4L13 6.1v7.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M9.2 2.6V6h3.4M4.8 8.4h6.4M4.8 11h4.6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t.docsLauncherLabel}</span>
+          </button>
 
           <button
             type="button"
@@ -339,6 +439,65 @@ export const App: React.FC = () => {
             </div>
           </div>
 
+          {/* Wave 18 Compact 4-Phase Living World Choreography Bar + Auto-Cycle Toggle */}
+          <div className="activity-director-bar" data-testid="activity-director-bar">
+            <div className="director-left">
+              <span className="director-title-pill">
+                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                  <circle cx="6" cy="6" r="4.5" fill={activePhaseSpec.accentHex} />
+                </svg>
+                {t.directorLabel}
+              </span>
+              <div className="director-phase-group" role="group" aria-label={t.directorLabel}>
+                {CINEMA_ACTIVITY_PHASES.map((phaseSpec) => {
+                  const isActive = activityPhase === phaseSpec.id;
+                  return (
+                    <button
+                      key={phaseSpec.id}
+                      type="button"
+                      className={`director-phase-btn ${isActive ? "active" : ""}`}
+                      aria-pressed={isActive}
+                      data-phase={phaseSpec.id}
+                      onClick={() => applyActivityPhase(phaseSpec.id, true)}
+                    >
+                      <i
+                        className="swatch-dot"
+                        style={{
+                          backgroundColor: isActive ? "#101114" : phaseSpec.accentHex,
+                        }}
+                      />
+                      {lang === "en" ? phaseSpec.labelEn : phaseSpec.labelVi}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="director-right">
+              <span className="director-status-note">
+                {lang === "en" ? activePhaseSpec.statusEn : activePhaseSpec.statusVi}
+              </span>
+              <button
+                type="button"
+                className={`director-auto-btn ${autoCycle ? "active" : ""}`}
+                aria-pressed={autoCycle}
+                onClick={() => setAutoCycle((prev) => !prev)}
+              >
+                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                  <circle
+                    cx="6"
+                    cy="6"
+                    r="3.8"
+                    fill={autoCycle ? "#34d399" : "none"}
+                    stroke={autoCycle ? "#34d399" : "#848c99"}
+                    strokeWidth="1.5"
+                  />
+                </svg>
+                {autoCycle ? t.directorAutoOn : t.directorAutoOff}
+              </button>
+            </div>
+          </div>
+
           {/* Single Persistent Dominant WebGL2 3D DI Theater Canvas */}
           <DiTheaterViewport
             ref={viewportRef}
@@ -351,12 +510,15 @@ export const App: React.FC = () => {
             filmGrain={filmGrain}
             selectedPatchIdx={selectedPatchIdx}
             isPlaying={isPlaying}
+            activityPhase={activityPhase}
+            autoCycle={autoCycle}
             layers={layers}
             fpsPillRef={fpsPillRef}
             calloutRef={calloutRef}
             onWipeChange={setWipeX}
             onSelectPatch={setSelectedPatchIdx}
             onFocusTrackball={setActiveWheel}
+            lang={lang}
             t={t}
           />
 
@@ -462,6 +624,13 @@ export const App: React.FC = () => {
             <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcutToggleLegend}</span></div>
           </div>
         </aside>
+      )}
+
+      {/* On-Demand Lazy Engineering Dossier Reader (0 bytes at T=0; pauses bg WebGL2 when open) */}
+      {showDocs && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer isOpen={showDocs} lang={lang} onClose={() => setShowDocs(false)} />
+        </Suspense>
       )}
 
       <footer className="studio-footer">

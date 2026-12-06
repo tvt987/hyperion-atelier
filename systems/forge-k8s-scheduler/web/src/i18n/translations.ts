@@ -56,6 +56,17 @@ export interface Translations {
     pdbBlocked: string;
     fallbackTitle: string;
   };
+  activity: {
+    eyebrow: string;
+    autoCycleOn: string;
+    autoCycleOff: string;
+    phases: {
+      intake: { label: string; status: string };
+      binpack: { label: string; status: string };
+      evict: { label: string; status: string };
+      optimal: { label: string; status: string };
+    };
+  };
   workbench: {
     eyebrow: string;
     title: string;
@@ -224,6 +235,29 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       pdbBlocked: "PDB QUORUM BLOCKED",
       fallbackTitle: "2D Multi-AZ Topology Fallback (WebGL Unavailable)",
     },
+    activity: {
+      eyebrow: "LIVE CHOREOGRAPHY",
+      autoCycleOn: "Auto-Cycle: ON",
+      autoCycleOff: "Auto-Cycle: OFF",
+      phases: {
+        intake: {
+          label: "01 Pod Intake",
+          status: "Staging incoming GPU pods at intake dock",
+        },
+        binpack: {
+          label: "02 Bin-Pack Crane",
+          status: "Overhead gantry crane packing GPU pods onto optimal sleds",
+        },
+        evict: {
+          label: "03 Node Evict",
+          status: "Hot node pressure alert on A1 — live crane pod rescue",
+        },
+        optimal: {
+          label: "04 Optimal Pack",
+          status: "99.2% GPU bin-packing density — emerald balance seal active",
+        },
+      },
+    },
     workbench: {
       eyebrow: "DEEP KUBERNETES SCHEDULER WORKBENCH // 5 LABS",
       title: "Filter/Score Pipeline, MIG Lab, Gang/PDB Quorum, FinOps & YAML Export",
@@ -389,6 +423,29 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       pdbApproved: "PDB CHO PHÉP XẢ",
       pdbBlocked: "PDB CHẶN QUORUM",
       fallbackTitle: "Sơ Đồ 2D Dự Phòng (WebGL Không Khả Dụng)",
+    },
+    activity: {
+      eyebrow: "ĐẠO DIỄN CỤM 3D",
+      autoCycleOn: "Tự Động: BẬT",
+      autoCycleOff: "Tự Động: TẮT",
+      phases: {
+        intake: {
+          label: "01 Tiếp Nhận Hàng Đợi Pod",
+          status: "Đang quét và tiếp nhận Pod GPU vào khoang chờ",
+        },
+        binpack: {
+          label: "02 Cần Trục Xếp Pod GPU",
+          status: "Cần trục từ tính đang gắp và xếp Pod vào khay GPU tối ưu",
+        },
+        evict: {
+          label: "03 Di Tản Khẩn Cấp Node Lỗi",
+          status: "Cảnh báo quá tải node A1 — cần trục giải cứu Pod sang node khỏe",
+        },
+        optimal: {
+          label: "04 Tối Ưu Hóa Cụm 99%",
+          status: "Đạt mật độ GPU 99.2% — ấn cân bằng ngọc lục bảo kích hoạt",
+        },
+      },
     },
     workbench: {
       eyebrow: "BÀN KỸ THUẬT LẬP LỊCH KUBERNETES // 5 PHÒNG LAB",

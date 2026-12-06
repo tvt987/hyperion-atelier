@@ -6,11 +6,16 @@ import {
   type NeuralArc,
 } from '../engine/neuroDsp';
 import {
+  NeuroActivityDirector,
+  type NeuroLivingKinematics,
+} from '../engines/neuroActivityDirector';
+import {
   createCorticalTopographyMaterial,
   createDipoleFieldVolumeMaterial,
   createNeuroCradleHaloMaterial,
   createWhiteMatterConnectomeMaterial,
 } from './corticalShaders';
+import { buildLivingNeuroActors } from './livingNeuroActors';
 import {
   DisposableRegistry,
   createBrushedMetalPbr,
@@ -33,11 +38,11 @@ export interface NeuroCameraRigTarget {
 }
 
 export const NEURO_CAMERA_PRESETS: Readonly<Record<NeuroCameraPreset, NeuroCameraRigTarget>> = {
-  hero: { pos: [3.12, 1.64, 3.32], target: [0.0, -0.06, 0.0] },
+  hero: { pos: [4.18, 1.88, 4.46], target: [-0.04, -0.04, 0.02] },
   motor: { pos: [1.68, 2.12, 1.74], target: [0.14, 0.30, 0.02] },
   connectome: { pos: [2.48, 1.26, 2.66], target: [0.0, 0.10, -0.04] },
   cutaway: { pos: [2.78, 0.96, 1.62], target: [0.08, 0.14, 0.0] },
-  top: { pos: [0.0, 3.92, 0.38], target: [0.0, 0.08, 0.0] },
+  top: { pos: [0.0, 4.65, 0.45], target: [0.0, 0.02, 0.0] },
 };
 
 export interface NeuroSceneState {
@@ -58,7 +63,12 @@ export interface BuiltNeuroCortexScene {
   readonly electrodeInstancedMesh: THREE.InstancedMesh;
   readonly electrodeWorldPositions: ReadonlyMap<string, THREE.Vector3>;
   syncState(state: NeuroSceneState, renderer: THREE.WebGLRenderer): void;
-  updateFrame(dt: number, elapsedSec: number, isPlaying: boolean): void;
+  updateFrame(
+    dt: number,
+    elapsedSec: number,
+    isPlaying: boolean,
+    livingKinematics?: NeuroLivingKinematics,
+  ): void;
   dispose(): void;
 }
 
@@ -558,11 +568,11 @@ export function buildNeuroCortexScene(
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   keyLight.shadow.camera.near = 1.0;
-  keyLight.shadow.camera.far = 14.0;
-  keyLight.shadow.camera.left = -2.6;
-  keyLight.shadow.camera.right = 2.6;
-  keyLight.shadow.camera.top = 2.6;
-  keyLight.shadow.camera.bottom = -2.6;
+  keyLight.shadow.camera.far = 18.0;
+  keyLight.shadow.camera.left = -4.2;
+  keyLight.shadow.camera.right = 4.2;
+  keyLight.shadow.camera.top = 4.2;
+  keyLight.shadow.camera.bottom = -4.2;
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
@@ -607,7 +617,7 @@ export function buildNeuroCortexScene(
   rootGroup.add(plinthMesh);
 
   // Architectural floor shadow receiver disc
-  const stageFloorGeo = registry.track(new THREE.CircleGeometry(6.5, 48));
+  const stageFloorGeo = registry.track(new THREE.CircleGeometry(8.5, 48));
   stageFloorGeo.rotateX(-Math.PI / 2);
   const stageFloorMat = registry.track(
     new THREE.MeshStandardMaterial({
@@ -875,6 +885,19 @@ export function buildNeuroCortexScene(
   const connectomeMesh = new THREE.Mesh(connectomeGeo, connectomeMat);
   cortexGroup.add(connectomeMesh);
 
+  // -------------------------------------------------------------------------
+  // D. Wave 18 Living World & Interactive Actors (Neuroscientist, Console,
+  //    Bionic Robotic Hand Prosthesis, Kalman Decoder Ring & Neural Bridge)
+  // -------------------------------------------------------------------------
+  const livingActors = buildLivingNeuroActors(registry, {
+    porcelainMat,
+    titaniumMat,
+    goldMat,
+    carbonMat,
+  });
+  rootGroup.add(livingActors.group);
+  const fallbackDirector = new NeuroActivityDirector('spike_listen', false);
+
   // Persistent scratch color objects (zero per-frame allocation)
   const cTeal = new THREE.Color('#0d9488');
   const cViolet = new THREE.Color('#6d28d9');
@@ -929,6 +952,7 @@ export function buildNeuroCortexScene(
       cortexMat.uniforms.uDarkField.value = isDark ? 1.0 : 0.0;
       connectomeMat.uniforms.uDarkField.value = isDark ? 1.0 : 0.0;
       haloMat.uniforms.uDarkField.value = isDark ? 1.0 : 0.0;
+      livingActors.setLightingMode(state.lightingMode);
       activeRenderer.shadowMap.needsUpdate = true;
     }
 
@@ -1055,11 +1079,17 @@ export function buildNeuroCortexScene(
     }
   };
 
-  // Apply initial state immediately
+  // Apply initial state immediately (including initial Living World pose)
   syncState(initialState, renderer);
+  livingActors.update(fallbackDirector.getSnapshot().kinematics, 0, 0);
 
   let simTime = 0;
-  const updateFrame = (dt: number, _elapsedSec: number, isPlaying: boolean): void => {
+  const updateFrame = (
+    dt: number,
+    _elapsedSec: number,
+    isPlaying: boolean,
+    livingKinematics?: NeuroLivingKinematics,
+  ): void => {
     if (isPlaying) {
       simTime += dt;
     }
@@ -1076,6 +1106,10 @@ export function buildNeuroCortexScene(
     dipoleCoreMesh.scale.setScalar(pulseScale);
     dipoleReticleA.rotation.y = simTime * 0.45;
     dipoleReticleB.rotation.z = -simTime * 0.35;
+
+    const activeKin =
+      livingKinematics ?? fallbackDirector.step(isPlaying ? dt : 0, { isPlaying }).kinematics;
+    livingActors.update(activeKin, simTime, isPlaying ? dt : 0);
   };
 
   return {

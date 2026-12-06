@@ -15,6 +15,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -30,6 +31,13 @@ export default defineConfig({
             id.includes('node_modules\\scheduler')
           ) {
             return 'react-vendor';
+          }
+          if (
+            id.includes('ProjectDocsDrawer') ||
+            id.includes('/docs/') ||
+            id.includes('\\docs\\')
+          ) {
+            return 'project-docs';
           }
           if (id.includes('/src/graphics/') || id.includes('\\src\\graphics\\')) {
             return 'graphics-aaa';

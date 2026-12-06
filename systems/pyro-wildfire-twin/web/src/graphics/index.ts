@@ -146,3 +146,10 @@ export {
   createPhosChekCurtainMaterial,
   type TacticalOverlayMode,
 } from './wildfireShaders';
+
+export {
+  COMMAND_POST_XZ,
+  LivingWildfireActors,
+  buildVlatStrobeKit,
+  type VlatStrobeKit,
+} from './livingWildfireActors';

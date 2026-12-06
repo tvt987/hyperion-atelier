@@ -7,12 +7,22 @@ import type {
   StageLightingMode,
 } from '../engine/types';
 import type { Dictionary } from '../i18n/translations';
+import {
+  CLEARING_PHASE_META,
+  CLEARING_PHASE_ORDER,
+  type ClearingActivityPhase,
+} from '../engines/clearingActivityDirector';
 import { FrankfurtSepaStageScene } from '../graphics/frankfurtSepaScene';
 import { StudioStageRuntime } from '../graphics/studioStageRuntime';
 
 export interface ClearingHub3DProps {
   stageMode: ClearingStageMode;
   onSelectStageMode: (mode: ClearingStageMode) => void;
+  activityPhase: ClearingActivityPhase;
+  onSelectActivityPhase: (phase: ClearingActivityPhase) => void;
+  onAutoAdvancePhase: (phase: ClearingActivityPhase) => void;
+  autoCycle: boolean;
+  onToggleAutoCycle: () => void;
   lightingMode: StageLightingMode;
   onToggleLighting: () => void;
   cutawayActive: boolean;
@@ -39,6 +49,11 @@ export interface ClearingHub3DProps {
 export default function ClearingHub3D({
   stageMode,
   onSelectStageMode,
+  activityPhase,
+  onSelectActivityPhase,
+  onAutoAdvancePhase,
+  autoCycle,
+  onToggleAutoCycle,
   lightingMode,
   onToggleLighting,
   cutawayActive,
@@ -89,12 +104,14 @@ export default function ClearingHub3D({
     onSelectStageMode,
     onSelectCamera,
     onToggleCutaway,
+    onAutoAdvancePhase,
   });
   callbacksRef.current = {
     onPickPavilion,
     onSelectStageMode,
     onSelectCamera,
     onToggleCutaway,
+    onAutoAdvancePhase,
   };
 
   useEffect(() => {
@@ -117,6 +134,9 @@ export default function ClearingHub3D({
       bootRuntime.registry,
       bootRuntime.renderTier === 'balanced-swiftshader',
     );
+    sepaScene.setOnActivityPhaseChange((nextPhase) => {
+      callbacksRef.current.onAutoAdvancePhase(nextPhase);
+    });
 
     bootRuntime.scene = sepaScene.scene;
     bootRuntime.camera = sepaScene.camera;
@@ -170,6 +190,8 @@ export default function ClearingHub3D({
         lastReasonCode,
         amlQuarantined,
         nettingSavingsPct,
+        activityPhase,
+        autoCycle,
       },
       rt.renderer,
     );
@@ -187,6 +209,8 @@ export default function ClearingHub3D({
     lastReasonCode,
     amlQuarantined,
     nettingSavingsPct,
+    activityPhase,
+    autoCycle,
   ]);
 
   useEffect(() => {
@@ -372,6 +396,47 @@ export default function ClearingHub3D({
             {t.hub3d.btnResetCam}
           </button>
         </div>
+      </div>
+
+      {/* Wave 18 Living World 4-Phase Interactive Choreography Bar + Auto-Cycle Toggle */}
+      <div className="living-director-bar" role="region" aria-label={t.director.barLabel}>
+        <div className="living-director-phases" role="group" aria-label={t.director.barLabel}>
+          {CLEARING_PHASE_ORDER.map((phaseKey) => {
+            const meta = CLEARING_PHASE_META[phaseKey];
+            const label =
+              phaseKey === 'PACS008_INGEST'
+                ? t.director.phase1
+                : phaseKey === 'LIQUIDITY_NET'
+                  ? t.director.phase2
+                  : phaseKey === 'AML_SCREEN'
+                    ? t.director.phase3
+                    : t.director.phase4;
+            const isActive = activityPhase === phaseKey;
+            return (
+              <button
+                key={phaseKey}
+                type="button"
+                data-testid={`director-phase-${meta.stepCode}`}
+                aria-pressed={isActive}
+                className={`director-phase-btn ${isActive ? `is-active accent-${meta.accent}` : ''}`}
+                onClick={() => onSelectActivityPhase(phaseKey)}
+              >
+                <span className={`director-dot dot-${meta.accent}`} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          data-testid="director-auto-toggle"
+          aria-pressed={autoCycle}
+          className={`director-auto-btn mono ${autoCycle ? 'is-on' : ''}`}
+          onClick={onToggleAutoCycle}
+        >
+          <span className={`director-auto-dot ${autoCycle ? 'live' : ''}`} aria-hidden="true" />
+          <span>{autoCycle ? t.director.autoOn : t.director.autoOff}</span>
+        </button>
       </div>
 
       {/* Bottom Architectural Status, Dynamic Pavilion Callout & Camera Strip */}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlpineCorridor3DEngine } from '../engine/alpineCorridor3dEngine';
+import type { RailActivityPhaseId } from '../engine/railActivityDirector';
 import type {
   BrakingCurveResponse,
   CameraPreset,
@@ -19,6 +20,11 @@ interface CorridorScene3DProps {
   readonly capacity: CorridorCapacityResponse;
   readonly cameraPreset: CameraPreset;
   readonly isPlaying: boolean;
+  readonly activityPhase: RailActivityPhaseId;
+  readonly autoCycleActivity: boolean;
+  readonly onSelectActivityPhase: (phase: RailActivityPhaseId) => void;
+  readonly onSyncActivityPhase: (phase: RailActivityPhaseId) => void;
+  readonly onToggleAutoCycle: () => void;
   readonly resetCameraToken: number;
   readonly zoomRequest?: { readonly token: number; readonly factor: number };
   readonly clickTool: TrackClickTool;
@@ -42,6 +48,11 @@ export default function CorridorScene3D({
   capacity,
   cameraPreset,
   isPlaying,
+  activityPhase,
+  autoCycleActivity,
+  onSelectActivityPhase,
+  onSyncActivityPhase,
+  onToggleAutoCycle,
   resetCameraToken,
   zoomRequest,
   clickTool,
@@ -57,6 +68,8 @@ export default function CorridorScene3D({
   const cabDmiRef = useRef<CabDmiTelemetryHandle | null>(null);
   const onSelectRef = useRef(onSelectEntity);
   onSelectRef.current = onSelectEntity;
+  const onSyncPhaseRef = useRef(onSyncActivityPhase);
+  onSyncPhaseRef.current = onSyncActivityPhase;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [callouts, setCallouts] = useState<ProjectedCalloutPin[]>([]);
@@ -77,9 +90,12 @@ export default function CorridorScene3D({
           isPlaying,
           activeIncident,
           selectedEntityId: selectedEntity?.id ?? null,
+          activityPhase,
+          autoCycleActivity,
         },
         {
           onSelectEntity: (entity) => onSelectRef.current(entity),
+          onActivityPhaseChange: (phase) => onSyncPhaseRef.current(phase),
           onCallouts: (pins) => setCallouts(pins),
           onTelemetry: (metrics: TvtStageMetrics, cpuMs: number) => {
             if (perfHudRef.current) {
@@ -122,8 +138,20 @@ export default function CorridorScene3D({
       isPlaying,
       activeIncident,
       selectedEntityId: selectedEntity?.id ?? null,
+      activityPhase,
+      autoCycleActivity,
     });
-  }, [config, braking, capacity, cameraPreset, isPlaying, activeIncident, selectedEntity]);
+  }, [
+    config,
+    braking,
+    capacity,
+    cameraPreset,
+    isPlaying,
+    activeIncident,
+    selectedEntity,
+    activityPhase,
+    autoCycleActivity,
+  ]);
 
   useEffect(() => {
     engineRef.current?.applyCameraPreset(cameraPreset, false);
@@ -203,7 +231,7 @@ export default function CorridorScene3D({
         </span>
       </div>
 
-      {/* Active 3D Click Tool Hint & Incident Alert Strip */}
+      {/* Active 3D Click Tool Hint & Incident Alert Strip (seated cleanly above Choreography Bar) */}
       <div className={`stage-hud-bl ${cameraPreset === 'cab' ? 'is-cab-pov' : ''}`}>
         {activeIncident ? (
           <div className="incident-alert-chip" data-testid="active-incident-banner">
@@ -223,6 +251,69 @@ export default function CorridorScene3D({
             <strong>{t.tools[clickTool]}</strong>
           </div>
         )}
+      </div>
+
+      {/* Wave 18 Interactive 4-Phase Living World Choreography Bar + Auto-Cycle Toggle */}
+      <div
+        className="stage-choreo-bar"
+        role="group"
+        aria-label={t.activity.ariaLabel}
+        data-testid="rail-choreography-bar"
+      >
+        {(
+          [
+            ['cruise', t.activity.cruise, 'tone-emerald'],
+            ['balise-handover', t.activity.baliseHandover, 'tone-amber'],
+            ['auto-brake', t.activity.autoBrake, 'tone-crimson'],
+            ['clear-block', t.activity.clearBlock, 'tone-emerald'],
+          ] as ReadonlyArray<readonly [RailActivityPhaseId, string, string]>
+        ).map(([phaseId, label, toneClass]) => (
+          <button
+            key={phaseId}
+            type="button"
+            className={`choreo-phase-btn ${activityPhase === phaseId ? `is-active ${toneClass}` : ''}`}
+            aria-pressed={activityPhase === phaseId}
+            onClick={() => onSelectActivityPhase(phaseId)}
+            data-testid={`btn-phase-${phaseId}`}
+          >
+            <span className={`choreo-dot ${toneClass}`} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
+
+        <span className="choreo-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className={`choreo-auto-btn ${autoCycleActivity ? 'is-active' : ''}`}
+          aria-pressed={autoCycleActivity}
+          onClick={onToggleAutoCycle}
+          data-testid="btn-phase-auto-cycle"
+        >
+          <svg
+            className="choreo-auto-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M13.5 8A5.5 5.5 0 0 1 3.7 11.4M2.5 8A5.5 5.5 0 0 1 12.3 4.6"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+            <path
+              d="M12.5 2.5V5.2H9.8M3.5 13.5V10.8H6.2"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>{t.activity.autoCycle}</span>
+        </button>
       </div>
 
       {/* Live Circular ETCS Driver Machine Interface Speedometer in Cab POV */}

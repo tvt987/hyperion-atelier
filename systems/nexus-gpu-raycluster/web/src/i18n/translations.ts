@@ -7,6 +7,7 @@ export interface TranslationCatalog {
   header: {
     langToggle: string;
     shortcutsBtn: string;
+    docsBtn: string;
     liveApiMode: string;
     twinMode: string;
     stragglerAlert: string;
@@ -55,6 +56,19 @@ export interface TranslationCatalog {
     legendCrimson: string;
     fallbackTitle: string;
     fallbackBody: string;
+  };
+  livingWorld: {
+    barLabel: string;
+    phase1: string;
+    phase2: string;
+    phase3: string;
+    phase4: string;
+    autoCycleOn: string;
+    autoCycleOff: string;
+    status1: string;
+    status2: string;
+    status3: string;
+    status4: string;
   };
   hierarchy: {
     title: string;
@@ -234,6 +248,7 @@ export const TRANSLATIONS: Record<Lang, TranslationCatalog> = {
     header: {
       langToggle: "VI",
       shortcutsBtn: "Keys (?)",
+      docsBtn: "Docs & Tech",
       liveApiMode: "LIVE API",
       twinMode: "DETERMINISTIC TWIN",
       stragglerAlert: "BARRIER STALL",
@@ -282,6 +297,19 @@ export const TRANSLATIONS: Record<Lang, TranslationCatalog> = {
       legendCrimson: "89C / XID-79",
       fallbackTitle: "NVL72 SuperPOD Telemetry Schematic",
       fallbackBody: "WebGL context unavailable; deterministic 72-blade telemetry remains active.",
+    },
+    livingWorld: {
+      barLabel: "LIVE STAGE",
+      phase1: "01 Tensor Train",
+      phase2: "02 Ring AllReduce",
+      phase3: "03 Hot-Spare Swap",
+      phase4: "04 99.4% Goodput",
+      autoCycleOn: "Auto-Cycle",
+      autoCycleOff: "Manual",
+      status1: "Architect patrolling NVL72 aisle | NVLink 5 1.8 TB/s",
+      status2: "Overhead copper-cyan bus surging Ring AllReduce",
+      status3: "Thermal drone scanning R2 alarm -> R3 Hot-Spare",
+      status4: "Emerald 99.4% Goodput Lock Halo crowned",
     },
     hierarchy: {
       title: "SuperPOD Topology",
@@ -459,6 +487,7 @@ export const TRANSLATIONS: Record<Lang, TranslationCatalog> = {
     header: {
       langToggle: "EN",
       shortcutsBtn: "Phím tắt (?)",
+      docsBtn: "Tài Liệu",
       liveApiMode: "API TRỰC TIẾP",
       twinMode: "BẢN SAO XÁC ĐỊNH",
       stragglerAlert: "NGHẼN RÀO CHẮN",
@@ -507,6 +536,19 @@ export const TRANSLATIONS: Record<Lang, TranslationCatalog> = {
       legendCrimson: "89C / XID-79",
       fallbackTitle: "Sơ Đồ Đo Lường SuperPOD NVL72",
       fallbackBody: "WebGL không khả dụng; hệ thống đo lường 72 blade vẫn hoạt động chính xác.",
+    },
+    livingWorld: {
+      barLabel: "KỊCH BẢN 3D",
+      phase1: "01 Huấn Luyện NVLink 5",
+      phase2: "02 Đồng Bộ Gradient AllReduce",
+      phase3: "03 Chuyển Mạch Rack Dự Phòng",
+      phase4: "04 Khóa Hiệu Suất 99.4%",
+      autoCycleOn: "Tự Chuyển",
+      autoCycleOff: "Thủ Công",
+      status1: "Kỹ sư tuần tra hành lang NVL72 | NVLink 5 1.8 TB/s",
+      status2: "Bus quang đồng-lam tăng tốc đồng bộ Ring AllReduce",
+      status3: "Drone nhiệt quét cảnh báo R2 -> Rack dự phòng R3",
+      status4: "Vòng hào quang khóa hiệu suất 99.4% toàn cụm",
     },
     hierarchy: {
       title: "Cấu Trúc SuperPOD",

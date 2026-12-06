@@ -20,6 +20,7 @@ export default defineConfig({
           }
           if (
             n.includes("/src/graphics/") ||
+            n.includes("/src/engines/") ||
             n.includes("/src/components/DiTheaterViewport") ||
             n.includes("/src/engine/colorScience")
           ) {
@@ -32,6 +33,9 @@ export default defineConfig({
             n.includes("/src/components/LutExportTab")
           ) {
             return "workbench-deep";
+          }
+          if (n.includes("/src/components/ProjectDocsDrawer") || n.includes("/docs/")) {
+            return "project-docs";
           }
           return undefined;
         },

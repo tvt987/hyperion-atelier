@@ -4,6 +4,7 @@ import {
   ObsidianLabPMREM,
   StudioStageRuntime,
   HoverCalloutManager,
+  LivingAbyssalWorld,
   createArchitecturalConcretePbr,
   createBrushedMetalPbr,
   createBathymetrySonarMaterial,
@@ -14,6 +15,10 @@ import {
   type ProjectedCalloutPin,
   type TvtStageMetrics,
 } from "../graphics";
+import {
+  AbyssalActivityDirector,
+  type AbyssalActivityPhase,
+} from "./abyssalActivityDirector";
 import {
   seabedDepthM,
   type BeaconEvalResponse,
@@ -66,6 +71,8 @@ export interface AbyssalSceneSyncState {
   beacon: DeployedBeaconState;
   beaconEval: BeaconEvalResponse;
   selectedAssetId: string | null;
+  activityPhase: AbyssalActivityPhase;
+  autoCycleActivity: boolean;
   lang: "en" | "vi";
 }
 
@@ -76,6 +83,7 @@ export interface AbyssalSceneCallbacks {
   onCalloutsUpdate?: (pins: ProjectedCalloutPin[]) => void;
   onFpsUpdate?: (label: string, metrics: TvtStageMetrics) => void;
   onMissionProgressTick?: (progress: number) => void;
+  onActivityPhaseChange?: (phase: AbyssalActivityPhase) => void;
 }
 
 export const WORLD_EXTENT_M = 1200;
@@ -1000,6 +1008,9 @@ export class AbyssalOceanSceneController {
   private sofarRayCounts: number[] = [];
 
   private readonly marineSnow: MarineSnowField;
+  private readonly activityDirector: AbyssalActivityDirector;
+  private readonly livingWorld: LivingAbyssalWorld;
+  private lastAuvGroundY = 0;
   private readonly pelagicClickPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
   // Pre-allocated zero-GC scratch arrays & camera lerp vectors
@@ -1064,7 +1075,7 @@ export class AbyssalOceanSceneController {
       camera: this.camera,
       hasRaycast: true,
       swiftshaderMaxDpr: 1.0,
-      swiftshaderMinFrameIntervalMs: 145,
+      swiftshaderMinFrameIntervalMs: 220,
       enablePostBloomOnHighGpu: true,
       bloomOptions: { strength: 0.26, radius: 0.42, threshold: 1.08, resolutionScale: 0.5 },
     });
@@ -1443,6 +1454,21 @@ export class AbyssalOceanSceneController {
     this.marineSnow = buildMarineSnowField(220);
     this.scene.add(this.marineSnow.mesh);
 
+    // 10. Wave 18 Living World Interactive Actors & Activity Choreography Director
+    this.activityDirector = new AbyssalActivityDirector({
+      initialPhase: initialState.activityPhase,
+      autoCycle: initialState.autoCycleActivity,
+      onPhaseChange: (phase) => this.callbacks.onActivityPhaseChange?.(phase),
+    });
+    this.livingWorld = new LivingAbyssalWorld({
+      titaniumMat: this.titaniumPbrMat,
+      compositeAmberMat: this.compositeAmberMat,
+      obsidianMat: this.obsidianPbrMat,
+      bronzeMat: this.bronzePbrMat,
+      cyanGlowMat: this.cyanGlowMat,
+    });
+    this.scene.add(this.livingWorld.root);
+
     // Reduced-motion media preference
     this.reducedMotionQuery =
       typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -1460,6 +1486,14 @@ export class AbyssalOceanSceneController {
     // Initial full state synchronization & first render
     this.syncStateToScene(initialState);
     this.updateAuvAndSwath(0, 0);
+    this.livingWorld.update(
+      0,
+      0,
+      this.activityDirector.kinematics,
+      this.auvGroup.position,
+      this.lastAuvGroundY,
+      this.beaconGroup.position
+    );
     this.runtime.renderSingleFrame(0.016);
     this.runtime.start(this.onFrame);
   }
@@ -1725,6 +1759,12 @@ export class AbyssalOceanSceneController {
       this.lastRaySig = raySig;
     }
 
+    // Sync Wave 18 Living World Activity Director state
+    this.activityDirector.setAutoCycle(next.autoCycleActivity);
+    if (next.activityPhase !== this.activityDirector.getPhase()) {
+      this.activityDirector.setPhase(next.activityPhase, true);
+    }
+
     // Queue exponential smooth camera lerp when preset or reset signal changes
     if (
       next.cameraPreset !== this.lastCamPreset ||
@@ -1775,18 +1815,24 @@ export class AbyssalOceanSceneController {
     const auvYM = -440 + u * 880;
     const auvXM = 42 * Math.sin(auvYM / 270);
     const groundY = evaluatedGeologyY(auvXM, auvYM, cur.sitePreset);
+    this.lastAuvGroundY = groundY;
+    const kin = this.activityDirector.kinematics;
 
     const ax = auvXM * METERS_TO_SCENE;
-    const ay = Math.max(groundY + 2.15 + (cur.auvAltitudeM / 300) * 1.15, 2.35);
+    const ay =
+      Math.max(groundY + 2.15 + (cur.auvAltitudeM / 300) * 1.15, 2.35) +
+      kin.auvDiveOffsetY;
     const az = auvYM * METERS_TO_SCENE;
 
     this.auvGroup.position.set(ax, ay, az);
     const tangentDx = (42 / 270) * Math.cos(auvYM / 270) * forwardDir;
+    this.auvGroup.rotation.x = kin.auvPitchOffset;
     this.auvGroup.rotation.y = Math.atan2(tangentDx, forwardDir);
     this.auvGroup.rotation.z = this.prefersReducedMotion
       ? 0
       : Math.sin(elapsedSec * 1.8) * 0.035;
     this.auvPropeller.rotation.z += dt * (7.5 + cur.auvSpeedMs * 3.8) * motionScale;
+    this.swathFanMat.uniforms.uOpacity.value = Math.min(1.0, 0.72 * kin.swathIntensityBoost);
 
     // Live 128-beam MBES swath fan conforming to seafloor elevation (zero allocations)
     const halfAngleRad = ((cur.swathAngleDeg * 0.5) * Math.PI) / 180;
@@ -1875,16 +1921,30 @@ export class AbyssalOceanSceneController {
     if (this.isDisposed) return;
     const motionScale = this.prefersReducedMotion ? 0.18 : 1.0;
 
+    // Step Wave 18 Living World Activity Choreography Director (clamped dt, zero alloc)
+    const kin = this.activityDirector.step(dt, this.prefersReducedMotion);
+
     // Update all custom GLSL shader time uniforms (ZERO allocations)
     this.bathymetryMat.uniforms.uTime.value = elapsedSec;
     this.pelagicSurfaceMat.uniforms.uTime.value = elapsedSec;
     this.swathFanMat.uniforms.uTime.value = elapsedSec;
     for (const pm of this.plumeMaterials) {
       pm.uniforms.uTime.value = elapsedSec;
+      pm.uniforms.uIntensity.value = kin.ventPlumeIntensity;
     }
 
     // Update AUV, 128-beam swath fan, R/V surface ship & SOFAR glider
     this.updateAuvAndSwath(dt, elapsedSec);
+
+    // Update Sculpted Bathysphere Pilot, Bioluminescent Manta Ray, Lantern Fish, Ping Rings & Emerald Lock Rig
+    this.livingWorld.update(
+      dt,
+      elapsedSec,
+      kin,
+      this.auvGroup.position,
+      this.lastAuvGroundY,
+      this.beaconGroup.position
+    );
 
     // Animate acoustic wave packets gliding along RK4 SOFAR rays (zero alloc)
     const nPaths = this.sofarRayPaths.length;
@@ -2074,6 +2134,32 @@ export class AbyssalOceanSceneController {
         widthPx: 192,
         heightPx: 48,
       },
+      {
+        id: "bathysphere",
+        worldPos: [
+          this.livingWorld.bathysphereGroup.position.x,
+          this.livingWorld.bathysphereGroup.position.y + 1.9,
+          this.livingWorld.bathysphereGroup.position.z,
+        ],
+        title: isVi ? "Khoang Cầu Thám Hiểm" : "Bathysphere Pilot Pod",
+        subtitle: isVi ? "Chuyên gia thủy âm MBES" : "Marine Acoustic Scientist",
+        badge: "CREW",
+        widthPx: 204,
+        heightPx: 48,
+      },
+      {
+        id: "manta",
+        worldPos: [
+          this.livingWorld.mantaGroup.position.x,
+          this.livingWorld.mantaGroup.position.y + 0.95,
+          this.livingWorld.mantaGroup.position.z,
+        ],
+        title: isVi ? "Cá Đuối Manta Biển Sâu" : "Bioluminescent Manta",
+        subtitle: isVi ? "Phản hồi sinh học 120 kHz" : "Deep Pelagic Bio Contact",
+        badge: "BIO",
+        widthPx: 204,
+        heightPx: 48,
+      },
     ];
 
     const pins = this.callouts.projectVisiblePins(
@@ -2096,6 +2182,8 @@ export class AbyssalOceanSceneController {
       this.beaconHitMesh,
       this.gliderHitMesh,
       this.vesselHitMesh,
+      this.livingWorld.bathysphereHitMesh,
+      this.livingWorld.mantaHitMesh,
     ];
     if (this.ventHitMesh) targets.push(this.ventHitMesh);
     return targets;
@@ -2220,6 +2308,7 @@ export class AbyssalOceanSceneController {
     this.reducedMotionQuery?.removeEventListener?.("change", this.handleReducedMotion);
     this.controls.removeEventListener("start", this.handleControlsStart);
     this.controls.dispose();
+    this.livingWorld.dispose();
     this.bathymetryDataTex.dispose();
     this.pmrem.dispose();
     this.runtime.dispose();

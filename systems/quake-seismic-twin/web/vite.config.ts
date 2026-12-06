@@ -24,6 +24,7 @@ export default defineConfig({
           }
           if (
             n.includes('/src/graphics/') ||
+            n.includes('/src/engine/seismicActivityDirector') ||
             n.includes('/src/engine/seismicBasin3dEngine') ||
             n.includes('/src/engine/seismicGeometryBuilders') ||
             n.includes('/src/engine/seismicUrbanContext') ||

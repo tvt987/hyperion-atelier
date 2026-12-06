@@ -11,6 +11,7 @@ import {
   buildAlpineRiverGeometry,
   buildBlurredRotorDiscGeometry,
   buildForwardRadarOutpostGroup,
+  buildLivingSwarmActorsRig,
   buildMobileEwJammerTruckGroup,
   buildMultiTierConiferGeometry,
   buildNavStrobeHaloGeometry,
@@ -38,6 +39,13 @@ import {
   type AlpineAtmospherePreset,
   type CalloutAnchor,
 } from '../graphics';
+import {
+  CBF_HAZARD_CENTER,
+  CBF_HAZARD_RADIUS_M,
+  SWARM_ACTIVITY_PHASES,
+  SwarmActivityDirector,
+  type SwarmActivityPhaseId,
+} from '../engines/swarmActivityDirector';
 import {
   adjustSlotAroundJamming,
   computeOrcaVelocity3d,
@@ -225,14 +233,36 @@ export default function TacticalAirspaceScene({
   const calloutSubRef = useRef<HTMLDivElement | null>(null);
   const calloutBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [activityPhase, setActivityPhase] = useState<SwarmActivityPhaseId>('swarm_launch');
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const directorRef = useRef<SwarmActivityDirector | null>(null);
 
   const callbacksRef = useRef({
     onRepositionJammer,
     onToggleDroneByzantine,
+    onActivityPhaseSync: (phase: SwarmActivityPhaseId) => setActivityPhase(phase),
+    onAutoCycleSync: (enabled: boolean) => setAutoCycle(enabled),
   });
   callbacksRef.current = {
     onRepositionJammer,
     onToggleDroneByzantine,
+    onActivityPhaseSync: (phase: SwarmActivityPhaseId) => setActivityPhase(phase),
+    onAutoCycleSync: (enabled: boolean) => setAutoCycle(enabled),
+  };
+
+  const handleSelectActivityPhase = (phase: SwarmActivityPhaseId) => {
+    setActivityPhase(phase);
+    setAutoCycle(false);
+    directorRef.current?.setPhase(phase, true);
+    syncSceneRef.current?.();
+  };
+
+  const handleToggleAutoCycle = () => {
+    setAutoCycle((prev) => {
+      const next = !prev;
+      directorRef.current?.setAutoCycle(next);
+      return next;
+    });
   };
 
   const liveConfigRef = useRef({
@@ -710,6 +740,25 @@ export default function TacticalAirspaceScene({
     const truckBuilt = buildMobileEwJammerTruckGroup(propMats);
     scene.add(truckBuilt.group);
 
+    // Wave 18 Living World Ensemble: Mobile GCS Launch Pad, Sculpted Commander,
+    // Illuminated Boids/CBF Radar Console, 3 Hero SAR Drones, CBF Intrusion Ring & RTB Crown
+    const livingActors = buildLivingSwarmActorsRig(reg, propMats);
+    scene.add(livingActors.rootGroup);
+    const activityDirector = new SwarmActivityDirector('swarm_launch', true, {
+      padDeckY: livingActors.gcsDeckWorldY,
+      sarTargetGroundY: livingActors.sarTargetGroundY,
+    });
+    directorRef.current = activityDirector;
+
+    // Frame CANYON_HERO overlook cleanly past foreground Mobile GCS Launch Pad into Alpine Canyon
+    const heroCamY = livingActors.gcsDeckWorldY + 7.2;
+    camera.position.set(84, heroCamY, 92);
+    controls.target.set(2, 27, 4);
+    controls.update();
+
+    // Initial Living World draw so radar CanvasTexture and hero actors are live on frame 0
+    livingActors.update(activityDirector.getCurrentFrame(), 0, 1.0);
+
     // Shader #4: VolumetricFieldGLSL:fresnel-barrier (Fresnel Hex RF Jamming Dome)
     const jamDomeGeo = reg.track(new THREE.SphereGeometry(1.0, 32, 22));
     const jamDomeMat = reg.track(
@@ -998,6 +1047,19 @@ export default function TacticalAirspaceScene({
           widthPx: 215,
           heightPx: 50,
         },
+        {
+          id: 'gcs-commander',
+          worldPos: [
+            livingActors.gcsWorldAnchor[0],
+            livingActors.gcsWorldAnchor[1] + 2.2,
+            livingActors.gcsWorldAnchor[2],
+          ],
+          title: 'GCS-01 // SWARM COMMANDER',
+          subtitle: `MOBILE LAUNCH PAD · PHASE: ${activityDirector.getPhase().replace(/_/g, ' ').toUpperCase()}`,
+          badge: 'LIVE OPS',
+          widthPx: 230,
+          heightPx: 50,
+        },
       ];
       const focusIdx = cfg.selectedDroneIdx ?? leaderIndex;
       const focusDrone = cfg.drones[focusIdx];
@@ -1059,6 +1121,8 @@ export default function TacticalAirspaceScene({
       const uavHits = scratchRaycaster.intersectObject(uavBodyInstanced, false);
       if (uavHits.length > 0 && uavHits[0].instanceId !== undefined) {
         nextHovered = `uav-${uavHits[0].instanceId}`;
+      } else if (scratchRaycaster.intersectObject(livingActors.gcsPadGroup, true).length > 0) {
+        nextHovered = 'gcs-commander';
       } else if (scratchRaycaster.intersectObject(truckBuilt.group, true).length > 0) {
         nextHovered = 'ew-truck';
       } else if (scratchRaycaster.intersectObject(outpostBuilt.group, true).length > 0) {
@@ -1081,6 +1145,16 @@ export default function TacticalAirspaceScene({
       const uavHits = scratchRaycaster.intersectObject(uavBodyInstanced, false);
       if (uavHits.length > 0 && uavHits[0].instanceId !== undefined) {
         callbacksRef.current.onToggleDroneByzantine(uavHits[0].instanceId);
+        return;
+      }
+
+      // 1b. Click Mobile GCS Pad / Commander -> Cycle Living World Choreography Phase
+      if (scratchRaycaster.intersectObject(livingActors.gcsPadGroup, true).length > 0) {
+        const nextPhase = activityDirector.nextPhase();
+        activityDirector.setAutoCycle(false);
+        callbacksRef.current.onAutoCycleSync(false);
+        callbacksRef.current.onActivityPhaseSync(nextPhase);
+        syncStateToScene();
         return;
       }
 
@@ -1139,6 +1213,15 @@ export default function TacticalAirspaceScene({
       outpostBuilt.radarDish.rotation.y = elapsedSec * 1.15 * motionScale;
       truckBuilt.antennaHead.rotation.y = Math.sin(elapsedSec * 0.72) * 0.65;
 
+      // Step Wave 18 Living World Activity Director & update sculpted Commander + 3 Hero SAR Drones
+      const prevActPhase = activityDirector.getPhase();
+      const actDt = cfg.liveMotion ? dt * motionScale : 0;
+      const actFrame = activityDirector.step(actDt);
+      livingActors.update(actFrame, actDt, motionScale);
+      if (actFrame.phase !== prevActPhase) {
+        callbacksRef.current.onActivityPhaseSync(actFrame.phase);
+      }
+
       // Update Fresnel Hex RF Jamming Dome anchored over the 8x8 Truck phased-array emitter
       jamDomeMesh.visible = cfg.jamming.enabled;
       if (cfg.jamming.enabled) {
@@ -1194,6 +1277,23 @@ export default function TacticalAirspaceScene({
               vpx += ux * (11.5 * urg + 3.5) - uz * (5.2 * urg + 1.5);
               vpy += uy * (11.5 * urg + 3.5) + 2.4 * urg;
               vpz += uz * (11.5 * urg + 3.5) + ux * (5.2 * urg + 1.5);
+            }
+          }
+
+          if (actFrame.cbfHazard.intensity > 0.1) {
+            const hx = pi[0] - CBF_HAZARD_CENTER[0];
+            const hy = pi[1] - CBF_HAZARD_CENTER[1];
+            const hz = pi[2] - CBF_HAZARD_CENTER[2];
+            const dH = Math.sqrt(hx * hx + hy * hy + hz * hz);
+            const cbfGuardR = CBF_HAZARD_RADIUS_M + 6.5;
+            if (dH < cbfGuardR && dH > 0.01) {
+              const ux = hx / dH;
+              const uy = hy / dH;
+              const uz = hz / dH;
+              const urg = (cbfGuardR - dH) / cbfGuardR;
+              vpx += ux * (12.0 * urg + 4.0) - uz * (5.5 * urg + 1.8);
+              vpy += uy * (12.0 * urg + 4.0) + 2.2 * urg;
+              vpz += uz * (12.0 * urg + 4.0) + ux * (5.5 * urg + 1.8);
             }
           }
 
@@ -1398,7 +1498,19 @@ export default function TacticalAirspaceScene({
         }
       }
 
-      // Ground elevation drop-lines + velocity ORCA vectors for crisp spatial legibility
+      // Ground elevation drop-lines + GCS telemetry links to the 3 Hero SAR Drones
+      const gcsAntX = livingActors.gcsPadGroup.position.x + 4.1;
+      const gcsAntY = livingActors.gcsPadGroup.position.y + 5.55;
+      const gcsAntZ = livingActors.gcsPadGroup.position.z - 3.4;
+      for (let h = 0; h < 3 && segIdx < MAX_LINE_SEGMENTS; h++) {
+        const hp = actFrame.heroDrones[h].position;
+        if (actFrame.phase === 'cbf_evade') {
+          writeSegment(gcsAntX, gcsAntY, gcsAntZ, hp[0], hp[1], hp[2], 0.98, 0.75, 0.14);
+        } else {
+          writeSegment(gcsAntX, gcsAntY, gcsAntZ, hp[0], hp[1], hp[2], 0.2, 0.85, 0.62);
+        }
+      }
+
       for (let i = 0; i < activeDroneCount && segIdx < MAX_LINE_SEGMENTS; i++) {
         const p = livePos[i];
         const gy = Math.max(CANYON_WATER_Y, sampleAlpineCanyonHeight(p[0], p[2]));
@@ -1430,9 +1542,9 @@ export default function TacticalAirspaceScene({
           scratchDesiredPos.set(jamC[0] + 34, truckY + 26, jamC[2] + 38);
           scratchDesiredTarget.set(jamC[0], truckY + 12, jamC[2]);
         } else {
-          // CANYON_HERO: sculpted alpine gorge arrival framing UAV fleet + 8x8 EW Truck + Outpost
-          scratchDesiredPos.set(92, 68, 108);
-          scratchDesiredTarget.set(4, 28, -2);
+          // CANYON_HERO: foreground Mobile GCS Overlook + Sculpted Commander + Alpine Canyon Swarm
+          scratchDesiredPos.set(84, heroCamY, 92);
+          scratchDesiredTarget.set(2, 27, 4);
         }
 
         const alpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
@@ -1494,6 +1606,7 @@ export default function TacticalAirspaceScene({
     return () => {
       syncSceneRef.current = null;
       zoomCameraRef.current = null;
+      directorRef.current = null;
       reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
       controls.removeEventListener('start', handleControlsStart);
       controls.removeEventListener('end', handleControlsEnd);
@@ -1623,36 +1736,88 @@ export default function TacticalAirspaceScene({
         </div>
       </div>
 
-      {/* Bottom HUD Bar: Color Legend + Interactive Click Hint + Live Ref Counter */}
+      {/* Bottom HUD Bar: Wave 18 4-Phase Living World Choreography Bar + Color Legend */}
       <div className="viewport-hud-bottom">
-        <div className="hud-legend">
-          <span className="legend-item">
-            <span className="dot lime" />
-            {t.scene.legendHealthy}
+        <div
+          className="activity-director-bar"
+          role="group"
+          aria-label={t.activityDirector.barLabel}
+          data-testid="swarm-activity-director-bar"
+        >
+          <span className="activity-bar-tag">
+            <span
+              className={`activity-pulse-dot ${
+                activityPhase === 'cbf_evade'
+                  ? 'alert'
+                  : activityPhase === 'lidar_sar_sweep'
+                    ? 'cyan'
+                    : ''
+              }`}
+              aria-hidden="true"
+            />
+            {t.activityDirector.barLabel}
           </span>
-          <span className="legend-item">
-            <span className="dot cyan" />
-            {t.scene.legendUwbFallback}
-          </span>
-          <span className="legend-item">
-            <span className="dot amber" />
-            {t.scene.legendLeader}
-          </span>
-          <span className="legend-item">
-            <span className="dot red" />
-            {t.scene.legendQuarantined}
-          </span>
-          <span className="legend-item">
-            <span className="dot red-ring" />
-            {t.scene.legendJammer}
-          </span>
+          {SWARM_ACTIVITY_PHASES.map((phaseMeta) => {
+            const isActive = activityPhase === phaseMeta.id;
+            const activeClass = isActive
+              ? phaseMeta.id === 'cbf_evade'
+                ? 'active-alert'
+                : phaseMeta.id === 'lidar_sar_sweep'
+                  ? 'active-cyan'
+                  : 'active'
+              : '';
+            return (
+              <button
+                key={phaseMeta.id}
+                type="button"
+                className={`activity-phase-btn ${activeClass}`}
+                aria-pressed={isActive}
+                onClick={() => handleSelectActivityPhase(phaseMeta.id)}
+              >
+                {t.activityDirector.phases[phaseMeta.id]}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`activity-auto-btn ${autoCycle ? 'active' : ''}`}
+            aria-pressed={autoCycle}
+            onClick={handleToggleAutoCycle}
+          >
+            {autoCycle ? t.activityDirector.autoOn : t.activityDirector.autoOff}
+          </button>
         </div>
 
-        <div className="hud-right-hint">
-          <span ref={liveReadoutRef} className="hud-live-counter">
-            {drones.length} UAV · LIVE ORCA
-          </span>
-          <span className="hud-click-hint">{t.scene.clickHint}</span>
+        <div className="hud-bottom-meta-row">
+          <div className="hud-legend">
+            <span className="legend-item">
+              <span className="dot lime" />
+              {t.scene.legendHealthy}
+            </span>
+            <span className="legend-item">
+              <span className="dot cyan" />
+              {t.scene.legendUwbFallback}
+            </span>
+            <span className="legend-item">
+              <span className="dot amber" />
+              {t.scene.legendLeader}
+            </span>
+            <span className="legend-item">
+              <span className="dot red" />
+              {t.scene.legendQuarantined}
+            </span>
+            <span className="legend-item">
+              <span className="dot red-ring" />
+              {t.scene.legendJammer}
+            </span>
+          </div>
+
+          <div className="hud-right-hint">
+            <span ref={liveReadoutRef} className="hud-live-counter">
+              {drones.length} UAV · LIVE ORCA
+            </span>
+            <span className="hud-click-hint">{t.scene.clickHint}</span>
+          </div>
         </div>
       </div>
     </div>

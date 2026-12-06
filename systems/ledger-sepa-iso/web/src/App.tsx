@@ -18,9 +18,11 @@ import type {
   TabKey,
 } from './engine/types';
 import { TRANSLATIONS } from './i18n/translations';
+import type { ClearingActivityPhase } from './engines/clearingActivityDirector';
 
-// Single deferred workbench-deep chunk (0 B fetched at T=0; loaded strictly on demand)
+// Deferred lazy chunks (0 B fetched at T=0; loaded strictly on demand)
 const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const TAB_ORDER: readonly TabKey[] = ['netting', 'pipeline', 'hub3d', 'isoXml'];
 const NORTH_BANKS = EURO_CORRIDOR_BANKS.filter((b) => b.wing === 'NORTH');
@@ -29,12 +31,15 @@ const SOUTH_BANKS = EURO_CORRIDOR_BANKS.filter((b) => b.wing === 'SOUTH');
 export default function App() {
   const [lang, setLang] = useState<Lang>('en');
   const [stageMode, setStageMode] = useState<ClearingStageMode>('GROSS_CLEARING');
+  const [activityPhase, setActivityPhase] = useState<ClearingActivityPhase>('PACS008_INGEST');
+  const [autoCycle, setAutoCycle] = useState(true);
   const [lightingMode, setLightingMode] = useState<StageLightingMode>('DAYLIGHT');
   const [cutawayActive, setCutawayActive] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('PROMENADE');
   const [isPlaying, setIsPlaying] = useState(true);
   const [resetCameraToken, setResetCameraToken] = useState(0);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
 
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('netting');
@@ -142,16 +147,43 @@ export default function App() {
     setExecNonce((n) => n + 1);
   }, []);
 
+  const handleSelectActivityPhase = useCallback((phase: ClearingActivityPhase) => {
+    setActivityPhase(phase);
+    setAutoCycle(false);
+    setCutawayActive(false);
+    if (phase === 'LIQUIDITY_NET') {
+      setStageMode('MULTILATERAL_NETTING');
+      setScenario('normal');
+      setCameraPreset('NETTING_CONDUIT');
+    } else if (phase === 'AML_SCREEN') {
+      setStageMode('AML_QUARANTINE');
+      setScenario('layering_ring');
+      setCameraPreset('AML_CAGE');
+    } else if (phase === 'TIPS_FINALITY') {
+      setStageMode('GROSS_CLEARING');
+      setScenario('normal');
+      setCameraPreset('PROMENADE');
+    } else {
+      setStageMode('GROSS_CLEARING');
+      setScenario('normal');
+      setCameraPreset('PROMENADE');
+    }
+  }, []);
+
   const handleSelectStageMode = useCallback((mode: ClearingStageMode) => {
     setStageMode(mode);
+    setAutoCycle(false);
     if (mode === 'MULTILATERAL_NETTING') {
       setCutawayActive(false);
+      setActivityPhase('LIQUIDITY_NET');
       setCameraPreset('NETTING_CONDUIT');
     } else if (mode === 'AML_QUARANTINE') {
       setCutawayActive(false);
+      setActivityPhase('AML_SCREEN');
       setScenario('layering_ring');
       setCameraPreset('AML_CAGE');
     } else {
+      setActivityPhase('PACS008_INGEST');
       setScenario('normal');
       setCameraPreset('PROMENADE');
     }
@@ -159,6 +191,8 @@ export default function App() {
 
   const triggerDispatchNormal = () => {
     setStageMode('GROSS_CLEARING');
+    setActivityPhase('PACS008_INGEST');
+    setAutoCycle(false);
     setScenario('normal');
     setCutawayActive(false);
     setCameraPreset('PROMENADE');
@@ -177,12 +211,16 @@ export default function App() {
   const triggerMultilateralNetting = () => {
     setBatchKey('frankfurt_peak');
     setStageMode('MULTILATERAL_NETTING');
+    setActivityPhase('LIQUIDITY_NET');
+    setAutoCycle(false);
     setCutawayActive(false);
     setCameraPreset('NETTING_CONDUIT');
   };
 
   const triggerOverLimitAm02 = () => {
     setStageMode('GROSS_CLEARING');
+    setActivityPhase('PACS008_INGEST');
+    setAutoCycle(false);
     setCutawayActive(false);
     setCameraPreset('PROMENADE');
     setPaymentForm((prev) => ({
@@ -199,6 +237,8 @@ export default function App() {
 
   const triggerTimeoutTm01 = () => {
     setStageMode('GROSS_CLEARING');
+    setActivityPhase('PACS008_INGEST');
+    setAutoCycle(false);
     setCutawayActive(false);
     setCameraPreset('PROMENADE');
     setPaymentForm((prev) => ({
@@ -217,6 +257,8 @@ export default function App() {
     setAutoQuarantine(true);
     setScenario('layering_ring');
     setStageMode('AML_QUARANTINE');
+    setActivityPhase('AML_SCREEN');
+    setAutoCycle(false);
     setCutawayActive(false);
     setCameraPreset('AML_CAGE');
   };
@@ -239,6 +281,10 @@ export default function App() {
 
       if (e.key === 'Escape') {
         setShowShortcuts(false);
+        setDocsOpen(false);
+        return;
+      }
+      if (docsOpen) {
         return;
       }
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
@@ -268,7 +314,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleResetCamera]);
+  }, [handleResetCamera, docsOpen]);
 
   const isSettled = clearResult.pacs002Status === 'ACSC';
 
@@ -296,6 +342,28 @@ export default function App() {
               <span className="status-dot" />
               {t.badgeLive}
             </span>
+            <button
+              type="button"
+              data-testid="project-docs-launcher"
+              className={`docs-launcher-btn ${docsOpen ? 'active' : ''}`}
+              onClick={() => {
+                setShowShortcuts(false);
+                setDocsOpen(true);
+              }}
+              aria-haspopup="dialog"
+              aria-expanded={docsOpen}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <path d="M8 8h8M8 12h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <span>{t.docsLauncherLabel}</span>
+            </button>
             <button
               type="button"
               className={`shortcut-trigger ${showShortcuts ? 'active' : ''}`}
@@ -333,6 +401,11 @@ export default function App() {
           <ClearingHub3D
             stageMode={stageMode}
             onSelectStageMode={handleSelectStageMode}
+            activityPhase={activityPhase}
+            onSelectActivityPhase={handleSelectActivityPhase}
+            onAutoAdvancePhase={setActivityPhase}
+            autoCycle={autoCycle}
+            onToggleAutoCycle={() => setAutoCycle((v) => !v)}
             lightingMode={lightingMode}
             onToggleLighting={() =>
               setLightingMode((prev) => (prev === 'DAYLIGHT' ? 'NIGHT_AUDIT' : 'DAYLIGHT'))
@@ -581,6 +654,12 @@ export default function App() {
           <div className="shortcut-foot">{t.shortcuts.closeHint}</div>
         </aside>
       )}
+
+      <Suspense fallback={null}>
+        {docsOpen && (
+          <ProjectDocsDrawer open={docsOpen} onClose={() => setDocsOpen(false)} lang={lang} />
+        )}
+      </Suspense>
     </div>
   );
 }

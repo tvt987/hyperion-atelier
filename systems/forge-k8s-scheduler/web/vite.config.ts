@@ -21,6 +21,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -44,7 +45,8 @@ export default defineConfig({
           if (
             norm.includes("/src/graphics/") ||
             norm.includes("/src/components/ClusterScene3D") ||
-            norm.includes("/src/engine/")
+            norm.includes("/src/engine/") ||
+            norm.includes("/src/engines/")
           ) {
             return "k8s-stage";
           }

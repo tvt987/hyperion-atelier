@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import CorticalViewport3D from "./components/CorticalViewport3D";
 import type { WorkbenchModuleId } from "./components/WorkbenchDeep";
 import {
@@ -18,6 +18,8 @@ import { TRANSLATIONS, type Lang } from "./i18n/translations";
 
 // Single consolidated lazy chunk for ALL below-the-fold labs (Rule 5: <= 5 T=0 chunks)
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
+// On-demand lazy Engineering Dossier & Markdown reader (zero T=0 eager fetches)
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const BAND_COLORS: Record<keyof BandPowers, string> = {
   delta: "#0f172a",
@@ -38,6 +40,10 @@ export const App: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
+  const [docsMounted, setDocsMounted] = useState<boolean>(false);
+  const docsOpenRef = useRef<boolean>(false);
+  docsOpenRef.current = docsOpen;
 
   // Acquisition & DSP controls
   const [mentalState, setMentalState] = useState<MentalState>("left_hand");
@@ -66,11 +72,18 @@ export const App: React.FC = () => {
     const timer = window.setTimeout(() => {
       setWorkbenchReady(true);
     }, 180);
-    return () => window.clearTimeout(timer);
+    const docsWarmTimer = window.setTimeout(() => {
+      void import("./components/ProjectDocsDrawer");
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(docsWarmTimer);
+    };
   }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (docsOpenRef.current) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -266,6 +279,41 @@ export const App: React.FC = () => {
               <span className="pulse-dot" />
               {t.dspOnline}
             </span>
+            <button
+              type="button"
+              className={`docs-launcher-btn ${docsOpen ? "active" : ""}`}
+              data-testid="project-docs-launcher"
+              onMouseEnter={() => {
+                void import("./components/ProjectDocsDrawer");
+              }}
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: true } }),
+                );
+                setDocsMounted(true);
+                setDocsOpen(true);
+              }}
+              aria-haspopup="dialog"
+              aria-expanded={docsOpen}
+              title={t.docs.modalTitle}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M6 3.5h8.5L19 8v12.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1Z"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M14 3.5V8h5M8.5 12h7M8.5 15.5h7M8.5 19h4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>{t.docs.launcherLabel}</span>
+            </button>
             <button
               type="button"
               className={`shortcut-trigger-btn ${showShortcuts ? "active" : ""}`}
@@ -577,6 +625,17 @@ export const App: React.FC = () => {
           <span>{t.footer.standardsNote}</span>
         </div>
       </footer>
+
+      {docsMounted && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            isOpen={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            lang={lang}
+            t={t}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

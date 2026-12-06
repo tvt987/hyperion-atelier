@@ -15,6 +15,8 @@ import { TRANSLATIONS, type Locale } from "./i18n/translations";
 
 const CitadelStage3D = lazy(() => import("./components/CitadelStage3D"));
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
+const loadProjectDocsDrawer = () => import("./components/ProjectDocsDrawer");
+const ProjectDocsDrawer = lazy(loadProjectDocsDrawer);
 
 const EDGE_IDENTITIES = ENTERPRISE_NODES.filter((n) => n.ring === 0);
 
@@ -42,6 +44,7 @@ export default function App() {
   const [workbenchSection, setWorkbenchSection] = useState<WorkbenchSection>("rebac");
   const [workbenchMounted, setWorkbenchMounted] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
 
   const t = TRANSLATIONS[locale];
 
@@ -56,6 +59,11 @@ export default function App() {
       window.clearTimeout(timerId);
     };
   }, []);
+
+  // Immediately suspend background WebGL2 while docs reader is open (0% GPU burn, zero race)
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: docsOpen } }));
+  }, [docsOpen]);
 
   const simulation = useMemo(
     () =>
@@ -134,6 +142,13 @@ export default function App() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+      if (docsOpen) {
+        if (e.key === "Escape") {
+          setDocsOpen(false);
+        }
+        return;
+      }
+
       if (e.key === "1") setCameraPreset("graph");
       else if (e.key === "2") setCameraPreset("breach-ring");
       else if (e.key === "3") setCameraPreset("crown-vault");
@@ -158,7 +173,7 @@ export default function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleResetCamera]);
+  }, [docsOpen, handleResetCamera]);
 
   const selectedIsCompromised =
     breachActive &&
@@ -241,6 +256,36 @@ export default function App() {
             onClick={() => handleJumpToWorkbench("precedence")}
           >
             {t.scene.inspectInWorkbench}
+          </button>
+
+          <button
+            type="button"
+            className={`docs-launcher-btn ${docsOpen ? "active" : ""}`}
+            data-testid="project-docs-launcher"
+            onPointerEnter={() => void loadProjectDocsDrawer()}
+            onFocus={() => void loadProjectDocsDrawer()}
+            onClick={() => setDocsOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+          >
+            <svg viewBox="0 0 18 18" width="13" height="13" aria-hidden="true">
+              <path
+                d="M3.5 3.5h7.2L14.5 7.3v7.2a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M10.5 3.5v4h4M6 10.2h6M6 12.8h4.2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>{t.scene.docsLauncher}</span>
           </button>
 
           <div className="lang-switch" role="group" aria-label="Language switcher">
@@ -531,6 +576,12 @@ export default function App() {
             </ul>
           </div>
         </div>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer open={docsOpen} onClose={() => setDocsOpen(false)} locale={locale} />
+        </Suspense>
       )}
     </div>
   );

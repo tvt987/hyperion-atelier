@@ -23,6 +23,8 @@ const Robotics3DViewport = lazy(() => import('./components/Robotics3DViewport'))
 const KinematicTreePanel = lazy(() => import('./components/KinematicTreePanel'));
 const TrajectoryOscilloscopeDock = lazy(() => import('./components/TrajectoryOscilloscopeDock'));
 const RightCadInspector = lazy(() => import('./components/RightCadInspector'));
+const loadProjectDocsDrawer = () => import('./components/ProjectDocsDrawer');
+const ProjectDocsDrawer = lazy(loadProjectDocsDrawer);
 
 const INSPECTOR_ORDER: readonly InspectorSection[] = [
   'ikDiff',
@@ -55,6 +57,7 @@ export function App() {
   const [selectedJointIndex, setSelectedJointIndex] = useState<number | null>(null);
   const [activeWaypointId, setActiveWaypointId] = useState<WaypointId | null>('wp_inspect');
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
 
   // Zero-error API probe: ONLY auto-probes when explicit ?api=live query flag is set
   useEffect(() => {
@@ -66,6 +69,21 @@ export function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  const handleOpenDocs = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: true } }));
+    }
+    void loadProjectDocsDrawer();
+    setDocsOpen(true);
+  }, []);
+
+  const handleCloseDocs = useCallback(() => {
+    setDocsOpen(false);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: false } }));
+    }
   }, []);
 
   const handleResetCamera = useCallback(() => {
@@ -91,6 +109,10 @@ export function App() {
 
       if (e.key === 'Escape') {
         setShowShortcuts(false);
+        if (docsOpen) handleCloseDocs();
+        return;
+      }
+      if (docsOpen) {
         return;
       }
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
@@ -131,7 +153,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleResetCamera]);
+  }, [handleResetCamera, docsOpen, handleCloseDocs]);
 
   const t = TRANSLATIONS[locale];
 
@@ -379,6 +401,38 @@ export function App() {
 
           <button
             type="button"
+            className={`cad-docs-launcher-btn ${docsOpen ? 'active' : ''}`}
+            onPointerEnter={() => {
+              void loadProjectDocsDrawer();
+            }}
+            onFocus={() => {
+              void loadProjectDocsDrawer();
+            }}
+            onClick={handleOpenDocs}
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+            title={t.docsLauncher}
+            data-testid="project-docs-launcher"
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 2h6l3 3v9a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M9.5 2v3h3M5.5 8.5h5M5.5 11.2h3.5"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{t.docsLauncher}</span>
+          </button>
+
+          <button
+            type="button"
             className={`cad-shortcut-btn ${showShortcuts ? 'active' : ''}`}
             onClick={() => setShowShortcuts((v) => !v)}
             aria-expanded={showShortcuts}
@@ -541,6 +595,16 @@ export function App() {
             </ul>
           </div>
         </div>
+      )}
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            onClose={handleCloseDocs}
+            lightingMode={lightingMode}
+            locale={locale}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -77,3 +77,10 @@ export {
   type ProjectedCalloutPin,
   type CalloutFilterState,
 } from './spatialToolsOverlay';
+
+export {
+  ACTIVE_BALISE_XS,
+  DISPATCH_PLATFORM_POS,
+  LivingRailActorsRig,
+  type LivingActorsUpdateInput,
+} from './livingRailActors';

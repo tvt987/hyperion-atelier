@@ -5,6 +5,7 @@ export interface Dictionary {
   brandSubtitle: string;
   badgeScheme: string;
   badgeLive: string;
+  docsLauncherLabel: string;
   tabs: {
     hub3d: string;
     pipeline: string;
@@ -86,6 +87,19 @@ export interface Dictionary {
     camNetting: string;
     camAmlCage: string;
     scrollHint: string;
+  };
+  director: {
+    barLabel: string;
+    phase1: string;
+    phase2: string;
+    phase3: string;
+    phase4: string;
+    autoOn: string;
+    autoOff: string;
+    caption1: string;
+    caption2: string;
+    caption3: string;
+    caption4: string;
   };
   console: {
     title: string;
@@ -204,6 +218,7 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
     brandSubtitle: 'Frankfurt Eurosystem SCT Inst (<10s) Clearing, 3D AML Screening & TARGET2/TIPS Liquidity Netting',
     badgeScheme: 'EPC SCT INST 2025 / ISO 20022',
     badgeLive: 'TIPS RTGS ENGINE READY',
+    docsLauncherLabel: 'Docs & Tech',
     tabs: {
       hub3d: '01 3D Clearing & AML Graph',
       pipeline: '02 SCT Inst <10s Pipeline',
@@ -285,6 +300,19 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       camNetting: 'Netting Spine',
       camAmlCage: 'AML Cage',
       scrollHint: 'Drag: Orbit | Ctrl+Scroll: Zoom'
+    },
+    director: {
+      barLabel: 'Living Clearing Choreography',
+      phase1: '01 pacs.008 Ingest',
+      phase2: '02 Liquidity Net',
+      phase3: '03 AML Screen',
+      phase4: '04 TIPS Finality',
+      autoOn: 'Auto: ON',
+      autoOff: 'Auto: OFF',
+      caption1: 'ECB Officer approving ISO 20022 pacs.008 Euro Liquidity Shuttles',
+      caption2: 'Multilateral RTGS spine netting -76.3% intraday Euro liquidity',
+      caption3: 'Sanctions Hold RR04 intercepting flagged transfer | clean bypass <1.4s',
+      caption4: 'Emerald Instant Finality Seal Crown locking irrevocable TIPS ACSC'
     },
     console: {
       title: 'SEPA Instant Corridor Desk',
@@ -401,6 +429,7 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
     brandSubtitle: 'Thanh toán tức thời SEPA Inst (<10s), Sàng lọc Đồ thị AML 3D & Bù trừ Thanh khoản Đa phương TARGET2/TIPS',
     badgeScheme: 'CHUẨN EPC SCT INST 2025 / ISO 20022',
     badgeLive: 'LÕI TIPS RTGS SẴN SÀNG',
+    docsLauncherLabel: 'Tài Liệu Dự Án',
     tabs: {
       hub3d: '01 Đồ thị Bù trừ & AML 3D',
       pipeline: '02 Luồng SCT Inst <10s',
@@ -482,6 +511,19 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       camNetting: 'Trục Bù trừ',
       camAmlCage: 'Buồng AML',
       scrollHint: 'Kéo: Xoay | Ctrl+Cuộn: Thu phóng'
+    },
+    director: {
+      barLabel: 'Kịch bản Vận hành Trực tiếp',
+      phase1: '01 Tiếp Nhận Lệnh ISO 20022',
+      phase2: '02 Bù Trừ Thanh Khoản RTGS',
+      phase3: '03 Quét Sàng Lọc Tuân Thủ',
+      phase4: '04 Chốt Thanh Toán Tức Thì',
+      autoOn: 'Tự động: BẬT',
+      autoOff: 'Tự động: TẮT',
+      caption1: 'Chuyên viên ECB duyệt lô lệnh pacs.008 trên bàn TARGET2',
+      caption2: 'Trục bù trừ đa phương RTGS tiết giảm 76.3% vốn thanh khoản Euro',
+      caption3: 'Cổng Khiên AML giữ lệnh nghi vấn RR04 | luồng sạch thông suốt <1.4s',
+      caption4: 'Vương miện Ngọc lục bảo chốt quyết toán tức thì TIPS ACSC'
     },
     console: {
       title: 'Bàn Điều phối SEPA Tức thời',

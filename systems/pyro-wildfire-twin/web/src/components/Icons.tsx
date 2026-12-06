@@ -92,3 +92,10 @@ export const PrinterIcon: FC<IconProps> = ({ className = "icon-xs" }) => (
     <rect x="6" y="14" width="12" height="8" />
   </svg>
 );
+
+export const BookOpenIcon: FC<IconProps> = ({ className = "icon-xs" }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+  </svg>
+);

@@ -51,6 +51,7 @@ export interface TranslationPack {
     selectedNodeTitle: string;
     simulateFromNode: string;
     inspectInWorkbench: string;
+    docsLauncher: string;
     legendEdge: string;
     legendGateway: string;
     legendService: string;
@@ -61,6 +62,13 @@ export interface TranslationPack {
     noBlockedFlatVpn: string;
     webglFallbackTitle: string;
     webglFallbackSub: string;
+    directorLabel: string;
+    phaseSvidIssue: string;
+    phaseMtlsVerify: string;
+    phaseRogueTrap: string;
+    phaseCitadelLock: string;
+    autoCycleOn: string;
+    autoCycleOff: string;
   };
   rebac: {
     title: string;
@@ -205,6 +213,7 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       selectedNodeTitle: "Selected Monolith",
       simulateFromNode: "Breach From Node",
       inspectInWorkbench: "Policy Workbench",
+      docsLauncher: "Docs & Tech",
       legendEdge: "Edge ID",
       legendGateway: "PEP Gateway",
       legendService: "SPIFFE Mesh",
@@ -216,6 +225,13 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
         "Flat VPN active: 0 internal blocks. Lateral movement reaches all 22 assets and 11 crown vaults.",
       webglFallbackTitle: "Swiss Citadel Topology (SVG Fallback)",
       webglFallbackSub: "Hardware WebGL unavailable; rendering deterministic concentric vault.",
+      directorLabel: "LIVE CHOREOGRAPHY",
+      phaseSvidIssue: "01 SVID Issue",
+      phaseMtlsVerify: "02 mTLS Verify",
+      phaseRogueTrap: "03 Rogue Trap",
+      phaseCitadelLock: "04 Citadel Lock",
+      autoCycleOn: "Auto-Cycle: ON",
+      autoCycleOff: "Auto-Cycle: OFF",
     },
     rebac: {
       title: "Google Zanzibar / OpenFGA ReBAC Evaluator",
@@ -363,6 +379,7 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       selectedNodeTitle: "Khối đang chọn",
       simulateFromNode: "Tấn công từ nút",
       inspectInWorkbench: "Bàn kiểm định",
+      docsLauncher: "Tài Liệu",
       legendEdge: "Biên",
       legendGateway: "Cổng PEP",
       legendService: "Dịch vụ",
@@ -374,6 +391,13 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
         "VPN Phẳng đang bật: 0 điểm chặn. Tấn công ngang xâm nhập đủ 22 tài sản và 11 kho lõi.",
       webglFallbackTitle: "Sơ đồ Pháo đài (Dự phòng SVG)",
       webglFallbackSub: "WebGL không khả dụng; hiển thị sơ đồ đồng tâm xác định.",
+      directorLabel: "KỊCH BẢN TRỰC TIẾP",
+      phaseSvidIssue: "01 Cấp Chứng Chỉ SPIFFE",
+      phaseMtlsVerify: "02 Xác Thực mTLS 2 Chiều",
+      phaseRogueTrap: "03 Cách Ly Xâm Nhập Lạ",
+      phaseCitadelLock: "04 Khóa Chuẩn Zero-Trust",
+      autoCycleOn: "Tự Động: BẬT",
+      autoCycleOff: "Tự Động: TẮT",
     },
     rebac: {
       title: "Bộ đánh giá Google Zanzibar / OpenFGA ReBAC",

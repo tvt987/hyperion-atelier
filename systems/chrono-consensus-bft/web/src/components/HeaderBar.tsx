@@ -8,6 +8,8 @@ interface HeaderBarProps {
   invariant: ProtocolInvariant;
   showShortcuts: boolean;
   onToggleShortcuts: () => void;
+  docsOpen: boolean;
+  onToggleDocs: () => void;
 }
 
 export function HeaderBar({
@@ -16,7 +18,9 @@ export function HeaderBar({
   onLangChange,
   invariant,
   showShortcuts,
-  onToggleShortcuts
+  onToggleShortcuts,
+  docsOpen,
+  onToggleDocs
 }: HeaderBarProps) {
   return (
     <header className="top-header">
@@ -69,6 +73,28 @@ export function HeaderBar({
               VI
             </button>
           </div>
+
+          <button
+            type="button"
+            className={`docs-launcher-btn mono ${docsOpen ? 'active' : ''}`}
+            onClick={onToggleDocs}
+            aria-label={t.docsLauncherTitle}
+            aria-expanded={docsOpen}
+            title={t.docsLauncherTitle}
+            data-testid="project-docs-launcher"
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path
+                d="M3 2.5h6.5L13 6v7.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path d="M9.5 2.5V6H13" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+              <path d="M4.8 8.6h6.4M4.8 11.2h4.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+            </svg>
+            <span>{t.docsLauncherLabel}</span>
+          </button>
 
           <button
             type="button"

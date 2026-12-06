@@ -18,6 +18,7 @@ import type {
 import { getTranslations } from './i18n/translations';
 
 const WorkbenchDeep = lazy(() => import('./components/WorkbenchDeep'));
+const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
 const GENESIS_WALL_MS = 1_764_800_000_000;
 
@@ -31,6 +32,7 @@ export function App() {
   const [activePhaseIndex, setActivePhaseIndex] = useState<number>(3);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
 
   const [mountDeepWorkbench, setMountDeepWorkbench] = useState<boolean>(false);
 
@@ -74,8 +76,20 @@ export function App() {
     const timer = window.setTimeout(() => {
       setMountDeepWorkbench(true);
     }, 220);
-    return () => window.clearTimeout(timer);
+    const prefetchDocsTimer = window.setTimeout(() => {
+      void import('./components/ProjectDocsDrawer');
+    }, 650);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(prefetchDocsTimer);
+    };
   }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: docsOpen } })
+    );
+  }, [docsOpen]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -90,6 +104,12 @@ export function App() {
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (docsOpen) {
+        if (event.key === 'Escape') {
+          setDocsOpen(false);
+        }
+        return;
+      }
 
       if (event.code === 'Space' || event.key === ' ') {
         event.preventDefault();
@@ -109,7 +129,7 @@ export function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [docsOpen]);
 
   const currentRound: RoundExecutionResult = useMemo(() => {
     if (activeMode === 'attack' && lastInjection && manualSlashedIds.length === 0) {
@@ -332,6 +352,11 @@ export function App() {
         invariant={currentRound.protocolInvariant}
         showShortcuts={showShortcuts}
         onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
+        docsOpen={docsOpen}
+        onToggleDocs={() => {
+          setShowShortcuts(false);
+          setDocsOpen((prev) => !prev);
+        }}
       />
 
       <main className="main-container">
@@ -454,6 +479,17 @@ export function App() {
             <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcutToggleLegend}</span></div>
           </div>
         </aside>
+      )}
+
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            isOpen={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            lang={lang}
+            isDaylight={lightingMode === 'SWISS_DAYLIGHT'}
+          />
+        </Suspense>
       )}
 
       <footer className="footer-bar">

@@ -9,6 +9,7 @@ import {
 } from "../engine/superpodHall3dEngine";
 import type { ExtendedCollectiveAlgo } from "../engine/fabricEngine";
 import type { StepReplaySnapshot } from "../engine/clusterTopologyEngine";
+import type { SuperPodActivityPhase } from "../engine/superpodActivityDirector";
 import type { TranslationCatalog } from "../i18n/translations";
 
 export type { CameraPreset, HallLightingMode, PickedHardwareTarget };
@@ -30,6 +31,11 @@ interface SuperPodFabric3DProps {
   selectedRackIndex: number | null;
   selectedLinkId: string | null;
   replay: StepReplaySnapshot;
+  activityPhase: SuperPodActivityPhase;
+  autoCycleActivity: boolean;
+  onSelectActivityPhase: (phase: SuperPodActivityPhase) => void;
+  onToggleAutoCycle: () => void;
+  onActivityPhaseAutoAdvance: (phase: SuperPodActivityPhase) => void;
   onPickHardware: (target: PickedHardwareTarget) => void;
 }
 
@@ -50,6 +56,11 @@ export default function SuperPodFabric3D({
   selectedRackIndex,
   selectedLinkId,
   replay,
+  activityPhase,
+  autoCycleActivity,
+  onSelectActivityPhase,
+  onToggleAutoCycle,
+  onActivityPhaseAutoAdvance,
   onPickHardware,
 }: SuperPodFabric3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +68,8 @@ export default function SuperPodFabric3D({
   const controllerRef = useRef<SuperPodHallController | null>(null);
   const onPickRef = useRef(onPickHardware);
   onPickRef.current = onPickHardware;
+  const onPhaseAdvanceRef = useRef(onActivityPhaseAutoAdvance);
+  onPhaseAdvanceRef.current = onActivityPhaseAutoAdvance;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [pins, setPins] = useState<ProjectedCalloutPin[]>([]);
@@ -79,10 +92,13 @@ export default function SuperPodFabric3D({
           selectedRackIndex,
           selectedLinkId,
           replay,
+          activityPhase,
+          autoCycleActivity,
         },
         {
           onPick: (target) => onPickRef.current(target),
           onHoverChange: (_hoveredId, nextPins) => setPins(nextPins),
+          onActivityPhaseChange: (nextPhase) => onPhaseAdvanceRef.current(nextPhase),
           onFpsSample: (fps, avgMs, tierLabel) => {
             if (fpsRef.current) {
               fpsRef.current.textContent = tierLabel
@@ -118,6 +134,8 @@ export default function SuperPodFabric3D({
       selectedRackIndex,
       selectedLinkId,
       replay,
+      activityPhase,
+      autoCycleActivity,
     });
   }, [
     isPlaying,
@@ -129,6 +147,8 @@ export default function SuperPodFabric3D({
     selectedRackIndex,
     selectedLinkId,
     replay,
+    activityPhase,
+    autoCycleActivity,
   ]);
 
   // Smooth exponential camera preset transitions
@@ -137,6 +157,26 @@ export default function SuperPodFabric3D({
   }, [cameraPreset, resetSignal, selectedBladeId]);
 
   const activeFaultBlade = replay.blades.find((b) => b.fault !== "NONE" && !b.isDrained);
+
+  const livingStatusText =
+    activityPhase === "ring_allreduce"
+      ? t.livingWorld.status2
+      : activityPhase === "hot_spare_swap"
+        ? t.livingWorld.status3
+        : activityPhase === "goodput_lock"
+          ? t.livingWorld.status4
+          : t.livingWorld.status1;
+
+  const phaseItems: readonly {
+    id: SuperPodActivityPhase;
+    label: string;
+    tone: "copper" | "cyan" | "crimson" | "emerald";
+  }[] = [
+    { id: "tensor_train", label: t.livingWorld.phase1, tone: "copper" },
+    { id: "ring_allreduce", label: t.livingWorld.phase2, tone: "cyan" },
+    { id: "hot_spare_swap", label: t.livingWorld.phase3, tone: "crimson" },
+    { id: "goodput_lock", label: t.livingWorld.phase4, tone: "emerald" },
+  ];
 
   return (
     <section className="noc-stage-card" aria-label={t.viewport.sceneTitle}>
@@ -240,23 +280,21 @@ export default function SuperPodFabric3D({
           ))}
         </div>
 
-        {/* Single Clean Bottom Frosted Status & Legend Bar (Zero Overlap!) */}
+        {/* Single Clean Bottom Status & Legend Bar (Zero Overlap!) */}
         <div className="hud-bottombar-strip">
           <span
             className={`hud-status-pill ${
-              activeFaultBlade
+              activityPhase === "hot_spare_swap"
                 ? "pill-critical"
-                : autoFailoverEnabled && replay.activeFaultCount > 0
+                : activityPhase === "goodput_lock" || (autoFailoverEnabled && replay.activeFaultCount > 0)
                   ? "pill-emerald"
-                  : "pill-nominal"
+                  : activeFaultBlade
+                    ? "pill-critical"
+                    : "pill-nominal"
             }`}
           >
             <span className="status-dot" />
-            {activeFaultBlade
-              ? `${activeFaultBlade.id} ${activeFaultBlade.junctionTempC.toFixed(1)} C`
-              : autoFailoverEnabled && replay.activeFaultCount > 0
-                ? `DRAINED -> R3-B03`
-                : t.viewport.pickHint}
+            {livingStatusText}
           </span>
 
           <div className="hud-legend-row">
@@ -278,6 +316,49 @@ export default function SuperPodFabric3D({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* Wave 18 Compact 4-Phase Living World Choreography Bar + Auto-Cycle Toggle */}
+      <div
+        className="living-director-bar"
+        role="toolbar"
+        aria-label={t.livingWorld.barLabel}
+      >
+        <div className="living-director-tag">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" stroke="#10B981" strokeWidth="1.6" />
+            <circle cx="8" cy="8" r="2.6" fill="#F59E0B" />
+          </svg>
+          <span>{t.livingWorld.barLabel}</span>
+        </div>
+
+        <div className="living-director-phases" role="group" aria-label={t.livingWorld.barLabel}>
+          {phaseItems.map((item) => {
+            const isActive = activityPhase === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={isActive}
+                className={`living-phase-btn tone-${item.tone} ${isActive ? "is-active" : ""}`}
+                onClick={() => onSelectActivityPhase(item.id)}
+              >
+                <span className="living-phase-dot" aria-hidden="true" />
+                <span className="living-phase-label">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          aria-pressed={autoCycleActivity}
+          className={`living-auto-btn ${autoCycleActivity ? "is-on" : "is-off"}`}
+          onClick={onToggleAutoCycle}
+        >
+          <span className="status-dot" aria-hidden="true" />
+          <span>{autoCycleActivity ? t.livingWorld.autoCycleOn : t.livingWorld.autoCycleOff}</span>
+        </button>
       </div>
     </section>
   );

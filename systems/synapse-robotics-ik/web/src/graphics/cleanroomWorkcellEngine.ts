@@ -22,6 +22,8 @@ import {
   type Vec3,
   type WaypointId,
 } from '../engine/roboticsEngine';
+import type { RoboticsActivityState } from '../engines/roboticsActivityDirector';
+import { LivingRoboticsActors } from './livingRoboticsActors';
 
 export type CleanroomLightingMode = 'daylight' | 'nightshift';
 export type CameraPreset = 'cell' | 'wrist' | 'top' | 'iso';
@@ -91,8 +93,8 @@ export function getCameraPose(
     };
   }
   return {
-    pos: [1.34, 0.88, 1.24],
-    target: [0.30, 0.30, 0.0],
+    pos: [1.62, 0.94, 1.54],
+    target: [0.30, 0.30, -0.14],
   };
 }
 
@@ -463,6 +465,7 @@ export class CleanroomWorkcellScene {
   private lightingMode: CleanroomLightingMode = 'daylight';
   private lastJointPositionsRob: Vec3[] = Array.from({ length: 7 }, () => [0, 0, 0]);
   private lastObstacleCenterRob: Vec3 = [0.44, 0, 0.38];
+  private readonly livingActors: LivingRoboticsActors;
 
   public constructor(renderer: THREE.WebGLRenderer, shadowMapSize: number) {
     this.scene = new THREE.Scene();
@@ -489,10 +492,10 @@ export class CleanroomWorkcellScene {
     this.keyLight.shadow.mapSize.height = shadowMapSize;
     this.keyLight.shadow.camera.near = 0.4;
     this.keyLight.shadow.camera.far = 7.2;
-    this.keyLight.shadow.camera.left = -1.35;
-    this.keyLight.shadow.camera.right = 1.45;
-    this.keyLight.shadow.camera.top = 1.35;
-    this.keyLight.shadow.camera.bottom = -1.35;
+    this.keyLight.shadow.camera.left = -1.55;
+    this.keyLight.shadow.camera.right = 1.65;
+    this.keyLight.shadow.camera.top = 1.55;
+    this.keyLight.shadow.camera.bottom = -1.55;
     this.keyLight.shadow.bias = -0.0005;
     this.keyLight.shadow.normalBias = 0.015;
     this.scene.add(this.keyLight);
@@ -1404,6 +1407,12 @@ export class CleanroomWorkcellScene {
     });
     wpStems.instanceMatrix.needsUpdate = true;
     this.scene.add(wpStems);
+
+    // -----------------------------------------------------------------------
+    // 14. Wave 18 Living Robotics World Actors (Engineer, Conveyor, ISO Curtain, QC Crown)
+    // -----------------------------------------------------------------------
+    this.livingActors = new LivingRoboticsActors();
+    this.scene.add(this.livingActors.root);
   }
 
   private setBoxInstance(
@@ -1476,6 +1485,7 @@ export class CleanroomWorkcellScene {
     for (const mat of this.torqueHaloMats) {
       mat.uniforms.uNightMode.value = mode === 'nightshift' ? 1.0 : 0.0;
     }
+    this.livingActors.setLightingMode(mode);
   }
 
   public updateTargetAndWaypoints(targetPos: Vec3, activeWaypointId: WaypointId | null): void {
@@ -1838,7 +1848,17 @@ export class CleanroomWorkcellScene {
     return robToThree(this.lastObstacleCenterRob, out);
   }
 
+  public applyLivingActivity(
+    activity: RoboticsActivityState,
+    elapsedSec: number,
+    peakUtilPct: number
+  ): void {
+    this.getTcpWorldPositionThree(this.vA);
+    this.livingActors.applyActivity(activity, elapsedSec, this.vA, peakUtilPct);
+  }
+
   public dispose(): void {
+    this.livingActors.dispose();
     if (this.ribbonMesh) {
       this.ribbonMesh.geometry.dispose();
       this.ribbonMesh = null;

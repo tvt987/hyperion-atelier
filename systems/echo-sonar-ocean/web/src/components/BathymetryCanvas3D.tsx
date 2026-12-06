@@ -8,6 +8,7 @@ import {
   type StageClickMode,
   type StageOverlaysState,
 } from "../engine/abyssalSceneEngine";
+import type { AbyssalActivityPhase } from "../engine/abyssalActivityDirector";
 import { seabedDepthM } from "../engine/sonarAcoustics";
 import type { ProjectedCalloutPin, TvtStageMetrics } from "../graphics";
 import type { TranslationBundle } from "../i18n/translations";
@@ -27,6 +28,7 @@ interface BathymetryCanvas3DProps {
   onRelocateSourceDepth: (depthM: number) => void;
   onSelectAsset: (assetId: string | null) => void;
   onMissionProgressTick: (progress: number) => void;
+  onActivityPhaseChange: (phase: AbyssalActivityPhase) => void;
   onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
   t: TranslationBundle;
 }
@@ -38,6 +40,7 @@ export default function BathymetryCanvas3D({
   onRelocateSourceDepth,
   onSelectAsset,
   onMissionProgressTick,
+  onActivityPhaseChange,
   onMetricsUpdate,
   t,
 }: BathymetryCanvas3DProps) {
@@ -51,6 +54,7 @@ export default function BathymetryCanvas3D({
     onRelocateSourceDepth,
     onSelectAsset,
     onMissionProgressTick,
+    onActivityPhaseChange,
     onMetricsUpdate,
   });
   callbacksRef.current = {
@@ -58,6 +62,7 @@ export default function BathymetryCanvas3D({
     onRelocateSourceDepth,
     onSelectAsset,
     onMissionProgressTick,
+    onActivityPhaseChange,
     onMetricsUpdate,
   };
 
@@ -84,6 +89,7 @@ export default function BathymetryCanvas3D({
         onRelocateSourceDepth: (d) => callbacksRef.current.onRelocateSourceDepth(d),
         onSelectAsset: (id) => callbacksRef.current.onSelectAsset(id),
         onMissionProgressTick: (p) => callbacksRef.current.onMissionProgressTick(p),
+        onActivityPhaseChange: (phase) => callbacksRef.current.onActivityPhaseChange(phase),
         onCalloutsUpdate: (pins) => setCallouts(pins),
         onFpsUpdate: (label, metrics) => {
           if (fpsPillRef?.current) {

@@ -85,6 +85,11 @@ const GlobalCrisisWarRoomDrawer = lazy(() =>
     default: m.GlobalCrisisWarRoomDrawer,
   }))
 );
+const ProjectDocsDrawer = lazy(() =>
+  import('./components/ProjectDocsDrawer').then((m) => ({
+    default: m.ProjectDocsDrawer,
+  }))
+);
 
 const HERO_KEYWORDS = ['.NET 10', 'Python', 'React 19', 'MCP / A2A', 'DuckDB-WASM', 'Three.js', 'WebGPU'];
 
@@ -148,6 +153,7 @@ export function App() {
   const [warRoomOpen, setWarRoomOpen] = useState<boolean>(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('cascade')
   );
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [copiedEmail, setCopiedEmail] = useState<boolean>(false);
   const [voiceListening, setVoiceListening] = useState<boolean>(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string>('');
@@ -181,7 +187,7 @@ export function App() {
   }, []);
 
   const anyModalOpen = Boolean(
-    lightboxId !== null || cmdOpen || askAiOpen || zaloModalOpen || shortcutsOpen || warRoomOpen
+    lightboxId !== null || cmdOpen || askAiOpen || zaloModalOpen || shortcutsOpen || warRoomOpen || docsOpen
   );
 
   // Pause background WebGL2 loops immediately whenever any modal/drawer is open (modalGL -> 0!)
@@ -258,6 +264,7 @@ export function App() {
         setShortcutsOpen(false);
         setZaloModalOpen(false);
         setWarRoomOpen(false);
+        setDocsOpen(false);
         return;
       }
 
@@ -515,6 +522,16 @@ export function App() {
         onSelect: () => setWarRoomOpen(true),
       },
       {
+        id: 'act-docs',
+        code: 'DC',
+        group: 'WAVE 18 DOCS DOSSIER',
+        category: 'actions',
+        label: 'Open Project Docs & Tech Architecture Dossier (4 Markdown Files)',
+        hint: '4 MD DOCS',
+        searchKeywords: 'docs documentation overview user guide tech stack architecture engineering skills markdown',
+        onSelect: () => setDocsOpen(true),
+      },
+      {
         id: 'act-ask-ai',
         code: 'AI',
         group: 'AI TWIN & ARCH MATCHER',
@@ -682,9 +699,9 @@ export function App() {
       {/* ===================================================================== */}
       {/* FLOATING APPLE 2026 LIQUID GLASS NAVIGATION DOCK                      */}
       {/* ===================================================================== */}
-      <header className="fixed top-4 left-0 right-0 z-50 px-3 sm:px-4 pointer-events-none">
-        <div className="max-w-[1160px] mx-auto flex items-center justify-between px-3 sm:px-5 h-12 rounded-full liquid-glass pointer-events-auto">
-          <a href="#top" className="flex items-center gap-2 shrink-0">
+      <header className="fixed top-4 left-0 right-0 z-50 px-2 sm:px-4 pointer-events-none">
+        <div className="max-w-[1160px] mx-auto flex items-center justify-between px-2.5 sm:px-5 h-12 rounded-full liquid-glass pointer-events-auto">
+          <a href="#top" className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <span
               style={{
                 backgroundColor:
@@ -697,7 +714,7 @@ export function App() {
             </span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-[var(--fg-secondary)]">
+          <nav className="hidden md:flex items-center gap-3.5 lg:gap-5 text-xs font-medium text-[var(--fg-secondary)] whitespace-nowrap">
             <a
               href="https://tvt987.github.io/tvt-studio/"
               target="_blank"
@@ -736,7 +753,38 @@ export function App() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 font-mono-tech text-[11px]">
+          <div className="flex items-center gap-1 sm:gap-1.5 font-mono-tech text-[10.5px] sm:text-[11px]">
+            {/* Wave 18 Engineering Documentation Dossier Launcher */}
+            <button
+              type="button"
+              data-testid="project-docs-launcher"
+              onMouseEnter={() => void import('./components/ProjectDocsDrawer')}
+              onClick={() => {
+                tactileAudio.playLatch();
+                startTransition(() => {
+                  setDocsOpen(true);
+                });
+              }}
+              aria-label={lang === 'vi' ? 'Mở Tài Liệu Dự Án' : 'Open Project Documentation Dossier'}
+              className="px-1.5 sm:px-2.5 py-1 rounded-full border border-[var(--hairline-strong)] bg-[var(--bg-elevated)] text-[var(--fg-primary)] hover:border-[var(--accent)] font-semibold flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer"
+            >
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+                className="hidden sm:block shrink-0 text-[var(--accent)]"
+              >
+                <path d="M3 2.5h7.5L13 5v8.5H3V2.5Z" strokeLinejoin="round" />
+                <path d="M5.5 7.5h5M5.5 10.25h3.5" strokeLinecap="round" />
+              </svg>
+              <span className="hidden sm:inline">{lang === 'vi' ? 'Tài Liệu' : 'Docs'}</span>
+              <span className="sm:hidden">Docs</span>
+            </button>
+
             {/* Ask AI Digital Twin + JD Fit Matcher Pill */}
             <button
               type="button"
@@ -752,7 +800,7 @@ export function App() {
                 color: 'var(--fg-primary)',
                 backgroundColor: 'var(--accent-soft)',
               }}
-              className="px-2 sm:px-2.5 py-1 rounded-full border font-semibold flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer"
+              className="px-1.5 sm:px-2.5 py-1 rounded-full border font-semibold flex items-center gap-1 sm:gap-1.5 hover:opacity-90 transition cursor-pointer"
             >
               <span
                 style={{ backgroundColor: 'var(--accent)' }}
@@ -811,7 +859,7 @@ export function App() {
               onClick={handleToggleAudio}
               aria-label={audioOn ? 'Mute ambient synth' : 'Enable ambient synth'}
               title={audioOn ? 'Stereo Audio FFT: Live' : 'Stereo Audio FFT: Off'}
-              className="w-7 h-7 rounded-full border border-[var(--hairline)] hover:border-[var(--hairline-strong)] flex items-center justify-center gap-[2px] transition cursor-pointer"
+              className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-[var(--hairline)] hover:border-[var(--hairline-strong)] flex items-center justify-center gap-[2px] transition cursor-pointer"
             >
               {[0.42, 0.88, 0.58, 1.0, 0.48].map((h, i) => (
                 <span
@@ -832,7 +880,7 @@ export function App() {
               data-testid="btn-gpu-inspector"
               popoverTarget="platform-inspector"
               onClick={() => tactileAudio.playTick(1520)}
-              className="gpu-anchor-btn px-2 sm:px-2.5 py-1 rounded-full border border-[var(--hairline)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:border-[var(--hairline-strong)] flex items-center gap-1.5 transition cursor-pointer"
+              className="gpu-anchor-btn px-1.5 sm:px-2.5 py-1 rounded-full border border-[var(--hairline)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] hover:border-[var(--hairline-strong)] flex items-center gap-1 sm:gap-1.5 transition cursor-pointer"
             >
               <span
                 style={{
@@ -854,7 +902,7 @@ export function App() {
                 tactileAudio.playTick();
                 setLang((l) => (l === 'en' ? 'vi' : 'en'));
               }}
-              className="px-2 sm:px-2.5 py-1 rounded-full border border-[var(--hairline)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] transition cursor-pointer"
+              className="px-1.5 sm:px-2.5 py-1 rounded-full border border-[var(--hairline)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] transition cursor-pointer"
             >
               {lang.toUpperCase()}
             </button>
@@ -864,7 +912,7 @@ export function App() {
               data-testid="btn-theme-morph"
               onClick={(ev) => handleThemeSwitch(ev)}
               aria-label="Toggle theme"
-              className="px-2 sm:px-2.5 py-1 rounded-full border border-[var(--hairline)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] transition cursor-pointer"
+              className="px-1.5 sm:px-2.5 py-1 rounded-full border border-[var(--hairline)] text-[var(--fg-secondary)] hover:text-[var(--fg-primary)] transition cursor-pointer"
             >
               {theme === 'obsidian' ? 'Light' : 'Dark'}
             </button>
@@ -877,7 +925,7 @@ export function App() {
                 setCmdOpen(true);
               }}
               style={{ backgroundColor: 'var(--fg-primary)', color: 'var(--bg-primary)' }}
-              className="px-2.5 sm:px-3 py-1 rounded-full font-bold cursor-pointer"
+              className="px-2 sm:px-3 py-1 rounded-full font-bold cursor-pointer"
             >
               ⌘K
             </button>
@@ -1538,6 +1586,17 @@ export function App() {
             open={warRoomOpen}
             lang={lang}
             onClose={() => setWarRoomOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy Wave 18 Documentation Dossier Reader (0 B T=0 chunk delta!) */}
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            lang={lang}
+            onClose={() => setDocsOpen(false)}
           />
         </Suspense>
       )}

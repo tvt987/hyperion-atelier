@@ -8,6 +8,11 @@ import {
   type NeuralArc,
 } from "../engine/neuroDsp";
 import {
+  NEURO_ACTIVITY_PHASES,
+  NeuroActivityDirector,
+  type NeuroActivityPhaseId,
+} from "../engines/neuroActivityDirector";
+import {
   NEURO_CAMERA_PRESETS,
   buildNeuroCortexScene,
   type BuiltNeuroCortexScene,
@@ -119,7 +124,15 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
+  const directorTelemetryRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+
+  // Wave 18 Living World Activity Director (state changes only on phase/auto toggle; zero per-frame setState!)
+  const directorRef = useRef<NeuroActivityDirector>(new NeuroActivityDirector("spike_listen", true));
+  const [activePhase, setActivePhase] = useState<NeuroActivityPhaseId>("spike_listen");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const activePhaseRef = useRef<NeuroActivityPhaseId>("spike_listen");
+  const artifactCountRef = useRef<number>(artifactChannels.length);
 
   const builtSceneRef = useRef<BuiltNeuroCortexScene | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
@@ -135,6 +148,8 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
   selectedRef.current = selectedChannel;
   onSelectRef.current = onSelectChannel;
   onToggleArtifactRef.current = onToggleArtifact;
+  activePhaseRef.current = activePhase;
+  artifactCountRef.current = artifactChannels.length;
 
   const targetCamPosRef = useRef(new THREE.Vector3(...NEURO_CAMERA_PRESETS.hero.pos));
   const targetLookAtRef = useRef(new THREE.Vector3(...NEURO_CAMERA_PRESETS.hero.target));
@@ -153,11 +168,42 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
     if (!camera || !controls) return;
     cameraLerpActiveRef.current = false;
     const offset = camera.position.clone().sub(controls.target);
-    const nextDist = Math.max(2.05, Math.min(5.8, offset.length() * factor));
+    const nextDist = Math.max(2.05, Math.min(8.2, offset.length() * factor));
     offset.setLength(nextDist);
     camera.position.copy(controls.target).add(offset);
     controls.update();
     runtimeRef.current?.renderImmediate();
+  }, []);
+
+  const handleSelectPhase = useCallback((nextPhase: NeuroActivityPhaseId) => {
+    const director = directorRef.current;
+    director.setPhase(nextPhase, true);
+    activePhaseRef.current = nextPhase;
+    setActivePhase(nextPhase);
+    setAutoCycle(false);
+
+    // Run 4 clamped kinematic sub-steps on manual click so target pose responds crisply even on SwiftShader
+    let snap = director.getSnapshot();
+    for (let i = 0; i < 4; i += 1) {
+      snap = director.step(0.05, {
+        isPlaying: true,
+        externalArtifactCount: artifactCountRef.current,
+      });
+    }
+    if (directorTelemetryRef.current) {
+      directorTelemetryRef.current.textContent = `${snap.kinematics.decoderLatencyMs.toFixed(1)} ms · ${Math.round(snap.kinematics.decodedFiringHz)} Hz`;
+    }
+    const built = builtSceneRef.current;
+    const runtime = runtimeRef.current;
+    if (built && runtime) {
+      built.updateFrame(0.05, snap.totalElapsedSec, true, snap.kinematics);
+      runtime.renderImmediate();
+    }
+  }, []);
+
+  const handleToggleAutoCycle = useCallback(() => {
+    const next = directorRef.current.toggleAutoCycle();
+    setAutoCycle(next);
   }, []);
 
   useEffect(() => {
@@ -255,7 +301,7 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
     controls.enableZoom = false;
     controls.enablePan = false;
     controls.minDistance = 2.05;
-    controls.maxDistance = 5.8;
+    controls.maxDistance = 8.2;
     controls.maxPolarAngle = Math.PI * 0.64;
     controls.target.set(...NEURO_CAMERA_PRESETS.hero.target);
     controls.update();
@@ -339,7 +385,20 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
         }
       }
 
-      built.updateFrame(clampedDt * motionScale, elapsedSec, isPlayingRef.current);
+      const stepDt = clampedDt * motionScale;
+      const snap = directorRef.current.step(stepDt, {
+        isPlaying: isPlayingRef.current,
+        externalArtifactCount: artifactCountRef.current,
+      });
+      if (snap.phaseId !== activePhaseRef.current) {
+        activePhaseRef.current = snap.phaseId;
+        setActivePhase(snap.phaseId);
+      }
+      if (directorTelemetryRef.current) {
+        directorTelemetryRef.current.textContent = `${snap.kinematics.decoderLatencyMs.toFixed(1)} ms · ${Math.round(snap.kinematics.decodedFiringHz)} Hz`;
+      }
+
+      built.updateFrame(stepDt, elapsedSec, isPlayingRef.current, snap.kinematics);
       controls.update();
     });
 
@@ -524,8 +583,59 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
         </div>
       </div>
 
+      {/* Wave 18 Interactive 4-Phase Living World Choreography Bar + Auto-Cycle Toggle */}
+      <div
+        className="neuro-director-bar"
+        role="region"
+        aria-label={t.director.ariaLabel}
+        data-testid="neuro-director-bar"
+      >
+        <div className="neuro-director-phases" role="group" aria-label={t.director.ariaLabel}>
+          {NEURO_ACTIVITY_PHASES.map((phase) => {
+            const isSelected = activePhase === phase.id;
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                className={`neuro-phase-btn ${isSelected ? "active" : ""}`}
+                onClick={() => handleSelectPhase(phase.id)}
+                aria-pressed={isSelected}
+                data-testid={`director-phase-${phase.id}`}
+              >
+                <span
+                  className="neuro-phase-dot"
+                  style={{ backgroundColor: isSelected ? "#ffffff" : phase.accentHex }}
+                  aria-hidden="true"
+                />
+                <span>{t.director.phases[phase.id]}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="neuro-director-meta">
+          <span
+            className="neuro-director-telemetry"
+            ref={directorTelemetryRef}
+            data-testid="director-telemetry-readout"
+          >
+            26.5 ms · 42 Hz
+          </span>
+          <button
+            type="button"
+            className={`neuro-auto-btn ${autoCycle ? "active" : ""}`}
+            onClick={handleToggleAutoCycle}
+            aria-pressed={autoCycle}
+            data-testid="director-auto-toggle"
+          >
+            <span className="neuro-auto-dot" aria-hidden="true" />
+            <span>{autoCycle ? t.director.autoOn : t.director.autoOff}</span>
+          </button>
+        </div>
+      </div>
+
       <div className="stage-caption-bar">
-        <span className="stage-caption-title">{t.viewport.title}</span>
+        <span className="stage-caption-title">{t.director.status[activePhase]}</span>
         <span className="stage-caption-hint">{t.viewport.dragHint}</span>
       </div>
     </div>

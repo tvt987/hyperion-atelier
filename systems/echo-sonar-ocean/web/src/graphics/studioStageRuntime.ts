@@ -730,7 +730,8 @@ export class StudioStageRuntime {
       const _glW = this.renderer.getContext();
       if (typeof WebGL2RenderingContext !== 'undefined' && _glW instanceof WebGL2RenderingContext) {
         const _st = _glW.clientWaitSync(this.activeFence, 0, 0);
-        if (_st === _glW.TIMEOUT_EXPIRED && nowMs - this.fenceIssuedAtMs <= 220) {
+        const fenceCapMs = this.activeTier === 'balanced-swiftshader' ? 2400 : 220;
+        if (_st === _glW.TIMEOUT_EXPIRED && nowMs - this.fenceIssuedAtMs <= fenceCapMs) {
           this.scheduleNextFrame();
           return;
         }

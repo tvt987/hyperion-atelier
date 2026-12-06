@@ -9,6 +9,11 @@ import type {
   LightingAtmosphere,
 } from "../engine/types";
 import {
+  CITADEL_PHASE_ORDER,
+  CitadelActivityDirector,
+  type CitadelActivityPhase,
+} from "../engines/citadelActivityDirector";
+import {
   AtelierSoftboxPMREM,
   ClinicalDaylightPMREM,
   StudioStageRuntime,
@@ -17,6 +22,7 @@ import {
   createBrushedMetalPbr,
   createCurtainWallMullionPbr,
   createItalianTravertinePbr,
+  createLivingCitadelActors,
   createOpticalBreadboardPbr,
   createRotundaSkylightMaterial,
   createSectionCutawayMaterial,
@@ -69,8 +75,8 @@ interface ArcDescriptor {
 const CAMERA_PRESETS: Readonly<
   Record<CameraPreset, { pos: readonly [number, number, number]; target: readonly [number, number, number] }>
 > = {
-  graph: { pos: [0, 11.8, 16.8], target: [0, 0.85, -0.35] },
-  "breach-ring": { pos: [8.1, 4.9, 8.6], target: [1.4, 1.0, 0.6] },
+  graph: { pos: [0, 10.2, 20.8], target: [0, 1.1, 1.8] },
+  "breach-ring": { pos: [5.2, 4.8, 14.2], target: [0.6, 1.35, 7.6] },
   "crown-vault": { pos: [0.6, 4.1, 6.0], target: [0, 1.55, 0] },
   "top-down": { pos: [0, 20.8, 4.1], target: [0, 0.4, 0] },
 };
@@ -284,6 +290,8 @@ interface StageController {
   syncStateToScene: (next: StageSyncState) => void;
   triggerCameraLerp: (preset: CameraPreset) => void;
   zoomBy: (factor: number) => void;
+  selectActivityPhase: (phase: CitadelActivityPhase) => void;
+  setAutoCycle: (enabled: boolean) => void;
 }
 
 export default function CitadelStage3D({
@@ -322,6 +330,8 @@ export default function CitadelStage3D({
   });
 
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [activityPhase, setActivityPhase] = useState<CitadelActivityPhase>("svid-issue");
+  const [autoCycle, setAutoCycle] = useState<boolean>(true);
 
   // Mount persistent WebGL2 Citadel Rotunda stage ONCE (zero canvas unmounts on state change!)
   useEffect(() => {
@@ -395,7 +405,7 @@ export default function CitadelStage3D({
       lerpActive = false;
       scratch.vec3A.copy(camera.position).sub(controls.target);
       const currentDist = scratch.vec3A.length();
-      const nextDist = Math.max(5.2, Math.min(27.0, currentDist * factor));
+      const nextDist = Math.max(5.2, Math.min(30.0, currentDist * factor));
       scratch.vec3A.setLength(nextDist);
       camera.position.copy(controls.target).add(scratch.vec3A);
       controls.update();
@@ -925,6 +935,25 @@ export default function CitadelStage3D({
     packetInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(packetInst);
 
+    // -------------------------------------------------------------------------
+    // Wave 18 Living World Actors & Interactive 4-Phase Activity Director
+    // (Chief Security Architect + SPIFFE Gatehouse Console + 3 mTLS Archways +
+    //  3 Verified Workload Shuttles + Rogue Probe Quarantine Cage + Crown Seal)
+    // -------------------------------------------------------------------------
+    let phaseSyncTimer = 0;
+    const activityDirector = new CitadelActivityDirector({
+      initialPhase: "svid-issue",
+      autoCycle: true,
+      onPhaseChange: (nextPhase) => {
+        window.clearTimeout(phaseSyncTimer);
+        phaseSyncTimer = window.setTimeout(() => {
+          setActivityPhase(nextPhase);
+        }, 0);
+      },
+    });
+    const livingActors = createLivingCitadelActors();
+    scene.add(livingActors.root);
+
     // Per-arc active state arrays (zero per-frame allocations)
     const arcModes = new Uint8Array(arcs.length); // 0=healthy mTLS, 1=compromised attack, 2=blocked intercept, 3=dim L4 bridge
     const compromisedNodeIds = new Set<string>();
@@ -1173,6 +1202,17 @@ export default function CitadelStage3D({
       syncStateToScene,
       triggerCameraLerp,
       zoomBy,
+      selectActivityPhase: (phase: CitadelActivityPhase) => {
+        activityDirector.setPhase(phase, true);
+        if (reducedMotion) {
+          const snap = activityDirector.step(0, true);
+          livingActors.update(snap, liveState.lightingMode === "audit-dusk");
+        }
+        runtime.invalidateShadows();
+      },
+      setAutoCycle: (enabled: boolean) => {
+        activityDirector.setAutoCycle(enabled);
+      },
     };
 
     // Raycast Hover & Direct 3D Click-to-Mutate on the 27-monolith InstancedMesh
@@ -1242,6 +1282,10 @@ export default function CitadelStage3D({
 
     // Initial state sync
     syncStateToScene(initialStateRef.current);
+    livingActors.update(
+      activityDirector.getSnapshot(),
+      initialStateRef.current.lightingMode === "audit-dusk",
+    );
 
     // Zero-allocation per-frame animation loop (Rule 9: ZERO React setState in rAF!)
     const yAxis = new THREE.Vector3(0, 1, 0);
@@ -1328,6 +1372,10 @@ export default function CitadelStage3D({
       }
       packetInst.instanceMatrix.needsUpdate = true;
 
+      // Step Wave 18 Living World Activity Director & update sculpted 3D actors
+      const directorSnap = activityDirector.step(dt, reducedMotion);
+      livingActors.update(directorSnap, liveState.lightingMode === "audit-dusk");
+
       // Hover-only single HTML callout pin projection (direct DOM transform — 0 React setState!)
       const calloutEl = calloutRef.current;
       if (calloutEl && hoveredIndex >= 0 && hoveredIndex < layouts.length) {
@@ -1354,6 +1402,7 @@ export default function CitadelStage3D({
 
     return () => {
       controllerRef.current = null;
+      window.clearTimeout(phaseSyncTimer);
       reducedMotionQuery.removeEventListener("change", onMotionChange);
       controls.removeEventListener("start", onControlStart);
       renderer.domElement.removeEventListener("wheel", onWheel);
@@ -1362,6 +1411,7 @@ export default function CitadelStage3D({
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       controls.dispose();
+      livingActors.dispose();
       runtime.dispose();
     };
   }, []);
@@ -1395,6 +1445,27 @@ export default function CitadelStage3D({
 
   const safeCrown =
     simulation.activeMetrics.totalCrownJewels - simulation.activeMetrics.reachableCrownJewels;
+
+  const phaseLabels: Record<CitadelActivityPhase, string> = {
+    "svid-issue": t.scene.phaseSvidIssue,
+    "mtls-verify": t.scene.phaseMtlsVerify,
+    "rogue-trap": t.scene.phaseRogueTrap,
+    "citadel-lock": t.scene.phaseCitadelLock,
+  };
+
+  const handleSelectPhase = (phase: CitadelActivityPhase) => {
+    setActivityPhase(phase);
+    setAutoCycle(false);
+    controllerRef.current?.selectActivityPhase(phase);
+  };
+
+  const handleToggleAutoCycle = () => {
+    setAutoCycle((prev) => {
+      const next = !prev;
+      controllerRef.current?.setAutoCycle(next);
+      return next;
+    });
+  };
 
   return (
     <section className="citadel-stage-card" aria-label="3D Zero-Trust Identity Citadel">
@@ -1540,6 +1611,71 @@ export default function CitadelStage3D({
           </button>
           <span className="stage-wheel-hint">{t.scene.ctrlWheelHint}</span>
         </div>
+      </div>
+
+      {/* Compact 4-Phase Living World Interactive Choreography Bar + Auto-Cycle */}
+      <div
+        className="stage-director-bar"
+        role="region"
+        aria-label={t.scene.directorLabel}
+      >
+        <div className="director-kicker">
+          <span
+            className={`director-pulse-dot ${
+              activityPhase === "rogue-trap" ? "dot-alert" : "dot-verified"
+            }`}
+            aria-hidden="true"
+          />
+          <span>{t.scene.directorLabel}</span>
+        </div>
+
+        <div className="director-phase-group" role="group" aria-label={t.scene.directorLabel}>
+          {CITADEL_PHASE_ORDER.map((phase) => {
+            const isActive = activityPhase === phase;
+            const toneClass =
+              phase === "rogue-trap"
+                ? "phase-btn-alert"
+                : phase === "citadel-lock"
+                  ? "phase-btn-emerald"
+                  : "phase-btn-navy";
+            return (
+              <button
+                key={phase}
+                type="button"
+                className={`director-phase-btn ${toneClass} ${isActive ? "active" : ""}`}
+                aria-pressed={isActive}
+                onClick={() => handleSelectPhase(phase)}
+              >
+                {phaseLabels[phase]}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          className={`director-cycle-btn ${autoCycle ? "active" : ""}`}
+          aria-pressed={autoCycle}
+          onClick={handleToggleAutoCycle}
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="13"
+            height="13"
+            aria-hidden="true"
+            className="director-cycle-icon"
+          >
+            <path
+              d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72M13.5 2.5v2.9h-2.9"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>{autoCycle ? t.scene.autoCycleOn : t.scene.autoCycleOff}</span>
+        </button>
       </div>
 
       {/* Crisp minimal legend strip under the 3D Rotunda */}

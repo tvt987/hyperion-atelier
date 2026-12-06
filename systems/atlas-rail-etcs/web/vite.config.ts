@@ -25,6 +25,7 @@ export default defineConfig({
           if (
             n.includes('/src/graphics/') ||
             n.includes('/src/engine/alpineCorridor3dEngine') ||
+            n.includes('/src/engine/railActivityDirector') ||
             n.includes('/src/components/CorridorScene3D') ||
             n.includes('/src/components/EtcsCabDmiOverlay')
           ) {

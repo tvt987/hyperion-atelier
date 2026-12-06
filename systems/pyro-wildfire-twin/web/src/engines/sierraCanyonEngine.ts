@@ -24,6 +24,9 @@ import {
   updateSkyUniforms,
   updateVolumetricFieldUniforms,
   LOOKOUT_PEAK_XZ,
+  COMMAND_POST_XZ,
+  LivingWildfireActors,
+  buildVlatStrobeKit,
   METERS_PER_WORLD_UNIT,
   TERRAIN_HALF_SIZE,
   TERRAIN_SEGMENTS,
@@ -34,12 +37,24 @@ import {
   type ProjectedCalloutPin,
   type TacticalOverlayMode,
   type TvtStageMetrics,
+  type VlatStrobeKit,
 } from '../graphics';
 import {
   evaluateSpreadAtMinute,
   type SpreadSimulationRequest,
   type SpreadSimulationResponse,
 } from '../physics/rothermel';
+import {
+  createChoreographyFrameBuffer,
+  createWildfireDirectorState,
+  evaluateWildfireChoreography,
+  setWildfireDirectorPhase,
+  stepWildfireDirectorInPlace,
+  toggleWildfireAutoCycle,
+  type WildfireActivityPhaseId,
+  type WildfireChoreographyFrame,
+  type WildfireDirectorState,
+} from './wildfireActivityDirector';
 
 export type TacticalCameraPreset = 'hero' | 'tanker' | 'ridge' | 'flir';
 export type TerrainClickTool = 'retardant' | 'ignition' | 'wind';
@@ -64,12 +79,15 @@ export interface SierraCanyonState {
   readonly ignitionXZ: readonly [number, number];
   readonly retardantAnchorXZ: readonly [number, number] | null;
   readonly isPlaying: boolean;
+  readonly activityPhase: WildfireActivityPhaseId;
+  readonly autoCycle: boolean;
 }
 
 export interface SierraCanyonCallbacks {
   readonly onTerrainClick?: (hit: TerrainClickPayload) => void;
   readonly onHoverCallout?: (pins: ProjectedCalloutPin[]) => void;
   readonly onMetrics?: (metrics: TvtStageMetrics) => void;
+  readonly onActivityPhaseChange?: (phase: WildfireActivityPhaseId) => void;
 }
 
 interface ConiferSite {
@@ -407,6 +425,8 @@ export class SierraCanyonEngine {
   private readonly flameOuterMesh: THREE.Mesh;
   private readonly flameInnerMesh: THREE.Mesh;
   private readonly vlatGroup: THREE.Group;
+  private readonly vlatStrobeKit: VlatStrobeKit;
+  private readonly livingActors: LivingWildfireActors;
   private readonly dropCurtainGeo: THREE.PlaneGeometry;
   private readonly dropCurtainMat: THREE.ShaderMaterial;
   private readonly dropCurtainMesh: THREE.Mesh;
@@ -431,6 +451,9 @@ export class SierraCanyonEngine {
   private readonly calloutManager = new HoverCalloutManager();
 
   private state: SierraCanyonState;
+  private directorState: WildfireDirectorState;
+  private readonly choreoFrame: WildfireChoreographyFrame = createChoreographyFrameBuffer();
+  private readonly prefersReducedMotion: boolean;
   private lastSlopeRendered = -999;
   private lastFireSignature = '';
   private lastHoverEmitMs = 0;
@@ -438,6 +461,8 @@ export class SierraCanyonEngine {
   private pointerDownPos: [number, number] = [0, 0];
   private isCameraLerping = false;
   private dropPulseAge = 0;
+  private baseFlameHeightWorld = 4.2;
+  private baseWindLean = 0.35;
 
   // Pre-allocated zero-alloc scratch math objects (NEVER allocate in rAF)
   private readonly targetCamPos = new THREE.Vector3(...STATIC_CAMERA_PRESETS.hero.pos);
@@ -450,10 +475,39 @@ export class SierraCanyonEngine {
   private readonly scratchPhosTint = new THREE.Color('#ff3e8a');
   private readonly scratchFlirCold = new THREE.Color('#1d2d5c');
   private readonly scratchFlirHot = new THREE.Color('#fbbf24');
+  private readonly scratchPhosCoreStd = new THREE.Color('#c81450');
+  private readonly scratchPhosEdgeStd = new THREE.Color('#ff5e8e');
+  private readonly scratchPhosCoreDrop = new THREE.Color('#dc2626');
+  private readonly scratchPhosEdgeDrop = new THREE.Color('#fb923c');
+  private readonly scratchWindCyan = new THREE.Color('#38bdf8');
+  private readonly scratchWindAmber = new THREE.Color('#fbbf24');
+  private readonly scratchWindEmber = new THREE.Color('#f97316');
+  private readonly scratchBeaconOff = new THREE.Color('#5a1408');
+  private readonly scratchBeaconOn = new THREE.Color('#ff5a1f');
   private readonly vlatWorldPos = new THREE.Vector3(0, 16, 0);
   private readonly retCenterXZ = new THREE.Vector2(0, 0);
   private readonly retTangentXZ = new THREE.Vector2(0.707, 0.707);
   private readonly windDirXZ = new THREE.Vector2(0.707, -0.707);
+  private readonly choreoCtx = {
+    retCenterX: 0,
+    retCenterZ: 0,
+    retTangentX: 0.707,
+    retTangentZ: 0.707,
+    windDirX: 0.707,
+    windDirZ: -0.707,
+    ignitionX: -16,
+    ignitionZ: 16,
+    retHalfLen: 16,
+    headWorld: 14,
+    slopeDeg: 16,
+    terrainHalfSize: TERRAIN_HALF_SIZE,
+    sampleElevation: sampleSierraElevation,
+  };
+  private cachedHeadWorld = 14;
+  private cachedLbRatio = 2.2;
+  private cachedRetHalfLen = 16;
+  private cachedSpottingWorld = 12;
+  private cachedByramNorm = 0.65;
   private readonly flameSegsU = 84;
   private readonly flameSegsV = 4;
 
@@ -464,6 +518,14 @@ export class SierraCanyonEngine {
   ) {
     this.state = initialState;
     this.callbacks = callbacks;
+    this.prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.directorState = createWildfireDirectorState(
+      initialState.activityPhase,
+      this.prefersReducedMotion ? false : initialState.autoCycle,
+    );
 
     this.scene = new THREE.Scene();
     const initW = Math.max(container.clientWidth || 1100, 320);
@@ -477,8 +539,8 @@ export class SierraCanyonEngine {
       camera: this.camera,
       hasRaycast: true,
       enablePostBloomOnHighGpu: false, // Single-pass HDR glow guarantees GPU == SwiftShader visual parity
-      swiftshaderMinFrameIntervalMs: 110,
-      swiftshaderMaxDpr: 1.0,
+      swiftshaderMinFrameIntervalMs: 155,
+      swiftshaderMaxDpr: 0.85,
     });
 
     this.controls = new OrbitControls(this.camera, this.runtime.renderer.domElement);
@@ -752,6 +814,8 @@ export class SierraCanyonEngine {
       metalness: 0.65,
     });
     this.vlatGroup = buildSculptedDc10Vlat(vlatMetalMat, vlatCrimsonMat, vlatDarkMat, vlatCockpitMat);
+    this.vlatStrobeKit = buildVlatStrobeKit(this.runtime.registry);
+    this.vlatGroup.add(this.vlatStrobeKit.group);
     this.vlatGroup.scale.setScalar(1.38);
     this.scene.add(this.vlatGroup);
     this.runtime.registry.trackMany([vlatMetalMat, vlatCrimsonMat, vlatDarkMat, vlatCockpitMat]);
@@ -761,6 +825,7 @@ export class SierraCanyonEngine {
     this.dropCurtainMat = createPhosChekCurtainMaterial();
     this.dropCurtainMesh = new THREE.Mesh(this.dropCurtainGeo, this.dropCurtainMat);
     this.dropCurtainMesh.renderOrder = 5;
+    this.dropCurtainMesh.frustumCulled = false;
     this.scene.add(this.dropCurtainMesh);
     this.runtime.registry.trackMany([this.dropCurtainGeo, this.dropCurtainMat]);
 
@@ -850,6 +915,13 @@ export class SierraCanyonEngine {
     this.scene.add(this.ignitionBeacon, this.dropReticle);
     this.runtime.registry.trackMany([ringGeo, ignMat, dropMat]);
 
+    // 15. Wave 18 Living World Actors: Bell-412 Recon Heli + Mobile Ridge Command Post + Incident Commander + Emerald Crown
+    this.livingActors = new LivingWildfireActors(
+      this.scene,
+      this.runtime.registry,
+      initialState.params.slope_deg,
+    );
+
     // Position static terrain-seated props & apply initial physics state
     this.placeTerrainProps(initialState.params.slope_deg);
     this.syncStateToScene(initialState, true);
@@ -871,7 +943,24 @@ export class SierraCanyonEngine {
   public updateState(next: SierraCanyonState): void {
     const prevPreset = this.state.cameraPreset;
     const prevAnchor = this.state.retardantAnchorXZ;
+    const prevPhase = this.state.activityPhase;
+    const prevAuto = this.state.autoCycle;
     this.state = next;
+
+    if (next.activityPhase !== prevPhase && next.activityPhase !== this.directorState.phase) {
+      this.directorState = setWildfireDirectorPhase(
+        this.directorState,
+        next.activityPhase,
+        next.autoCycle,
+      );
+      this.directorState.phaseBlend = 0.65;
+    }
+    if (next.autoCycle !== prevAuto) {
+      this.directorState = toggleWildfireAutoCycle(
+        this.directorState,
+        this.prefersReducedMotion ? false : next.autoCycle,
+      );
+    }
 
     if (next.cameraPreset !== prevPreset && next.cameraPreset !== 'tanker') {
       const cfg = STATIC_CAMERA_PRESETS[next.cameraPreset];
@@ -916,6 +1005,7 @@ export class SierraCanyonEngine {
     dom.removeEventListener('pointerleave', this.handlePointerLeave);
     this.controls.removeEventListener('start', this.handleOrbitStart);
     this.controls.dispose();
+    this.livingActors.dispose();
     this.pmrem.dispose();
     this.runtime.dispose();
   }
@@ -1059,6 +1149,17 @@ export class SierraCanyonEngine {
         subtitle: 'Air Attack Optical & FLIR Relay Station',
         badge: 'OBS',
       },
+      {
+        id: 'command_post',
+        worldPos: [
+          COMMAND_POST_XZ[0],
+          sampleSierraElevation(COMMAND_POST_XZ[0], COMMAND_POST_XZ[1], slope) + 6.4,
+          COMMAND_POST_XZ[1],
+        ],
+        title: 'Mobile Ridge Command Post',
+        subtitle: 'Incident Commander | Live Rothermel Map',
+        badge: 'IC',
+      },
     ];
   }
 
@@ -1070,10 +1171,13 @@ export class SierraCanyonEngine {
       const x = (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 16);
       const z = (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 16);
 
-      // Keep clear of creek channel center, WUI village bench, and lookout tower apex
+      // Keep clear of creek channel center, WUI village bench, lookout tower apex, and Command Post overlook
       if (sampleCreekDistance(x, z) < 3.4) continue;
       if (Math.hypot(x - WUI_VILLAGE_CENTER_XZ[0], z - WUI_VILLAGE_CENTER_XZ[1]) < 10.5) continue;
       if (Math.hypot(x - LOOKOUT_PEAK_XZ[0], z - LOOKOUT_PEAK_XZ[1]) < 5.5) continue;
+      if (Math.hypot(x - COMMAND_POST_XZ[0], z - COMMAND_POST_XZ[1]) < 10.2) continue;
+      // Clear Hero Camera foreground sightline corridor toward the Mobile Ridge Command Post
+      if (Math.hypot(x - -13.0, z - 28.5) < 7.5) continue;
 
       const { localSlopeDeg } = sampleSierraNormalAndSlope(x, z, 16);
       if (localSlopeDeg > 33) continue;
@@ -1111,8 +1215,10 @@ export class SierraCanyonEngine {
 
   private generateBoulderSites(count: number): void {
     const rng = seededRand(44881);
-    for (let i = 0; i < count; i++) {
-      const alongCreek = i < 20;
+    let attempts = 0;
+    while (this.boulderCoords.length < count && attempts < count * 4) {
+      attempts += 1;
+      const alongCreek = this.boulderCoords.length < 20;
       const x = alongCreek
         ? (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 20)
         : (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 14);
@@ -1120,6 +1226,7 @@ export class SierraCanyonEngine {
       const z = alongCreek
         ? creekZ + (rng() > 0.5 ? 1 : -1) * (2.6 + rng() * 3.8)
         : (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 14);
+      if (Math.hypot(x - COMMAND_POST_XZ[0], z - COMMAND_POST_XZ[1]) < 8.5) continue;
       this.boulderCoords.push({
         x,
         z,
@@ -1209,6 +1316,7 @@ export class SierraCanyonEngine {
 
     const [lx, lz] = LOOKOUT_PEAK_XZ;
     this.lookoutTower.position.set(lx, sampleSierraElevation(lx, lz, slopeDeg) - 0.2, lz);
+    this.livingActors.seatCommandPostOnTerrain(slopeDeg);
 
     // 3. Place granite boulders embedded firmly into canyon slopes & creek banks
     for (let i = 0; i < this.boulderCoords.length; i++) {
@@ -1347,9 +1455,16 @@ export class SierraCanyonEngine {
 
     // 5. Update WildfireFrontGLSL uniforms
     const fu = this.flameMat.uniforms;
+    this.baseFlameHeightWorld = fm.flameHeightWorld;
+    this.baseWindLean = Math.min(0.65, st.params.wind_speed_kmh / 72.0);
+    this.cachedHeadWorld = fm.headWorld;
+    this.cachedLbRatio = fm.lbRatio;
+    this.cachedRetHalfLen = fm.retHalfLen;
+    this.cachedSpottingWorld = fm.spottingWorld;
+    this.cachedByramNorm = fm.byramNorm;
     fu.uFlameHeight.value = fm.flameHeightWorld;
     (fu.uWindDir.value as THREE.Vector2).copy(this.windDirXZ);
-    fu.uWindLean.value = Math.min(0.65, st.params.wind_speed_kmh / 72.0);
+    fu.uWindLean.value = this.baseWindLean;
     fu.uByramNorm.value = fm.byramNorm;
     fu.uExtinguished.value = st.sim.extinguished ? 1.0 : 0.0;
     fu.uRetardantActive.value = st.params.retardant_deployed ? 1.0 : 0.0;
@@ -1387,8 +1502,18 @@ export class SierraCanyonEngine {
       this.retCenterXZ.y + retSurf.normal[2] * 0.26,
     );
 
-    // Sync Phos-Chek slurry drop shader overlay mode
+    // Sync Phos-Chek slurry drop shader overlay mode & Living World containment ridge geometry
     this.dropCurtainMat.uniforms.uOverlayMode.value = OVERLAY_MODE_INDEX[st.overlayMode];
+    this.livingActors.syncContainmentRidgeGeometry(
+      this.retCenterXZ.x,
+      this.retCenterXZ.y,
+      this.retTangentXZ.x,
+      this.retTangentXZ.y,
+      this.windDirXZ.x,
+      this.windDirXZ.y,
+      fm.retHalfLen,
+      slope,
+    );
 
     // 7. Dirty-checked Fire Curtain, Conifer Thermal Tinting, & Wind Streamlines rebuild
     const fireSig = [
@@ -1584,74 +1709,125 @@ export class SierraCanyonEngine {
 
   private readonly onFrame = (dt: number, elapsedSec: number): void => {
     const st = this.state;
-    const animTime = st.isPlaying ? elapsedSec : 1.85;
+    const motionScale = this.prefersReducedMotion ? 0.25 : 1.0;
+    const effectiveDt = dt * motionScale;
+    const animTime = st.isPlaying ? elapsedSec * motionScale : 1.85;
     const slope = st.params.slope_deg;
 
-    // 1. Update shader time uniforms (0 allocations!)
+    // 0. Advance Wave 18 Living World Activity Director (clamped dt <= 0.05s, zero alloc!)
+    const phaseAdvanced = stepWildfireDirectorInPlace(
+      this.directorState,
+      effectiveDt,
+      st.isPlaying,
+    );
+    if (phaseAdvanced) {
+      this.callbacks.onActivityPhaseChange?.(this.directorState.phase);
+    }
+
+    // Mutate pre-allocated choreography context & evaluate all actor kinematics in place
+    this.choreoCtx.retCenterX = this.retCenterXZ.x;
+    this.choreoCtx.retCenterZ = this.retCenterXZ.y;
+    this.choreoCtx.retTangentX = this.retTangentXZ.x;
+    this.choreoCtx.retTangentZ = this.retTangentXZ.y;
+    this.choreoCtx.windDirX = this.windDirXZ.x;
+    this.choreoCtx.windDirZ = this.windDirXZ.y;
+    this.choreoCtx.ignitionX = st.ignitionXZ[0];
+    this.choreoCtx.ignitionZ = st.ignitionXZ[1];
+    this.choreoCtx.retHalfLen = this.cachedRetHalfLen;
+    this.choreoCtx.headWorld = this.cachedHeadWorld;
+    this.choreoCtx.slopeDeg = slope;
+
+    const frame = evaluateWildfireChoreography(this.directorState, this.choreoCtx, this.choreoFrame);
+    const env = frame.environment;
+    const ak = frame.airtanker;
+
+    // 1. Update shader time & Living World phase response uniforms (0 allocations!)
     this.skyMat.uniforms.uTime.value = animTime;
     this.terrainMat.uniforms.uTime.value = animTime;
     this.flameMat.uniforms.uTime.value = animTime;
     this.dropCurtainMat.uniforms.uTime.value = animTime;
+
+    const baseExtinguished = st.sim.extinguished ? 1.0 : 0.0;
+    const effectiveExtinguished = Math.max(baseExtinguished, env.extinguishBlend);
+    this.terrainMat.uniforms.uExtinguished.value = effectiveExtinguished;
+    this.flameMat.uniforms.uExtinguished.value = effectiveExtinguished;
+    this.flameMat.uniforms.uFlameHeight.value = this.baseFlameHeightWorld * env.flameScale;
+    this.flameMat.uniforms.uWindLean.value = Math.min(
+      0.82,
+      this.baseWindLean * (0.75 + 0.35 * env.windBoostFactor),
+    );
+    this.flameOuterMesh.visible = !st.sim.extinguished && env.flameScale > 0.08;
+    this.flameInnerMesh.visible = !st.sim.extinguished && env.flameScale > 0.12;
+
+    // Wind streamline intensity & Santa Ana gust amber shift
+    const isWindGust = frame.phase === 'wind_gust';
+    const baseWindOpacity =
+      st.overlayMode === 'spotting' || st.overlayMode === 'byram' ? 0.56 : 0.24;
+    this.windStreamMat.uniforms.uOpacity.value = isWindGust
+      ? 0.72
+      : frame.phase === 'line_held'
+        ? 0.14
+        : baseWindOpacity;
+    if (this.windStreamMat.uniforms.uPrimaryColor) {
+      (this.windStreamMat.uniforms.uPrimaryColor.value as THREE.Color).copy(
+        isWindGust ? this.scratchWindAmber : this.scratchWindCyan,
+      );
+    }
+    if (this.windStreamMat.uniforms.uAccentColor) {
+      (this.windStreamMat.uniforms.uAccentColor.value as THREE.Color).copy(
+        isWindGust ? this.scratchWindEmber : this.scratchWindAmber,
+      );
+    }
     updateVolumetricFieldUniforms(
       this.windStreamMat,
-      animTime * (0.65 + st.params.wind_speed_kmh / 45.0),
+      animTime * (0.65 + (st.params.wind_speed_kmh / 45.0) * env.windBoostFactor),
     );
 
-    // 2. Animate banking DC-10 VLAT along canyon drop pass above Phos-Chek ridge
-    const passCycle = ((animTime * 0.145) % 1.0); // 0..1 continuous bombing run + racetrack orbit
-    const rtx = this.retTangentXZ.x;
-    const rtz = this.retTangentXZ.y;
-    const fm = this.computeFireWorldMetrics(st);
-    const orbitSpan = Math.max(24.0, fm.retHalfLen * 1.45);
-    const orbitAngle = passCycle * Math.PI * 2;
-    // Elongated racetrack figure-8 sweeping cleanly over the retardant ridge on the front leg
-    const alongTang = Math.sin(orbitAngle) * orbitSpan;
-    const offsetNorm = (Math.cos(orbitAngle) - 1.0) * 11.5;
-
-    let rnx = -rtz;
-    let rnz = rtx;
-    if (rnx * this.windDirXZ.x + rnz * this.windDirXZ.y < 0) {
-      rnx = -rnx;
-      rnz = -rnz;
-    }
-
-    const vlatX = this.retCenterXZ.x + rtx * alongTang + rnx * offsetNorm;
-    const vlatZ = this.retCenterXZ.y + rtz * alongTang + rnz * offsetNorm;
-    const groundUnderVlat = sampleSierraElevation(
-      Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, vlatX)),
-      Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, vlatZ)),
-      slope,
-    );
-    const vlatY = groundUnderVlat + 10.2 + Math.sin(orbitAngle * 2.0) * 1.2;
-
-    // Analytical velocity tangent for heading & authentic aerodynamic bank roll
-    const dTang = Math.cos(orbitAngle) * orbitSpan;
-    const dNorm = -Math.sin(orbitAngle) * 11.5;
-    const vx = rtx * dTang + rnx * dNorm;
-    const vz = rtz * dTang + rnz * dNorm;
-    const headingYaw = Math.atan2(vx, vz);
-    const bankRoll = Math.sin(orbitAngle) * 0.36; // banks cleanly into turns!
+    // 2. Animate sculpted CAL FIRE DC-10 VLAT + anti-collision beacons
+    const vlatX = ak.x;
+    const vlatY = ak.y;
+    const vlatZ = ak.z;
+    const vx = ak.vx;
+    const vz = ak.vz;
 
     this.vlatWorldPos.set(vlatX, vlatY, vlatZ);
     this.vlatGroup.position.copy(this.vlatWorldPos);
-    this.vlatGroup.rotation.set(-0.04, headingYaw, bankRoll);
+    this.vlatGroup.rotation.set(ak.pitch, ak.yaw, ak.bankRoll);
+    this.vlatStrobeKit.beaconMat.color
+      .copy(this.scratchBeaconOff)
+      .lerp(this.scratchBeaconOn, ak.strobePulse);
 
-    // 3. Position Volumetric Crimson-Magenta Phos-Chek Curtain cascading below VLAT onto ridge
-    if (this.dropCurtainMesh.visible) {
+    // 3. Position vivid Crimson-Orange Phos-Chek Fire Retardant Drop Curtain cascading below VLAT
+    const dropActive =
+      (st.params.retardant_deployed || frame.phase === 'airtanker') &&
+      ak.retardantDropStrength > 0.08 &&
+      effectiveExtinguished < 0.75;
+    this.dropCurtainMesh.visible = dropActive;
+    if (dropActive) {
+      const dropStr = ak.retardantDropStrength;
+      const isAirtankerHero = frame.phase === 'airtanker';
+      (this.dropCurtainMat.uniforms.uCoreColor.value as THREE.Color).copy(
+        isAirtankerHero ? this.scratchPhosCoreDrop : this.scratchPhosCoreStd,
+      );
+      (this.dropCurtainMat.uniforms.uEdgeColor.value as THREE.Color).copy(
+        isAirtankerHero ? this.scratchPhosEdgeDrop : this.scratchPhosEdgeStd,
+      );
+      this.dropCurtainMat.uniforms.uOpacity.value = Math.min(0.95, 0.24 + dropStr * 0.72);
+
       const posAttr = this.dropCurtainGeo.attributes.position as THREE.BufferAttribute;
       const cols = 25;
       const rows = 7;
-      // Trail behind the VLAT belly tank along the ridge drop line
       const speedLen = Math.hypot(vx, vz) || 1;
       const backX = -vx / speedLen;
       const backZ = -vz / speedLen;
+      const curtainTrailLen = isAirtankerHero ? 25.0 : 18.0;
 
       for (let r = 0; r < rows; r++) {
-        const dropFrac = r / (rows - 1); // 0 = belly tank, 1 = ground impact
+        const dropFrac = r / (rows - 1);
         for (let c = 0; c < cols; c++) {
           const trailFrac = c / (cols - 1);
-          const trailDist = trailFrac * 22.0;
-          const drift = dropFrac * dropFrac * 2.6;
+          const trailDist = trailFrac * curtainTrailLen;
+          const drift = dropFrac * dropFrac * (2.6 * env.windBoostFactor);
           const px = vlatX + backX * trailDist + this.windDirXZ.x * drift;
           const pz = vlatZ + backZ * trailDist + this.windDirXZ.y * drift;
           const gY = sampleSierraElevation(
@@ -1659,36 +1835,50 @@ export class SierraCanyonEngine {
             Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, pz)),
             slope,
           );
-          // Parabolic ballistic fall curve from DC-10 belly doors down onto canyon ridge
-          const curtainTopY = vlatY - 0.85 - trailFrac * trailFrac * 2.4;
+          const curtainTopY = vlatY - 0.85 - trailFrac * trailFrac * 2.1;
           const y = curtainTopY * (1 - dropFrac) + (gY + 0.25) * dropFrac;
           posAttr.setXYZ(r * cols + c, px, y, pz);
         }
       }
       posAttr.needsUpdate = true;
-      this.dropCurtainGeo.computeBoundingSphere();
     }
 
-    // 4. Animate 160 Instanced Buoyant Embers riding wind spotting trajectory
-    if (this.emberMesh.visible) {
+    // 4. Update Wave 18 Living World Actors (Bell-412 Heli + LiDAR Cone + Command Post + Incident Commander + Emerald Crown)
+    this.livingActors.update(
+      frame,
+      animTime,
+      effectiveDt,
+      slope,
+      st.params.retardant_deployed || frame.phase === 'airtanker',
+    );
+
+    // 5. Animate 160 Instanced Buoyant Embers riding wind spotting trajectory
+    const showEmbers = !st.sim.extinguished && env.emberBoostFactor > 0.12;
+    this.emberMesh.visible = showEmbers;
+    if (showEmbers) {
       const [ix, iz] = st.ignitionXZ;
       const ux = this.windDirXZ.x;
       const uz = this.windDirXZ.y;
       const px = -uz;
       const pz = ux;
-      const spotReach = Math.max(6.0, fm.spottingWorld);
-      const halfBreadth = Math.max(3.5, (fm.headWorld / fm.lbRatio) * 0.72);
+      const spotReach = Math.max(6.0, this.cachedSpottingWorld) * (0.75 + 0.35 * env.emberBoostFactor);
+      const halfBreadth = Math.max(3.5, (this.cachedHeadWorld / this.cachedLbRatio) * 0.72);
+      const emberSpeedMul = 0.32 * (0.7 + 0.45 * env.windBoostFactor);
+      const emberScaleBoost = 0.65 + this.cachedByramNorm * 0.55 + (isWindGust ? 0.45 : 0);
 
       for (let i = 0; i < this.emberSeeds.length; i++) {
         const e = this.emberSeeds[i];
-        const t = (e.phase + animTime * e.speed * 0.32) % 1.0;
-        const along = fm.headWorld * 0.78 + t * spotReach;
+        const t = (e.phase + animTime * e.speed * emberSpeedMul) % 1.0;
+        const along = this.cachedHeadWorld * 0.78 + t * spotReach;
         const across = e.lateral * halfBreadth * (0.65 + t * 0.85);
         const ex = Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, ix + along * ux + across * px));
         const ez = Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, iz + along * uz + across * pz));
         const groundY = sampleSierraElevation(ex, ez, slope);
-        const ey = groundY + 0.6 + Math.sin(t * Math.PI) * (e.arcHeight + fm.flameHeightWorld * 0.55);
-        const sc = e.scale * Math.sin(t * Math.PI) * (0.65 + fm.byramNorm * 0.65);
+        const ey =
+          groundY +
+          0.6 +
+          Math.sin(t * Math.PI) * (e.arcHeight + this.baseFlameHeightWorld * env.flameScale * 0.55);
+        const sc = e.scale * Math.sin(t * Math.PI) * emberScaleBoost;
 
         this.scratchDummy.position.set(ex, ey, ez);
         this.scratchDummy.rotation.set(animTime * 2.4 + i, animTime * 1.7, 0);
@@ -1697,35 +1887,6 @@ export class SierraCanyonEngine {
         this.emberMesh.setMatrixAt(i, this.scratchDummy.matrix);
       }
       this.emberMesh.instanceMatrix.needsUpdate = true;
-    }
-
-    // 5. Animate 48 Instanced Convective Smoke Plume Puffs drifting downwind
-    if (this.smokeMesh.visible) {
-      const [ix, iz] = st.ignitionXZ;
-      const ux = this.windDirXZ.x;
-      const uz = this.windDirXZ.y;
-      const px = -uz;
-      const pz = ux;
-      const halfBreadth = Math.max(4.0, (fm.headWorld / fm.lbRatio) * 0.65);
-
-      for (let i = 0; i < this.smokeSeeds.length; i++) {
-        const sm = this.smokeSeeds[i];
-        const t = (sm.phase + animTime * 0.08 * sm.drift) % 1.0;
-        const along = fm.headWorld * 0.55 + t * (16.0 + st.params.wind_speed_kmh * 0.35);
-        const across = sm.lateral * halfBreadth * (0.6 + t * 1.1);
-        const sx = Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, ix + along * ux + across * px));
-        const sz = Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, iz + along * uz + across * pz));
-        const gY = sampleSierraElevation(sx, sz, slope);
-        const sy = gY + fm.flameHeightWorld * 0.8 + t * (14.5 + fm.byramNorm * 6.0);
-        const sc = sm.size * (0.55 + t * 1.75) * (1.0 - t * 0.45);
-
-        this.scratchDummy.position.set(sx, sy, sz);
-        this.scratchDummy.rotation.set(t * 1.2, i * 0.7, t * 0.8);
-        this.scratchDummy.scale.set(sc * 1.35, sc * 0.82, sc * 1.2);
-        this.scratchDummy.updateMatrix();
-        this.smokeMesh.setMatrixAt(i, this.scratchDummy.matrix);
-      }
-      this.smokeMesh.instanceMatrix.needsUpdate = true;
     }
 
     // 6. Subtle pulse on click-drop Phos-Chek reticle

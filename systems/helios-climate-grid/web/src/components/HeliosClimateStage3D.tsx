@@ -8,6 +8,10 @@ import {
   type LightingPreset,
   type PickHitResult,
 } from '../engines/heliosSceneEngine';
+import {
+  CLIMATE_ACTIVITY_PHASES,
+  type ClimateActivityPhase,
+} from '../engines/climateActivityDirector';
 import type {
   AtmosphereParams,
   AtmosphereResult,
@@ -20,6 +24,8 @@ import type { CopyBundle } from '../data/i18n';
 export interface HeliosClimateStage3DProps {
   cameraPreset: CameraPreset;
   lightingPreset: LightingPreset;
+  activityPhase: ClimateActivityPhase;
+  autoCycle: boolean;
   dispatchHour: number;
   forecastDay: number;
   showWakeDiff: boolean;
@@ -35,6 +41,9 @@ export interface HeliosClimateStage3DProps {
   gridResult: GridBalanceResult;
   copy: CopyBundle;
   onPickHit: (hit: PickHitResult) => void;
+  onSelectPhase: (phase: ClimateActivityPhase) => void;
+  onToggleAutoCycle: () => void;
+  onAutoPhaseAdvance?: (phase: ClimateActivityPhase) => void;
   onHoverChange?: (id: string | null) => void;
 }
 
@@ -42,6 +51,8 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
   const {
     cameraPreset,
     lightingPreset,
+    activityPhase,
+    autoCycle,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -57,6 +68,9 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     gridResult,
     copy,
     onPickHit,
+    onSelectPhase,
+    onToggleAutoCycle,
+    onAutoPhaseAdvance,
     onHoverChange,
   } = props;
 
@@ -68,8 +82,10 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
   const lastPinSigRef = useRef<string>('');
   const onPickRef = useRef(onPickHit);
   const onHoverRef = useRef(onHoverChange);
+  const onAutoPhaseRef = useRef(onAutoPhaseAdvance);
   onPickRef.current = onPickHit;
   onHoverRef.current = onHoverChange;
+  onAutoPhaseRef.current = onAutoPhaseAdvance;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
@@ -78,6 +94,8 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
   const latestStateRef = useRef<HeliosSceneSyncState>({
     cameraPreset,
     lightingPreset,
+    activityPhase,
+    autoCycle,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -95,6 +113,8 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
   latestStateRef.current = {
     cameraPreset,
     lightingPreset,
+    activityPhase,
+    autoCycle,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -146,7 +166,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
         camera,
         hasRaycast: true,
         enablePostBloomOnHighGpu: false,
-        swiftshaderMinFrameIntervalMs: 100,
+        swiftshaderMinFrameIntervalMs: 150,
         swiftshaderMaxDpr: 1.0,
         antialias: true,
         onResize: (w, h) => {
@@ -159,6 +179,9 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
       });
 
       engine = new HeliosSceneEngine(runtime);
+      engine.setAutoPhaseChangeListener((nextPhase) => {
+        onAutoPhaseRef.current?.(nextPhase);
+      });
       engine.syncState(latestStateRef.current);
 
       runtimeRef.current = runtime;
@@ -320,6 +343,8 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
   }, [
     cameraPreset,
     lightingPreset,
+    activityPhase,
+    autoCycle,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -400,6 +425,58 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
           ))}
         </div>
       )}
+
+      {/* Compact 4-Phase Interactive Living World Choreography Bar + Auto-Cycle Toggle */}
+      <div
+        className={`stage-director-bar ${drawerOpen ? 'stage-director-shifted' : ''}`}
+        role="group"
+        aria-label={copy.director.ariaLabel}
+        data-testid="director-bar"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div className="director-phases-row">
+          {CLIMATE_ACTIVITY_PHASES.map((phase) => {
+            const isActive = activityPhase === phase;
+            const accentClass =
+              phase === 'gale_feather'
+                ? 'director-phase-amber'
+                : phase === 'clean_dispatch'
+                  ? 'director-phase-emerald'
+                  : 'director-phase-teal';
+            return (
+              <button
+                key={phase}
+                type="button"
+                className={`director-phase-btn ${isActive ? `director-phase-active ${accentClass}` : ''}`}
+                aria-pressed={isActive}
+                data-testid={`phase-${phase}`}
+                onClick={() => onSelectPhase(phase)}
+              >
+                <span className={`director-phase-dot ${isActive ? 'director-phase-dot-live' : ''}`} aria-hidden="true" />
+                <span className="director-phase-label">{copy.director.phases[phase]}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            className={`director-auto-btn ${autoCycle ? 'director-auto-active' : ''}`}
+            aria-pressed={autoCycle}
+            data-testid="btn-auto-cycle"
+            onClick={onToggleAutoCycle}
+          >
+            <svg className="director-auto-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M13 8a5 5 0 1 1-1.46-3.54M13 3v2.5h-2.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>{autoCycle ? copy.director.autoOn : copy.director.autoOff}</span>
+          </button>
+        </div>
+      </div>
 
       {/* Bottom-Left Compact Telemetry Strip (Zero Overlap, >= 7:1 Frosted Ink) */}
       <div className="stage-hud-bottom-left" data-testid="stage-telemetry-strip">

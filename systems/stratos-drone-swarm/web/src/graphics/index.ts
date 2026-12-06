@@ -147,3 +147,9 @@ export {
   buildUwbAnchorTowersGroup,
   type TacticalPropMaterials,
 } from './stratosGeometry';
+
+export {
+  buildLivingSwarmActorsRig,
+  computeGcsPadDeckY,
+  type LivingSwarmActorsRig,
+} from './livingSwarmActors';

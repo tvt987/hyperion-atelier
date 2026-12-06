@@ -116,6 +116,15 @@ export interface Translations {
   shortcutLanguage: string;
   shortcutToggleLegend: string;
   shortcutClose: string;
+  choreographyLabel: string;
+  phasePropose: string;
+  phaseVote: string;
+  phaseByzantine: string;
+  phaseFinality: string;
+  autoCycleOn: string;
+  autoCycleOff: string;
+  docsLauncherLabel: string;
+  docsLauncherTitle: string;
 }
 
 const EN: Translations = {
@@ -233,7 +242,16 @@ const EN: Translations = {
   shortcutResetCam: 'Reset 3D Camera',
   shortcutLanguage: 'Toggle EN / VI',
   shortcutToggleLegend: 'Shortcuts Help',
-  shortcutClose: 'Close'
+  shortcutClose: 'Close',
+  choreographyLabel: 'Activity Choreography',
+  phasePropose: '01 Leader Propose',
+  phaseVote: '02 2f+1 Vote',
+  phaseByzantine: '03 Byzantine Trap',
+  phaseFinality: '04 Finality Lock',
+  autoCycleOn: 'Auto On',
+  autoCycleOff: 'Auto Off',
+  docsLauncherLabel: 'Docs & Tech',
+  docsLauncherTitle: 'Open Project Documentation & Engineering Dossier'
 };
 
 const VI: Translations = {
@@ -351,7 +369,16 @@ const VI: Translations = {
   shortcutResetCam: 'Đặt Lại Góc Nhìn',
   shortcutLanguage: 'Đổi Ngôn Ngữ EN / VI',
   shortcutToggleLegend: 'Ẩn / Hiện Phím Tắt',
-  shortcutClose: 'Đóng'
+  shortcutClose: 'Đóng',
+  choreographyLabel: 'Kịch Bản Đồng Thuận',
+  phasePropose: '01 Đề Xuất Khối Mới',
+  phaseVote: '02 Biểu Quyết Quorum 2f+1',
+  phaseByzantine: '03 Cô Lập Nút Gian Lận BFT',
+  phaseFinality: '04 Chốt Khối Bất Biến',
+  autoCycleOn: 'Tự Động: Bật',
+  autoCycleOff: 'Tự Động: Tắt',
+  docsLauncherLabel: 'Tài Liệu',
+  docsLauncherTitle: 'Mở Tài Liệu & Hồ Sơ Kỹ Thuật Dự Án'
 };
 
 export function getTranslations(lang: Language): Translations {

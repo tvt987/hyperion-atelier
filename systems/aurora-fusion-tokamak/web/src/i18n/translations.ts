@@ -165,6 +165,17 @@ export interface TranslationCatalog {
     fallbackTitle: string;
     fallbackSub: string;
   };
+  activityDirector: {
+    barLabel: string;
+    autoCycleOn: string;
+    autoCycleOff: string;
+    phases: {
+      coil_charge: string;
+      nbi_heating: string;
+      elm_stabilize: string;
+      ignition_q10: string;
+    };
+  };
   footer: string;
 }
 
@@ -186,7 +197,7 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       hero: "Hero",
       poloidal: "Cutaway",
       divertor: "Divertor",
-      nbiTop: "NBI Top",
+      nbiTop: "Top View",
     },
     lighting: {
       burn: "Burn Mode",
@@ -333,6 +344,17 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       dragHint: "Click Plasma/MGI · Drag Orbit · Ctrl+Wheel Zoom",
       fallbackTitle: "Tokamak Torus Projection",
       fallbackSub: "WebGL fallback active",
+    },
+    activityDirector: {
+      barLabel: "LIVING STAGE",
+      autoCycleOn: "Auto: ON",
+      autoCycleOff: "Auto: OFF",
+      phases: {
+        coil_charge: "01 Coil Charge",
+        nbi_heating: "02 NBI Heating",
+        elm_stabilize: "03 ELM Stabilize",
+        ignition_q10: "04 Ignition Q>10",
+      },
     },
     footer: "Aurora Fusion v4.0 | Cadarache ITER/SPARC Digital Twin | WebGPU 50K MHD + Bosch-Hale 1992 + IPB98(y,2)",
   },
@@ -500,6 +522,17 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       dragHint: "Bam Plasma/MGI · Keo Xoay · Ctrl+Cuon",
       fallbackTitle: "Hinh Chieu Xuyen Tokamak",
       fallbackSub: "Che do du phong WebGL",
+    },
+    activityDirector: {
+      barLabel: "KỊCH BẢN",
+      autoCycleOn: "Tự Động: BẬT",
+      autoCycleOff: "Tự Động: TẮT",
+      phases: {
+        coil_charge: "01 Nạp Từ Trường Siêu Dẫn",
+        nbi_heating: "02 Bơm Chùm Hạt 150M °C",
+        elm_stabilize: "03 Ổn Định Bất Ổn MHD",
+        ignition_q10: "04 Đánh Lửa Nhiệt Hạch Q>10",
+      },
     },
     footer: "Aurora Fusion v4.0 | Lo Tokamak Cadarache | WebGPU 50K MHD + Bosch-Hale 1992 + IPB98(y,2)",
   },

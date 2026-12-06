@@ -5,6 +5,7 @@ import {
   GradePipelineResult,
   SPACE_SPECS,
 } from "../engine/colorScience";
+import { CinemaKinematicsFrame } from "../engines/cinemaActivityDirector";
 import {
   createCinemaWallWipeMaterial,
   createDarkroomBiasHaloMaterial,
@@ -13,6 +14,10 @@ import {
   createTrackballRingMaterial,
 } from "./cinemaShaders";
 import { DarkroomDiPMREM, DarkroomLightingMode } from "./darkroomPmrem";
+import {
+  buildLivingCinemaActors,
+  LivingCinemaActorsHandles,
+} from "./livingCinemaActors";
 import {
   createArchitecturalWoodPbr,
   createBrushedMetalPbr,
@@ -38,8 +43,8 @@ export const DI_CAMERA_PRESETS: Record<
   DiCameraPresetId,
   { pos: readonly [number, number, number]; target: readonly [number, number, number] }
 > = {
-  // Clean 58/42 Side-by-Side DI Stage: 4K Curved Wall left 58%, Fresnel OKLab Gamut Plinth right 42%, Console foreground
-  DUAL_HERO: { pos: [0.35, 2.52, 6.75], target: [0.22, 2.02, -1.05] },
+  // Clean 58/42 Side-by-Side DI Stage: 4K Curved Wall left 58%, Fresnel OKLab Gamut Plinth right 42%, Living Colorist & Console foreground
+  DUAL_HERO: { pos: [0.35, 2.42, 6.52], target: [0.22, 1.88, -1.05] },
   WALL_WIPE: { pos: [-1.85, 2.34, 2.45], target: [-1.95, 2.28, -1.65] },
   GAMUT_MACRO: { pos: [4.65, 2.75, 2.35], target: [2.72, 2.15, -0.58] },
   LUT_WARP: { pos: [1.35, 3.62, 1.85], target: [2.72, 2.15, -0.58] },
@@ -65,6 +70,7 @@ export interface DiTheaterSceneHandles {
   readonly patchInstanced: THREE.InstancedMesh;
   readonly patchShiftLines: THREE.LineSegments;
   readonly patchGroup: THREE.Group;
+  readonly livingActors: LivingCinemaActorsHandles;
   syncGradeState(
     pipeline: GradePipelineResult,
     wipeX: number,
@@ -75,7 +81,13 @@ export interface DiTheaterSceneHandles {
     layers: DiLayerVisibility,
     renderer: THREE.WebGLRenderer,
   ): void;
-  updateAnimatedUniforms(elapsedSec: number, dt: number, turntableActive: boolean, motionScale: number): void;
+  updateAnimatedUniforms(
+    elapsedSec: number,
+    dt: number,
+    turntableActive: boolean,
+    motionScale: number,
+    kinematics?: CinemaKinematicsFrame,
+  ): void;
   dispose(): void;
 }
 
@@ -547,10 +559,10 @@ export function buildDiTheaterScene(
 
   // 8. FOREGROUND PHYSICAL DI GRADING CONSOLE DESK + 3 SCULPTED TRACKBALLS & RINGS
   const consoleGroup = new THREE.Group();
-  consoleGroup.position.set(-0.25, 0, 2.38);
+  consoleGroup.position.set(0.06, 0, 2.36);
   scene.add(consoleGroup);
 
-  const deskLegGeo = registry.track(new THREE.BoxGeometry(0.32, 0.72, 0.92));
+  const deskLegGeo = registry.track(new THREE.BoxGeometry(0.32, 0.72, 0.84));
   normalizeBoxUvs(deskLegGeo, 0.8);
   const deskLegL = new THREE.Mesh(deskLegGeo, obsidianMetalMat);
   deskLegL.position.set(-1.55, 0.36, 0);
@@ -560,7 +572,7 @@ export function buildDiTheaterScene(
   deskLegR.castShadow = true;
   consoleGroup.add(deskLegL, deskLegR);
 
-  const deskTopGeo = registry.track(new THREE.BoxGeometry(3.85, 0.1, 1.18));
+  const deskTopGeo = registry.track(new THREE.BoxGeometry(3.85, 0.1, 0.96));
   normalizeBoxUvs(deskTopGeo, 1.2);
   const deskTop = new THREE.Mesh(deskTopGeo, obsidianMetalMat);
   deskTop.position.set(0, 0.76, 0);
@@ -568,16 +580,16 @@ export function buildDiTheaterScene(
   deskTop.receiveShadow = true;
   consoleGroup.add(deskTop);
 
-  const deckGeo = registry.track(new THREE.BoxGeometry(3.52, 0.04, 0.86));
+  const deckGeo = registry.track(new THREE.BoxGeometry(3.52, 0.04, 0.76));
   const deckPlate = new THREE.Mesh(deckGeo, breadboardMat);
-  deckPlate.position.set(0, 0.83, -0.04);
+  deckPlate.position.set(0, 0.83, -0.02);
   deckPlate.rotation.x = 0.08;
   consoleGroup.add(deckPlate);
 
-  const wristGeo = registry.track(new THREE.BoxGeometry(3.75, 0.075, 0.16));
+  const wristGeo = registry.track(new THREE.BoxGeometry(3.75, 0.075, 0.14));
   normalizeBoxUvs(wristGeo, 1.1);
   const wristRest = new THREE.Mesh(wristGeo, woodSlatMat);
-  wristRest.position.set(0, 0.835, 0.49);
+  wristRest.position.set(0, 0.835, 0.41);
   consoleGroup.add(wristRest);
 
   const ringProfile = [
@@ -605,23 +617,23 @@ export function buildDiTheaterScene(
     registry.track(createTrackballRingMaterial("#f97316")),
   ];
   const trackballMeshes: THREE.Mesh[] = [];
-  const ballPositionsX = [-1.02, 0.0, 1.02];
+  const ballPositionsX = [-0.86, 0.0, 0.86];
   const ballNames = ["trackball-lift", "trackball-gamma", "trackball-gain"];
 
   for (let i = 0; i < 3; i++) {
     const bx = ballPositionsX[i];
     const wheelRing = new THREE.Mesh(outerRingGeo, bronzeMetalMat);
-    wheelRing.position.set(bx, 0.84, 0.06);
+    wheelRing.position.set(bx, 0.84, 0.04);
     wheelRing.rotation.x = 0.08;
     consoleGroup.add(wheelRing);
 
     const glowCollar = new THREE.Mesh(glowCollarGeo, trackballRingMats[i]);
-    glowCollar.position.set(bx, 0.895, 0.06);
+    glowCollar.position.set(bx, 0.895, 0.04);
     glowCollar.rotation.x = Math.PI / 2 + 0.08;
     consoleGroup.add(glowCollar);
 
     const ball = new THREE.Mesh(ballGeo, ballMat);
-    ball.position.set(bx, 0.915, 0.06);
+    ball.position.set(bx, 0.915, 0.04);
     ball.name = ballNames[i];
     ball.castShadow = true;
     consoleGroup.add(ball);
@@ -632,7 +644,7 @@ export function buildDiTheaterScene(
   const knobInstanced = new THREE.InstancedMesh(knobGeo, bronzeMetalMat, 12);
   for (let i = 0; i < 12; i++) {
     const kx = -1.48 + i * 0.27;
-    dummy.position.set(kx, 0.885, -0.31);
+    dummy.position.set(kx, 0.885, -0.29);
     dummy.rotation.set(0.08, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -655,7 +667,7 @@ export function buildDiTheaterScene(
   for (let r = 0; r < 2; r++) {
     for (let c = 0; c < 12; c++) {
       const idx = r * 12 + c;
-      dummy.position.set(-1.42 + c * 0.258, 0.865 - r * 0.005, -0.18 + r * 0.085);
+      dummy.position.set(-1.42 + c * 0.258, 0.865 - r * 0.005, -0.17 + r * 0.075);
       dummy.rotation.set(0.08, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -664,6 +676,17 @@ export function buildDiTheaterScene(
   }
   keyInstanced.instanceMatrix.needsUpdate = true;
   consoleGroup.add(keyInstanced);
+
+  // 9. WAVE 18 LIVING WORLD ACTORS (Master Colorist, Dual-Laser Prisms/Wave, Calibration Probe Drone, Dolby Vision Seal)
+  const livingActors = buildLivingCinemaActors({
+    scene,
+    consoleGroup,
+    roomGroup,
+    obsidianMetalMat,
+    bronzeMetalMat,
+    woodSlatMat,
+    registry,
+  });
 
   // Pre-allocated scratch buffers outside rAF
   const tmpDummy = new THREE.Object3D();
@@ -749,6 +772,7 @@ export function buildDiTheaterScene(
     latticeGroup.visible = layers.lattice;
     patchGroup.visible = layers.patches;
     projectorBeamMesh.visible = layers.projectorBeam;
+    livingActors.setProjectorBeamVisible(layers.projectorBeam);
 
     if (pipeline.lattice.length === nodeCount) {
       for (let i = 0; i < nodeCount; i++) {
@@ -860,16 +884,30 @@ export function buildDiTheaterScene(
     (patchShiftLines.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
   };
 
+  const trackballTuple = trackballMeshes as unknown as readonly [THREE.Mesh, THREE.Mesh, THREE.Mesh];
+
   const updateAnimatedUniforms = (
     elapsedSec: number,
     dt: number,
     turntableActive: boolean,
     motionScale: number,
+    kinematics?: CinemaKinematicsFrame,
   ): void => {
     wallMaterial.uniforms.uTime.value = elapsedSec;
     projectorBeamMaterial.uniforms.uTime.value = elapsedSec;
     if (turntableActive) {
       gamutTurntable.rotation.y += 0.14 * dt * motionScale;
+    }
+    if (kinematics) {
+      livingActors.update(
+        kinematics,
+        dt,
+        elapsedSec,
+        trackballTuple,
+        trackballRingMats,
+        projectorBeamMesh,
+        projectorBeamMaterial,
+      );
     }
   };
 
@@ -883,7 +921,7 @@ export function buildDiTheaterScene(
     projectorBeamMesh,
     projectorBeamMaterial,
     trackballRingMats,
-    trackballMeshes: trackballMeshes as unknown as readonly [THREE.Mesh, THREE.Mesh, THREE.Mesh],
+    trackballMeshes: trackballTuple,
     gamutTurntable,
     hullMeshes,
     hullMaterials,
@@ -893,6 +931,7 @@ export function buildDiTheaterScene(
     patchInstanced,
     patchShiftLines,
     patchGroup,
+    livingActors,
     syncGradeState,
     updateAnimatedUniforms,
     dispose(): void {

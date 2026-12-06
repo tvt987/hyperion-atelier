@@ -3,6 +3,11 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GradePipelineResult, SPACE_SPECS } from "../engine/colorScience";
 import {
+  CinemaActivityDirector,
+  CinemaActivityPhaseId,
+  getCinemaPhaseSpec,
+} from "../engines/cinemaActivityDirector";
+import {
   buildDiTheaterScene,
   DI_CAMERA_PRESETS,
   DiCameraPresetId,
@@ -11,7 +16,7 @@ import {
 } from "../graphics/buildDiTheaterScene";
 import { DarkroomLightingMode } from "../graphics/darkroomPmrem";
 import { dampVector3, StudioStageRuntime } from "../graphics/studioStageRuntime";
-import { TranslationStrings } from "../i18n/translations";
+import { Lang, TranslationStrings } from "../i18n/translations";
 
 export interface DiViewportHandle {
   zoomBy(factor: number): void;
@@ -28,12 +33,15 @@ interface DiTheaterViewportProps {
   filmGrain: number;
   selectedPatchIdx: number;
   isPlaying: boolean;
+  activityPhase: CinemaActivityPhaseId;
+  autoCycle: boolean;
   layers: DiLayerVisibility;
   fpsPillRef: React.RefObject<HTMLSpanElement | null>;
   calloutRef: React.RefObject<HTMLDivElement | null>;
   onWipeChange: (nextWipeX: number) => void;
   onSelectPatch: (patchIdx: number) => void;
   onFocusTrackball: (wheel: "lift" | "gamma" | "gain") => void;
+  lang: Lang;
   t: TranslationStrings;
 }
 
@@ -49,12 +57,15 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       filmGrain,
       selectedPatchIdx,
       isPlaying,
+      activityPhase,
+      autoCycle,
       layers,
       fpsPillRef,
       calloutRef,
       onWipeChange,
       onSelectPatch,
       onFocusTrackball,
+      lang,
       t,
     },
     ref,
@@ -63,6 +74,9 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
     const runtimeRef = useRef<StudioStageRuntime | null>(null);
     const sceneHandlesRef = useRef<DiTheaterSceneHandles | null>(null);
     const controlsRef = useRef<OrbitControls | null>(null);
+    const directorRef = useRef<CinemaActivityDirector>(
+      new CinemaActivityDirector(activityPhase, false),
+    );
     const desiredCamPosRef = useRef(new THREE.Vector3(...DI_CAMERA_PRESETS.DUAL_HERO.pos));
     const desiredTargetRef = useRef(new THREE.Vector3(...DI_CAMERA_PRESETS.DUAL_HERO.target));
     const shouldLerpRef = useRef(false);
@@ -154,7 +168,7 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       );
       sceneHandlesRef.current = handles;
 
-      // Sync initial grade immediately so Frame 1 renders true calibrated state
+      // Sync initial grade & living actors pose immediately so Frame 1 renders true calibrated state
       handles.syncGradeState(
         pipeline,
         wipeX,
@@ -165,6 +179,8 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
         layers,
         runtime.renderer,
       );
+      directorRef.current.step(0.016, true, 1.0);
+      handles.updateAnimatedUniforms(0, 0.016, false, 1.0, directorRef.current.getSnapshot());
 
       // Rule 12 Modifier-Gated Wheel Zoom: bare wheel scrolls page natively (0 preventDefault!)
       const canvasEl = runtime.renderer.domElement;
@@ -304,7 +320,14 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
           }
         }
 
-        handles.updateAnimatedUniforms(elapsedSec, dt, isPlayingRef.current, motionScale);
+        directorRef.current.step(dt, isPlayingRef.current, motionScale);
+        handles.updateAnimatedUniforms(
+          elapsedSec,
+          dt,
+          isPlayingRef.current,
+          motionScale,
+          directorRef.current.getSnapshot(),
+        );
         controls.update();
       });
 
@@ -322,6 +345,26 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
         controlsRef.current = null;
       };
     }, []);
+
+    // Sync external React choreography phase cleanly to director without setState in rAF
+    useEffect(() => {
+      directorRef.current.setPhase(activityPhase, false);
+      // Warm-step discrete phase switch so SwiftShader captures decisive new actor pose immediately
+      const handles = sceneHandlesRef.current;
+      if (handles) {
+        for (let i = 0; i < 14; i++) {
+          directorRef.current.step(0.05, true, 1.0);
+        }
+        handles.updateAnimatedUniforms(
+          directorRef.current.getSnapshot().totalTimeSec,
+          0.032,
+          false,
+          1.0,
+          directorRef.current.getSnapshot(),
+        );
+      }
+      runtimeRef.current?.requestImmediateRender();
+    }, [activityPhase, autoCycle]);
 
     // Glide camera smoothly on camera preset change
     useEffect(() => {
@@ -366,14 +409,20 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       );
     }
 
+    const activePhaseSpec = getCinemaPhaseSpec(activityPhase);
+
     return (
       <div className="di-stage-shell">
         <div ref={containerRef} className="di-canvas-mount" />
 
-        {/* Subtle Split-Wipe & Spatial Stage Labels (Zero per Rule 11!) */}
+        {/* Subtle Split-Wipe & Spatial Stage Labels (Zero blur per Rule 11) */}
         <div className="stage-hud-top-left" aria-live="polite">
           <span className="stage-chip chip-log">ACEScct RAW</span>
           <span className="stage-chip chip-aces">ACES 2.0 GRADED</span>
+          <span className="stage-chip chip-phase" data-testid="stage-phase-pill">
+            <i className="swatch-dot" style={{ backgroundColor: activePhaseSpec.accentHex }} />
+            {lang === "en" ? activePhaseSpec.labelEn : activePhaseSpec.labelVi}
+          </span>
           <div ref={calloutRef} className="stage-chip chip-callout" data-testid="stage-callout">
             #02 Light Skin · dE00 0.00 · Wipe {Math.round(wipeX * 100)}%
           </div>

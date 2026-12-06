@@ -32,6 +32,13 @@ import {
   type Vec3,
   type WaypointId,
 } from '../engine/roboticsEngine';
+import {
+  ROBOTICS_ACTIVITY_PHASES,
+  createInitialActivityState,
+  selectActivityPhaseInPlace,
+  stepRoboticsActivityInPlace,
+  type RoboticsActivityPhaseId,
+} from '../engines/roboticsActivityDirector';
 import type { Translations } from '../i18n/translations';
 
 export type ViewportInteractionTool = 'orbit' | 'drag-target' | 'drag-obstacle' | 'ruler';
@@ -110,14 +117,45 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
   const [webglFailed, setWebglFailed] = useState(false);
   const [hoveredPin, setHoveredPin] = useState<ProjectedCalloutPin | null>(null);
   const [rulerMeasurements, setRulerMeasurements] = useState<ProjectedMeasurement[]>([]);
+  const [activePhaseId, setActivePhaseId] = useState<RoboticsActivityPhaseId>('conveyor_feed');
+  const [autoCycle, setAutoCycle] = useState(true);
 
   // Imperative refs so the 60 FPS WebGL stage NEVER tears down on state/slider edits
   const workcellRef = useRef<CleanroomWorkcellScene | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const camTargetPosRef = useRef(new THREE.Vector3(1.34, 0.88, 1.24));
-  const camTargetLookRef = useRef(new THREE.Vector3(0.30, 0.30, 0.0));
+  const camTargetPosRef = useRef(new THREE.Vector3(1.62, 0.94, 1.54));
+  const camTargetLookRef = useRef(new THREE.Vector3(0.30, 0.30, -0.14));
   const camTransitioningRef = useRef(false);
+  const activityStateRef = useRef(createInitialActivityState('conveyor_feed', true));
+  const syncedPhaseRef = useRef<RoboticsActivityPhaseId>('conveyor_feed');
+
+  const handleSelectActivityPhase = (phaseId: RoboticsActivityPhaseId) => {
+    selectActivityPhaseInPlace(activityStateRef.current, phaseId, true);
+    syncedPhaseRef.current = phaseId;
+    setActivePhaseId(phaseId);
+    setAutoCycle(false);
+    // Warm transition a couple micro-steps & re-bake shadows so phase impact is crisp immediately
+    stepRoboticsActivityInPlace(activityStateRef.current, 0.05, true);
+    stepRoboticsActivityInPlace(activityStateRef.current, 0.05, true);
+    const workcell = workcellRef.current;
+    if (workcell) {
+      workcell.applyLivingActivity(
+        activityStateRef.current,
+        activityStateRef.current.totalElapsedSec,
+        stateRef.current.dynamics.maxUtilizationPct
+      );
+    }
+    runtimeRef.current?.invalidateShadows();
+  };
+
+  const handleToggleAutoCycle = () => {
+    setAutoCycle((prev) => {
+      const next = !prev;
+      activityStateRef.current.autoCycle = next;
+      return next;
+    });
+  };
 
   const stateRef = useRef({
     input,
@@ -526,6 +564,8 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       }
 
       const canAnimate = !st.paused && !reducedMotionRef.current;
+      stepRoboticsActivityInPlace(activityStateRef.current, dt, canAnimate);
+
       let activeJoints: readonly number[] = st.ikResult.jointsDeg;
       let activeGhostJoints: readonly number[] | null = st.ghostIkResult?.jointsDeg ?? null;
       let activeDyn = st.dynamics;
@@ -534,7 +574,8 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       if (st.playbackMode === 'sweep' && st.trajectory.waypoints.length >= 2) {
         const cycle = Math.max(0.4, st.trajectory.durationS);
         if (canAnimate) {
-          sweepPhaseRef.current = (sweepPhaseRef.current + dt / cycle) % 2.0;
+          const speedScale = activityStateRef.current.cobotSpeedScale;
+          sweepPhaseRef.current = (sweepPhaseRef.current + (dt * speedScale) / cycle) % 2.0;
         }
         const phase =
           sweepPhaseRef.current <= 1.0 ? sweepPhaseRef.current : 2.0 - sweepPhaseRef.current;
@@ -617,6 +658,7 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       }
 
       workcell.tickShaders(elapsedSec, dt, canAnimate);
+      workcell.applyLivingActivity(activityStateRef.current, elapsedSec, activeDyn.maxUtilizationPct);
       controls.update();
 
       // Throttle HUD FPS & Hover/Ruler 2D overlay projections to keep React idle
@@ -644,6 +686,10 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
 
       if (now - lastOverlaySyncMs >= 360) {
         lastOverlaySyncMs = now;
+        if (activityStateRef.current.phaseId !== syncedPhaseRef.current) {
+          syncedPhaseRef.current = activityStateRef.current.phaseId;
+          setActivePhaseId(activityStateRef.current.phaseId);
+        }
         if (!st.paused && !reducedMotionRef.current && st.playbackMode === 'sweep') {
           const ph =
             sweepPhaseRef.current <= 1.0 ? sweepPhaseRef.current : 2.0 - sweepPhaseRef.current;
@@ -830,6 +876,49 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
           onClick={onToggleSdfShell}
         >
           {t.viewport.sdfBtn}
+        </button>
+      </div>
+
+      {/* Wave 18 Living World 4-Phase Interactive Choreography Director Bar */}
+      <div
+        className="cad-choreography-bar"
+        role="toolbar"
+        aria-label={t.viewport.activityLabel}
+        data-testid="living-choreography-bar"
+      >
+        {ROBOTICS_ACTIVITY_PHASES.map((phase) => {
+          const isActive = activePhaseId === phase.id;
+          return (
+            <button
+              key={phase.id}
+              type="button"
+              className={`cad-choreo-btn phase-${phase.id} ${isActive ? 'active' : ''}`}
+              aria-pressed={isActive}
+              onClick={() => handleSelectActivityPhase(phase.id)}
+              data-testid={`choreo-phase-${phase.id}`}
+            >
+              <span className="cad-choreo-dot" aria-hidden="true" />
+              <span>{t.viewport.activityPhases[phase.id]}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={`cad-choreo-auto-btn ${autoCycle ? 'active' : ''}`}
+          aria-pressed={autoCycle}
+          onClick={handleToggleAutoCycle}
+          data-testid="choreo-auto-toggle"
+        >
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v2.8h-2.8"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>{autoCycle ? t.viewport.autoCycleOn : t.viewport.autoCycleOff}</span>
         </button>
       </div>
 
