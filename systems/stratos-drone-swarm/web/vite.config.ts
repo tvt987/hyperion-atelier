@@ -32,7 +32,9 @@ export default defineConfig({
             n.includes('/src/components/MavlinkExportTab.tsx') ||
             n.includes('/src/components/SeparationChart.tsx') ||
             n.includes('/src/components/UwbRmseChart.tsx') ||
-            n.includes('/src/engine/mavlinkExport.ts')
+            n.includes('/src/engine/mavlinkExport.ts') ||
+            n.includes('/src/engine/chaosSloStressEngine.ts') ||
+            n.includes('/src/engine/deterministicReplayCodec.ts')
           ) {
             return 'workbench-deep';
           }

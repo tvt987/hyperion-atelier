@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { COPY, type Locale } from "./data/i18n";
 import {
   DEFAULT_ATMOSPHERE_PARAMS,
@@ -43,9 +43,10 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("horizon");
-  const [lightingPreset, setLightingPreset] = useState<LightingPreset>("golden");
+  // Rule 6: default arrival lighting to crisp Synoptic Daylight / North Sea Clarity ('noon')
+  const [lightingPreset, setLightingPreset] = useState<LightingPreset>("noon");
   const [scrubberMode, setScrubberMode] = useState<ScrubberMode>("24h");
-  const [dispatchHour, setDispatchHour] = useState<number>(17);
+  const [dispatchHour, setDispatchHour] = useState<number>(12);
   const [forecastDay, setForecastDay] = useState<number>(5);
   const [showWakeDiff, setShowWakeDiff] = useState<boolean>(false);
   const [leftRailOpen, setLeftRailOpen] = useState<boolean>(true);
@@ -58,6 +59,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [resetToken, setResetToken] = useState<number>(0);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [replayVerifiedBadge, setReplayVerifiedBadge] = useState<string | null>(null);
   const [apiMode] = useState(() => getInitialApiMode());
 
   const [atmosphereParams, setAtmosphereParams] =
@@ -65,47 +67,112 @@ export default function App() {
   const [wakeParams, setWakeParams] = useState<WakeArrayParams>(DEFAULT_WAKE_PARAMS);
   const [gridParams, setGridParams] = useState<GridBalanceParams>(DEFAULT_GRID_PARAMS);
 
+  const deferredAtmosphereParams = useDeferredValue(atmosphereParams);
+  const deferredWakeParams = useDeferredValue(wakeParams);
+  const deferredGridParams = useDeferredValue(gridParams);
+  const deferredDispatchHour = useDeferredValue(dispatchHour);
+  const deferredForecastDay = useDeferredValue(forecastDay);
+
   const copy = COPY[locale];
 
   const atmosphereResult = useMemo(
-    () => solveAtmosphereTwin(atmosphereParams),
-    [atmosphereParams]
+    () => solveAtmosphereTwin(deferredAtmosphereParams),
+    [deferredAtmosphereParams]
   );
-  const wakeResult = useMemo(() => solveWakeArrayTwin(wakeParams), [wakeParams]);
-  const gridResult = useMemo(() => solveGridBalanceTwin(gridParams), [gridParams]);
+  const wakeResult = useMemo(() => solveWakeArrayTwin(deferredWakeParams), [deferredWakeParams]);
+  const gridResult = useMemo(() => solveGridBalanceTwin(deferredGridParams), [deferredGridParams]);
+
+  // Modal WebGL pause guard ('tvt:pause-bg-webgl')
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: shortcutsOpen } })
+    );
+  }, [shortcutsOpen]);
+
+  // Lazy Wave 13 ?replay= 51-member AI ensemble proof verifier (0 B T=0 delta when absent!)
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("replay");
+    if (!token) return;
+    let cancelled = false;
+    import("./engine/deterministicReplayCodec")
+      .then(({ decodeAndVerifyReplayToken }) => decodeAndVerifyReplayToken(token))
+      .then((res) => {
+        const payload = res.payload;
+        if (cancelled || !res.valid || !payload || payload.appId !== "helios-climate-grid") {
+          return;
+        }
+        const p = payload.params;
+        startTransition(() => {
+          setAtmosphereParams((prev) => ({
+            ...prev,
+            latitudeDeg: typeof p.lat === "number" ? p.lat : prev.latitudeDeg,
+            pressureGradientHpaPer100km:
+              typeof p.grad === "number" ? p.grad : prev.pressureGradientHpaPer100km,
+            rossbyWavenumber: typeof p.rossbyM === "number" ? Math.round(p.rossbyM) : prev.rossbyWavenumber,
+            jetBaseSpeedMs: typeof p.jetU === "number" ? p.jetU : prev.jetBaseSpeedMs,
+            cycloneCentralPressureHpa:
+              typeof p.cycloneHpa === "number" ? p.cycloneHpa : prev.cycloneCentralPressureHpa,
+            ensembleMembers:
+              typeof p.members === "number" ? Math.round(p.members) : prev.ensembleMembers,
+          }));
+          setWakeParams((prev) => ({
+            ...prev,
+            freestreamWindMs: typeof p.windV0 === "number" ? p.windV0 : prev.freestreamWindMs,
+            yawAngleDeg: typeof p.yawDeg === "number" ? p.yawDeg : prev.yawAngleDeg,
+            yawSteeringEnabled:
+              typeof p.yawOn === "boolean" ? p.yawOn : prev.yawSteeringEnabled,
+          }));
+          if (typeof p.hour === "number") setDispatchHour(Math.max(0, Math.min(23, Math.round(p.hour))));
+          if (typeof p.day === "number") setForecastDay(Math.max(1, Math.min(10, Math.round(p.day))));
+          setReplayVerifiedBadge(`REPLAY ${payload.prngCheck}`);
+        });
+      })
+      .catch(() => {
+        // Ignore malformed external URL tokens cleanly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleUpdateWake = useCallback((next: WakeArrayParams) => {
     setWakeParams(next);
-    const nextWake = solveWakeArrayTwin(next);
-    setGridParams((prev) => ({
-      ...prev,
-      wakeSteeringBoostPct: Math.max(0, nextWake.totalGainVsAlignedPct),
-    }));
+    startTransition(() => {
+      const nextWake = solveWakeArrayTwin(next);
+      setGridParams((prev) => ({
+        ...prev,
+        wakeSteeringBoostPct: Math.max(0, nextWake.totalGainVsAlignedPct),
+      }));
+    });
   }, []);
 
   const handleOpenDrawerTab = useCallback((tab: DrawerTabId) => {
-    setDrawerTab(tab);
-    setDrawerOpen(true);
-    if (tab === "wake") {
-      setCameraPreset("offshore");
-    } else if (tab === "dispatch") {
-      setCameraPreset("gridflow");
-    }
+    startTransition(() => {
+      setDrawerTab(tab);
+      setDrawerOpen(true);
+      if (tab === "wake") {
+        setCameraPreset("offshore");
+      } else if (tab === "dispatch") {
+        setCameraPreset("gridflow");
+      }
+    });
   }, []);
 
   const handleResetAll = useCallback(() => {
-    setAtmosphereParams(DEFAULT_ATMOSPHERE_PARAMS);
-    setWakeParams(DEFAULT_WAKE_PARAMS);
-    setGridParams(DEFAULT_GRID_PARAMS);
-    setCameraPreset("horizon");
-    setLightingPreset("golden");
-    setDispatchHour(17);
-    setForecastDay(5);
-    setShowWakeDiff(false);
-    setSelectedTurbineId("WTG-R2C3");
-    setSelectedOrbitalTarget(null);
-    setIsPlaying(true);
-    setResetToken((n) => n + 1);
+    startTransition(() => {
+      setAtmosphereParams(DEFAULT_ATMOSPHERE_PARAMS);
+      setWakeParams(DEFAULT_WAKE_PARAMS);
+      setGridParams(DEFAULT_GRID_PARAMS);
+      setCameraPreset("horizon");
+      setLightingPreset("noon");
+      setDispatchHour(12);
+      setForecastDay(5);
+      setShowWakeDiff(false);
+      setSelectedTurbineId("WTG-R2C3");
+      setSelectedOrbitalTarget(null);
+      setIsPlaying(true);
+      setResetToken((n) => n + 1);
+    });
   }, []);
 
   const handlePickHit = useCallback((hit: PickHitResult) => {
@@ -138,11 +205,13 @@ export default function App() {
   const applyScenarioPreset = useCallback(
     (preset: "nominal" | "cat5" | "retrograde" | "staggered") => {
       if (preset === "nominal") {
-        setAtmosphereParams(DEFAULT_ATMOSPHERE_PARAMS);
-        handleUpdateWake(DEFAULT_WAKE_PARAMS);
-        setGridParams(DEFAULT_GRID_PARAMS);
-        setCameraPreset("horizon");
-        setLightingPreset("golden");
+        startTransition(() => {
+          setAtmosphereParams(DEFAULT_ATMOSPHERE_PARAMS);
+          handleUpdateWake(DEFAULT_WAKE_PARAMS);
+          setGridParams(DEFAULT_GRID_PARAMS);
+          setCameraPreset("horizon");
+          setLightingPreset("noon");
+        });
       } else if (preset === "cat5") {
         setAtmosphereParams({
           ...DEFAULT_ATMOSPHERE_PARAMS,
@@ -233,6 +302,11 @@ export default function App() {
           <span className="api-mode-pill" data-testid="api-mode-pill">
             {apiMode === "live-api" ? copy.actions.liveApiMode : copy.actions.localTwinMode}
           </span>
+          {replayVerifiedBadge && (
+            <span className="edition-pill" data-testid="replay-verified-pill">
+              {replayVerifiedBadge}
+            </span>
+          )}
         </div>
 
         {/* Inline Live Mission Telemetry Strip (Desktop) */}
@@ -577,17 +651,17 @@ export default function App() {
             <HeliosClimateStage3D
               cameraPreset={cameraPreset}
               lightingPreset={lightingPreset}
-              dispatchHour={dispatchHour}
-              forecastDay={forecastDay}
+              dispatchHour={deferredDispatchHour}
+              forecastDay={deferredForecastDay}
               showWakeDiff={showWakeDiff}
               isPlaying={isPlaying}
               resetToken={resetToken}
               selectedTurbineId={selectedTurbineId}
               selectedOrbitalTarget={selectedOrbitalTarget}
               drawerOpen={drawerOpen}
-              atmosphereParams={atmosphereParams}
+              atmosphereParams={deferredAtmosphereParams}
               atmosphereResult={atmosphereResult}
-              wakeParams={wakeParams}
+              wakeParams={deferredWakeParams}
               wakeResult={wakeResult}
               gridResult={gridResult}
               copy={copy}
@@ -651,7 +725,7 @@ export default function App() {
               type="button"
               data-testid={`cam-${cam}`}
               className={`dock-btn ${cameraPreset === cam ? "dock-btn-active" : ""}`}
-              onClick={() => setCameraPreset(cam)}
+              onClick={() => startTransition(() => setCameraPreset(cam))}
             >
               {copy.camera[cam]}
             </button>
@@ -717,7 +791,7 @@ export default function App() {
               type="button"
               data-testid={`light-${light}`}
               className={`dock-btn ${lightingPreset === light ? "dock-btn-gold" : ""}`}
-              onClick={() => setLightingPreset(light)}
+              onClick={() => startTransition(() => setLightingPreset(light))}
             >
               {copy.lighting[light]}
             </button>

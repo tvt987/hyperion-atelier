@@ -7,6 +7,7 @@ export default defineConfig({
   build: {
     target: "es2020",
     sourcemap: false,
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks(id: string) {
@@ -31,7 +32,8 @@ export default defineConfig({
           if (
             n.includes("/src/components/AnalyticsDrawer") ||
             n.includes("/src/components/ForecastCharts") ||
-            n.includes("/src/components/ShortcutsModal")
+            n.includes("/src/components/ShortcutsModal") ||
+            n.includes("/src/engine/deterministicReplayCodec")
           ) {
             return "workbench-deep";
           }

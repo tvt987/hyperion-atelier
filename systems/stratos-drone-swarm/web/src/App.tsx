@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlpineAtmospherePreset } from './graphics/stratosShaders';
 import { DEFAULT_SIM_REQUEST, runSwarmSimulation } from './engine/swarmPhysics';
 import type {
@@ -38,9 +38,113 @@ export default function App() {
   const [vioCutawayActive, setVioCutawayActive] = useState<boolean>(false);
   const [selectedDroneIdx, setSelectedDroneIdx] = useState<number | null>(null);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [deepWorkbenchMounted, setDeepWorkbenchMounted] = useState<boolean>(false);
+  const deepSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const t = TRANSLATIONS[lang];
-  const simulation = useMemo(() => runSwarmSimulation(config), [config]);
+  const deferredConfig = useDeferredValue(config);
+  const simulation = useMemo(() => runSwarmSimulation(deferredConfig), [deferredConfig]);
+
+  // Pause WebGL background stage when modal/dialog is open (v2 runtime hook)
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts } }),
+    );
+  }, [showShortcuts]);
+
+  // Lazy ?replay= URL verification (0 B T=0 bundle delta unless ?replay= is present)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.search.includes('replay=')) return;
+    const token = new URLSearchParams(window.location.search).get('replay');
+    if (!token) return;
+    let cancelled = false;
+    void import('./engine/deterministicReplayCodec').then(async ({ decodeAndVerifyReplayToken }) => {
+      if (cancelled) return;
+      const res = await decodeAndVerifyReplayToken(token);
+      const p = res.payload;
+      if (cancelled || !res.valid || !p || p.appId !== 'stratos-drone-swarm') return;
+      const state = p.params;
+      startTransition(() => {
+        setConfig((prev) => ({
+          ...prev,
+          seed: p.seed >>> 0,
+          drone_count:
+            typeof state.drone_count === 'number'
+              ? Math.max(16, Math.min(64, Math.round(state.drone_count)))
+              : prev.drone_count,
+          formation:
+            typeof state.formation === 'string' && FORMATIONS.includes(state.formation as FormationType)
+              ? (state.formation as FormationType)
+              : prev.formation,
+          safety_radius_m:
+            typeof state.safety_radius_m === 'number'
+              ? Math.max(2.5, Math.min(7.5, state.safety_radius_m))
+              : prev.safety_radius_m,
+          uwb_range_m:
+            typeof state.uwb_range_m === 'number'
+              ? Math.max(20, Math.min(80, state.uwb_range_m))
+              : prev.uwb_range_m,
+          byzantine_count:
+            typeof state.byzantine_count === 'number'
+              ? Math.max(0, Math.min(10, Math.round(state.byzantine_count)))
+              : prev.byzantine_count,
+          jamming: {
+            ...prev.jamming,
+            enabled: typeof state.jam_enabled === 'boolean' ? state.jam_enabled : prev.jamming.enabled,
+            radius_m:
+              typeof state.jam_r === 'number'
+                ? Math.max(14, Math.min(42, state.jam_r))
+                : prev.jamming.radius_m,
+            power_dbm:
+              typeof state.jam_p === 'number'
+                ? Math.max(24, Math.min(60, state.jam_p))
+                : prev.jamming.power_dbm,
+            center: {
+              x: typeof state.jam_x === 'number' ? state.jam_x : prev.jamming.center.x,
+              y: typeof state.jam_y === 'number' ? state.jam_y : prev.jamming.center.y,
+              z: typeof state.jam_z === 'number' ? state.jam_z : prev.jamming.center.z,
+            },
+          },
+        }));
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Defer below-the-fold WorkbenchDeepLabs until scrolled near (0 B T=0 cost + smooth wheel settle)
+  useEffect(() => {
+    if (deepWorkbenchMounted) return;
+    const node = deepSentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setDeepWorkbenchMounted(true);
+      return;
+    }
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastWheelAt = 0;
+    const onWheel = () => {
+      lastWheelAt = performance.now();
+    };
+    window.addEventListener('wheel', onWheel, { passive: true });
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        const delay = performance.now() - lastWheelAt < 220 ? 260 : 0;
+        settleTimer = setTimeout(() => {
+          startTransition(() => setDeepWorkbenchMounted(true));
+        }, delay);
+      },
+      { rootMargin: '360px 0px' },
+    );
+    io.observe(node);
+    return () => {
+      io.disconnect();
+      window.removeEventListener('wheel', onWheel);
+      if (settleTimer !== null) clearTimeout(settleTimer);
+    };
+  }, [deepWorkbenchMounted]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -101,57 +205,65 @@ export default function App() {
   };
 
   const handleRepositionJammer = (center: Vec3) => {
-    setConfig((prev) => ({
-      ...prev,
-      jamming: {
-        ...prev.jamming,
-        enabled: true,
-        center,
-      },
-    }));
+    startTransition(() => {
+      setConfig((prev) => ({
+        ...prev,
+        jamming: {
+          ...prev.jamming,
+          enabled: true,
+          center,
+        },
+      }));
+    });
   };
 
   const handleToggleDroneByzantine = (droneIdx: number) => {
     setSelectedDroneIdx(droneIdx);
-    setConfig((prev) => {
-      const current = new Set(prev.forced_byzantine_indices ?? []);
-      if (current.has(droneIdx)) {
-        current.delete(droneIdx);
-      } else {
-        current.add(droneIdx);
-      }
-      return {
-        ...prev,
-        forced_byzantine_indices: Array.from(current).sort((a, b) => a - b),
-      };
+    startTransition(() => {
+      setConfig((prev) => {
+        const current = new Set(prev.forced_byzantine_indices ?? []);
+        if (current.has(droneIdx)) {
+          current.delete(droneIdx);
+        } else {
+          current.add(droneIdx);
+        }
+        return {
+          ...prev,
+          forced_byzantine_indices: Array.from(current).sort((a, b) => a - b),
+        };
+      });
     });
   };
 
   const handleReseed = () => {
-    setConfig((prev) => ({
-      ...prev,
-      forced_byzantine_indices: [],
-      seed: ((prev.seed * 1103 + 7919) % 899999) + 10000,
-    }));
+    startTransition(() => {
+      setConfig((prev) => ({
+        ...prev,
+        forced_byzantine_indices: [],
+        seed: ((prev.seed * 1103 + 7919) % 899999) + 10000,
+      }));
+    });
   };
 
   const handleInjectPeakAttack = () => {
     setVioCutawayActive(true);
-    setConfig((prev) => ({
-      ...prev,
-      byzantine_count: Math.min(
-        Math.max(4, prev.byzantine_count),
-        Math.floor((prev.drone_count - 1) / 3),
-      ),
-      jamming: {
-        ...prev.jamming,
-        enabled: true,
-        center: { x: 4, y: 38, z: -4 },
-        radius_m: 32,
-        power_dbm: 54,
-        activation_step: 8,
-      },
-    }));
+    startTransition(() => {
+      setConfig((prev) => ({
+        ...prev,
+        byzantine_count: Math.min(
+          Math.max(4, prev.byzantine_count),
+          Math.floor((prev.drone_count - 1) / 3),
+        ),
+        jamming: {
+          ...prev.jamming,
+          enabled: true,
+          center: { x: 4, y: 38, z: -4 },
+          radius_m: 32,
+          power_dbm: 54,
+          activation_step: 8,
+        },
+      }));
+    });
   };
 
   const activeSector =
@@ -255,10 +367,10 @@ export default function App() {
             <TacticalAirspaceScene
               drones={simulation.drones}
               uwbLinks={simulation.uwb_links}
-              formation={config.formation}
-              jamming={config.jamming}
-              safetyRadiusM={config.safety_radius_m}
-              uwbRangeM={config.uwb_range_m}
+              formation={deferredConfig.formation}
+              jamming={deferredConfig.jamming}
+              safetyRadiusM={deferredConfig.safety_radius_m}
+              uwbRangeM={deferredConfig.uwb_range_m}
               liveMotion={liveMotion}
               showUwbLinks={showUwbLinks}
               showLidarAndWind={showLidarAndWind}
@@ -502,14 +614,28 @@ export default function App() {
         </section>
 
         {/* Below-the-Fold Deep Labs — SINGLE 'workbench-deep' Lazy Chunk (Rule 5 <= 5 T=0 Chunks) */}
-        <Suspense fallback={<div className="loading-panel">LOADING AUTONOMY WORKBENCH...</div>}>
-          <WorkbenchDeepLabs
-            config={config}
-            simulation={simulation}
-            onInjectPeakAttack={handleInjectPeakAttack}
-            t={t}
-          />
-        </Suspense>
+        <div ref={deepSentinelRef} style={{ minHeight: 880 }}>
+          {deepWorkbenchMounted ? (
+            <Suspense
+              fallback={
+                <div className="loading-panel" style={{ minHeight: 900 }}>
+                  LOADING AUTONOMY WORKBENCH...
+                </div>
+              }
+            >
+              <WorkbenchDeepLabs
+                config={deferredConfig}
+                simulation={simulation}
+                onInjectPeakAttack={handleInjectPeakAttack}
+                t={t}
+              />
+            </Suspense>
+          ) : (
+            <div className="loading-panel" style={{ minHeight: 880 }}>
+              SCROLL FOR DEEP AUTONOMY TELEMETRY &amp; MAVLINK EXPORT...
+            </div>
+          )}
+        </div>
       </main>
 
       {showShortcuts && (

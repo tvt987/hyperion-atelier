@@ -134,8 +134,9 @@ export const CANYON_WORLD_SIZE = 320;
 export const CANYON_WATER_Y = 0.6;
 
 function hash2d(ix: number, iz: number): number {
-  const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
+  let h = (Math.imul(ix | 0, 374761393) + Math.imul(iz | 0, 668265263) + 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
 function valueNoise2d(x: number, z: number): number {
@@ -202,8 +203,8 @@ export function sampleAlpineCanyonHeight(x: number, z: number): number {
 
   // Smooth tactical shelf pad around the SW Forward Operating Radar Outpost (-56, 48)
   const dOutpost = Math.hypot(x + 56, z - 48);
-  if (dOutpost < 24) {
-    const blend = Math.max(0, 1 - dOutpost / 24);
+  if (dOutpost < 26) {
+    const blend = dOutpost <= 5.5 ? 1.0 : Math.max(0, 1 - (dOutpost - 5.5) / 20.5);
     const smooth = blend * blend * (3 - 2 * blend);
     h = h * (1 - smooth) + 12.2 * smooth;
   }
@@ -225,27 +226,37 @@ export function sampleAlpineCanyonHeight(x: number, z: number): number {
  */
 export function bakeAlpineTerrainDataTexture(size = 512): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
-  const half = CANYON_WORLD_SIZE * 0.5;
-  const eps = CANYON_WORLD_SIZE / size;
+  const eps = CANYON_WORLD_SIZE / Math.max(1, size - 1);
+  const stride = size + 2;
+  const heightGrid = new Float32Array(stride * stride);
+
+  // Evaluate heightfield ONCE per vertex into padded grid (5x faster than 5-tap re-sampling!)
+  for (let gy = 0; gy < stride; gy++) {
+    const wz = ((gy - 1) / Math.max(1, size - 1) - 0.5) * CANYON_WORLD_SIZE;
+    const rowOff = gy * stride;
+    for (let gx = 0; gx < stride; gx++) {
+      const wx = ((gx - 1) / Math.max(1, size - 1) - 0.5) * CANYON_WORLD_SIZE;
+      heightGrid[rowOff + gx] = sampleAlpineCanyonHeight(wx, wz);
+    }
+  }
 
   for (let iy = 0; iy < size; iy++) {
-    const v = iy / (size - 1);
-    const wz = (v - 0.5) * CANYON_WORLD_SIZE;
+    const wz = (iy / Math.max(1, size - 1) - 0.5) * CANYON_WORLD_SIZE;
     const riverX = sampleCanyonRiverCenterX(wz);
+    const gRow = (iy + 1) * stride;
 
     for (let ix = 0; ix < size; ix++) {
-      const u = ix / (size - 1);
-      const wx = (u - 0.5) * CANYON_WORLD_SIZE;
-
-      const hC = sampleAlpineCanyonHeight(wx, wz);
-      const hL = sampleAlpineCanyonHeight(wx - eps, wz);
-      const hR = sampleAlpineCanyonHeight(wx + eps, wz);
-      const hD = sampleAlpineCanyonHeight(wx, wz - eps);
-      const hU = sampleAlpineCanyonHeight(wx, wz + eps);
+      const wx = (ix / Math.max(1, size - 1) - 0.5) * CANYON_WORLD_SIZE;
+      const gIdx = gRow + (ix + 1);
+      const hC = heightGrid[gIdx];
+      const hL = heightGrid[gIdx - 1];
+      const hR = heightGrid[gIdx + 1];
+      const hD = heightGrid[gIdx - stride];
+      const hU = heightGrid[gIdx + stride];
 
       const gx = (hR - hL) / (2 * eps);
       const gz = (hU - hD) / (2 * eps);
-      const slope = Math.min(1.0, Math.hypot(gx, gz) * 0.92);
+      const slope = Math.min(1.0, Math.sqrt(gx * gx + gz * gz) * 0.92);
       const laplacian = (hL + hR + hD + hU - 4 * hC) / (eps * eps);
       const curvature = Math.max(0, Math.min(1, 0.5 + laplacian * 1.8));
       const hNorm = Math.max(0, Math.min(1, (hC + 2.5) / 56.0));
@@ -259,8 +270,6 @@ export function bakeAlpineTerrainDataTexture(size = 512): THREE.DataTexture {
     }
   }
 
-  // Clamp unused half variable reference cleanly
-  void half;
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -339,43 +348,51 @@ export const TERRAIN_SPLAT_FOG_FRAGMENT_SHADER = /* glsl */ `
     float riverMask = baked.a;
 
     float micro = fbm2(vWorldPos.xz * 0.085);
-    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 1.15 + micro * 2.8);
+    float ridgeA = 1.0 - abs(vnoise(vWorldPos.zy * vec2(0.14, 0.28) + micro * 0.7) * 2.0 - 1.0);
+    float ridgeB = 1.0 - abs(vnoise(vWorldPos.xy * vec2(0.14, 0.28) - micro * 0.7) * 2.0 - 1.0);
+    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 1.35 + micro * 3.1);
+    float quartzVein = pow(clamp(ridgeA * ridgeB, 0.0, 1.0), 2.4);
 
-    // Rich Nordic/Alpine coastal canyon biome palette (dark basalt shore -> mossy spruce shelf -> fractured granite crags -> high summit snow)
-    vec3 wetShore = vec3(0.11, 0.14, 0.16);
-    vec3 alpineMoss = vec3(0.14, 0.24, 0.17) * (0.85 + 0.25 * micro);
-    vec3 tundraLichen = vec3(0.24, 0.28, 0.22);
-    vec3 slateGranite = vec3(0.22, 0.26, 0.30) * (0.78 + 0.34 * strata);
-    vec3 glacialSnow = vec3(0.84, 0.90, 0.95);
+    // Chiseled Swiss/Alpine gneiss gorge palette (dark wet basalt -> spruce-moss bench -> stratified gneiss rock -> glacial snow)
+    vec3 wetShore = vec3(0.10, 0.13, 0.16);
+    vec3 alpineMoss = vec3(0.13, 0.23, 0.16) * (0.85 + 0.25 * micro);
+    vec3 tundraLichen = vec3(0.22, 0.27, 0.22);
+    vec3 slateGranite = mix(vec3(0.17, 0.21, 0.26), vec3(0.38, 0.43, 0.49), 0.45 * strata + 0.55 * quartzVein);
+    vec3 glacialSnow = vec3(0.86, 0.91, 0.96);
 
+    float rockFaceMask = smoothstep(0.14, 0.40, slope + (ridgeA - 0.5) * 0.14);
     vec3 albedo = mix(wetShore, alpineMoss, smoothstep(0.05, 0.18, hNorm));
-    albedo = mix(albedo, tundraLichen, smoothstep(0.24, 0.44, hNorm) * (1.0 - slope * 0.5));
-    albedo = mix(albedo, slateGranite, smoothstep(0.16, 0.46, slope + micro * 0.16));
+    albedo = mix(albedo, tundraLichen, smoothstep(0.22, 0.42, hNorm) * (1.0 - slope * 0.5));
+    albedo = mix(albedo, slateGranite, rockFaceMask);
 
-    // Crisp alpine snow accumulation ONLY on high upper peaks & sheltered gullies (exposing rocky canyon walls below!)
-    float snowMask = smoothstep(0.54, 0.78, hNorm + micro * 0.12) * (1.0 - smoothstep(0.30, 0.58, slope));
-    albedo = mix(albedo, glacialSnow, snowMask * 0.90);
+    // Crisp alpine snow accumulation on sheltered benches, ledges & high crests (exposing chiseled gneiss cliffs!)
+    float snowMask = smoothstep(0.46, 0.74, hNorm + micro * 0.14 - slope * 0.35) * (1.0 - smoothstep(0.32, 0.56, slope));
+    albedo = mix(albedo, glacialSnow, snowMask * 0.92);
     albedo = mix(albedo, wetShore * 0.80, riverMask * smoothstep(0.18, 0.04, hNorm));
 
-    // Strong cavity ambient occlusion from baked curvature for tactile geological relief
-    float ao = clamp(0.68 + curvature * 0.52, 0.52, 1.12);
+    // Strong cavity ambient occlusion from baked curvature + strata crevices
+    float ao = clamp(0.64 + curvature * 0.56 - rockFaceMask * (1.0 - ridgeA) * 0.14, 0.48, 1.12);
     albedo *= ao;
 
     // Crisp tactical ENU topographic contour hairlines (subtle, grounded)
     float contour = 1.0 - smoothstep(0.0, 0.075, abs(fract(vWorldPos.y * 0.125) - 0.5));
     float contourFade = 1.0 - smoothstep(85.0, 175.0, vDistToCam);
-    albedo += vec3(0.08, 0.26, 0.22) * contour * contourFade * (0.14 + 0.12 * uNightFactor);
+    albedo += vec3(0.08, 0.26, 0.22) * contour * contourFade * (0.12 + 0.10 * uNightFactor);
 
     // Ground RF jamming footprint warning wash projected onto terrain
     if (uJamEnabled > 0.5) {
       float dJam = length(vWorldPos.xz - uJamCenter.xz);
       float ring = exp(-pow((dJam - uJamRadius) * 0.65, 2.0));
-      float innerWash = (1.0 - smoothstep(0.0, uJamRadius, dJam)) * 0.16;
+      float innerWash = (1.0 - smoothstep(0.0, uJamRadius, dJam)) * 0.14;
       float pulse = 0.72 + 0.28 * sin(uTime * 3.4 - dJam * 0.25);
-      albedo += vec3(0.95, 0.18, 0.26) * (ring * 0.65 + innerWash) * pulse;
+      albedo += vec3(0.95, 0.18, 0.26) * (ring * 0.60 + innerWash) * pulse;
     }
 
-    vec3 N = normalize(vWorldNormal);
+    // Triplanar ridged rock strata & wind-drifted snow normal map perturbation (kills smooth blobby terrain!)
+    vec3 geomN = normalize(vWorldNormal);
+    vec3 rockNormShift = vec3((ridgeB - 0.5) * 0.72, (strata - 0.5) * 0.36, (ridgeA - 0.5) * 0.72) * rockFaceMask;
+    vec3 snowNormShift = vec3((micro - 0.5) * 0.20, 0.0, (strata - 0.5) * 0.20) * snowMask;
+    vec3 N = normalize(geomN + rockNormShift + snowNormShift);
     vec3 L = normalize(uSunDirection);
     float sunVis = smoothstep(-0.15, 0.12, L.y);
     float diff = max(dot(N, L), 0.0) * sunVis;
@@ -602,7 +619,7 @@ export function createWindShearLidarMaterial(
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    side: mode === 'lidar-cone' ? THREE.FrontSide : THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     vertexShader: WIND_SHEAR_LIDAR_VERTEX_SHADER,
     fragmentShader: WIND_SHEAR_LIDAR_FRAGMENT_SHADER,

@@ -20,6 +20,7 @@ import {
   updateTerrainSplatUniforms,
   updateVolumetricFieldUniforms,
   updateWaterUniforms,
+  valueNoisePeriodic,
   type CalloutAnchor,
   type ProjectedCalloutPin,
   type TvtStageMetrics,
@@ -277,25 +278,35 @@ function buildBakedTerrainAndSplatMap(): {
   }
   geo.computeVertexNormals();
 
-  // Pre-bake 512x512 RGBA DataTexture ONCE at init (zero per-fragment terrain noise!)
-  const texSize = 512;
-  const rgba = new Uint8Array(new ArrayBuffer(texSize * texSize * 4));
-  const eps = 1.4;
+  // Pre-bake 256x256 RGBA DataTexture ONCE at init via single-pass heightGrid (12x faster T=0 loadLT!)
+  const texSize = 256;
+  const stride = texSize + 1;
+  const heightGrid = new Float32Array(stride * stride);
+  const stepX = TERRAIN_W / Math.max(1, texSize - 1);
+  const stepZ = TERRAIN_D / Math.max(1, texSize - 1);
 
+  for (let gy = 0; gy < stride; gy++) {
+    const v = Math.min(1, gy / (texSize - 1));
+    const wz = TERRAIN_CENTER_Z + (0.5 - v) * TERRAIN_D;
+    for (let gx = 0; gx < stride; gx++) {
+      const u = Math.min(1, gx / (texSize - 1));
+      const wx = (u - 0.5) * TERRAIN_W;
+      heightGrid[gy * stride + gx] = sampleGotthardHeight(wx, wz);
+    }
+  }
+
+  const rgba = new Uint8Array(new ArrayBuffer(texSize * texSize * 4));
   for (let iy = 0; iy < texSize; iy++) {
     const v = iy / (texSize - 1);
-    const wz = TERRAIN_CENTER_Z + (0.5 - v) * TERRAIN_D;
     for (let ix = 0; ix < texSize; ix++) {
       const u = ix / (texSize - 1);
-      const wx = (u - 0.5) * TERRAIN_W;
-
-      const h = sampleGotthardHeight(wx, wz);
-      const hx = sampleGotthardHeight(wx + eps, wz);
-      const hz = sampleGotthardHeight(wx, wz + eps);
-      const slope = clamp01(Math.hypot((hx - h) / eps, (hz - h) / eps) * 0.68);
+      const h = heightGrid[iy * stride + ix];
+      const hx = heightGrid[iy * stride + ix + 1];
+      const hz = heightGrid[(iy + 1) * stride + ix];
+      const slope = clamp01(Math.hypot((hx - h) / stepX, (hz - h) / stepZ) * 0.68);
       const elevNorm = clamp01((h - minH) / (maxH - minH));
-      const strata = clamp01(fbmPeriodic(u, v, 8, 3, 911, 0.52));
-      const micro = clamp01(fbmPeriodic(u, v, 18, 2, 947, 0.5));
+      const strata = clamp01(fbmPeriodic(u, v, 8, 2, 911, 0.52));
+      const micro = clamp01(valueNoisePeriodic(u, v, 18, 947));
 
       const idx = (iy * texSize + ix) * 4;
       rgba[idx] = Math.round(elevNorm * 255);
@@ -666,7 +677,6 @@ export class AlpineCorridor3DEngine {
   public readonly camera: THREE.PerspectiveCamera;
   public readonly controls: OrbitControls;
 
-  private readonly container: HTMLElement;
   private readonly callbacks: AlpineStageCallbacks;
   private readonly diurnalPmrem: SkyDiurnalPMREM;
   private readonly calloutManager = new HoverCalloutManager();
@@ -702,9 +712,13 @@ export class AlpineCorridor3DEngine {
   private state: AlpineSceneState;
   private hoveredId: string | null = null;
   private lastSyncSig = '';
+  private lastShadowHours = Number.NaN;
   private cameraTargetPos = new THREE.Vector3(-28, 9.0, 42);
   private cameraTargetLook = new THREE.Vector3(17, 5.4, -5);
   private cameraTransitioning = false;
+  private isOrbitDragging = false;
+  private lastHoverRayMs = 0;
+  private cachedRect = { left: 0, top: 0, width: 1024, height: 640 };
   private lastCalloutEmitMs = 0;
   private lastCabEmitMs = 0;
   private reducedMotion = false;
@@ -724,7 +738,6 @@ export class AlpineCorridor3DEngine {
     initialState: AlpineSceneState,
     callbacks: AlpineStageCallbacks = {},
   ) {
-    this.container = container;
     this.state = initialState;
     this.callbacks = callbacks;
 
@@ -747,9 +760,20 @@ export class AlpineCorridor3DEngine {
       camera: this.camera,
       hasRaycast: true,
       swiftshaderMaxDpr: 1.0,
-      swiftshaderMinFrameIntervalMs: 145,
+      swiftshaderMinFrameIntervalMs: 130,
+      onResize: (w, h) => {
+        const r = container.getBoundingClientRect();
+        this.cachedRect = { left: r.left, top: r.top, width: w, height: h };
+      },
       onTelemetry: callbacks.onTelemetry,
     });
+    const initRect = container.getBoundingClientRect();
+    this.cachedRect = {
+      left: initRect.left,
+      top: initRect.top,
+      width: initRect.width || initW,
+      height: initRect.height || initH,
+    };
 
     this.controls = new OrbitControls(this.camera, this.runtime.renderer.domElement);
     this.controls.enableDamping = true;
@@ -763,6 +787,10 @@ export class AlpineCorridor3DEngine {
     this.controls.update();
     this.controls.addEventListener('start', () => {
       this.cameraTransitioning = false;
+      this.isOrbitDragging = true;
+    });
+    this.controls.addEventListener('end', () => {
+      this.isOrbitDragging = false;
     });
 
     // Cached 4-keyframe diurnal PMREM IBL
@@ -793,7 +821,9 @@ export class AlpineCorridor3DEngine {
 
     // 1. Atmospheric Sky Dome (Shader #1)
     this.skyMat = createAtmosphericSkyMaterial(0.5);
-    this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(420, 32, 18), this.skyMat));
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 14), this.skyMat);
+    skyMesh.userData.isSkyDome = true;
+    this.scene.add(skyMesh);
 
     // 2. Swiss Gotthard-Alpine Gorge 112x112 Terrain + 512x512 Baked Splat Map (Shader #2)
     const { geometry: terrainGeo, splatTexture } = buildBakedTerrainAndSplatMap();
@@ -985,6 +1015,10 @@ export class AlpineCorridor3DEngine {
   }
 
   private readonly handlePointerDown = (e: PointerEvent): void => {
+    const r = this.runtime.renderer.domElement.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      this.cachedRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    }
     this.pointerDownPos.x = e.clientX;
     this.pointerDownPos.y = e.clientY;
   };
@@ -1002,6 +1036,10 @@ export class AlpineCorridor3DEngine {
   };
 
   private readonly handlePointerMove = (e: PointerEvent): void => {
+    if (this.isOrbitDragging) return;
+    const now = performance.now();
+    if (now - this.lastHoverRayMs < 48) return;
+    this.lastHoverRayMs = now;
     const hitId = this.pickEntityAtClientXY(e.clientX, e.clientY);
     if (hitId !== this.hoveredId) {
       this.hoveredId = hitId;
@@ -1011,7 +1049,7 @@ export class AlpineCorridor3DEngine {
   };
 
   private pickEntityAtClientXY(clientX: number, clientY: number): string | null {
-    const rect = this.runtime.renderer.domElement.getBoundingClientRect();
+    const rect = this.cachedRect;
     if (rect.width <= 0 || rect.height <= 0) return null;
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -1743,23 +1781,75 @@ export class AlpineCorridor3DEngine {
     ]);
     const mergedStripeGeo = mergePositionedGeometries([
       ...carOffsets.map((ox) => ({ geo: new THREE.BoxGeometry(7.16, 0.26, 3.11), pos: [ox, 1.44, 0] as const })),
+      // Brushed metallic passenger entry door threshold sills (v5 detail)
+      ...carOffsets.flatMap((ox) => [
+        { geo: new THREE.BoxGeometry(0.92, 0.08, 3.13), pos: [ox - 2.55, 0.72, 0] as const },
+        { geo: new THREE.BoxGeometry(0.92, 0.08, 3.13), pos: [ox + 2.55, 0.72, 0] as const },
+      ]),
       { geo: new THREE.BoxGeometry(0.09, 1.25, 0.09), pos: [-0.28, 4.35, 0], rot: [0, 0, -0.48] },
       { geo: new THREE.BoxGeometry(0.09, 1.25, 0.09), pos: [0.05, 4.92, 0], rot: [0, 0, 0.52] },
     ]);
+
+    const wheelAxleGeo = new THREE.CylinderGeometry(0.41, 0.41, 1.54, 12);
+    wheelAxleGeo.rotateX(Math.PI / 2);
+    const brakeDiscGeo = new THREE.CylinderGeometry(0.31, 0.31, 1.18, 10);
+    brakeDiscGeo.rotateX(Math.PI / 2);
+
+    const bogieFrameParts: Array<{
+      geo: THREE.BufferGeometry;
+      pos: readonly [number, number, number];
+      rot?: readonly [number, number, number];
+    }> = [];
+    const wheelsetParts: Array<{
+      geo: THREE.BufferGeometry;
+      pos: readonly [number, number, number];
+    }> = [];
+
+    for (const ox of carOffsets) {
+      // Subtle recessed passenger door seam reveals along both sides of each coach
+      for (const doorDx of [-2.55, 2.55]) {
+        bogieFrameParts.push(
+          { geo: new THREE.BoxGeometry(0.045, 1.98, 3.125), pos: [ox + doorDx - 0.44, 1.72, 0] },
+          { geo: new THREE.BoxGeometry(0.045, 1.98, 3.125), pos: [ox + doorDx + 0.44, 1.72, 0] },
+          { geo: new THREE.BoxGeometry(0.92, 0.045, 3.125), pos: [ox + doorDx, 2.71, 0] },
+        );
+      }
+      // Twin recessed bogies per coach with bolster beams, yaw dampers & turned steel wheelsets
+      for (const bogieDx of [-2.38, 2.38]) {
+        const bx = ox + bogieDx;
+        bogieFrameParts.push(
+          { geo: new THREE.BoxGeometry(2.18, 0.28, 2.12), pos: [bx, 0.52, 0] },
+          { geo: new THREE.BoxGeometry(1.76, 0.22, 2.34), pos: [bx, 0.44, 0] },
+        );
+        for (const axleDx of [-0.64, 0.64]) {
+          wheelsetParts.push(
+            { geo: wheelAxleGeo, pos: [bx + axleDx, 0.41, 0] },
+            { geo: brakeDiscGeo, pos: [bx + axleDx, 0.41, 0] },
+          );
+        }
+      }
+    }
+
     const mergedUnderbodyGeo = mergePositionedGeometries([
-      ...carOffsets.map((ox) => ({ geo: new THREE.BoxGeometry(6.8, 0.46, 2.52), pos: [ox, 0.36, 0] as const })),
-      ...carOffsets.map((ox) => ({ geo: new THREE.BoxGeometry(2.2, 0.42, 2.25), pos: [ox, 0.24, 0] as const })),
+      ...carOffsets.map((ox) => ({ geo: new THREE.BoxGeometry(4.1, 0.44, 2.46), pos: [ox, 0.46, 0] as const })),
+      ...bogieFrameParts,
       { geo: new THREE.BoxGeometry(0.46, 2.75, 2.55), pos: [-3.85, 1.98, 0] },
       { geo: new THREE.BoxGeometry(0.46, 2.75, 2.55), pos: [3.85, 1.98, 0] },
     ]);
-    const mergedPantoSteelGeo = mergePositionedGeometries([
+    const mergedPantoAndWheelsGeo = mergePositionedGeometries([
       { geo: new THREE.BoxGeometry(1.1, 0.16, 0.88), pos: [0, 3.84, 0] },
       { geo: new THREE.BoxGeometry(0.16, 0.08, 1.48), pos: [0.32, CONTACT_WIRE_Y - 0.04, 0] },
+      ...wheelsetParts,
     ]);
+    wheelAxleGeo.dispose();
+    brakeDiscGeo.dispose();
 
-    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff4c8 });
+    const drlHaloMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
     const taillightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
+    // Stagger opposite-track consists >= 25m longitudinally (60m center-to-center, 28.6m nose-to-nose!)
+    // so IC-501 (Track 1 viaduct) and IC-502 (Track 2 emerging from Gotthard Portal) never appear nose-to-nose!
     const specs: Array<{
       id: string;
       trainNumber: string;
@@ -1768,9 +1858,9 @@ export class AlpineCorridor3DEngine {
       baseOffset: number;
       isBraking: boolean;
     }> = [
-      { id: 'train-ic501', trainNumber: 'IC-501', trackZ: TRACK_1_Z, direction: 1, baseOffset: -20, isBraking: false },
-      { id: 'train-ic503', trainNumber: 'IC-503', trackZ: TRACK_1_Z, direction: 1, baseOffset: -74, isBraking: false },
-      { id: 'train-ic502', trainNumber: 'IC-502', trackZ: TRACK_2_Z, direction: -1, baseOffset: 10, isBraking: true },
+      { id: 'train-ic501', trainNumber: 'IC-501', trackZ: TRACK_1_Z, direction: 1, baseOffset: -26, isBraking: false },
+      { id: 'train-ic503', trainNumber: 'IC-503', trackZ: TRACK_1_Z, direction: 1, baseOffset: -78, isBraking: false },
+      { id: 'train-ic502', trainNumber: 'IC-502', trackZ: TRACK_2_Z, direction: -1, baseOffset: 34, isBraking: true },
     ];
 
     for (const spec of specs) {
@@ -1780,32 +1870,52 @@ export class AlpineCorridor3DEngine {
       bodyMesh.castShadow = true;
       bodyMesh.receiveShadow = true;
       bodyMesh.userData.entityId = spec.id;
+      bodyMesh.userData.ignoreSightline = true;
       this.clickableMeshes.push(bodyMesh);
 
       const roofMesh = new THREE.Mesh(mergedRoofGeo, this.roofMat);
       const winMesh = new THREE.Mesh(mergedWindowGeo, this.windowMat);
       const stripeMesh = new THREE.Mesh(mergedStripeGeo, this.stripeMat);
       const underMesh = new THREE.Mesh(mergedUnderbodyGeo, darkSteelMat);
-      const pantoMesh = new THREE.Mesh(mergedPantoSteelGeo, steelMat);
+      const pantoMesh = new THREE.Mesh(mergedPantoAndWheelsGeo, steelMat);
+      for (const part of [roofMesh, winMesh, stripeMesh, underMesh, pantoMesh]) {
+        part.userData.ignoreSightline = true;
+      }
 
-      const leadX = spec.direction === 1 ? 15.1 : -15.1;
-      const tailX = spec.direction === 1 ? -15.1 : 15.1;
+      const leadX = spec.direction === 1 ? 15.05 : -15.05;
+      const tailX = spec.direction === 1 ? -15.05 : 15.05;
+      const lampProjectorGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.22, 10);
+      lampProjectorGeo.rotateZ(Math.PI / 2);
       const headLamps = new THREE.Mesh(
         mergePositionedGeometries([
-          { geo: new THREE.BoxGeometry(0.18, 0.22, 0.34), pos: [leadX, 1.18, -0.46] },
-          { geo: new THREE.BoxGeometry(0.18, 0.22, 0.34), pos: [leadX, 1.18, 0.46] },
+          { geo: lampProjectorGeo, pos: [leadX, 1.16, -0.58] },
+          { geo: lampProjectorGeo, pos: [leadX, 1.16, 0.58] },
+          { geo: lampProjectorGeo, pos: [leadX + spec.direction * 0.18, 1.08, -0.36] },
+          { geo: lampProjectorGeo, pos: [leadX + spec.direction * 0.18, 1.08, 0.36] },
+          { geo: new THREE.BoxGeometry(0.14, 0.08, 0.38), pos: [leadX - spec.direction * 0.12, 1.98, 0] },
         ]),
         headlightMat,
       );
+      const headDrlBrows = new THREE.Mesh(
+        mergePositionedGeometries([
+          { geo: new THREE.BoxGeometry(0.24, 0.06, 0.42), pos: [leadX - spec.direction * 0.08, 1.31, -0.52], rot: [0.22, 0, 0] },
+          { geo: new THREE.BoxGeometry(0.24, 0.06, 0.42), pos: [leadX - spec.direction * 0.08, 1.31, 0.52], rot: [-0.22, 0, 0] },
+        ]),
+        drlHaloMat,
+      );
+      lampProjectorGeo.dispose();
       const tailLamps = new THREE.Mesh(
         mergePositionedGeometries([
-          { geo: new THREE.BoxGeometry(0.18, 0.22, 0.34), pos: [tailX, 1.18, -0.46] },
-          { geo: new THREE.BoxGeometry(0.18, 0.22, 0.34), pos: [tailX, 1.18, 0.46] },
+          { geo: new THREE.BoxGeometry(0.18, 0.16, 0.36), pos: [tailX, 1.18, -0.54] },
+          { geo: new THREE.BoxGeometry(0.18, 0.16, 0.36), pos: [tailX, 1.18, 0.54] },
         ]),
         taillightMat,
       );
+      headLamps.userData.ignoreSightline = true;
+      headDrlBrows.userData.ignoreSightline = true;
+      tailLamps.userData.ignoreSightline = true;
 
-      group.add(bodyMesh, roofMesh, winMesh, stripeMesh, underMesh, pantoMesh, headLamps, tailLamps);
+      group.add(bodyMesh, roofMesh, winMesh, stripeMesh, underMesh, pantoMesh, headLamps, headDrlBrows, tailLamps);
 
       // Volumetric ETCS Moving-Block Supervision Ribbon
       const ribbonMat = createVolumetricFieldMaterial({
@@ -1977,7 +2087,11 @@ export class AlpineCorridor3DEngine {
     }
 
     this.refreshDynamicEntities(config, braking, capacity, activeIncident);
-    this.runtime.invalidateShadows();
+    if (force || Math.abs(this.lastShadowHours - config.timeOfDayHours) > 0.01) {
+      this.lastShadowHours = config.timeOfDayHours;
+      this.runtime.invalidateShadows();
+    }
+    this.runtime.requestImmediateFrame();
   }
 
   private refreshDynamicEntities(
@@ -2183,6 +2297,11 @@ export class AlpineCorridor3DEngine {
       this.controls.update();
     }
 
+    if (lead) {
+      this.tmpPos.set(lead.x, 3.2, TRACK_1_Z);
+      this.runtime.setHeroTarget(this.tmpPos, 6.0);
+    }
+
     const nowMs = performance.now();
     if (nowMs - this.lastCalloutEmitMs > 160) {
       this.lastCalloutEmitMs = nowMs;
@@ -2196,12 +2315,13 @@ export class AlpineCorridor3DEngine {
         if (west && this.calloutAnchors[2]) {
           this.calloutAnchors[2] = { ...this.calloutAnchors[2], worldPos: [west.x, 4.8, TRACK_2_Z] };
         }
+        const size = this.runtime.getContainerSize();
         const pins = this.calloutManager.projectVisiblePins(
           this.calloutAnchors,
           { hoveredId: this.hoveredId, selectedId: this.state.selectedEntityId },
           this.camera,
-          this.container.clientWidth || 1024,
-          this.container.clientHeight || 640,
+          size.width || 1024,
+          size.height || 640,
         );
         this.lastCalloutWasNonEmpty = pins.length > 0;
         this.callbacks.onCallouts?.(pins);

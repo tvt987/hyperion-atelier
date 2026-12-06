@@ -5,12 +5,16 @@ import {
   buildBlurredRotorDiscGeometry,
   buildMultiTierConiferGeometry,
   buildNavStrobeHaloGeometry,
+  buildSculptedAlpineBoulderGeometry,
   buildSculptedTiltrotorUavGeometry,
+  buildSpruceTrunkGeometry,
   evaluateAlpineTacticalAtmosphere,
   evaluateRayAabbSightline,
   sampleAlpineCanyonHeight,
   sampleCanyonRiverCenterX,
 } from '../../graphics';
+import { ChaosSloStressEngine } from '../chaosSloStressEngine';
+import { decodeAndVerifyReplayToken, encodeReplayToken } from '../deterministicReplayCodec';
 
 describe('Alpine Canyon Terrain, Atmosphere Diversity & Sculpted 3D Geometry', () => {
   it('enforces crisp Nordic/Alpine pre-dawn palette with zero pink-orange sunset monoculture', () => {
@@ -90,5 +94,58 @@ describe('Alpine Canyon Terrain, Atmosphere Diversity & Sculpted 3D Geometry', (
     expect(blocked.blockingObstacleId).toBe('ridge-east');
     expect(clear.status).toBe('CLEAR');
     expect(clear.clearanceRatio).toBe(1.0);
+  });
+
+  it('builds grounded spruce trunk and snow-dusted granite boulder geometries (v5)', () => {
+    const trunk = buildSpruceTrunkGeometry();
+    const boulder = buildSculptedAlpineBoulderGeometry(0);
+    expect(trunk.getAttribute('position').count).toBeGreaterThan(12);
+    expect(boulder.getAttribute('position').count).toBeGreaterThan(40);
+    expect(boulder.getAttribute('normal').count).toBe(boulder.getAttribute('position').count);
+    trunk.dispose();
+    boulder.dispose();
+  });
+
+  it('computes deterministic Gil Tene HDR latency percentiles & SRE burn alerts via ChaosSloStressEngine', () => {
+    const policy = { sloTarget: 0.999, latencyBudgetUs: 18_000, windowHours: 24 };
+    const fault = {
+      baseLatencyUs: 2400,
+      jitterUs: 900,
+      packetLossRate: 0.04,
+      maxRetries: 2,
+      retryTimeoutUs: 6500,
+      networkPartitionActive: false,
+      partitionBlastPct: 0.1,
+      thermalThrottlePct: 0.12,
+      noisyNeighborIntensity: 0.35,
+    };
+    const engineA = new ChaosSloStressEngine(424242, policy, fault);
+    const engineB = new ChaosSloStressEngine(424242, policy, fault);
+    engineA.markOutageStart(1000);
+    engineA.simulateBatch(200, 1050);
+    engineB.markOutageStart(1000);
+    engineB.simulateBatch(200, 1050);
+    const snapA = engineA.getSnapshot();
+    const snapB = engineB.getSnapshot();
+    expect(snapA.latency.p99Us).toBe(snapB.latency.p99Us);
+    expect(snapA.latency.p999Us).toBeGreaterThanOrEqual(snapA.latency.p99Us);
+    expect(snapA.latency.p99Us).toBeGreaterThanOrEqual(snapA.latency.p50Us);
+    const recovered = engineA.markOutageRecovered(1185);
+    expect(recovered).toBe(185);
+  });
+
+  it('signs and verifies ?replay= tokens with SHA-256 and rejects tampered payloads', async () => {
+    const encoded = await encodeReplayToken({
+      appId: 'stratos-drone-swarm',
+      seed: 202607,
+      stepCount: 14,
+      params: { drone_count: 32, formation: 'v_wedge', jam_enabled: true },
+    });
+    const valid = await decodeAndVerifyReplayToken(encoded.token);
+    expect(valid.valid).toBe(true);
+    expect(valid.payload?.seed).toBe(202607);
+    const tampered = encoded.token.slice(0, -2) + (encoded.token.endsWith('A') ? 'B' : 'A') + 'A';
+    const invalid = await decodeAndVerifyReplayToken(tampered);
+    expect(invalid.valid).toBe(false);
   });
 });

@@ -262,32 +262,91 @@ export function buildNavStrobeHaloGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Multi-tier jittered organic alpine conifer geometry (Field-Hardening Rule 8:
- * zero flat 2D stacked dark-triangle cones).
+ * Grounded tapered bark trunk for instanced alpine spruce groves (sunk below y = -0.8m for zero slope gap).
+ */
+export function buildSpruceTrunkGeometry(): THREE.BufferGeometry {
+  const trunk = new THREE.CylinderGeometry(0.14, 0.34, 3.6, 6);
+  trunk.translate(0, 1.0, 0);
+  const flare = new THREE.ConeGeometry(0.52, 0.9, 6);
+  flare.translate(0, -0.35, 0);
+  return mergeGeometriesNormalized([trunk, flare]);
+}
+
+/**
+ * Multi-tier draped Norway/Alpine spruce foliage geometry (Field-Hardening Rule 8:
+ * 5 scalloped overhanging bough whorls + pointed leader spire, ZERO octagonal soccer-ball blobs!).
  */
 export function buildMultiTierConiferGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-
-  // Tapered bark trunk grounded cleanly below y = 0 to prevent slope gaps
-  const trunk = new THREE.CylinderGeometry(0.18, 0.36, 3.2, 5);
-  trunk.translate(0, 1.2, 0);
-  parts.push(trunk);
-
-  // 3 organic irregular foliage crown tiers (faceted dodecahedra with smooth normals, asymmetrically jittered)
-  const tiers: Array<[number, number, number, number, number]> = [
-    [0.0, 2.8, 0.0, 1.72, 1.05],
-    [0.26, 4.3, -0.2, 1.32, 0.96],
-    [-0.14, 5.7, 0.16, 0.88, 0.92],
+  const tiers: ReadonlyArray<readonly [number, number, number, number]> = [
+    [1.45, 2.05, 1.85, 0.0],
+    [2.55, 1.72, 1.65, 0.34],
+    [3.65, 1.38, 1.48, 0.72],
+    [4.68, 1.02, 1.32, 1.15],
+    [5.62, 0.66, 1.24, 1.62],
   ];
-  for (const [tx, ty, tz, rad, sy] of tiers) {
-    const crown = new THREE.DodecahedronGeometry(rad, 0);
-    crown.scale(1.08, sy, 0.95);
-    crown.rotateY(tx * 4.2 + ty);
-    crown.translate(tx, ty, tz);
-    parts.push(crown);
+
+  for (let tIdx = 0; tIdx < tiers.length; tIdx++) {
+    const [baseY, radius, height, rotOff] = tiers[tIdx];
+    const radialSegs = 10;
+    const cone = new THREE.ConeGeometry(radius, height, radialSegs, 2, false);
+    const pos = cone.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const r = Math.hypot(vx, vz);
+      if (r > 0.05) {
+        const ang = Math.atan2(vz, vx) + rotOff;
+        // Scalloped draped spruce boughs: alternating branch lobes that droop gracefully at tips
+        const lobe = 0.84 + 0.24 * Math.cos(ang * 5.0) + 0.08 * Math.sin(ang * 3.0 + tIdx);
+        const droop = vy < 0 ? -0.22 * (r / radius) * lobe : 0.0;
+        pos.setXYZ(i, vx * lobe, vy + droop, vz * lobe);
+      }
+    }
+    pos.needsUpdate = true;
+    cone.computeVertexNormals();
+    cone.translate((tIdx % 2 === 0 ? 1 : -1) * 0.06, baseY + height * 0.42, 0);
+    parts.push(cone);
   }
 
+  // Slender pointed spruce leader spire at crown apex
+  const spire = new THREE.ConeGeometry(0.26, 1.05, 7);
+  spire.translate(0, 6.45, 0);
+  parts.push(spire);
+
   return mergeGeometriesNormalized(parts);
+}
+
+/**
+ * Sculpted angular snow-settled Alpine gneiss erratic boulder with flattened grounded base
+ * (eliminates floating oval spheres on canyon slopes — Rule 4).
+ */
+export function buildSculptedAlpineBoulderGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(2.15, 2);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const cleaveA = Math.sin(x * 1.4 + z * 0.9) * 0.24;
+    const cleaveB = Math.cos(z * 1.6 - y * 1.1) * 0.18;
+    x *= 1.08 + cleaveA * 0.35;
+    z *= 0.96 + cleaveB * 0.35;
+    // Flatten & widen underside skirt so boulder anchors deep into canyon soil/snow
+    if (y < -0.35) {
+      y = -0.35 + (y + 0.35) * 0.45;
+      x *= 1.14;
+      z *= 1.14;
+    } else {
+      y *= 0.78 + cleaveA * 0.22;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  applyWorldBoxUvs(geo, 0.38);
+  return geo;
 }
 
 /**

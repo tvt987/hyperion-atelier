@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { encodeReplayToken } from "../engine/deterministicReplayCodec";
 import {
   buildForecastBundleTwin,
   probeSameOriginApiHealth,
@@ -80,6 +81,8 @@ export default function AnalyticsDrawer(props: AnalyticsDrawerProps) {
   const [originLat, setOriginLat] = useState(54.15);
   const [originLon, setOriginLon] = useState(2.85);
   const [copied, setCopied] = useState(false);
+  const [replayCopied, setReplayCopied] = useState(false);
+  const [replayDigest, setReplayDigest] = useState<string | null>(null);
   const [apiHealth, setApiHealth] = useState<ApiHealthSummary>({
     mode: "deterministic-twin",
     status: "ok",
@@ -119,6 +122,43 @@ export default function AnalyticsDrawer(props: AnalyticsDrawerProps) {
       setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const handleCopyReplayLink = async () => {
+    try {
+      const encoded = await encodeReplayToken({
+        appId: "helios-climate-grid",
+        seed: 2026051,
+        stepCount: 240,
+        params: {
+          lat: atmosphereParams.latitudeDeg,
+          grad: atmosphereParams.pressureGradientHpaPer100km,
+          rossbyM: atmosphereParams.rossbyWavenumber,
+          jetU: atmosphereParams.jetBaseSpeedMs,
+          cycloneHpa: atmosphereParams.cycloneCentralPressureHpa,
+          members: atmosphereParams.ensembleMembers,
+          windV0: wakeParams.freestreamWindMs,
+          yawDeg: wakeParams.yawAngleDeg,
+          yawOn: wakeParams.yawSteeringEnabled,
+          hour: dispatchHour,
+          day: forecastDay,
+        },
+        events: [
+          { frame: 0, action: "ensemble.init", value: atmosphereParams.ensembleMembers },
+          { frame: 120, action: "wake.yaw_steer", value: wakeParams.yawAngleDeg },
+        ],
+      });
+      setReplayDigest(`${encoded.payload.prngCheck} / ${encoded.digestHex.slice(0, 16)}`);
+      const url =
+        typeof window !== "undefined"
+          ? `${window.location.origin}${window.location.pathname}?replay=${encoded.token}`
+          : `?replay=${encoded.token}`;
+      await navigator.clipboard.writeText(url);
+      setReplayCopied(true);
+      setTimeout(() => setReplayCopied(false), 1800);
+    } catch {
+      setReplayCopied(false);
     }
   };
 
@@ -602,7 +642,21 @@ export default function AnalyticsDrawer(props: AnalyticsDrawerProps) {
                 <button type="button" className="secondary-btn" onClick={handleCopyJson}>
                   {copied ? copy.actions.copied : copy.actions.copyJson}
                 </button>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  data-testid="btn-copy-replay"
+                  onClick={handleCopyReplayLink}
+                >
+                  {replayCopied ? copy.actions.replayCopied : copy.actions.copyReplayUrl}
+                </button>
               </div>
+              {replayDigest && (
+                <div className="parity-digest-box" data-testid="replay-digest-readout">
+                  <span>SplitMix32 / SHA-256:</span>
+                  <code>{replayDigest}...</code>
+                </div>
+              )}
 
               <button
                 type="button"

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { SwissStationHeader } from './components/SwissStationHeader';
 import { resolveInitialApiMode } from './engine/apiClient';
 import {
@@ -42,6 +42,62 @@ export function App() {
   const [zoomRequest, setZoomRequest] = useState<{ token: number; factor: number }>({ token: 0, factor: 1 });
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [apiMode] = useState(() => resolveInitialApiMode());
+  const deferredConfig = useDeferredValue(config);
+
+  // Pause background WebGL stage when modal/popover is open (v2 runtime hook)
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts } }),
+    );
+  }, [showShortcuts]);
+
+  // Lazy ?replay= UNISIG Packet 15 proof verification (0 B T=0 delta unless ?replay= is present)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.search.includes('replay=')) return;
+    const token = new URLSearchParams(window.location.search).get('replay');
+    if (!token) return;
+    let cancelled = false;
+    void import('./engine/deterministicReplayCodec')
+      .then(async ({ decodeAndVerifyReplayToken }) => {
+        if (cancelled) return;
+        const res = await decodeAndVerifyReplayToken(token);
+        const p = res.payload;
+        if (cancelled || !res.valid || !p || p.appId !== 'atlas-rail-etcs') return;
+        const s = p.params;
+        startTransition(() => {
+          setConfig((prev) => ({
+            ...prev,
+            trainId:
+              typeof s.trainId === 'string' && FLEET_CATALOG.some((tr) => tr.id === s.trainId)
+                ? s.trainId
+                : prev.trainId,
+            etcsLevel: s.etcsLevel === 'L2' || s.etcsLevel === 'L3' ? s.etcsLevel : prev.etcsLevel,
+            cruiseSpeedKmh:
+              typeof s.cruiseSpeedKmh === 'number'
+                ? Math.max(140, Math.min(350, s.cruiseSpeedKmh))
+                : prev.cruiseSpeedKmh,
+            targetSpeedKmh:
+              typeof s.targetSpeedKmh === 'number'
+                ? Math.max(0, Math.min(350, s.targetSpeedKmh))
+                : prev.targetSpeedKmh,
+            gradePermille:
+              typeof s.gradePermille === 'number'
+                ? Math.max(-25, Math.min(25, s.gradePermille))
+                : prev.gradePermille,
+            adhesionMode:
+              s.adhesionMode === 'dry' || s.adhesionMode === 'wet' || s.adhesionMode === 'frost'
+                ? s.adhesionMode
+                : prev.adhesionMode,
+          }));
+        });
+      })
+      .catch(() => {
+        // Ignore malformed external tokens cleanly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleResetCamera = useCallback(() => {
     setResetCameraToken((n) => n + 1);
@@ -167,70 +223,70 @@ export function App() {
   const braking = useMemo(
     () =>
       computeBrakingCurve({
-        trainId: config.trainId,
-        cruiseSpeedKmh: config.cruiseSpeedKmh,
-        targetSpeedKmh: Math.min(config.targetSpeedKmh, config.cruiseSpeedKmh),
-        gradePermille: config.gradePermille,
-        adhesionMode: config.adhesionMode,
-        serviceDecelMs2: config.serviceDecelMs2,
-        emergencyDecelMs2: config.emergencyDecelMs2,
-        blockLengthM: config.blockLengthM,
-        etcsLevel: config.etcsLevel,
+        trainId: deferredConfig.trainId,
+        cruiseSpeedKmh: deferredConfig.cruiseSpeedKmh,
+        targetSpeedKmh: Math.min(deferredConfig.targetSpeedKmh, deferredConfig.cruiseSpeedKmh),
+        gradePermille: deferredConfig.gradePermille,
+        adhesionMode: deferredConfig.adhesionMode,
+        serviceDecelMs2: deferredConfig.serviceDecelMs2,
+        emergencyDecelMs2: deferredConfig.emergencyDecelMs2,
+        blockLengthM: deferredConfig.blockLengthM,
+        etcsLevel: deferredConfig.etcsLevel,
       }),
-    [config],
+    [deferredConfig],
   );
 
   const capacity = useMemo(
     () =>
       computeCorridorCapacity({
-        trainId: config.trainId,
-        cruiseSpeedKmh: config.cruiseSpeedKmh,
-        gradePermille: config.gradePermille,
-        adhesionMode: config.adhesionMode,
-        serviceDecelMs2: config.serviceDecelMs2,
-        blockLengthM: config.blockLengthM,
-        dailyTrains: config.dailyTrains,
-        stopsPerTrip: config.stopsPerTrip,
+        trainId: deferredConfig.trainId,
+        cruiseSpeedKmh: deferredConfig.cruiseSpeedKmh,
+        gradePermille: deferredConfig.gradePermille,
+        adhesionMode: deferredConfig.adhesionMode,
+        serviceDecelMs2: deferredConfig.serviceDecelMs2,
+        blockLengthM: deferredConfig.blockLengthM,
+        dailyTrains: deferredConfig.dailyTrains,
+        stopsPerTrip: deferredConfig.stopsPerTrip,
         corridorLengthKm: 180.0,
-        gridReceptivity: config.gridReceptivity,
+        gridReceptivity: deferredConfig.gridReceptivity,
       }),
-    [config],
+    [deferredConfig],
   );
 
   const timetable = useMemo(
     () =>
       computeTimetableRecovery({
-        trainId: config.trainId,
-        cruiseSpeedKmh: config.cruiseSpeedKmh,
-        gradePermille: config.gradePermille,
-        serviceDecelMs2: config.serviceDecelMs2,
-        blockLengthM: config.blockLengthM,
-        scheduledHeadwayMin: config.scheduledHeadwayMin,
-        disruptedTrainIndex: config.disruptedTrainIndex,
-        disruptionStationIndex: config.disruptionStationIndex,
-        primaryDelayMin: config.primaryDelayMin,
+        trainId: deferredConfig.trainId,
+        cruiseSpeedKmh: deferredConfig.cruiseSpeedKmh,
+        gradePermille: deferredConfig.gradePermille,
+        serviceDecelMs2: deferredConfig.serviceDecelMs2,
+        blockLengthM: deferredConfig.blockLengthM,
+        scheduledHeadwayMin: deferredConfig.scheduledHeadwayMin,
+        disruptedTrainIndex: deferredConfig.disruptedTrainIndex,
+        disruptionStationIndex: deferredConfig.disruptionStationIndex,
+        primaryDelayMin: deferredConfig.primaryDelayMin,
       }),
-    [config],
+    [deferredConfig],
   );
 
   const railMl = useMemo(
     () =>
       exportRailMl({
-        trainId: config.trainId,
-        cruiseSpeedKmh: config.cruiseSpeedKmh,
-        gradePermille: config.gradePermille,
-        adhesionMode: config.adhesionMode,
-        serviceDecelMs2: config.serviceDecelMs2,
-        emergencyDecelMs2: config.emergencyDecelMs2,
-        blockLengthM: config.blockLengthM,
-        etcsLevel: config.etcsLevel,
-        primaryDelayMin: config.primaryDelayMin,
-        disruptedTrainIndex: config.disruptedTrainIndex,
-        disruptionStationIndex: config.disruptionStationIndex,
-        dailyTrains: config.dailyTrains,
-        gridReceptivity: config.gridReceptivity,
+        trainId: deferredConfig.trainId,
+        cruiseSpeedKmh: deferredConfig.cruiseSpeedKmh,
+        gradePermille: deferredConfig.gradePermille,
+        adhesionMode: deferredConfig.adhesionMode,
+        serviceDecelMs2: deferredConfig.serviceDecelMs2,
+        emergencyDecelMs2: deferredConfig.emergencyDecelMs2,
+        blockLengthM: deferredConfig.blockLengthM,
+        etcsLevel: deferredConfig.etcsLevel,
+        primaryDelayMin: deferredConfig.primaryDelayMin,
+        disruptedTrainIndex: deferredConfig.disruptedTrainIndex,
+        disruptionStationIndex: deferredConfig.disruptionStationIndex,
+        dailyTrains: deferredConfig.dailyTrains,
+        gridReceptivity: deferredConfig.gridReceptivity,
       }),
-    [config],
+    [deferredConfig],
   );
 
   const lightingPreset =
@@ -502,7 +558,7 @@ export function App() {
         <section className="center-stage-col" aria-label={t.scene3d.heading}>
           <Suspense fallback={<div className="stage-loading">Initializing Swiss Gotthard-Alpine 3D Twin...</div>}>
             <CorridorScene3D
-              config={config}
+              config={deferredConfig}
               braking={braking}
               capacity={capacity}
               cameraPreset={cameraPreset}

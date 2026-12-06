@@ -167,6 +167,12 @@ export interface Translations {
     actorCol: string;
     votesCol: string;
     detailCol: string;
+    chaosSloTitle: string;
+    chaosSloSub: string;
+    burnAlertLabel: string;
+    hdrP50P999Label: string;
+    errorBudgetLabel: string;
+    failoverMttrLabel: string;
   };
   mavlinkTab: {
     title: string;
@@ -184,6 +190,8 @@ export interface Translations {
     omitted: string;
     copyJson: string;
     copied: string;
+    copyReplayUrl: string;
+    replayCopied: string;
     downloadPlan: string;
     downloadGeoJson: string;
     printDebriefPdf: string;
@@ -406,6 +414,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       actorCol: 'Actor',
       votesCol: 'Quorum',
       detailCol: 'Protocol Detail',
+      chaosSloTitle: 'Gil Tene HDR Latency & Quorum Error-Budget Burn-Rate (SRE v5)',
+      chaosSloSub: 'Deterministic SplitMix32 UWB-VIO + Raft-Gossip fault injector (240 ticks) under RF jamming & Byzantine loss',
+      burnAlertLabel: 'SRE Multi-Window Alert',
+      hdrP50P999Label: 'HDR Latency (p50 / p99 / p99.9)',
+      errorBudgetLabel: '99.9% Quorum Budget Left',
+      failoverMttrLabel: 'Leader Failover MTTR',
     },
     mavlinkTab: {
       title: 'MAVLink v2 .plan, RFC 7946 GeoJSON & A4 Debrief Exporter',
@@ -423,6 +437,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       omitted: 'DISABLED',
       copyJson: 'Copy .plan',
       copied: 'Copied',
+      copyReplayUrl: 'Copy ?replay= Proof',
+      replayCopied: 'Replay URL Copied',
       downloadPlan: 'Download .plan',
       downloadGeoJson: 'Download GeoJSON',
       printDebriefPdf: 'A4 Debrief PDF',
@@ -436,8 +452,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       curlTitle: 'FastAPI Backend Export Request (OpenAPI 3.1.0)',
     },
     footer: {
-      architectureNote: 'STRATOS v4.0 // FastAPI Python 3.12 + React 19 + Three.js WebGL2',
-      deterministicParity: '1:1 LCG-32, ORCA/CBF, Hungarian & Lambda-2 Parity // Zero External CDN',
+      architectureNote: 'STRATOS v5.0 // FastAPI Python 3.12 + React 19 + Three.js WebGL2',
+      deterministicParity: '1:1 LCG-32, ORCA/CBF, Hungarian, HDR SLO & ?replay= SHA-256 // Zero External CDN',
     },
     shortcuts: {
       fpsLabel: 'FRAME TELEMETRY',
@@ -643,6 +659,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       actorCol: 'Nut',
       votesCol: 'Phieu',
       detailCol: 'Chi tiet Giao thuc',
+      chaosSloTitle: 'Do tre Gil Tene HDR & Toc do Dot Ngan sach Loi Quorum (SRE v5)',
+      chaosSloSub: 'Bo tiem loi UWB-VIO + Raft-Gossip tat dinh SplitMix32 (240 chu ky) duoi vom nhieu RF & Byzantine',
+      burnAlertLabel: 'Canh bao Da cua so SRE',
+      hdrP50P999Label: 'Do tre HDR (p50 / p99 / p99.9)',
+      errorBudgetLabel: 'Ngan sach 99.9% Con lai',
+      failoverMttrLabel: 'MTTR Chuyen giao Thu linh',
     },
     mavlinkTab: {
       title: 'Xuat Ke hoach MAVLink v2, GeoJSON & Bao cao A4 PDF',
@@ -660,6 +682,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       omitted: 'TAT',
       copyJson: 'Sao chep',
       copied: 'Da chep',
+      copyReplayUrl: 'Chep ?replay= SHA-256',
+      replayCopied: 'Da chep URL Replay',
       downloadPlan: 'Tai .plan',
       downloadGeoJson: 'Tai GeoJSON',
       printDebriefPdf: 'In Bao cao A4',
@@ -673,8 +697,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       curlTitle: 'Lenh goi API FastAPI (OpenAPI 3.1.0)',
     },
     footer: {
-      architectureNote: 'STRATOS v4.0 // FastAPI Python 3.12 + React 19 + Three.js WebGL2',
-      deterministicParity: 'Dong bo LCG-32, ORCA/CBF, Hungarian & Lambda-2 // 0 CDN Ngoai',
+      architectureNote: 'STRATOS v5.0 // FastAPI Python 3.12 + React 19 + Three.js WebGL2',
+      deterministicParity: 'Dong bo LCG-32, ORCA/CBF, Hungarian, HDR SLO & ?replay= SHA-256 // 0 CDN Ngoai',
     },
     shortcuts: {
       fpsLabel: 'NHIP KHUNG HINH',

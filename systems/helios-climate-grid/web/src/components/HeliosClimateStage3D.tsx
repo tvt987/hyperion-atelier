@@ -119,11 +119,25 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     let engine: HeliosSceneEngine | null = null;
     let lastHudUpdateMs = 0;
     let lastHoverCheckMs = 0;
+    let cachedLeft = 0;
+    let cachedTop = 0;
+    let cachedWidth = 1180;
+    let cachedHeight = 720;
+
+    const syncCachedBounds = () => {
+      const r = container.getBoundingClientRect();
+      if (r.width >= 4 && r.height >= 4) {
+        cachedLeft = r.left;
+        cachedTop = r.top;
+        cachedWidth = r.width;
+        cachedHeight = r.height;
+      }
+    };
 
     try {
+      syncCachedBounds();
       const scene = new THREE.Scene();
-      const rect = container.getBoundingClientRect();
-      const aspect = Math.max(0.5, (rect.width || 1180) / Math.max(1, rect.height || 720));
+      const aspect = Math.max(0.5, cachedWidth / Math.max(1, cachedHeight));
       const camera = new THREE.PerspectiveCamera(40, aspect, 0.25, 1100);
 
       runtime = new StudioStageRuntime({
@@ -135,6 +149,13 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
         swiftshaderMinFrameIntervalMs: 100,
         swiftshaderMaxDpr: 1.0,
         antialias: true,
+        onResize: (w, h) => {
+          cachedWidth = w;
+          cachedHeight = h;
+          const r = container.getBoundingClientRect();
+          cachedLeft = r.left;
+          cachedTop = r.top;
+        },
       });
 
       engine = new HeliosSceneEngine(runtime);
@@ -145,23 +166,26 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
 
       // Render 1 synchronous initial frame so metrics & first paint are instant
       runtime.renderSingleFrame(0.016);
+      if (fpsNodeRef.current) {
+        const hud = runtime.getUnifiedHudTelemetry();
+        fpsNodeRef.current.textContent = `${hud.displayedFps} FPS \u00B7 ${hud.displayedMs.toFixed(1)}ms | ${hud.tierLabel}`;
+      }
 
       runtime.start((dt, elapsedSec, scratch) => {
         if (!engine || !runtime) return;
         engine.updateFrame(dt, elapsedSec, scratch);
 
         const now = performance.now();
-        if (now - lastHudUpdateMs >= 450) {
+        if (now - lastHudUpdateMs >= 500) {
           lastHudUpdateMs = now;
           if (fpsNodeRef.current) {
-            const fps = Math.round(runtime.getFpsRolling());
-            const workMs = runtime.getFrameWorkMs().toFixed(1);
-            const tierTag = runtime.renderTier === 'high-gpu' ? 'GPU' : 'SW';
-            fpsNodeRef.current.textContent = `${fps} FPS | ${workMs} ms | ${tierTag}`;
+            const hud = runtime.getUnifiedHudTelemetry();
+            fpsNodeRef.current.textContent = hud.paused
+              ? `0 FPS \u00B7 PAUSED | ${hud.tierLabel}`
+              : `${hud.displayedFps} FPS \u00B7 ${hud.displayedMs.toFixed(1)}ms | ${hud.tierLabel}`;
           }
 
-          const cRect = container.getBoundingClientRect();
-          const pins = engine.projectCallouts(cRect.width || 960, cRect.height || 640);
+          const pins = engine.projectCallouts(cachedWidth || 960, cachedHeight || 640);
           const pinSig = pins
             .map((p) => `${p.id}:${Math.round(p.cardX)}:${Math.round(p.cardY)}:${p.title}`)
             .join('|');
@@ -176,7 +200,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
       return;
     }
 
-    // Pointer orbit, wheel zoom & raycast click-vs-drag interaction
+    // Pointer orbit, Ctrl+wheel zoom & throttled raycast click-vs-drag interaction
     let isDragging = false;
     let downX = 0;
     let downY = 0;
@@ -185,15 +209,15 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     let movedDist = 0;
 
     const getNdc = (ev: PointerEvent | MouseEvent): [number, number] | null => {
-      const r = container.getBoundingClientRect();
-      if (r.width < 4 || r.height < 4) return null;
-      const nx = ((ev.clientX - r.left) / r.width) * 2 - 1;
-      const ny = -((ev.clientY - r.top) / r.height) * 2 + 1;
+      if (cachedWidth < 4 || cachedHeight < 4) return null;
+      const nx = ((ev.clientX - cachedLeft) / cachedWidth) * 2 - 1;
+      const ny = -((ev.clientY - cachedTop) / cachedHeight) * 2 + 1;
       return [nx, ny];
     };
 
     const onPointerDown = (ev: PointerEvent) => {
       if (ev.button !== 0) return;
+      syncCachedBounds();
       isDragging = true;
       downX = ev.clientX;
       downY = ev.clientY;
@@ -212,11 +236,12 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
         prevX = ev.clientX;
         prevY = ev.clientY;
         engine.applyOrbitDrag(dx, dy);
+        runtime.requestImmediateFrame();
         return;
       }
 
       const now = performance.now();
-      if (now - lastHoverCheckMs < 75) return;
+      if (now - lastHoverCheckMs < 55) return;
       lastHoverCheckMs = now;
 
       const ndc = getNdc(ev);
@@ -228,8 +253,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
         container.style.cursor = nextId ? 'pointer' : 'grab';
         onHoverRef.current?.(nextId);
         latestStateRef.current.hoveredTargetId = nextId;
-        const cRect = container.getBoundingClientRect();
-        setCalloutPins(engine.projectCallouts(cRect.width || 960, cRect.height || 640));
+        setCalloutPins(engine.projectCallouts(cachedWidth || 960, cachedHeight || 640));
       }
     };
 
@@ -249,10 +273,13 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
       }
     };
 
+    // Rule 12: never trap bare mouse-wheel page scroll; zoom strictly on Ctrl/Meta/Alt + wheel
     const onWheel = (ev: WheelEvent) => {
-      if (!engine) return;
+      if (!engine || !runtime) return;
+      if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
       ev.preventDefault();
       engine.applyZoom(ev.deltaY);
+      runtime.requestImmediateFrame();
     };
 
     container.addEventListener('pointerdown', onPointerDown);
@@ -274,17 +301,21 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     };
   }, []);
 
-  // Sync reactive simulation/camera/lighting state into mounted 3D engine (zero unmount!)
+  // Sync reactive simulation/camera/lighting state into mounted 3D engine without blocking main-thread paint!
   useEffect(() => {
     const engine = engineRef.current;
     const runtime = runtimeRef.current;
     if (!engine || !runtime) return;
     engine.syncState(latestStateRef.current);
-    // Flush one crisp frame immediately on state mutation so Playwright pixel deltas are instantaneous
-    runtime.renderSingleFrame(0.016);
-    const r = containerRef.current?.getBoundingClientRect();
-    if (r) {
-      setCalloutPins(engine.projectCallouts(r.width || 960, r.height || 640));
+    runtime.requestImmediateFrame();
+    const { width, height } = runtime.getContainerSize();
+    const pins = engine.projectCallouts(width || 960, height || 640);
+    const pinSig = pins
+      .map((p) => `${p.id}:${Math.round(p.cardX)}:${Math.round(p.cardY)}:${p.title}`)
+      .join('|');
+    if (pinSig !== lastPinSigRef.current) {
+      lastPinSigRef.current = pinSig;
+      setCalloutPins(pins);
     }
   }, [
     cameraPreset,
@@ -344,7 +375,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
       {/* Top-Right Real CPU Frame Timing Pill (ref-updated, zero continuous React setState in rAF) */}
       <div className="stage-hud-top-right" data-testid="stage-fps-pill">
         <span ref={fpsNodeRef} className="hud-mono-readout">
-          60 FPS | 1.8 ms
+          60 FPS &middot; 1.8ms | SW
         </span>
       </div>
 

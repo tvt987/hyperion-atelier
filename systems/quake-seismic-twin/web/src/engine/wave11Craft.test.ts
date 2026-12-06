@@ -24,6 +24,7 @@ import {
   normalizePlanarBoxUvs,
 } from './seismicGeometryBuilders';
 import { SCENARIO_PRESETS } from './seismicPhysics';
+import { decodeAndVerifyReplayToken, encodeReplayToken } from './deterministicReplayCodec';
 import {
   BASIN_BLOCK_DEPTH,
   BASIN_BLOCK_WIDTH,
@@ -210,5 +211,17 @@ describe('API Mode, Historical Comparator & LRB Pareto Optimizer', () => {
     const fallback = await fetchSimulationBundle(SCENARIO_PRESETS[0].input, 'deterministic-twin');
     expect(fallback.mode).toBe('deterministic-twin');
     expect(fallback.rupture.momentMagnitude).toBeCloseTo(7.31, 2);
+
+    const encoded = await encodeReplayToken({
+      appId: 'quake-seismic-twin',
+      seed: 20260915,
+      stepCount: 45,
+      params: { faultType: 'strike_slip', faultLengthKm: 120, vs30Ms: 280 },
+    });
+    const decoded = await decodeAndVerifyReplayToken(encoded.token);
+    expect(decoded.valid).toBe(true);
+    expect(decoded.payload?.params.faultLengthKm).toBe(120);
+    const bad = await decodeAndVerifyReplayToken(`${encoded.token.slice(0, -2)}ZZ`);
+    expect(bad.valid).toBe(false);
   });
 });

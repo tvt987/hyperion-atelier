@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   detectInitialApiMode,
   evaluateDeterministicBundle,
@@ -51,6 +51,81 @@ export function App() {
   const liveClockRef = useRef<number>(12.6);
   const dockClockRef = useRef<HTMLSpanElement | null>(null);
   const dockScrubberRef = useRef<HTMLInputElement | null>(null);
+  const deferredInput = useDeferredValue(input);
+
+  // Pause background WebGL stage when modal/shortcuts dialog is open (v2 runtime hook)
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('tvt:pause-bg-webgl', { detail: { paused: showShortcuts } }),
+    );
+  }, [showShortcuts]);
+
+  // Lazy ?replay= QuakeML 1.2 proof verification (0 B T=0 delta unless ?replay= is present)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.search.includes('replay=')) return;
+    const token = new URLSearchParams(window.location.search).get('replay');
+    if (!token) return;
+    let cancelled = false;
+    void import('./engine/deterministicReplayCodec')
+      .then(async ({ decodeAndVerifyReplayToken }) => {
+        if (cancelled) return;
+        const res = await decodeAndVerifyReplayToken(token);
+        const p = res.payload;
+        if (cancelled || !res.valid || !p || p.appId !== 'quake-seismic-twin') return;
+        const s = p.params;
+        startTransition(() => {
+          setInput((prev) => ({
+            ...prev,
+            faultType:
+              typeof s.faultType === 'string' && FAULT_TYPES.includes(s.faultType as FaultType)
+                ? (s.faultType as FaultType)
+                : prev.faultType,
+            faultLengthKm:
+              typeof s.faultLengthKm === 'number'
+                ? Math.max(10, Math.min(400, s.faultLengthKm))
+                : prev.faultLengthKm,
+            faultWidthKm:
+              typeof s.faultWidthKm === 'number'
+                ? Math.max(5, Math.min(120, s.faultWidthKm))
+                : prev.faultWidthKm,
+            averageSlipM:
+              typeof s.averageSlipM === 'number'
+                ? Math.max(0.2, Math.min(20, s.averageSlipM))
+                : prev.averageSlipM,
+            focalDepthKm:
+              typeof s.focalDepthKm === 'number'
+                ? Math.max(3, Math.min(65, s.focalDepthKm))
+                : prev.focalDepthKm,
+            epicentralDistanceKm:
+              typeof s.epicentralDistanceKm === 'number'
+                ? Math.max(5, Math.min(200, s.epicentralDistanceKm))
+                : prev.epicentralDistanceKm,
+            vs30Ms:
+              typeof s.vs30Ms === 'number'
+                ? Math.max(150, Math.min(1150, s.vs30Ms))
+                : prev.vs30Ms,
+            stories:
+              typeof s.stories === 'number'
+                ? Math.max(3, Math.min(24, Math.round(s.stories)))
+                : prev.stories,
+            isolatorPeriodS:
+              typeof s.isolatorPeriodS === 'number'
+                ? Math.max(1.8, Math.min(3.6, s.isolatorPeriodS))
+                : prev.isolatorPeriodS,
+            isolatorDampingRatio:
+              typeof s.isolatorDampingRatio === 'number'
+                ? Math.max(0.1, Math.min(0.32, s.isolatorDampingRatio))
+                : prev.isolatorDampingRatio,
+          }));
+        });
+      })
+      .catch(() => {
+        // Ignore malformed external tokens cleanly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (apiMode === 'live-api') {
@@ -68,7 +143,7 @@ export function App() {
       return;
     }
     let cancelled = false;
-    void fetchSimulationBundle(input, 'live-api').then((res) => {
+    void fetchSimulationBundle(deferredInput, 'live-api').then((res) => {
       if (!cancelled) {
         if (res.mode !== 'live-api') setApiMode('deterministic-twin');
         setLiveBundle(res);
@@ -77,7 +152,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [apiMode, input]);
+  }, [apiMode, deferredInput]);
 
   const handleResetCamera = useCallback(() => {
     setCameraPreset('basin');
@@ -85,8 +160,10 @@ export function App() {
   }, []);
 
   const handleOpenDrawer = useCallback((panel: DrawerPanelId) => {
-    setRuptureClockS(Math.round(liveClockRef.current * 10) / 10);
-    setActiveDrawer((prev) => (prev === panel ? null : panel));
+    startTransition(() => {
+      setRuptureClockS(Math.round(liveClockRef.current * 10) / 10);
+      setActiveDrawer((prev) => (prev === panel ? null : panel));
+    });
   }, []);
 
   useEffect(() => {
@@ -139,15 +216,20 @@ export function App() {
 
   const t = TRANSLATIONS[locale];
 
-  const deterministicBundle = useMemo(() => evaluateDeterministicBundle(input), [input]);
+  const deterministicBundle = useMemo(
+    () => evaluateDeterministicBundle(deferredInput),
+    [deferredInput],
+  );
   const bundle = apiMode === 'live-api' && liveBundle ? liveBundle : deterministicBundle;
   const { rupture, eew, isolation, exportBundle } = bundle;
 
   const handleSelectPreset = useCallback((preset: ScenarioPreset) => {
     setActivePresetId(preset.id);
-    setInput({ ...preset.input });
     liveClockRef.current = 13.2;
-    setRuptureClockS(13.2);
+    startTransition(() => {
+      setInput({ ...preset.input });
+      setRuptureClockS(13.2);
+    });
   }, []);
 
   const handleUpdateInput = useCallback((patch: Partial<SeismicScenarioInput>) => {
@@ -156,12 +238,14 @@ export function App() {
 
   const handleCrustInject = useCallback(
     (patch: Partial<SeismicScenarioInput>, restartWave = false) => {
-      setInput((prev) => ({ ...prev, ...patch }));
-      if (restartWave) {
-        liveClockRef.current = 2.0;
-        setRuptureClockS(2.0);
-        setPaused(false);
-      }
+      startTransition(() => {
+        setInput((prev) => ({ ...prev, ...patch }));
+        if (restartWave) {
+          liveClockRef.current = 2.0;
+          setRuptureClockS(2.0);
+          setPaused(false);
+        }
+      });
     },
     [],
   );
@@ -491,7 +575,7 @@ export function App() {
         <div className="obs-stage-center">
           <Suspense fallback={<div className="obs-loading">Initializing 3D Crustal Basin...</div>}>
             <Seismic3DViewport
-              input={input}
+              input={deferredInput}
               rupture={rupture}
               eew={eew}
               isolation={isolation}

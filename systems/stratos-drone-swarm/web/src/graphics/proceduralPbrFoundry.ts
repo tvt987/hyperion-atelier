@@ -145,8 +145,8 @@ function worleyPeriodic(u: number, v: number, cells: number, seed: number): Worl
   const cx = Math.floor(fx);
   const cy = Math.floor(fy);
 
-  let d1 = 9.0;
-  let d2 = 9.0;
+  let d1Sq = 81.0;
+  let d2Sq = 81.0;
   let bestId = 0;
 
   for (let oy = -1; oy <= 1; oy++) {
@@ -157,16 +157,18 @@ function worleyPeriodic(u: number, v: number, cells: number, seed: number): Worl
       const jy = hash2DPeriodic(gx, gy, period, seed + 53);
       const dx = gx + jx - fx;
       const dy = gy + jy - fy;
-      const dist = Math.hypot(dx, dy);
-      if (dist < d1) {
-        d2 = d1;
-        d1 = dist;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < d1Sq) {
+        d2Sq = d1Sq;
+        d1Sq = distSq;
         bestId = hash2DPeriodic(gx, gy, period, seed + 131);
-      } else if (dist < d2) {
-        d2 = dist;
+      } else if (distSq < d2Sq) {
+        d2Sq = distSq;
       }
     }
   }
+  const d1 = Math.sqrt(d1Sq);
+  const d2 = Math.sqrt(d2Sq);
   return { f1: Math.min(1, d1), f2MinusF1: Math.min(1, d2 - d1), cellId: bestId };
 }
 

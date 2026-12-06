@@ -7,6 +7,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -36,7 +37,8 @@ export default defineConfig({
             n.includes('/src/components/BaseIsolationTab') ||
             n.includes('/src/components/QuakeMLExportTab') ||
             n.includes('/src/components/HistoricalComparePanel') ||
-            n.includes('/src/engine/seismicAnalytics')
+            n.includes('/src/engine/seismicAnalytics') ||
+            n.includes('/src/engine/deterministicReplayCodec')
           ) {
             return 'workbench-deep';
           }

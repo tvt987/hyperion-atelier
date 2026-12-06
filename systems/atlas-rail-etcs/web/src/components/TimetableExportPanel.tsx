@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { encodeReplayToken } from '../engine/deterministicReplayCodec';
 import { formatMinutesAsClock } from '../engine/etcsEngine';
 import { generateCorridorGeoJson, generateRailMl32Xml } from '../engine/exportGenerators';
 import type {
@@ -33,6 +34,8 @@ export default function TimetableExportPanel({
 }: TimetableExportPanelProps) {
   const [exportFormat, setExportFormat] = useState<ExportFormat>('xml');
   const [copied, setCopied] = useState(false);
+  const [replayCopied, setReplayCopied] = useState(false);
+  const [replayDigest, setReplayDigest] = useState<string | null>(null);
 
   const exportPayload = useMemo(() => {
     if (exportFormat === 'xml') {
@@ -51,6 +54,37 @@ export default function TimetableExportPanel({
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const handleCopyReplayUrl = async () => {
+    try {
+      const encoded = await encodeReplayToken({
+        appId: 'atlas-rail-etcs',
+        seed: 20260801,
+        stepCount: railMl.movementAuthorities.length,
+        params: {
+          trainId: braking.trainId,
+          etcsLevel: railMl.etcsLevel,
+          cruiseSpeedKmh: braking.cruiseSpeedKmh,
+          targetSpeedKmh: braking.targetSpeedKmh,
+          gradePermille: braking.gradePermille,
+          adhesionMode: braking.adhesionMode,
+          serviceBrakeM: Math.round(braking.serviceBrakingDistanceM * 10) / 10,
+          l3Tph: Math.round(capacity.l3TrainsPerHour * 100) / 100,
+        },
+      });
+      setReplayDigest(encoded.digestHex);
+      if (typeof window !== 'undefined') {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('replay', encoded.token);
+        window.history.replaceState(null, '', nextUrl.toString());
+        await navigator.clipboard?.writeText(nextUrl.toString());
+      }
+      setReplayCopied(true);
+      window.setTimeout(() => setReplayCopied(false), 2000);
+    } catch {
+      setReplayCopied(false);
     }
   };
 
@@ -204,7 +238,7 @@ export default function TimetableExportPanel({
           <div>
             <h3 className="drawer-card-title">{t.exportLab.heading}</h3>
             <p className="drawer-card-sub tabular">
-              {t.exportLab.checksumLabel}: {railMl.checksumSha256.slice(0, 20)}...
+              {t.exportLab.checksumLabel}: {(replayDigest ?? railMl.checksumSha256).slice(0, 20)}...
             </p>
           </div>
           <button
@@ -247,6 +281,9 @@ export default function TimetableExportPanel({
         <div className="action-row" style={{ marginBottom: 8 }}>
           <button type="button" className="primary-btn-sm" onClick={handleCopy} data-testid="btn-copy-export">
             {copied ? t.exportLab.copied : t.exportLab.copyBtn}
+          </button>
+          <button type="button" className="secondary-btn-sm" onClick={handleCopyReplayUrl} data-testid="btn-copy-replay">
+            {replayCopied ? t.exportLab.replayCopied : t.exportLab.copyReplayUrl}
           </button>
           <button type="button" className="secondary-btn-sm" onClick={handleDownload} data-testid="btn-download-export">
             {t.exportLab.downloadBtn}

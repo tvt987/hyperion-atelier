@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { encodeReplayToken } from '../engine/deterministicReplayCodec';
 import {
   MAV_CMD_DO_CHANGE_SPEED,
   MAV_CMD_DO_SET_ROI_LOCATION,
@@ -38,6 +39,8 @@ export default function MavlinkExportTab({ config, t }: MavlinkExportTabProps) {
   const [homeAlt, setHomeAlt] = useState(410.0);
   const [cruiseSpeed, setCruiseSpeed] = useState(12.0);
   const [copied, setCopied] = useState(false);
+  const [replayCopied, setReplayCopied] = useState(false);
+  const [replayDigest, setReplayDigest] = useState<string | null>(null);
 
   const exported = useMemo(
     () =>
@@ -83,6 +86,40 @@ export default function MavlinkExportTab({ config, t }: MavlinkExportTabProps) {
       setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const handleCopyReplayUrl = async () => {
+    try {
+      const encoded = await encodeReplayToken({
+        appId: 'stratos-drone-swarm',
+        seed: config.seed >>> 0,
+        stepCount: exported.waypoint_count,
+        params: {
+          drone_count: config.drone_count,
+          formation: config.formation,
+          safety_radius_m: config.safety_radius_m,
+          uwb_range_m: config.uwb_range_m,
+          byzantine_count: config.byzantine_count,
+          jam_enabled: config.jamming.enabled,
+          jam_x: config.jamming.center.x,
+          jam_y: config.jamming.center.y,
+          jam_z: config.jamming.center.z,
+          jam_r: config.jamming.radius_m,
+          jam_p: config.jamming.power_dbm,
+        },
+      });
+      setReplayDigest(encoded.digestHex);
+      if (typeof window !== 'undefined') {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('replay', encoded.token);
+        window.history.replaceState(null, '', nextUrl.toString());
+        await navigator.clipboard?.writeText(nextUrl.toString());
+      }
+      setReplayCopied(true);
+      setTimeout(() => setReplayCopied(false), 2000);
+    } catch {
+      setReplayCopied(false);
     }
   };
 
@@ -241,12 +278,15 @@ export default function MavlinkExportTab({ config, t }: MavlinkExportTabProps) {
 
           <div className="control-section">
             <span className="control-label-row">{t.mavlinkTab.checksumLabel}</span>
-            <div className="checksum-strip">{exported.checksum_sha256}</div>
+            <div className="checksum-strip">{replayDigest ?? exported.checksum_sha256}</div>
           </div>
 
           <div className="toggle-row export-btn-grid">
             <button type="button" className="tac-btn cyan" onClick={handleCopy}>
               {copied ? t.mavlinkTab.copied : t.mavlinkTab.copyJson}
+            </button>
+            <button type="button" className="tac-btn cyan" onClick={handleCopyReplayUrl}>
+              {replayCopied ? t.mavlinkTab.replayCopied : t.mavlinkTab.copyReplayUrl}
             </button>
             <button type="button" className="tac-btn lime" onClick={handleDownload}>
               {t.mavlinkTab.downloadPlan}

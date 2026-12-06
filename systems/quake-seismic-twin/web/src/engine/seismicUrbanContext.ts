@@ -256,15 +256,21 @@ export function populateCoastalUrbanContext(
   cables.instanceMatrix.needsUpdate = true;
   bridgeGroup.add(cables);
 
-  // 4. Multi-Tier Instanced Foothill Coastal Pines & Smooth Granite Outcrops (Rules 4 & 8)
-  const treeCount = 74;
-  const trunkGeo = registry.track(new THREE.CylinderGeometry(0.06, 0.11, 0.85, 6));
+  // 4. Organic Multi-Tier Foothill Coastal Pines w/ Flared Bark Trunks & Granite Outcrops (Rules 4 & 8)
+  const treeCount = 78;
+  const trunkGeo = registry.track(new THREE.CylinderGeometry(0.065, 0.135, 1.05, 7));
+  trunkGeo.translate(0, 0.44, 0);
   const trunkMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: '#5b4634', roughness: 0.9, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ color: '#4a3525', roughness: 0.92, metalness: 0.02 }),
   );
   const crownGeo = registry.track(createMultiTierConiferCrownGeometry());
   const crownMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: '#4d7a4f', roughness: 0.78, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.84,
+      metalness: 0.02,
+    }),
   );
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
   const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
@@ -286,21 +292,20 @@ export function populateCoastalUrbanContext(
     const wy = evaluateBasinElevation(wx, wz);
     if (wy < 1.38) continue;
 
-    const scale = 0.68 + nextRand() * 0.56;
-    tmpEuler.set(0, nextRand() * Math.PI * 2, 0);
+    const scale = 0.72 + nextRand() * 0.58;
+    const tiltX = (nextRand() - 0.5) * 0.09;
+    const tiltZ = (nextRand() - 0.5) * 0.09;
+    tmpEuler.set(tiltX, nextRand() * Math.PI * 2, tiltZ);
     tmpQuat.setFromEuler(tmpEuler);
-    tmpScale.set(scale, scale, scale);
+    tmpScale.set(scale, scale * (0.92 + nextRand() * 0.2), scale);
 
-    tmpPos.set(wx, wy + 0.3 * scale, wz);
+    tmpPos.set(wx, wy - 0.08 * scale, wz);
     tmpMat4.compose(tmpPos, tmpQuat, tmpScale);
     trunks.setMatrixAt(placed, tmpMat4);
-
-    tmpPos.set(wx, wy - 0.04, wz);
-    tmpMat4.compose(tmpPos, tmpQuat, tmpScale);
     crowns.setMatrixAt(placed, tmpMat4);
 
-    // Sunlit olive-pine coastal foliage variation (never dark flat black silhouettes!)
-    colorScratch.setHSL(0.32 + (nextRand() - 0.5) * 0.05, 0.32, 0.34 + nextRand() * 0.12);
+    // Rich sunlit Pacific Monterey-pine foliage variation grounded for ACES Filmic
+    colorScratch.setHSL(0.31 + (nextRand() - 0.5) * 0.05, 0.36, 0.24 + nextRand() * 0.11);
     crowns.setColorAt(placed, colorScratch);
     placed++;
   }
@@ -338,22 +343,70 @@ export function populateCoastalUrbanContext(
   boulders.instanceMatrix.needsUpdate = true;
   scene.add(boulders);
 
-  // 5. Sculpted Coastal Survey Vessels with Live Kelvin Wakes
+  // 5. Sculpted Hydrographic Research Vessels w/ Raked Pilothouse, Radar Mast & Stern Sonar A-Frame (v5)
   const boatGeo = registry.track(createSurveyBoatGeometry());
+  const deckHouseGeo = registry.track(createChamferedSlabGeometry(1.06, 0.56, 0.28, 0.14, 0.03));
+  const bridgeVisorGeo = registry.track(createChamferedSlabGeometry(0.68, 0.48, 0.26, 0.12, 0.02));
+  const gantryStrutGeo = registry.track(new THREE.CylinderGeometry(0.024, 0.028, 0.68, 6));
+  const radarBarGeo = registry.track(new THREE.BoxGeometry(0.10, 0.06, 0.44));
+  const sonarPodGeo = registry.track(new THREE.CylinderGeometry(0.055, 0.055, 0.36, 8));
+  sonarPodGeo.rotateZ(Math.PI / 2);
+
   const boatHullMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.32, metalness: 0.22 }),
   );
-  const boatCabinMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.32, metalness: 0.45 }),
+  const boatStripeMat = registry.track(
+    new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.34, metalness: 0.42 }),
   );
+  const bridgeGlassMat = registry.track(
+    new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.18, metalness: 0.65 }),
+  );
+  const sonarOrangeMat = registry.track(
+    new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.36, metalness: 0.28 }),
+  );
+
   const makeVessel = () => {
     const g = new THREE.Group();
     const hull = new THREE.Mesh(boatGeo, boatHullMat);
     hull.position.y = -0.06;
+    hull.userData.ignoreSightline = true;
     g.add(hull);
-    const cabin = new THREE.Mesh(registry.track(new THREE.BoxGeometry(0.92, 0.44, 0.52)), boatCabinMat);
-    cabin.position.set(-0.22, 0.54, 0);
-    g.add(cabin);
+
+    const deckHouse = new THREE.Mesh(deckHouseGeo, boatStripeMat);
+    deckHouse.position.set(-0.08, 0.32, 0);
+    deckHouse.userData.ignoreSightline = true;
+    g.add(deckHouse);
+
+    const bridge = new THREE.Mesh(bridgeVisorGeo, bridgeGlassMat);
+    bridge.position.set(0.10, 0.58, 0);
+    bridge.rotation.z = -0.08;
+    bridge.userData.ignoreSightline = true;
+    g.add(bridge);
+
+    const mast = new THREE.Mesh(gantryStrutGeo, mats.titaniumMat);
+    mast.position.set(0.08, 1.02, 0);
+    mast.scale.set(0.85, 0.72, 0.85);
+    mast.userData.ignoreSightline = true;
+    g.add(mast);
+
+    const radar = new THREE.Mesh(radarBarGeo, boatHullMat);
+    radar.position.set(0.08, 1.28, 0);
+    radar.userData.ignoreSightline = true;
+    g.add(radar);
+
+    // Stern hydrographic multibeam A-frame gantry + orange ocean-bottom-seismometer tow pods
+    for (const side of [-1, 1]) {
+      const aLeg = new THREE.Mesh(gantryStrutGeo, mats.titaniumMat);
+      aLeg.position.set(-1.26, 0.56, side * 0.22);
+      aLeg.rotation.set(side * -0.18, 0, 0.28);
+      aLeg.userData.ignoreSightline = true;
+      g.add(aLeg);
+
+      const pod = new THREE.Mesh(sonarPodGeo, sonarOrangeMat);
+      pod.position.set(-1.02, 0.42, side * 0.20);
+      pod.userData.ignoreSightline = true;
+      g.add(pod);
+    }
     return g;
   };
   const boatGroupA = makeVessel();

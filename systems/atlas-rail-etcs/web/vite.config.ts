@@ -7,6 +7,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -34,7 +35,8 @@ export default defineConfig({
             n.includes('/src/components/BrakingCurvePanel') ||
             n.includes('/src/components/RegenGridPanel') ||
             n.includes('/src/components/TimetableExportPanel') ||
-            n.includes('/src/engine/exportGenerators')
+            n.includes('/src/engine/exportGenerators') ||
+            n.includes('/src/engine/deterministicReplayCodec')
           ) {
             return 'workbench-deep';
           }

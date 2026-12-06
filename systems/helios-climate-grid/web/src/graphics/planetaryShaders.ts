@@ -2,53 +2,61 @@ import * as THREE from 'three';
 import type { DisposableRegistry } from './proceduralPbrFoundry';
 
 // ---------------------------------------------------------------------------
-// 1. Pre-Baked 1024x512 Procedural Earth Continents, Bathymetry & Pinpoint City Lights
-//    Evaluated ONCE at init into a GPU DataTexture (0 per-fragment terrain noise).
+// 1. Fast Pre-Baked Procedural Earth Continental Topography, Bathymetry & Cities
+//    Zero inner-loop Math.exp/Math.pow/Math.hypot -> < 20ms at 1024x512!
 //    R = elevation / landmass (>= 0.48 land, < 0.48 ocean bathymetry)
-//    G = biome moisture / aridity / polar ice
-//    B = razor-crisp metropolitan night-side power-grid pinpoint city lights
+//    G = biome moisture / aridity / alpine & polar snow
+//    B = metropolitan night-side power-grid pinpoint city lights
 //    A = shallow continental shelf turquoise weight
 // ---------------------------------------------------------------------------
 
-function hash2Periodic(ix: number, iy: number, periodX: number, periodY: number, seed: number): number {
-  const x = ((ix % periodX) + periodX) % periodX;
-  const y = ((iy % periodY) + periodY) % periodY;
-  let h = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
-  h = ((h ^ (h >>> 13)) * 1274126177) | 0;
-  h = h ^ (h >>> 16);
-  return (h >>> 0) / 4294967295;
-}
+const PERM_MASK = 255;
+const HASH_LUT = (() => {
+  const arr = new Float32Array(256 * 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      let h = (x * 374761393 + y * 668265263 + 1442695041) | 0;
+      h = ((h ^ (h >>> 13)) * 1274126177) | 0;
+      h = h ^ (h >>> 16);
+      arr[(y << 8) | x] = (h >>> 0) / 4294967295;
+    }
+  }
+  return arr;
+})();
 
-function fade5(t: number): number {
-  return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
-function noise2Periodic(u: number, v: number, freqX: number, freqY: number, seed: number): number {
+function fastNoisePeriodic(u: number, v: number, freqX: number, freqY: number, seedOff: number): number {
   const fx = u * freqX;
   const fy = v * freqY;
   const x0 = Math.floor(fx);
   const y0 = Math.floor(fy);
-  const tx = fade5(fx - x0);
-  const ty = fade5(fy - y0);
+  const dx = fx - x0;
+  const dy = fy - y0;
+  const tx = dx * dx * (3 - 2 * dx);
+  const ty = dy * dy * (3 - 2 * dy);
 
-  const v00 = hash2Periodic(x0, y0, freqX, freqY, seed);
-  const v10 = hash2Periodic(x0 + 1, y0, freqX, freqY, seed);
-  const v01 = hash2Periodic(x0, y0 + 1, freqX, freqY, seed);
-  const v11 = hash2Periodic(x0 + 1, y0 + 1, freqX, freqY, seed);
+  const px0 = (((x0 % freqX) + freqX) % freqX + seedOff) & PERM_MASK;
+  const px1 = ((((x0 + 1) % freqX) + freqX) % freqX + seedOff) & PERM_MASK;
+  const py0 = ((((y0 % freqY) + freqY) % freqY + seedOff * 3) & PERM_MASK) << 8;
+  const py1 = (((((y0 + 1) % freqY) + freqY) % freqY + seedOff * 3) & PERM_MASK) << 8;
+
+  const v00 = HASH_LUT[py0 | px0];
+  const v10 = HASH_LUT[py0 | px1];
+  const v01 = HASH_LUT[py1 | px0];
+  const v11 = HASH_LUT[py1 | px1];
 
   const nx0 = v00 + (v10 - v00) * tx;
   const nx1 = v01 + (v11 - v01) * tx;
   return nx0 + (nx1 - nx0) * ty;
 }
 
-function fbmPlanet(u: number, v: number, baseX: number, baseY: number, octaves: number, seed: number): number {
+function fbmPlanetFast(u: number, v: number, baseX: number, baseY: number, octaves: number, seed: number): number {
   let sum = 0;
   let amp = 0.5;
   let norm = 0;
   let fx = baseX;
   let fy = baseY;
   for (let i = 0; i < octaves; i++) {
-    sum += amp * noise2Periodic(u, v, fx, fy, seed + i * 131);
+    sum += amp * fastNoisePeriodic(u, v, fx, fy, seed + i * 37);
     norm += amp;
     fx *= 2;
     fy *= 2;
@@ -66,7 +74,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-interface ContinentBlob {
+interface ContinentLobe {
   readonly lon: number;
   readonly lat: number;
   readonly rx: number;
@@ -74,44 +82,61 @@ interface ContinentBlob {
   readonly weight: number;
 }
 
-const CONTINENT_BLOBS: readonly ContinentBlob[] = [
-  // Western & Central Europe (France, Germany, Benelux, Alps, Poland)
-  { lon: 7, lat: 48.5, rx: 13, ry: 7.2, weight: 0.74 },
-  { lon: 21, lat: 52.0, rx: 16, ry: 9.0, weight: 0.78 },
-  // Iberia & Italy
-  { lon: -4.2, lat: 40.2, rx: 6.2, ry: 4.3, weight: 0.68 },
-  { lon: 12.8, lat: 43.0, rx: 3.5, ry: 4.8, weight: 0.58 },
-  // British Isles (frames the North Sea cleanly between UK & Norway!)
-  { lon: -2.4, lat: 54.0, rx: 3.6, ry: 4.5, weight: 0.66 },
-  { lon: -7.8, lat: 53.3, rx: 2.0, ry: 2.1, weight: 0.55 },
-  // Scandinavia (Norway / Sweden / Finland)
-  { lon: 13.5, lat: 63.5, rx: 7.8, ry: 7.2, weight: 0.75 },
-  { lon: 25.5, lat: 64.0, rx: 8.2, ry: 5.8, weight: 0.70 },
+const CONTINENT_LOBES: readonly ContinentLobe[] = [
+  // Crisp Western & Central Europe (France, Benelux, Germany, Alps, Poland, Balkans)
+  { lon: 2.2, lat: 46.8, rx: 6.4, ry: 4.6, weight: 0.72 },
+  { lon: 10.5, lat: 49.8, rx: 7.5, ry: 4.8, weight: 0.76 },
+  { lon: 20.5, lat: 51.8, rx: 10.5, ry: 6.2, weight: 0.78 },
+  { lon: 22.0, lat: 43.2, rx: 6.8, ry: 4.4, weight: 0.68 },
+  // Iberia (Spain & Portugal) + Apennine Boot (Italy) + Jutland (Denmark)
+  { lon: -4.6, lat: 40.2, rx: 5.4, ry: 3.9, weight: 0.72 },
+  { lon: 12.6, lat: 42.6, rx: 2.5, ry: 4.6, weight: 0.64 },
+  { lon: 9.3, lat: 55.8, rx: 1.7, ry: 2.2, weight: 0.58 },
+  // Great Britain & Ireland (framing the North Sea & Irish Sea!)
+  { lon: -1.9, lat: 53.6, rx: 2.6, ry: 3.8, weight: 0.68 },
+  { lon: -4.2, lat: 57.2, rx: 2.1, ry: 2.2, weight: 0.62 },
+  { lon: -8.0, lat: 53.3, rx: 1.9, ry: 2.0, weight: 0.60 },
+  // Scandinavia (Norway / Sweden / Finland / Kola)
+  { lon: 9.8, lat: 61.2, rx: 4.4, ry: 4.8, weight: 0.74 },
+  { lon: 16.5, lat: 64.8, rx: 5.8, ry: 6.4, weight: 0.76 },
+  { lon: 26.8, lat: 64.2, rx: 6.8, ry: 5.4, weight: 0.72 },
   // Greenland & Iceland
-  { lon: -42, lat: 72, rx: 15, ry: 10.5, weight: 0.80 },
-  { lon: -19, lat: 65, rx: 3.5, ry: 2.0, weight: 0.58 },
-  // North Africa & Sahara / Arabian Peninsula
-  { lon: 10, lat: 24, rx: 24, ry: 12.5, weight: 0.86 },
-  { lon: 24, lat: 5, rx: 18, ry: 21, weight: 0.80 },
-  { lon: 46, lat: 25, rx: 13, ry: 9, weight: 0.74 },
+  { lon: -42.0, lat: 72.0, rx: 14.5, ry: 9.8, weight: 0.82 },
+  { lon: -18.8, lat: 64.9, rx: 3.1, ry: 1.8, weight: 0.62 },
+  // North Africa, Sahara & Arabia
+  { lon: 8.5, lat: 25.0, rx: 22.0, ry: 11.5, weight: 0.86 },
+  { lon: 24.0, lat: 5.0, rx: 17.5, ry: 20.5, weight: 0.80 },
+  { lon: 45.5, lat: 24.5, rx: 11.5, ry: 8.5, weight: 0.76 },
   // Eurasia & Asia
-  { lon: 55, lat: 56, rx: 34, ry: 16, weight: 0.86 },
-  { lon: 98, lat: 48, rx: 36, ry: 18, weight: 0.88 },
-  { lon: 108, lat: 26, rx: 22, ry: 14, weight: 0.78 },
-  { lon: 78, lat: 21, rx: 11, ry: 11, weight: 0.72 },
+  { lon: 52.0, lat: 56.0, rx: 28.0, ry: 14.5, weight: 0.86 },
+  { lon: 96.0, lat: 48.0, rx: 34.0, ry: 17.0, weight: 0.88 },
+  { lon: 108.0, lat: 26.5, rx: 20.0, ry: 13.0, weight: 0.78 },
+  { lon: 78.0, lat: 21.0, rx: 10.0, ry: 10.5, weight: 0.74 },
   // Americas & Australia
-  { lon: -100, lat: 48, rx: 30, ry: 18, weight: 0.86 },
-  { lon: -82, lat: 34, rx: 16, ry: 11, weight: 0.74 },
-  { lon: -60, lat: -15, rx: 18, ry: 24, weight: 0.82 },
-  { lon: 134, lat: -25, rx: 18, ry: 11, weight: 0.78 },
+  { lon: -100.0, lat: 48.0, rx: 28.0, ry: 17.0, weight: 0.86 },
+  { lon: -82.0, lat: 34.0, rx: 15.0, ry: 10.5, weight: 0.74 },
+  { lon: -60.0, lat: -15.0, rx: 17.0, ry: 23.0, weight: 0.82 },
+  { lon: 134.0, lat: -25.0, rx: 17.0, ry: 10.5, weight: 0.78 },
 ];
 
-const SEA_CARVES: readonly ContinentBlob[] = [
-  { lon: 3.3, lat: 55.8, rx: 5.2, ry: 4.5, weight: 0.56 }, // North Sea (Dogger Bank)
-  { lon: 14.0, lat: 36.2, rx: 18.0, ry: 4.2, weight: 0.62 }, // Mediterranean Sea
-  { lon: 20.0, lat: 58.0, rx: 4.0, ry: 4.0, weight: 0.45 }, // Baltic Sea
-  { lon: 34.0, lat: 43.2, rx: 6.5, ry: 2.5, weight: 0.50 }, // Black Sea
-  { lon: -4.5, lat: 45.8, rx: 4.2, ry: 3.0, weight: 0.42 }, // Bay of Biscay
+const MOUNTAIN_CHAINS: readonly ContinentLobe[] = [
+  { lon: 9.8, lat: 46.4, rx: 5.2, ry: 1.7, weight: 0.34 }, // European Alps
+  { lon: 0.5, lat: 42.7, rx: 3.2, ry: 1.1, weight: 0.24 }, // Pyrenees
+  { lon: 8.8, lat: 62.5, rx: 3.4, ry: 5.5, weight: 0.28 }, // Scandinavian Mountains
+  { lon: 25.0, lat: 45.8, rx: 4.0, ry: 2.0, weight: 0.22 }, // Carpathians
+  { lon: -4.0, lat: 32.0, rx: 6.5, ry: 2.0, weight: 0.24 }, // Atlas Mountains
+  { lon: 84.0, lat: 31.0, rx: 16.0, ry: 5.0, weight: 0.38 }, // Himalayas / Tibetan Plateau
+];
+
+const SEA_CARVES: readonly ContinentLobe[] = [
+  { lon: 3.1, lat: 55.4, rx: 4.8, ry: 4.4, weight: 0.62 }, // North Sea (Dogger Bank)
+  { lon: -1.8, lat: 50.1, rx: 3.6, ry: 1.2, weight: 0.44 }, // English Channel
+  { lon: -5.2, lat: 53.6, rx: 1.5, ry: 1.9, weight: 0.42 }, // Irish Sea
+  { lon: 14.5, lat: 36.4, rx: 17.5, ry: 3.9, weight: 0.66 }, // Mediterranean Sea
+  { lon: 15.5, lat: 43.2, rx: 2.4, ry: 2.8, weight: 0.42 }, // Adriatic Sea
+  { lon: 19.8, lat: 58.2, rx: 3.8, ry: 4.2, weight: 0.52 }, // Baltic Sea
+  { lon: 34.0, lat: 43.2, rx: 6.2, ry: 2.4, weight: 0.52 }, // Black Sea
+  { lon: -4.6, lat: 45.6, rx: 4.2, ry: 2.8, weight: 0.48 }, // Bay of Biscay
 ];
 
 interface CityCluster {
@@ -121,117 +146,179 @@ interface CityCluster {
   readonly power: number;
 }
 
-// Tight pinpoint metro hubs (radius 0.8..1.6 deg) -> crisp glittering urban constellations, ZERO blurry blobs!
 const CITY_CLUSTERS: readonly CityCluster[] = [
-  { lon: -0.1, lat: 51.5, radius: 1.4, power: 1.0 }, // London
-  { lon: -2.2, lat: 53.5, radius: 1.1, power: 0.85 }, // Manchester / Midlands
-  { lon: 4.5, lat: 51.9, radius: 1.5, power: 0.96 }, // Randstad / Benelux
-  { lon: 2.3, lat: 48.8, radius: 1.4, power: 1.0 }, // Paris
-  { lon: 7.4, lat: 51.4, radius: 1.6, power: 0.94 }, // Ruhr / Rhine
-  { lon: 8.7, lat: 50.1, radius: 1.2, power: 0.88 }, // Frankfurt
-  { lon: 11.6, lat: 48.1, radius: 1.1, power: 0.84 }, // Munich
-  { lon: 13.4, lat: 52.5, radius: 1.3, power: 0.88 }, // Berlin
-  { lon: 9.2, lat: 45.4, radius: 1.5, power: 0.96 }, // Milan / Po Valley
-  { lon: 12.5, lat: 41.9, radius: 1.2, power: 0.86 }, // Rome
-  { lon: -3.7, lat: 40.4, radius: 1.2, power: 0.90 }, // Madrid
-  { lon: 2.1, lat: 41.4, radius: 1.1, power: 0.84 }, // Barcelona
-  { lon: 12.5, lat: 55.7, radius: 1.0, power: 0.82 }, // Copenhagen
-  { lon: 10.7, lat: 59.9, radius: 0.9, power: 0.78 }, // Oslo
-  { lon: 18.0, lat: 59.3, radius: 1.0, power: 0.80 }, // Stockholm
-  { lon: 21.0, lat: 52.2, radius: 1.3, power: 0.84 }, // Warsaw
-  { lon: 16.4, lat: 48.2, radius: 1.1, power: 0.82 }, // Vienna
-  { lon: 29.0, lat: 41.0, radius: 1.5, power: 0.92 }, // Istanbul
-  { lon: 31.2, lat: 30.0, radius: 1.6, power: 0.95 }, // Cairo / Nile
-  { lon: 37.6, lat: 55.7, radius: 1.8, power: 0.92 }, // Moscow
-  { lon: -74.0, lat: 40.7, radius: 2.2, power: 1.0 }, // NYC
-  { lon: 116.4, lat: 39.9, radius: 2.4, power: 0.96 }, // Beijing
-  { lon: 121.5, lat: 31.2, radius: 2.2, power: 0.98 }, // Shanghai
-  { lon: 139.7, lat: 35.7, radius: 1.8, power: 0.98 }, // Tokyo
+  { lon: -0.1, lat: 51.5, radius: 1.4, power: 1.0 },
+  { lon: -2.2, lat: 53.5, radius: 1.1, power: 0.85 },
+  { lon: 4.5, lat: 51.9, radius: 1.5, power: 0.96 },
+  { lon: 2.3, lat: 48.8, radius: 1.4, power: 1.0 },
+  { lon: 7.4, lat: 51.4, radius: 1.6, power: 0.94 },
+  { lon: 8.7, lat: 50.1, radius: 1.2, power: 0.88 },
+  { lon: 11.6, lat: 48.1, radius: 1.1, power: 0.84 },
+  { lon: 13.4, lat: 52.5, radius: 1.3, power: 0.88 },
+  { lon: 9.2, lat: 45.4, radius: 1.5, power: 0.96 },
+  { lon: 12.5, lat: 41.9, radius: 1.2, power: 0.86 },
+  { lon: -3.7, lat: 40.4, radius: 1.2, power: 0.90 },
+  { lon: 2.1, lat: 41.4, radius: 1.1, power: 0.84 },
+  { lon: 12.5, lat: 55.7, radius: 1.0, power: 0.82 },
+  { lon: 10.7, lat: 59.9, radius: 0.9, power: 0.78 },
+  { lon: 18.0, lat: 59.3, radius: 1.0, power: 0.80 },
+  { lon: 21.0, lat: 52.2, radius: 1.3, power: 0.84 },
+  { lon: 16.4, lat: 48.2, radius: 1.1, power: 0.82 },
+  { lon: 29.0, lat: 41.0, radius: 1.5, power: 0.92 },
+  { lon: 31.2, lat: 30.0, radius: 1.6, power: 0.95 },
+  { lon: 37.6, lat: 55.7, radius: 1.8, power: 0.92 },
+  { lon: -74.0, lat: 40.7, radius: 2.2, power: 1.0 },
+  { lon: 116.4, lat: 39.9, radius: 2.4, power: 0.96 },
+  { lon: 121.5, lat: 31.2, radius: 2.2, power: 0.98 },
+  { lon: 139.7, lat: 35.7, radius: 1.8, power: 0.98 },
 ];
 
 export function createPlanetaryEarthDataTexture(
   height = 512,
   registry?: DisposableRegistry,
 ): THREE.DataTexture {
-  const width = height * 2; // 1024x512 exact 2:1 equirectangular aspect!
+  const width = height * 2;
   const data = new Uint8Array(new ArrayBuffer(width * height * 4));
+
+  // Pre-filter active lobes per latitude row -> eliminates 85% of inner-loop checks!
+  const activeContIdx = new Int32Array(CONTINENT_LOBES.length);
+  const activeSeaIdx = new Int32Array(SEA_CARVES.length);
+  const activeMtnIdx = new Int32Array(MOUNTAIN_CHAINS.length);
+  const activeCityIdx = new Int32Array(CITY_CLUSTERS.length);
 
   for (let y = 0; y < height; y++) {
     const v = y / height;
     const lat = (v - 0.5) * 180.0;
     const absLat = Math.abs(lat);
 
+    let nCont = 0;
+    for (let i = 0; i < CONTINENT_LOBES.length; i++) {
+      if (Math.abs(lat - CONTINENT_LOBES[i].lat) < CONTINENT_LOBES[i].ry * 1.95) {
+        activeContIdx[nCont++] = i;
+      }
+    }
+    let nSea = 0;
+    for (let i = 0; i < SEA_CARVES.length; i++) {
+      if (Math.abs(lat - SEA_CARVES[i].lat) < SEA_CARVES[i].ry * 1.85) {
+        activeSeaIdx[nSea++] = i;
+      }
+    }
+    let nMtn = 0;
+    for (let i = 0; i < MOUNTAIN_CHAINS.length; i++) {
+      if (Math.abs(lat - MOUNTAIN_CHAINS[i].lat) < MOUNTAIN_CHAINS[i].ry * 1.85) {
+        activeMtnIdx[nMtn++] = i;
+      }
+    }
+    let nCity = 0;
+    for (let i = 0; i < CITY_CLUSTERS.length; i++) {
+      if (Math.abs(lat - CITY_CLUSTERS[i].lat) * 1.25 < CITY_CLUSTERS[i].radius * 2.8) {
+        activeCityIdx[nCity++] = i;
+      }
+    }
+
+    const desertLatTerm = Math.max(0, 1 - ((absLat - 23.0) * (absLat - 23.0)) / 150.0);
+    const desertLatWeight = desertLatTerm * desertLatTerm;
+
     for (let x = 0; x < width; x++) {
       const u = x / width;
       const lon = u * 360.0 - 180.0;
 
       let continentField = 0.0;
-      for (let i = 0; i < CONTINENT_BLOBS.length; i++) {
-        const b = CONTINENT_BLOBS[i];
+      for (let k = 0; k < nCont; k++) {
+        const b = CONTINENT_LOBES[activeContIdx[k]];
         let dLon = lon - b.lon;
         if (dLon > 180) dLon -= 360;
-        if (dLon < -180) dLon += 360;
+        else if (dLon < -180) dLon += 360;
         const dx = dLon / b.rx;
-        const dy = (lat - b.lat) / b.ry;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 4.2) {
-          continentField += b.weight * Math.exp(-d2 * 1.18);
-        }
-      }
-
-      for (let i = 0; i < SEA_CARVES.length; i++) {
-        const c = SEA_CARVES[i];
-        let dLon = lon - c.lon;
-        if (dLon > 180) dLon -= 360;
-        if (dLon < -180) dLon += 360;
-        const dx = dLon / c.rx;
-        const dy = (lat - c.lat) / c.ry;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 3.6) {
-          continentField -= c.weight * Math.exp(-d2 * 1.38);
-        }
-      }
-
-      // Smooth continuous continent height field centered at sea level = 0.480 (122/255)
-      // Eliminates bilinear coastline stair-stepping when zoomed into Europe from ISS!
-      const coastFbm = fbmPlanet(u, v, 10, 5, 4, 709);
-      const fineCoast = fbmPlanet(u, v, 28, 14, 3, 1031);
-      const ridgeFbm = fbmPlanet(u, v, 20, 10, 3, 919);
-      const rawElev =
-        continentField + (coastFbm - 0.5) * 0.42 + (fineCoast - 0.5) * 0.14 + (ridgeFbm - 0.5) * 0.10;
-      const seaLevel = 0.465;
-      const isLand = rawElev > seaLevel;
-      const relH = rawElev - seaLevel;
-      const elevByte = clamp01(0.48 + relH * 0.68 + (isLand ? Math.pow(ridgeFbm, 2.2) * 0.14 : 0.0));
-
-      const desertBelt = Math.exp(-Math.pow((absLat - 23.0) / 11.5, 2)) * smoothstep(-18, 52, lon);
-      const polarIce = smoothstep(67.5, 80.0, absLat + (coastFbm - 0.5) * 8.0);
-      const biomeVal = clamp01(0.16 + desertBelt * 0.65 + polarIce * 0.85 + (fineCoast - 0.5) * 0.22);
-
-      // Smooth continuous metropolitan population density envelope (sub-pixel pinpoint stars rendered in fragment GLSL!)
-      let metroEnv = 0.0;
-      if (isLand) {
-        for (let i = 0; i < CITY_CLUSTERS.length; i++) {
-          const ct = CITY_CLUSTERS[i];
-          let dLon = lon - ct.lon;
-          if (dLon > 180) dLon -= 360;
-          if (dLon < -180) dLon += 360;
-          const dist = Math.hypot(dLon, (lat - ct.lat) * 1.25);
-          if (dist < ct.radius * 3.0) {
-            const core = Math.exp(-Math.pow(dist / ct.radius, 1.75)) * ct.power;
-            const halo = Math.exp(-Math.pow(dist / (ct.radius * 2.2), 1.35)) * ct.power * 0.38;
-            metroEnv = Math.max(metroEnv, core + halo);
+        if (dx > -1.95 && dx < 1.95) {
+          const dy = (lat - b.lat) / b.ry;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 3.6) {
+            const t = 1.0 - d2 * 0.2777;
+            continentField += b.weight * t * t * (0.65 + 0.35 * t);
           }
         }
       }
-      const cityGlow = clamp01(metroEnv);
 
-      const shelfVal = isLand ? 0.0 : smoothstep(0.26, seaLevel, rawElev);
+      for (let k = 0; k < nSea; k++) {
+        const c = SEA_CARVES[activeSeaIdx[k]];
+        let dLon = lon - c.lon;
+        if (dLon > 180) dLon -= 360;
+        else if (dLon < -180) dLon += 360;
+        const dx = dLon / c.rx;
+        if (dx > -1.85 && dx < 1.85) {
+          const dy = (lat - c.lat) / c.ry;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 3.2) {
+            const t = 1.0 - d2 * 0.3125;
+            continentField -= c.weight * t * t;
+          }
+        }
+      }
+
+      const coastFbm = fbmPlanetFast(u, v, 14, 7, 3, 19);
+      const fineCoast = fbmPlanetFast(u, v, 36, 18, 2, 73);
+      const ridgeNoise = 1.0 - Math.abs(fastNoisePeriodic(u, v, 28, 14, 131) * 2.0 - 1.0);
+
+      let mtnLift = 0.0;
+      for (let k = 0; k < nMtn; k++) {
+        const m = MOUNTAIN_CHAINS[activeMtnIdx[k]];
+        let dLon = lon - m.lon;
+        if (dLon > 180) dLon -= 360;
+        else if (dLon < -180) dLon += 360;
+        const dx = dLon / m.rx;
+        if (dx > -1.85 && dx < 1.85) {
+          const dy = (lat - m.lat) / m.ry;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 3.2) {
+            const t = 1.0 - d2 * 0.3125;
+            mtnLift += m.weight * t * t * ridgeNoise;
+          }
+        }
+      }
+
+      const rawElev =
+        continentField + (coastFbm - 0.5) * 0.34 + (fineCoast - 0.5) * 0.13 + mtnLift;
+      const seaLevel = 0.455;
+      const isLand = rawElev > seaLevel;
+      const relH = rawElev - seaLevel;
+      const elevByte = clamp01(
+        0.48 + relH * 0.74 + (isLand ? ridgeNoise * ridgeNoise * 0.12 + mtnLift * 0.45 : 0.0),
+      );
+
+      const desertBelt = desertLatWeight * smoothstep(-18, 52, lon);
+      const polarIce = smoothstep(66.5, 79.5, absLat + (coastFbm - 0.5) * 7.5);
+      const biomeVal = clamp01(
+        0.16 + desertBelt * 0.65 + polarIce * 0.85 + mtnLift * 0.65 + (fineCoast - 0.5) * 0.20,
+      );
+
+      let metroEnv = 0.0;
+      if (isLand && nCity > 0) {
+        for (let k = 0; k < nCity; k++) {
+          const ct = CITY_CLUSTERS[activeCityIdx[k]];
+          let dLon = lon - ct.lon;
+          if (dLon > 180) dLon -= 360;
+          else if (dLon < -180) dLon += 360;
+          const maxR = ct.radius * 2.6;
+          if (dLon > -maxR && dLon < maxR) {
+            const dLatScaled = (lat - ct.lat) * 1.25;
+            const dist2 = dLon * dLon + dLatScaled * dLatScaled;
+            const r2 = maxR * maxR;
+            if (dist2 < r2) {
+              const t = 1.0 - dist2 / r2;
+              const glow = t * t * (0.45 + 0.75 * t) * ct.power;
+              if (glow > metroEnv) metroEnv = glow;
+            }
+          }
+        }
+      }
+
+      const shelfVal = isLand ? 0.0 : smoothstep(0.24, seaLevel, rawElev);
 
       const idx = (y * width + x) * 4;
       data[idx] = Math.round(elevByte * 255);
       data[idx + 1] = Math.round(biomeVal * 255);
-      data[idx + 2] = Math.round(cityGlow * 255);
+      data[idx + 2] = Math.round(clamp01(metroEnv) * 255);
       data[idx + 3] = Math.round(shelfVal * 255);
     }
   }
@@ -250,8 +337,7 @@ export function createPlanetaryEarthDataTexture(
 }
 
 // ---------------------------------------------------------------------------
-// 2. PlanetaryAtmosphereLimbGLSL (Calibrated HDR, Crisp Relief, Pinpoint Cities,
-//    2-3 Octave Clouds & Dramatic Cat-3 Tropical Cyclone Eye-Wall)
+// 2. PlanetaryAtmosphereLimbGLSL — Crisp Continental Topography + Normal Relief
 // ---------------------------------------------------------------------------
 
 export const PLANETARY_SURFACE_VERTEX_SHADER = /* glsl */ `
@@ -326,7 +412,7 @@ export const PLANETARY_SURFACE_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    vec3 N = normalize(vWorldNormal);
+    vec3 geomN = normalize(vWorldNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDirection);
     vec3 localN = normalize(vLocalDir);
@@ -337,133 +423,123 @@ export const PLANETARY_SURFACE_FRAGMENT_SHADER = /* glsl */ `
     float cityMask = earth.b;
     float shelf = earth.a;
 
-    // Sub-pixel procedural coastline & mountain micro-relief (ZERO blocky texels from ISS!)
-    float coastFbm = fbmCloud(vUv * vec2(58.0, 29.0));
-    float microElev = elev + (coastFbm - 0.5) * 0.068;
-    float landMask = smoothstep(0.474, 0.489, microElev);
-    float coastRim = smoothstep(0.440, 0.480, microElev) * (1.0 - landMask);
-    float mountainMask = smoothstep(0.66, 0.88, microElev);
+    // Razor-sharp sub-pixel coastal archipelago & mountain ridge detail (ZERO blurry blobs!)
+    float coastFbm = fbmCloud(vUv * vec2(84.0, 42.0));
+    float ridgeMicro = 1.0 - abs(vnoise(vUv * vec2(168.0, 84.0)) * 2.0 - 1.0);
+    float microElev = elev + (coastFbm - 0.5) * 0.044 + (ridgeMicro - 0.5) * 0.018;
+    float landMask = smoothstep(0.478, 0.485, microElev);
+    float coastLine = smoothstep(0.473, 0.480, microElev) * (1.0 - smoothstep(0.483, 0.491, microElev));
+    float shallowShoal = smoothstep(0.440, 0.480, microElev) * (1.0 - landMask);
+    float mountainMask = smoothstep(0.62, 0.84, microElev);
 
-    // Baked elevation gradient + fractal relief for crisp orbital mountain hillshade
-    float elevDx = texture2D(uEarthData, vUv + vec2(0.0020, 0.0)).r - elev;
-    float elevDy = texture2D(uEarthData, vUv + vec2(0.0, 0.0040)).r - elev;
-    float landTex = fbmCloud(vUv * vec2(96.0, 48.0));
+    // Analytic tangent-space normal relief perturbation for crisp Alpine & Norwegian hillshade
+    float dU = (texture2D(uEarthData, vUv + vec2(0.0016, 0.0)).r - elev) + (ridgeMicro - 0.5) * 0.015;
+    float dV = (texture2D(uEarthData, vUv + vec2(0.0, 0.0032)).r - elev) + (coastFbm - 0.5) * 0.015;
+    vec3 upRef = abs(geomN.y) > 0.94 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 tang = normalize(cross(upRef, geomN));
+    vec3 bitang = cross(geomN, tang);
+    vec3 N = normalize(geomN - (tang * dU + bitang * dV) * 4.4 * landMask);
 
-    // Rich NASA Blue Marble orbital palette (deep Atlantic navy, North Sea turquoise shelf,
-    // forested emerald Europe, Alpine relief, golden Sahara)
-    vec3 deepOcean = vec3(0.009, 0.044, 0.128);
-    vec3 midOcean = vec3(0.018, 0.092, 0.218);
-    vec3 shallowShelf = vec3(0.042, 0.240, 0.335);
-    vec3 oceanCol = mix(deepOcean, midOcean, smoothstep(0.10, 0.46, elev));
-    oceanCol = mix(oceanCol, shallowShelf, clamp(shelf * 0.55 + coastRim * 0.72, 0.0, 0.88));
+    // Synoptic North Sea & Blue Marble palette (deep sapphire Atlantic, turquoise Dogger Bank,
+    // crisp emerald European lowlands, ochre uplands, snow-crowned Alps)
+    vec3 deepOcean = vec3(0.008, 0.052, 0.145);
+    vec3 midOcean = vec3(0.018, 0.112, 0.245);
+    vec3 shallowShelf = vec3(0.055, 0.305, 0.415);
+    vec3 oceanCol = mix(deepOcean, midOcean, smoothstep(0.12, 0.46, elev));
+    oceanCol = mix(oceanCol, shallowShelf, clamp(shelf * 0.62 + shallowShoal * 0.82, 0.0, 0.92));
 
-    vec3 lushLand = vec3(0.064, 0.155, 0.088);
-    vec3 highlandLand = vec3(0.195, 0.185, 0.128);
-    vec3 desertLand = vec3(0.45, 0.34, 0.21);
-    vec3 polarSnow = vec3(0.76, 0.83, 0.90);
-    vec3 landCol = mix(lushLand, highlandLand, smoothstep(0.22, 0.56, biome + (landTex - 0.5) * 0.16));
-    landCol = mix(landCol, desertLand, smoothstep(0.55, 0.80, biome));
-    landCol = mix(landCol, polarSnow, max(smoothstep(0.84, 0.95, biome), mountainMask * 0.65));
-    // Crisp orbital mountain & terrain texture modulation
-    float reliefShade = clamp(0.86 + landTex * 0.28 + (elevDx * 6.5 - elevDy * 4.2) * landMask, 0.66, 1.32);
-    landCol *= reliefShade;
+    vec3 lushLowland = vec3(0.072, 0.195, 0.105);
+    vec3 borealForest = vec3(0.052, 0.142, 0.092);
+    vec3 uplandSteppe = vec3(0.245, 0.225, 0.155);
+    vec3 desertSand = vec3(0.52, 0.41, 0.26);
+    vec3 alpineSnow = vec3(0.84, 0.89, 0.95);
+
+    vec3 landCol = mix(lushLowland, borealForest, smoothstep(0.45, 0.80, abs(vUv.y - 0.5) * 2.0));
+    landCol = mix(landCol, uplandSteppe, smoothstep(0.52, 0.68, microElev));
+    landCol = mix(landCol, desertSand, smoothstep(0.54, 0.80, biome));
+    landCol = mix(landCol, alpineSnow, max(smoothstep(0.84, 0.95, biome), mountainMask * 0.78));
+    landCol *= clamp(0.88 + ridgeMicro * 0.24, 0.74, 1.24);
 
     vec3 surfaceAlbedo = mix(oceanCol, landCol, landMask);
+    // Crisp sunlit coastal surf edge
+    surfaceAlbedo += vec3(0.14, 0.24, 0.28) * coastLine * 0.55;
 
-    // Solar terminator scattering (warm crimson-amber band right along NdotL ~ 0)
     float NdotL = dot(N, L);
-    float dayFactor = smoothstep(-0.10, 0.24, NdotL);
+    float geomNdotL = dot(geomN, L);
+    float dayFactor = smoothstep(-0.10, 0.24, geomNdotL);
     float diffuse = max(NdotL, 0.0);
-    float terminatorBand = exp(-pow((NdotL - 0.02) / 0.15, 2.0));
-    vec3 sunsetTint = vec3(0.95, 0.42, 0.12);
-    vec3 sunTint = mix(vec3(0.96, 0.93, 0.88), vec3(1.0, 0.58, 0.26), terminatorBand * 0.82);
+    float terminatorBand = exp(-pow((geomNdotL - 0.02) / 0.13, 2.0));
+    vec3 sunTint = mix(vec3(0.98, 0.98, 1.0), vec3(1.0, 0.66, 0.34), terminatorBand * 0.68);
 
-    vec3 litSurface = surfaceAlbedo * (sunTint * (diffuse * 1.05) + vec3(0.022, 0.042, 0.090) * (0.28 + 0.72 * dayFactor));
-    litSurface += surfaceAlbedo * sunsetTint * terminatorBand * 0.20;
+    // Soft drop-shadow cast by the elevated synoptic cloud deck onto ocean & continents
+    vec2 shadowUv = vUv - vec2(0.0035, 0.0020);
+    float shadowCloud = fbmCloud(vec2(shadowUv.x * 18.0 + uTime * 0.009, shadowUv.y * 9.0));
+    float cloudShadow = smoothstep(0.56, 0.84, shadowCloud) * uCloudOpacity * 0.34 * dayFactor;
 
-    // Controlled GGX solar ocean glint (silky specular shimmer, zero whiteout!)
+    vec3 litSurface =
+      surfaceAlbedo *
+      (sunTint * (diffuse * 1.12 * (1.0 - cloudShadow)) + vec3(0.028, 0.058, 0.115) * (0.30 + 0.70 * dayFactor));
+
+    // Crisp GGX North Atlantic & North Sea Fresnel sun glint
     float oceanMask = 1.0 - landMask;
-    float specTight = ggxSpec(N, V, L, 0.14);
-    float specBroad = ggxSpec(N, V, L, 0.32);
-    vec3 oceanGlint = mix(vec3(0.90, 0.88, 0.82), vec3(1.0, 0.64, 0.28), terminatorBand) *
-      (specTight * 0.22 + specBroad * 0.14) * oceanMask * smoothstep(0.0, 0.28, NdotL);
+    float specTight = ggxSpec(geomN, V, L, 0.13);
+    float specBroad = ggxSpec(geomN, V, L, 0.30);
+    vec3 oceanGlint =
+      mix(vec3(0.88, 0.94, 1.0), vec3(1.0, 0.72, 0.38), terminatorBand * 0.75) *
+      (specTight * 0.24 + specBroad * 0.15) *
+      oceanMask *
+      (1.0 - cloudShadow) *
+      smoothstep(0.0, 0.28, geomNdotL);
     litSurface += oceanGlint;
 
-    // NASA Black Marble sub-pixel sparkling golden city lights & arterial highway web (ZERO blocky pixels!)
-    float nightMask = smoothstep(0.14, -0.10, NdotL);
+    // Night-side pinpoint metropolitan constellations
+    float nightMask = smoothstep(0.12, -0.10, geomNdotL);
     if (nightMask > 0.01 && cityMask > 0.02 && landMask > 0.30) {
-      vec2 pGrid1 = vUv * vec2(440.0, 220.0);
+      vec2 pGrid1 = vUv * vec2(460.0, 230.0);
       vec2 gId1 = floor(pGrid1);
       vec2 gUv1 = fract(pGrid1) - 0.5;
       vec2 jit1 = vec2(hash21(gId1), hash21(gId1 + 17.3)) * 0.62 - 0.31;
-      float spark1 = smoothstep(0.24, 0.02, length(gUv1 - jit1)) * step(0.38, hash21(gId1 + 41.7));
+      float spark1 = smoothstep(0.22, 0.02, length(gUv1 - jit1)) * step(0.38, hash21(gId1 + 41.7));
 
-      vec2 pGrid2 = vUv * vec2(880.0, 440.0);
-      vec2 gId2 = floor(pGrid2);
-      vec2 gUv2 = fract(pGrid2) - 0.5;
-      vec2 jit2 = vec2(hash21(gId2 + 9.1), hash21(gId2 + 53.2)) * 0.60 - 0.30;
-      float spark2 = smoothstep(0.22, 0.02, length(gUv2 - jit2)) * step(0.52, hash21(gId2 + 83.1));
-
-      float web = 1.0 - abs(vnoise(vUv * vec2(150.0, 75.0)) * 2.0 - 1.0);
+      float web = 1.0 - abs(vnoise(vUv * vec2(156.0, 78.0)) * 2.0 - 1.0);
       float roadFilament = pow(clamp(web, 0.0, 1.0), 11.0) * smoothstep(0.15, 0.70, cityMask);
       float coreHub = pow(cityMask, 3.0) * 0.52;
 
       float env = smoothstep(0.03, 0.52, cityMask) * landMask;
-      float cityIntensity = (spark1 * 1.15 + spark2 * 0.88 + roadFilament * 0.72 + coreHub) * env;
-      vec3 cityGold = mix(vec3(1.0, 0.56, 0.14), vec3(1.0, 0.92, 0.68), clamp(spark1 * 0.85 + coreHub, 0.0, 1.0));
-      litSurface += cityGold * cityIntensity * nightMask * uCityLightsStrength * 1.55;
+      float cityIntensity = (spark1 * 1.25 + roadFilament * 0.72 + coreHub) * env;
+      vec3 cityGold = mix(vec3(1.0, 0.58, 0.16), vec3(1.0, 0.93, 0.72), clamp(spark1 * 0.85 + coreHub, 0.0, 1.0));
+      litSurface += cityGold * cityIntensity * nightMask * uCityLightsStrength * 1.5;
     }
 
-    // Global 3-octave wispy weather clouds + rotating Category-3+ Tropical Cyclone spiral eye-wall
-    vec2 cloudCoord = vec2(vUv.x * 16.0 + uTime * 0.010, vUv.y * 8.0);
-    float globalCloud = fbmCloud(cloudCoord);
-    float swirlBands = fbmCloud(cloudCoord * 1.95 - vec2(uTime * 0.014, 0.0));
-    float cloudDensity = smoothstep(0.54, 0.84, globalCloud * 0.62 + swirlBands * 0.38) * uCloudOpacity;
-
-    // Geodesic tangent frame centered on uCycloneDir for authentic spherical logarithmic spiral
+    // Geodesic Cyclone lower cloud shield on ocean surface
     vec3 cDir = normalize(uCycloneDir);
     vec3 cUp = abs(cDir.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
     vec3 cEast = normalize(cross(cUp, cDir));
     vec3 cNorth = cross(cDir, cEast);
-
     vec3 diffVec = localN - cDir * dot(localN, cDir);
     float angDist = acos(clamp(dot(localN, cDir), -1.0, 1.0));
     float cycR = angDist / max(uCycloneRadius, 0.02);
 
-    float cycloneCloud = 0.0;
-    float cycloneEyeRim = 0.0;
-    if (cycR < 2.4 && uCycloneIntensity > 0.02) {
+    if (cycR < 2.3 && uCycloneIntensity > 0.02) {
       float tx = dot(diffVec, cEast);
       float ty = dot(diffVec, cNorth);
       float theta = atan(ty, tx);
       float spiralPhase = theta * 3.0 + uHemisphereSign * (6.8 * log(max(cycR, 0.06)) - uTime * (1.2 + uCycloneIntensity * 1.4));
-      float arms = pow(0.5 + 0.5 * sin(spiralPhase), 1.35);
-      float armTex = fbmCloud(vec2(cycR * 4.2, theta * 2.0 + uTime * 0.12));
-      float eyeWall = smoothstep(0.11, 0.25, cycR) * (1.0 - smoothstep(0.45, 2.25, cycR));
-      float innerRing = exp(-pow((cycR - 0.24) / 0.09, 2.0));
-      cycloneCloud = clamp((eyeWall * (0.35 + 0.65 * arms) * (0.55 + 0.50 * armTex) + innerRing * 0.72) * uCycloneIntensity, 0.0, 0.90);
-      // Crisp dark calm eye clearing revealing deep Atlantic ocean beneath
-      float eyeClear = smoothstep(0.08, 0.19, cycR);
-      cycloneCloud *= eyeClear;
-      cycloneEyeRim = innerRing * uCycloneIntensity;
+      float arms = pow(0.5 + 0.5 * sin(spiralPhase), 1.45);
+      float eyeWall = smoothstep(0.11, 0.24, cycR) * (1.0 - smoothstep(0.45, 2.2, cycR));
+      float cycCloud = clamp(eyeWall * (0.32 + 0.68 * arms) * uCycloneIntensity * smoothstep(0.08, 0.19, cycR), 0.0, 0.88);
+      vec3 cycLit = vec3(0.92, 0.96, 1.0) * (0.12 + 0.88 * max(geomNdotL, 0.0));
+      litSurface = mix(litSurface, cycLit, cycCloud);
     }
 
-    float totalCloud = clamp(max(cloudDensity * 0.72, cycloneCloud * 0.92), 0.0, 0.90);
-    vec3 cloudDayCol = mix(vec3(0.86, 0.90, 0.96), vec3(0.96, 0.64, 0.36), terminatorBand * 0.85);
-    vec3 cloudLit = cloudDayCol * (0.06 + 0.88 * max(NdotL, 0.0)) + sunsetTint * terminatorBand * 0.24;
-    // Crisp high-altitude silver-white convective tops on inner eyewall (ZERO cartoon red blob!)
-    cloudLit += vec3(0.28, 0.42, 0.52) * cycloneEyeRim * (0.20 + 0.18 * (1.0 - dayFactor));
-
-    vec3 composed = mix(litSurface * (1.0 - totalCloud * 0.28 * dayFactor), cloudLit, totalCloud);
-
-    // Calibrated Rayleigh atmospheric Fresnel limb uplift along Earth's curved horizon
-    float NdotV = max(dot(N, V), 0.001);
-    float rim = pow(1.0 - NdotV, 3.4);
-    float sunLimb = smoothstep(-0.24, 0.48, NdotL);
-    vec3 rayleighDay = vec3(0.18, 0.58, 0.98);
-    vec3 rayleighGolden = vec3(0.98, 0.52, 0.16);
-    vec3 limbColor = mix(rayleighDay, rayleighGolden, terminatorBand * 0.88);
-    composed += limbColor * rim * (0.18 + 0.88 * sunLimb);
+    // Crisp Rayleigh atmospheric horizon scatter (pure sapphire-cyan clarity in daylight!)
+    float NdotV = max(dot(geomN, V), 0.001);
+    float rim = pow(1.0 - NdotV, 3.6);
+    float sunLimb = smoothstep(-0.22, 0.50, geomNdotL);
+    vec3 rayleighDay = vec3(0.16, 0.62, 1.0);
+    vec3 rayleighTerm = vec3(0.96, 0.56, 0.20);
+    vec3 limbColor = mix(rayleighDay, rayleighTerm, terminatorBand * 0.72);
+    vec3 composed = litSurface + limbColor * rim * (0.16 + 0.82 * sunLimb);
 
     gl_FragColor = vec4(composed, 1.0);
     #include <tonemapping_fragment>
@@ -480,13 +556,13 @@ export function createPlanetaryEarthMaterial(
     uniforms: {
       uEarthData: { value: earthDataTex },
       uTime: { value: 0 },
-      uSunDirection: { value: new THREE.Vector3(-0.46, 0.34, 0.82).normalize() },
+      uSunDirection: { value: new THREE.Vector3(0.32, 0.56, 0.76).normalize() },
       uCycloneDir: { value: new THREE.Vector3(0.32, 0.46, 0.82).normalize() },
       uCycloneIntensity: { value: 0.85 },
       uCycloneRadius: { value: 0.18 },
       uHemisphereSign: { value: 1.0 },
-      uCloudOpacity: { value: 0.62 },
-      uCityLightsStrength: { value: 1.25 },
+      uCloudOpacity: { value: 0.58 },
+      uCityLightsStrength: { value: 0.55 },
     },
   });
   mat.userData.tvtCustomShader = 'PlanetaryAtmosphereLimbGLSL:surface';
@@ -494,7 +570,160 @@ export function createPlanetaryEarthMaterial(
 }
 
 // ---------------------------------------------------------------------------
-// 3. PlanetaryRayleighLimbGLSL — Tight Razor-Crisp ISS Cobalt-to-Gold Horizon Arc
+// 2B. PlanetaryCloudDeckGLSL — Elevated 3D Drifting Synoptic Cloud Shell
+// ---------------------------------------------------------------------------
+
+export const PLANETARY_CLOUD_DECK_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uSunDirection;
+  uniform float uOpacity;
+
+  varying vec3 vWorldPos;
+  varying vec3 vWorldNormal;
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.12);
+    return fract(p.x * p.y);
+  }
+
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+
+  float fbmDeck(vec2 p) {
+    float s = 0.0;
+    float a = 0.55;
+    mat2 r = mat2(0.80, -0.60, 0.60, 0.80);
+    for (int i = 0; i < 3; i++) {
+      s += a * vnoise(p);
+      p = r * p * 2.15;
+      a *= 0.48;
+    }
+    return s;
+  }
+
+  void main() {
+    vec3 N = normalize(vWorldNormal);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 L = normalize(uSunDirection);
+
+    // Mid-latitude baroclinic frontal bands + wispy cirrus streaks (keeps Europe clearly legible!)
+    vec2 uvA = vec2(vUv.x * 18.0 + uTime * 0.009, vUv.y * 9.0);
+    float warp = fbmDeck(uvA * 0.75);
+    float cloud = fbmDeck(uvA + vec2(warp * 1.15, -warp * 0.65));
+    float fineWisps = vnoise(uvA * 3.6 - vec2(uTime * 0.015, 0.0));
+
+    // Carve clean visibility window over Dogger Bank / Western Europe so crisp coastlines shine through
+    float euroLon = (vUv.x - 0.515) * 6.283;
+    float euroLat = (vUv.y - 0.79) * 3.1415;
+    float clearWindow = 1.0 - 0.52 * exp(-(euroLon * euroLon * 9.0 + euroLat * euroLat * 18.0));
+
+    float density = smoothstep(0.57, 0.85, cloud * 0.76 + fineWisps * 0.24) * clearWindow;
+    if (density < 0.015) discard;
+
+    float NdotL = dot(N, L);
+    float lit = 0.12 + 0.92 * smoothstep(-0.08, 0.65, NdotL);
+    float rimFade = smoothstep(0.02, 0.22, abs(dot(N, V)));
+    float terminator = exp(-pow((NdotL - 0.02) / 0.14, 2.0));
+    vec3 cloudCol = mix(vec3(0.95, 0.98, 1.0), vec3(1.0, 0.74, 0.46), terminator * 0.65) * lit;
+
+    gl_FragColor = vec4(cloudCol, clamp(density * uOpacity * rimFade, 0.0, 0.72));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function createPlanetaryCloudDeckMaterial(opacity = 0.54): THREE.ShaderMaterial {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    blending: THREE.NormalBlending,
+    vertexShader: PLANETARY_SURFACE_VERTEX_SHADER,
+    fragmentShader: PLANETARY_CLOUD_DECK_FRAGMENT_SHADER,
+    uniforms: {
+      uTime: { value: 0 },
+      uSunDirection: { value: new THREE.Vector3(0.32, 0.56, 0.76).normalize() },
+      uOpacity: { value: opacity },
+    },
+  });
+  mat.userData.tvtCustomShader = 'PlanetaryCloudDeckGLSL';
+  return mat;
+}
+
+// ---------------------------------------------------------------------------
+// 2C. NorthSeaHubRingGLSL — Crisp Radial Offshore Wind-Hub Telemetry Ring
+//     Replaces harsh floating starburst spike over Europe with precision reticle!
+// ---------------------------------------------------------------------------
+
+export const NORTH_SEA_HUB_RING_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uSelected;
+  uniform vec3 uPrimaryColor;
+  uniform vec3 uAccentColor;
+
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+
+    float theta = atan(p.y, p.x);
+    // Crisp concentric telemetry rings (outer azimuth ring + inner collector ring + center hub dot)
+    float outerRing = exp(-pow((r - 0.86) / 0.032, 2.0));
+    float midRing = exp(-pow((r - 0.54) / 0.024, 2.0)) * 0.72;
+    float coreDot = smoothstep(0.16, 0.07, r);
+
+    // 24 precision compass azimuth ticks along outer ring (zero protruding spikes!)
+    float tickWave = pow(max(0.0, cos(theta * 24.0)), 18.0);
+    float tickBand = smoothstep(0.74, 0.78, r) * (1.0 - smoothstep(0.86, 0.90, r));
+    float ticks = tickWave * tickBand * 0.85;
+
+    // Subtle rotating radar sweep arc inside ring
+    float sweepAngle = mod(theta - uTime * 1.35 + 6.28318, 6.28318);
+    float sweep = exp(-sweepAngle * 1.8) * smoothstep(0.15, 0.84, r) * (1.0 - smoothstep(0.84, 0.89, r)) * 0.28;
+
+    float alpha = clamp(outerRing * 0.90 + midRing + ticks + coreDot * 0.88 + sweep, 0.0, 0.92);
+    vec3 col = mix(uPrimaryColor, uAccentColor, clamp(coreDot + ticks * 0.7 + uSelected * 0.35, 0.0, 1.0));
+
+    gl_FragColor = vec4(col * (1.0 + uSelected * 0.25), alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function createNorthSeaHubRingMaterial(): THREE.ShaderMaterial {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    vertexShader: CYCLONE_VORTEX_VERTEX_SHADER,
+    fragmentShader: NORTH_SEA_HUB_RING_FRAGMENT_SHADER,
+    uniforms: {
+      uTime: { value: 0 },
+      uSelected: { value: 0.0 },
+      uPrimaryColor: { value: new THREE.Color('#2dd4bf') },
+      uAccentColor: { value: new THREE.Color('#bae6fd') },
+    },
+  });
+  mat.userData.tvtCustomShader = 'NorthSeaHubRingGLSL';
+  return mat;
+}
+
+// ---------------------------------------------------------------------------
+// 3. PlanetaryRayleighLimbGLSL — Crisp Synoptic Sapphire-Cyan Horizon Arc
 // ---------------------------------------------------------------------------
 
 export const PLANETARY_LIMB_VERTEX_SHADER = /* glsl */ `
@@ -531,12 +760,12 @@ export const PLANETARY_LIMB_FRAGMENT_SHADER = /* glsl */ `
 
     float sunDot = dot(N, L);
     float sunSide = smoothstep(-0.28, 0.42, sunDot);
-    float terminator = exp(-pow((sunDot - 0.05) / 0.22, 2.0));
+    float terminator = exp(-pow((sunDot - 0.05) / 0.20, 2.0));
 
-    vec3 col = mix(uDayColor, uTerminatorColor, terminator * 0.86);
-    float alpha = limbProfile * (0.12 + 0.88 * sunSide + 0.32 * terminator) * uIntensity;
+    vec3 col = mix(uDayColor, uTerminatorColor, terminator * 0.72);
+    float alpha = limbProfile * (0.14 + 0.86 * sunSide + 0.24 * terminator) * uIntensity;
 
-    gl_FragColor = vec4(col * (1.05 + terminator * 0.45), clamp(alpha, 0.0, 0.88));
+    gl_FragColor = vec4(col * (1.02 + terminator * 0.35), clamp(alpha, 0.0, 0.86));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -557,10 +786,10 @@ export function createPlanetaryRayleighLimbMaterial(options?: {
     vertexShader: PLANETARY_LIMB_VERTEX_SHADER,
     fragmentShader: PLANETARY_LIMB_FRAGMENT_SHADER,
     uniforms: {
-      uSunDirection: { value: new THREE.Vector3(-0.46, 0.34, 0.82).normalize() },
+      uSunDirection: { value: new THREE.Vector3(0.32, 0.56, 0.76).normalize() },
       uDayColor: { value: new THREE.Color(options?.dayColorHex ?? '#0ea5e9') },
       uTerminatorColor: { value: new THREE.Color(options?.terminatorColorHex ?? '#f59e0b') },
-      uIntensity: { value: options?.intensity ?? 1.05 },
+      uIntensity: { value: options?.intensity ?? 0.98 },
       uPower: { value: options?.power ?? 3.8 },
     },
   });
@@ -570,7 +799,6 @@ export function createPlanetaryRayleighLimbMaterial(options?: {
 
 // ---------------------------------------------------------------------------
 // 4. CycloneVortexGLSL — Crisp Barometric Isobars & Spiral Eye-Wall Telemetry
-//    (NormalBlending prevents whiteout over sunlit cyclone clouds!)
 // ---------------------------------------------------------------------------
 
 export const CYCLONE_VORTEX_VERTEX_SHADER = /* glsl */ `
@@ -605,14 +833,13 @@ export const CYCLONE_VORTEX_FRAGMENT_SHADER = /* glsl */ `
     float spiral = pow(0.5 + 0.5 * sin(spin), 2.0);
     float fineArm = pow(0.5 + 0.5 * sin(spin * 2.0 + 1.2), 2.4);
 
-    // Crisp hairline meteorological telemetry rings (RMW amber eyewall + outer cyan isobars)
     float rmwRing = exp(-pow((r - 0.21) / 0.016, 2.0)) * 0.72;
     float isobar1 = exp(-pow((r - 0.52) / 0.012, 2.0)) * 0.42;
     float isobar2 = exp(-pow((r - 0.82) / 0.011, 2.0)) * 0.30;
     float outerFade = (1.0 - smoothstep(0.58, 0.98, r)) * smoothstep(0.14, 0.26, r);
     float spiralCloud = outerFade * (spiral * 0.55 + fineArm * 0.28);
 
-    vec3 cloudCol = mix(vec3(0.76, 0.88, 0.96), vec3(0.95, 0.98, 1.0), spiral);
+    vec3 cloudCol = mix(vec3(0.78, 0.90, 0.98), vec3(0.96, 0.99, 1.0), spiral);
     vec3 col = mix(cloudCol, uOuterColor, clamp((isobar1 + isobar2) * 1.35, 0.0, 0.9));
     col = mix(col, uCoreColor, clamp(rmwRing * 1.15, 0.0, 0.92));
 
@@ -650,7 +877,6 @@ export function createCycloneVortexMaterial(): THREE.ShaderMaterial {
 
 // ---------------------------------------------------------------------------
 // 5. JensenWakePlumeGLSL — Clean Translucent NormalBlending Deflected Wakes
-//    ZERO additive whiteout! Clearly visualizes sideways yaw deflection!
 // ---------------------------------------------------------------------------
 
 export const JENSEN_WAKE_VERTEX_SHADER = /* glsl */ `

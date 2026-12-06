@@ -210,21 +210,21 @@ const PALETTE_STOPS: readonly KeyframePalette[] = [
     fogDensity: 0.00038,
   },
   {
-    hour: 15.5, // 15:30 Crisp Pacific Coastal Clarity (distinct from 17:15 warm sunset!)
-    zenith: hexToRgb('#1558a8'),
-    midSky: hexToRgb('#4f97db'),
-    horizon: hexToRgb('#cde2f3'),
-    sun: hexToRgb('#fff6e5'),
-    ambientSky: hexToRgb('#b6d4f0'),
-    ambientGround: hexToRgb('#5d6159'),
+    hour: 15.5, // 15:30 Crisp Pacific Coastal Clarity v5 (deep directional sunlight + Fresnel sun glint!)
+    zenith: hexToRgb('#0e4b96'),
+    midSky: hexToRgb('#3d86cf'),
+    horizon: hexToRgb('#c4def2'),
+    sun: hexToRgb('#fff2d6'),
+    ambientSky: hexToRgb('#b0d2f0'),
+    ambientGround: hexToRgb('#565b53'),
     cloudTint: hexToRgb('#ffffff'),
-    waterDeep: hexToRgb('#0b3b5e'),
-    waterShallow: hexToRgb('#1f7996'),
-    sunIntensity: 3.35,
-    hemiIntensity: 1.04,
-    envIntensity: 1.08,
-    exposure: 1.06,
-    fogDensity: 0.00040,
+    waterDeep: hexToRgb('#073252'),
+    waterShallow: hexToRgb('#177291'),
+    sunIntensity: 3.85,
+    hemiIntensity: 1.02,
+    envIntensity: 1.12,
+    exposure: 1.07,
+    fogDensity: 0.00042,
   },
   {
     hour: 17.25, // 17:15 Saigon Golden Hour hero keyframe
@@ -554,24 +554,31 @@ function buildPmremFromStudioScene(
  * executes in 0ms with zero cubemap rebuilds and <5% crossover luminance step.
  */
 export class SkyDiurnalPMREM {
-  private readonly targets: Record<DiurnalKeyframe, THREE.WebGLRenderTarget>;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly defaultSeason: DiurnalSeason;
+  private readonly targets: Partial<Record<DiurnalKeyframe, THREE.WebGLRenderTarget>> = {};
   private lastKeyframe: DiurnalKeyframe | null = null;
   private lastShadowHours: number | null = null;
   private lastShadowSeason: DiurnalSeason | null = null;
   private isDisposed = false;
 
   public constructor(renderer: THREE.WebGLRenderer, season: DiurnalSeason = 'vernal') {
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    this.renderer = renderer;
+    this.defaultSeason = season;
+  }
+
+  private ensureKeyframe(
+    key: DiurnalKeyframe,
+    season: DiurnalSeason = this.defaultSeason,
+  ): THREE.WebGLRenderTarget {
+    const cached = this.targets[key];
+    if (cached) return cached;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
-
-    this.targets = {
-      dawn: this.bakeKeyframe(pmrem, 'dawn', season),
-      noon: this.bakeKeyframe(pmrem, 'noon', season),
-      golden: this.bakeKeyframe(pmrem, 'golden', season),
-      night: this.bakeKeyframe(pmrem, 'night', season),
-    };
-
+    const baked = this.bakeKeyframe(pmrem, key, season);
     pmrem.dispose();
+    this.targets[key] = baked;
+    return baked;
   }
 
   private bakeKeyframe(
@@ -705,7 +712,7 @@ export class SkyDiurnalPMREM {
   }
 
   public getKeyframeTexture(key: DiurnalKeyframe): THREE.Texture {
-    return this.targets[key].texture;
+    return this.ensureKeyframe(key).texture;
   }
 
   public applyToScene(
@@ -717,7 +724,7 @@ export class SkyDiurnalPMREM {
   ): DiurnalAtmosphereState {
     const state = evaluateDiurnalAtmosphere(hours, season);
     if (!this.isDisposed && this.lastKeyframe !== state.activeKeyframe) {
-      scene.environment = this.targets[state.activeKeyframe].texture;
+      scene.environment = this.ensureKeyframe(state.activeKeyframe, season).texture;
       this.lastKeyframe = state.activeKeyframe;
     }
 
@@ -770,10 +777,9 @@ export class SkyDiurnalPMREM {
       return;
     }
     this.isDisposed = true;
-    this.targets.dawn.dispose();
-    this.targets.noon.dispose();
-    this.targets.golden.dispose();
-    this.targets.night.dispose();
+    for (const target of Object.values(this.targets)) {
+      target?.dispose();
+    }
   }
 }
 

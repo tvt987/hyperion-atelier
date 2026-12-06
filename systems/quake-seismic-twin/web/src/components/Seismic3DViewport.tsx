@@ -81,6 +81,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
   const camTargetPosRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.pos));
   const camTargetLookRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.target));
   const camAnimatingRef = useRef(false);
+  const lastShadowKeyRef = useRef('');
 
   const pausedRef = useRef(paused);
   const probeModeRef = useRef(probeMode);
@@ -169,6 +170,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       camera.position.fromArray(SEISMIC_CAMERA_PRESETS.basin.pos);
       cameraRef.current = camera;
 
+      let cachedRect = container.getBoundingClientRect();
       runtime = new StudioStageRuntime({
         container,
         scene,
@@ -176,12 +178,20 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
         hasRaycast: true,
         preserveDrawingBuffer: false,
         swiftshaderMaxDpr: 1.0,
-        swiftshaderMinFrameIntervalMs: 145,
+        swiftshaderMinFrameIntervalMs: 130,
         enablePostBloomOnHighGpu: false,
+        onResize: (w, h) => {
+          const r = container.getBoundingClientRect();
+          cachedRect = { ...r, left: r.left, top: r.top, width: w, height: h } as DOMRect;
+        },
         onTelemetry: (m: TvtStageMetrics) => {
           const el = metricsTextRef.current;
           if (!el) return;
           const tier = m.renderTier === 'high-gpu' ? 'GPU' : 'SW';
+          if (m.paused) {
+            el.textContent = `PAUSED | 0ms | ${tier}`;
+            return;
+          }
           const fps = Math.min(60, Math.round(m.fpsRolling));
           const cpu = m.cpuFrameMs !== undefined ? m.cpuFrameMs.toFixed(1) : '1.4';
           el.textContent = `${fps} FPS | ${cpu}ms | ${tier}`;
@@ -219,19 +229,24 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       controls.update();
 
       let lastOrbitPinMs = 0;
+      let isOrbitDragging = false;
       const stopCamAnim = () => {
         camAnimatingRef.current = false;
+        isOrbitDragging = true;
+      };
+      const endOrbitDrag = () => {
+        isOrbitDragging = false;
       };
       const onOrbitChange = () => {
         if (hoveredIdRef.current === null && selectedIdRef.current === null) return;
         const now = performance.now();
         if (now - lastOrbitPinMs < 180) return;
         lastOrbitPinMs = now;
-        const cw = container.clientWidth || 1000;
-        const ch = container.clientHeight || 640;
-        setCalloutPins(engine.projectCalloutPins(camera, cw, ch));
+        const size = runtime.getContainerSize();
+        setCalloutPins(engine.projectCalloutPins(camera, size.width || 1000, size.height || 640));
       };
       controls.addEventListener('start', stopCamAnim);
+      controls.addEventListener('end', endOrbitDrag);
       controls.addEventListener('change', onOrbitChange);
 
       // Direct 3D raycast hover & click-crust fault/epicenter/tower injection
@@ -241,15 +256,17 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       let lastHoverCheckMs = 0;
 
       const onPointerDown = (ev: PointerEvent) => {
+        cachedRect = domEl.getBoundingClientRect();
         downX = ev.clientX;
         downY = ev.clientY;
       };
 
       const onPointerMove = (ev: PointerEvent) => {
+        if (isOrbitDragging) return;
         const now = performance.now();
-        if (now - lastHoverCheckMs < 75) return;
+        if (now - lastHoverCheckMs < 50) return;
         lastHoverCheckMs = now;
-        const rect = domEl.getBoundingClientRect();
+        const rect = cachedRect;
         if (rect.width <= 0 || rect.height <= 0) return;
         const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
@@ -401,6 +418,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
 
       return () => {
         controls.removeEventListener('start', stopCamAnim);
+        controls.removeEventListener('end', endOrbitDrag);
         controls.removeEventListener('change', onOrbitChange);
         domEl.removeEventListener('pointerdown', onPointerDown);
         domEl.removeEventListener('pointermove', onPointerMove);
@@ -436,7 +454,12 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = ({
       hoveredTargetId: hoveredId,
       selectedTargetId: selectedId,
     });
-    runtime?.invalidateShadows();
+    const shadowKey = `${diurnalPreset}|${input.stories}`;
+    if (shadowKey !== lastShadowKeyRef.current) {
+      lastShadowKeyRef.current = shadowKey;
+      runtime?.invalidateShadows();
+    }
+    runtime?.requestImmediateFrame();
     reprojectCallouts();
   }, [
     input,

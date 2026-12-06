@@ -146,6 +146,8 @@ export interface Translations {
     downloadXml: string;
     copyGeojson: string;
     downloadGeojson: string;
+    copyReplayUrl: string;
+    replayCopied: string;
     printReport: string;
     copied: string;
     contoursTitle: string;
@@ -171,7 +173,7 @@ export interface Translations {
 export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
     appTitle: 'QUAKESEISMIC',
-    badgeStandard: 'v4.0 TWIN',
+    badgeStandard: 'v5.0 TWIN',
     apiDeterministic: 'DETERMINISTIC TWIN',
     apiLive: 'LIVE API',
     presetCodes: {
@@ -365,6 +367,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       downloadXml: '.xml',
       copyGeojson: 'Copy',
       downloadGeojson: '.geojson',
+      copyReplayUrl: 'Copy ?replay= Proof',
+      replayCopied: 'Replay URL Copied',
       printReport: 'Print A4 PDF',
       copied: 'Copied',
       contoursTitle: 'Isoseismal ShakeMap Rings',
@@ -398,7 +402,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   vi: {
     appTitle: 'QUAKESEISMIC',
-    badgeStandard: 'v4.0 ĐÀI ĐO',
+    badgeStandard: 'v5.0 ĐÀI ĐO',
     apiDeterministic: 'MÔ PHỎNG TẤT ĐỊNH',
     apiLive: 'API TRỰC TIẾP',
     presetCodes: {
@@ -592,6 +596,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       downloadXml: '.xml',
       copyGeojson: 'Chép',
       downloadGeojson: '.geojson',
+      copyReplayUrl: 'Chép ?replay= SHA-256',
+      replayCopied: 'Đã chép Replay',
       printReport: 'In PDF A4',
       copied: 'Đã chép',
       contoursTitle: 'Vòng đẳng chấn ShakeMap',

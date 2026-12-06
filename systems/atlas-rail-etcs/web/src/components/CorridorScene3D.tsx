@@ -83,9 +83,13 @@ export default function CorridorScene3D({
           onCallouts: (pins) => setCallouts(pins),
           onTelemetry: (metrics: TvtStageMetrics, cpuMs: number) => {
             if (perfHudRef.current) {
-              const clampedFps = Math.min(60, Math.max(1, Math.round(metrics.fpsRolling)));
               const tier = metrics.renderTier === 'high-gpu' ? 'GPU' : 'SW';
-              perfHudRef.current.textContent = `${clampedFps} FPS · ${cpuMs.toFixed(1)}ms · ${tier}`;
+              if (metrics.paused) {
+                perfHudRef.current.textContent = `PAUSED · 0ms · ${tier}`;
+              } else {
+                const clampedFps = Math.min(60, Math.max(1, Math.round(metrics.fpsRolling)));
+                perfHudRef.current.textContent = `${clampedFps} FPS · ${cpuMs.toFixed(1)}ms · ${tier}`;
+              }
             }
           },
           onCabSpeedTick: (speed, eoa, regen) => {

@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
+import { encodeReplayToken } from '../engine/deterministicReplayCodec';
 import type {
   BuildingIsolationResult,
   EarlyWarningResult,
   QuakeMLExportResult,
   RuptureResult,
+  SeismicScenarioInput,
 } from '../engine/seismicPhysics';
 import type { Translations } from '../i18n/translations';
 
 export interface QuakeMLExportTabProps {
+  input: SeismicScenarioInput;
   exportBundle: QuakeMLExportResult;
   rupture: RuptureResult;
   eew: EarlyWarningResult;
@@ -28,14 +31,16 @@ function downloadBlob(filename: string, content: string, mimeType: string): void
 }
 
 export const QuakeMLExportTab: React.FC<QuakeMLExportTabProps> = ({
+  input,
   exportBundle,
   rupture,
   eew,
   isolation,
   t,
 }) => {
-  const [copiedTarget, setCopiedTarget] = useState<'xml' | 'geojson' | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<'xml' | 'geojson' | 'replay' | null>(null);
   const [activeCodeView, setActiveCodeView] = useState<'xml' | 'geojson'>('xml');
+  const [replayDigest, setReplayDigest] = useState<string | null>(null);
 
   const prettyGeoJson = useMemo(
     () => JSON.stringify(exportBundle.geojsonShakeMap, null, 2),
@@ -47,6 +52,39 @@ export const QuakeMLExportTab: React.FC<QuakeMLExportTabProps> = ({
       await navigator.clipboard.writeText(content);
       setCopiedTarget(target);
       window.setTimeout(() => setCopiedTarget(null), 1600);
+    } catch {
+      setCopiedTarget(null);
+    }
+  };
+
+  const handleCopyReplayUrl = async () => {
+    try {
+      const encoded = await encodeReplayToken({
+        appId: 'quake-seismic-twin',
+        seed: 20260915,
+        stepCount: 45,
+        params: {
+          faultType: input.faultType,
+          faultLengthKm: input.faultLengthKm,
+          faultWidthKm: input.faultWidthKm,
+          averageSlipM: input.averageSlipM,
+          focalDepthKm: input.focalDepthKm,
+          epicentralDistanceKm: input.epicentralDistanceKm,
+          vs30Ms: input.vs30Ms,
+          stories: input.stories,
+          isolatorPeriodS: input.isolatorPeriodS,
+          isolatorDampingRatio: input.isolatorDampingRatio,
+        },
+      });
+      setReplayDigest(encoded.digestHex);
+      if (typeof window !== 'undefined') {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('replay', encoded.token);
+        window.history.replaceState(null, '', nextUrl.toString());
+        await navigator.clipboard?.writeText(nextUrl.toString());
+      }
+      setCopiedTarget('replay');
+      window.setTimeout(() => setCopiedTarget(null), 1800);
     } catch {
       setCopiedTarget(null);
     }
@@ -76,7 +114,7 @@ export const QuakeMLExportTab: React.FC<QuakeMLExportTabProps> = ({
             <strong>{t.exportTab.eventId}:</strong> {exportBundle.eventId}
           </div>
           <div>
-            <strong>{t.exportTab.quakemlHash}:</strong> {exportBundle.quakemlSha256}
+            <strong>{t.exportTab.quakemlHash}:</strong> {replayDigest ?? exportBundle.quakemlSha256}
           </div>
         </div>
 
@@ -94,6 +132,14 @@ export const QuakeMLExportTab: React.FC<QuakeMLExportTabProps> = ({
             onClick={() => setActiveCodeView('geojson')}
           >
             GeoJSON
+          </button>
+          <button
+            type="button"
+            className="obs-tool-btn"
+            onClick={handleCopyReplayUrl}
+            data-testid="btn-copy-replay"
+          >
+            {copiedTarget === 'replay' ? t.exportTab.replayCopied : t.exportTab.copyReplayUrl}
           </button>
           <button
             type="button"

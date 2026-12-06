@@ -163,6 +163,8 @@ export interface TranslationDictionary {
     tabGeoJson: string;
     copyBtn: string;
     copied: string;
+    copyReplayUrl: string;
+    replayCopied: string;
     downloadBtn: string;
     printPdf: string;
     checksumLabel: string;
@@ -341,6 +343,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       tabGeoJson: 'GeoJSON',
       copyBtn: 'Copy',
       copied: 'Copied',
+      copyReplayUrl: 'Copy ?replay= Proof',
+      replayCopied: 'Replay URL Copied',
       downloadBtn: 'Download',
       printPdf: 'A4 Audit PDF',
       checksumLabel: 'SHA-256',
@@ -517,6 +521,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       tabGeoJson: 'GeoJSON',
       copyBtn: 'Chép',
       copied: 'Đã Chép',
+      copyReplayUrl: 'Chép ?replay= SHA-256',
+      replayCopied: 'Đã Chép Replay',
       downloadBtn: 'Tải Về',
       printPdf: 'In PDF A4',
       checksumLabel: 'SHA-256',

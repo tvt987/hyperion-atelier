@@ -66,6 +66,8 @@ export interface CopyBundle {
     printBrief: string;
     copyJson: string;
     copied: string;
+    copyReplayUrl: string;
+    replayCopied: string;
     syncBackend: string;
     localTwinMode: string;
     liveApiMode: string;
@@ -185,8 +187,8 @@ export interface CopyBundle {
 export const COPY: Record<Locale, CopyBundle> = {
   en: {
     brandTitle: "HELIOS CLIMATE GRID",
-    brandSubtitle: "ISS Orbital Limb, North Sea Offshore Wake & 24h Renewable Dispatch Twin",
-    editionBadge: "v4.0 COMMAND",
+    brandSubtitle: "Synoptic Globe, North Sea Offshore Wake & 24h Renewable Dispatch Twin",
+    editionBadge: "v5.0 SYNOPTIC",
     drawerTabs: {
       ensemble: "Ensemble",
       wake: "Wake",
@@ -249,6 +251,8 @@ export const COPY: Record<Locale, CopyBundle> = {
       printBrief: "A4 Print Brief",
       copyJson: "Copy Bundle",
       copied: "Copied",
+      copyReplayUrl: "Copy ?replay= Proof",
+      replayCopied: "Replay Link Copied",
       syncBackend: "Verify Live API",
       localTwinMode: "DETERMINISTIC TWIN",
       liveApiMode: "LIVE API",
@@ -382,8 +386,8 @@ export const COPY: Record<Locale, CopyBundle> = {
   },
   vi: {
     brandTitle: "HELIOS CLIMATE GRID",
-    brandSubtitle: "Đường Chân Trời ISS, Đuôi Gió Biển Bắc & Điều Độ Lưới 24h",
-    editionBadge: "v4.0 CHỈ HUY",
+    brandSubtitle: "Quả Cầu Khí Quyển Đồng Đẳng, Đuôi Gió Biển Bắc & Điều Độ Lưới 24h",
+    editionBadge: "v5.0 ĐỒNG ĐẲNG",
     drawerTabs: {
       ensemble: "Tổ Hợp",
       wake: "Đuôi Gió",
@@ -446,6 +450,8 @@ export const COPY: Record<Locale, CopyBundle> = {
       printBrief: "In Báo Cáo A4",
       copyJson: "Sao Chép",
       copied: "Đã Chép",
+      copyReplayUrl: "Chép Link ?replay=",
+      replayCopied: "Đã Chép ?replay=",
       syncBackend: "Kiểm Chứng API",
       localTwinMode: "BẢN SAO 1:1",
       liveApiMode: "API TRỰC TIẾP",

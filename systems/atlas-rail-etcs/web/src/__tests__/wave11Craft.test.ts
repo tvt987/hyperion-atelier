@@ -22,6 +22,7 @@ import {
   generateCorridorGeoJson,
   generateRailMl32Xml,
 } from '../engine/exportGenerators';
+import { decodeAndVerifyReplayToken, encodeReplayToken } from '../engine/deterministicReplayCodec';
 import {
   ATMOSPHERIC_SKY_FRAGMENT_SHADER,
   createAlpineBallastPbr,
@@ -119,6 +120,23 @@ describe('Wave 11 Field-Hardening Guards (#245 + #290 + #296 + #301)', () => {
     expect(disposeIdx).toBeGreaterThan(onFrameIdx);
     const onFrameBody = engineSrc.slice(onFrameIdx, disposeIdx);
     expect(onFrameBody).not.toMatch(/new\s+THREE\./);
+    // Gotthard v5: stagger opposite-track Frecciarossa EMUs >= 25m longitudinally (baseOffset -26 vs 34)
+    expect(engineSrc).toContain("id: 'train-ic501', trainNumber: 'IC-501', trackZ: TRACK_1_Z, direction: 1, baseOffset: -26");
+    expect(engineSrc).toContain("id: 'train-ic502', trainNumber: 'IC-502', trackZ: TRACK_2_Z, direction: -1, baseOffset: 34");
+  });
+
+  it('signs and verifies UNISIG Packet 15 ?replay= tokens with SHA-256 and rejects tampering', async () => {
+    const encoded = await encodeReplayToken({
+      appId: 'atlas-rail-etcs',
+      seed: 20260801,
+      stepCount: 6,
+      params: { trainId: 'FRECCIAROSSA-1000', etcsLevel: 'L3', cruiseSpeedKmh: 300 },
+    });
+    const decoded = await decodeAndVerifyReplayToken(encoded.token);
+    expect(decoded.valid).toBe(true);
+    expect(decoded.payload?.params.trainId).toBe('FRECCIAROSSA-1000');
+    const bad = await decodeAndVerifyReplayToken(`${encoded.token.slice(0, -2)}AA`);
+    expect(bad.valid).toBe(false);
   });
 
   it('normalizes Windows chunk paths in vite.config.ts and groups workbench-deep into one chunk', () => {

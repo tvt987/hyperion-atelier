@@ -526,24 +526,31 @@ function buildPmremFromStudioScene(
 }
 
 export class SkyDiurnalPMREM {
-  private readonly targets: Record<DiurnalKeyframe, THREE.WebGLRenderTarget>;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly defaultSeason: DiurnalSeason;
+  private readonly targets: Partial<Record<DiurnalKeyframe, THREE.WebGLRenderTarget>> = {};
   private lastKeyframe: DiurnalKeyframe | null = null;
   private lastShadowHours: number | null = null;
   private lastShadowSeason: DiurnalSeason | null = null;
   private isDisposed = false;
 
   public constructor(renderer: THREE.WebGLRenderer, season: DiurnalSeason = 'summer') {
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    this.renderer = renderer;
+    this.defaultSeason = season;
+  }
+
+  private ensureKeyframe(
+    key: DiurnalKeyframe,
+    season: DiurnalSeason = this.defaultSeason,
+  ): THREE.WebGLRenderTarget {
+    const cached = this.targets[key];
+    if (cached) return cached;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
-
-    this.targets = {
-      dawn: this.bakeKeyframe(pmrem, 'dawn', season),
-      noon: this.bakeKeyframe(pmrem, 'noon', season),
-      golden: this.bakeKeyframe(pmrem, 'golden', season),
-      night: this.bakeKeyframe(pmrem, 'night', season),
-    };
-
+    const baked = this.bakeKeyframe(pmrem, key, season);
     pmrem.dispose();
+    this.targets[key] = baked;
+    return baked;
   }
 
   private bakeKeyframe(
@@ -595,7 +602,7 @@ export class SkyDiurnalPMREM {
   }
 
   public getKeyframeTexture(key: DiurnalKeyframe): THREE.Texture {
-    return this.targets[key].texture;
+    return this.ensureKeyframe(key).texture;
   }
 
   public applyToScene(
@@ -607,7 +614,7 @@ export class SkyDiurnalPMREM {
   ): DiurnalAtmosphereState {
     const state = evaluateDiurnalAtmosphere(hours, season);
     if (!this.isDisposed && this.lastKeyframe !== state.activeKeyframe) {
-      scene.environment = this.targets[state.activeKeyframe].texture;
+      scene.environment = this.ensureKeyframe(state.activeKeyframe, season).texture;
       this.lastKeyframe = state.activeKeyframe;
     }
 
@@ -657,9 +664,8 @@ export class SkyDiurnalPMREM {
   public dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;
-    this.targets.dawn.dispose();
-    this.targets.noon.dispose();
-    this.targets.golden.dispose();
-    this.targets.night.dispose();
+    for (const target of Object.values(this.targets)) {
+      target?.dispose();
+    }
   }
 }

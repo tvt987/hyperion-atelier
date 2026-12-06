@@ -263,38 +263,80 @@ export function createBayWaterCutawayGeometry(waterY = 0.02, segs = 36): THREE.B
   return geo;
 }
 
-/** Multi-tier softly sculpted 4-crown coastal pine geometry (zero lollipop spheres or flat 2D triangles!). */
+/** Organic 5-whorl wind-sculpted Pacific coastal pine geometry with scalloped drooping boughs & vertex AO (v5). */
 export function createMultiTierConiferCrownGeometry(): THREE.BufferGeometry {
-  const tiers: Array<{ y: number; r: number; h: number }> = [
-    { y: 0.65, r: 0.64, h: 0.92 },
-    { y: 1.18, r: 0.52, h: 0.86 },
-    { y: 1.66, r: 0.39, h: 0.78 },
-    { y: 2.08, r: 0.24, h: 0.62 },
+  const tiers: Array<{ y: number; r: number; h: number; lobes: number; ox: number; oz: number; ao: number }> = [
+    { y: 0.48, r: 0.74, h: 0.88, lobes: 6, ox: 0.02, oz: -0.02, ao: 0.56 },
+    { y: 0.98, r: 0.63, h: 0.84, lobes: 6, ox: -0.03, oz: 0.03, ao: 0.68 },
+    { y: 1.46, r: 0.50, h: 0.78, lobes: 5, ox: 0.04, oz: 0.01, ao: 0.80 },
+    { y: 1.90, r: 0.37, h: 0.70, lobes: 5, ox: -0.02, oz: -0.03, ao: 0.91 },
+    { y: 2.28, r: 0.22, h: 0.58, lobes: 4, ox: 0.01, oz: 0.02, ao: 1.0 },
   ];
-  const radialSegs = 9;
   const positions: number[] = [];
-  const indices: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
 
-  for (const tier of tiers) {
-    const apexIdx = positions.length / 3;
-    positions.push(0, tier.y + tier.h, 0);
-    const ringStart = apexIdx + 1;
-    for (let s = 0; s < radialSegs; s++) {
-      const ang = (s / radialSegs) * Math.PI * 2 + tier.y * 0.75;
-      const jitter = 0.86 + ((s * 37) % 11) * 0.024;
-      positions.push(Math.cos(ang) * tier.r * jitter, tier.y, Math.sin(ang) * tier.r * jitter);
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const faceN = new THREE.Vector3();
+  const softN = new THREE.Vector3();
+
+  for (let tIdx = 0; tIdx < tiers.length; tIdx++) {
+    const tier = tiers[tIdx];
+    const rimVerts = tier.lobes * 2;
+    const rimX: number[] = [];
+    const rimY: number[] = [];
+    const rimZ: number[] = [];
+    const rimAo: number[] = [];
+
+    for (let s = 0; s < rimVerts; s++) {
+      const isNotch = s % 2 === 1;
+      const hash = (((tIdx * 31 + s * 17 + 7) * 1103515245) >>> 16) & 255;
+      const jitter = 0.84 + (hash / 255) * 0.30;
+      const ang = (s / rimVerts) * Math.PI * 2 + tIdx * 0.82;
+      const rad = tier.r * (isNotch ? 0.62 : 1.0) * jitter;
+      const droop = isNotch ? 0.14 : -0.08 * (hash / 255);
+      rimX.push(tier.ox + Math.cos(ang) * rad);
+      rimY.push(tier.y + droop);
+      rimZ.push(tier.oz + Math.sin(ang) * rad);
+      rimAo.push(isNotch ? tier.ao * 0.82 : tier.ao);
     }
-    for (let s = 0; s < radialSegs; s++) {
-      const cur = ringStart + s;
-      const nxt = ringStart + ((s + 1) % radialSegs);
-      indices.push(apexIdx, nxt, cur);
+
+    const pushNormal = (vx: number, vy: number, vz: number) => {
+      softN.set(vx, (vy - 1.3) * 0.45 + 0.55, vz).normalize().lerp(faceN, 0.38).normalize();
+      normals.push(softN.x, softN.y, softN.z);
+    };
+
+    for (let s = 0; s < rimVerts; s++) {
+      const nxt = (s + 1) % rimVerts;
+      vA.set(tier.ox * 0.6, tier.y + tier.h, tier.oz * 0.6);
+      vB.set(rimX[nxt], rimY[nxt], rimZ[nxt]);
+      vC.set(rimX[s], rimY[s], rimZ[s]);
+      e1.subVectors(vB, vA);
+      e2.subVectors(vC, vA);
+      faceN.crossVectors(e1, e2).normalize();
+
+      positions.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
+      pushNormal(vA.x, vA.y, vA.z);
+      pushNormal(vB.x, vB.y, vB.z);
+      pushNormal(vC.x, vC.y, vC.z);
+
+      const topAo = Math.min(1.06, tier.ao * 1.05);
+      colors.push(
+        topAo * 0.96, topAo, topAo * 0.94,
+        rimAo[nxt] * 0.94, rimAo[nxt], rimAo[nxt] * 0.92,
+        rimAo[s] * 0.94, rimAo[s], rimAo[s] * 0.92,
+      );
     }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geo;
 }
 
@@ -337,23 +379,36 @@ export function createSlipChevronGeometry(): THREE.BufferGeometry {
   return normalizePlanarBoxUvs(geo, 0.5);
 }
 
-/** Sculpted coastal hydrographic survey boat hull (flared bow + normalized UVs). */
+/** Sculpted coastal hydrographic research vessel V-hull with flared bow sheerline & recessed stern deck (v5). */
 export function createSurveyBoatGeometry(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
-  shape.moveTo(-1.35, -0.36);
-  shape.lineTo(0.85, -0.36);
-  shape.lineTo(1.55, 0.0);
-  shape.lineTo(0.85, 0.36);
-  shape.lineTo(-1.35, 0.36);
+  shape.moveTo(-1.55, -0.38);
+  shape.quadraticCurveTo(-0.35, -0.48, 0.82, -0.38);
+  shape.quadraticCurveTo(1.42, -0.24, 1.82, 0.0);
+  shape.quadraticCurveTo(1.42, 0.24, 0.82, 0.38);
+  shape.quadraticCurveTo(-0.35, 0.48, -1.55, 0.38);
+  shape.lineTo(-1.62, 0.24);
+  shape.lineTo(-1.62, -0.24);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.42,
+    depth: 0.36,
     bevelEnabled: true,
-    bevelThickness: 0.06,
-    bevelSize: 0.05,
+    bevelThickness: 0.07,
+    bevelSize: 0.06,
     bevelSegments: 2,
+    curveSegments: 8,
   });
   geo.rotateX(-Math.PI / 2);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    // Raise flared bow sheerline & carve hydrographic V-keel along bottom
+    const bowLift = x > 0.3 ? Math.pow((x - 0.3) / 1.52, 1.5) * 0.18 : 0;
+    const keelPinch = y < 0.14 ? 0.72 + (y / 0.14) * 0.28 : 1.0;
+    pos.setXYZ(i, x, y + bowLift, z * keelPinch);
+  }
   geo.computeVertexNormals();
   return normalizePlanarBoxUvs(geo, 0.5);
 }

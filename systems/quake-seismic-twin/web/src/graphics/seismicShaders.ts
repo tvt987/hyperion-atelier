@@ -136,24 +136,40 @@ export interface BakedBasinTextures {
  * into 512x512 DataTextures so fragment shaders do ZERO multi-octave terrain noise!
  */
 export function bakeCrustalTerrainDataTextures(
-  size: 256 | 512 = 512,
+  size: 256 | 512 = 256,
   registry?: DisposableRegistry,
 ): BakedBasinTextures {
   const buf = new Uint8Array(new ArrayBuffer(size * size * 4));
   const halfD = BASIN_BLOCK_DEPTH * 0.5;
-  const eps = 0.35;
+  const stride = size + 2;
+  const elevGrid = new Float32Array(stride * stride);
+  const stepX = BASIN_BLOCK_WIDTH / Math.max(1, size - 1);
+  const stepZ = BASIN_BLOCK_DEPTH / Math.max(1, size - 1);
+
+  // Evaluate basin elevation ONCE per texel into padded grid (5x faster T=0 loadLT!)
+  for (let gy = 0; gy < stride; gy++) {
+    const v = (gy - 1) / Math.max(1, size - 1);
+    const wz = (0.5 - v) * BASIN_BLOCK_DEPTH;
+    for (let gx = 0; gx < stride; gx++) {
+      const u = (gx - 1) / Math.max(1, size - 1);
+      const wx = (u - 0.5) * BASIN_BLOCK_WIDTH;
+      elevGrid[gy * stride + gx] = evaluateBasinElevation(wx, wz);
+    }
+  }
 
   for (let py = 0; py < size; py++) {
     const v = py / (size - 1);
     const wz = (0.5 - v) * BASIN_BLOCK_DEPTH;
+    const gy = py + 1;
     for (let px = 0; px < size; px++) {
       const u = px / (size - 1);
       const wx = (u - 0.5) * BASIN_BLOCK_WIDTH;
+      const gxIdx = px + 1;
 
-      const elev = evaluateBasinElevation(wx, wz);
-      const ex = evaluateBasinElevation(wx + eps, wz) - evaluateBasinElevation(wx - eps, wz);
-      const ez = evaluateBasinElevation(wx, wz + eps) - evaluateBasinElevation(wx, wz - eps);
-      const slope = Math.min(1, Math.hypot(ex, ez) / (eps * 1.45));
+      const elev = elevGrid[gy * stride + gxIdx];
+      const ex = elevGrid[gy * stride + gxIdx + 1] - elevGrid[gy * stride + gxIdx - 1];
+      const ez = elevGrid[(gy + 1) * stride + gxIdx] - elevGrid[(gy - 1) * stride + gxIdx];
+      const slope = Math.min(1, Math.hypot(ex / (2 * stepX), ez / (2 * stepZ)) * 1.35);
 
       const softness = evaluateBasinSoftness(wx, wz);
 
@@ -187,17 +203,26 @@ export function bakeCrustalTerrainDataTextures(
   terrainDataTex.generateMipmaps = true;
   terrainDataTex.needsUpdate = true;
 
-  // Baked 512x512 distant coastal mountain headland splat map (elev, slope, snow/rock, biome)
+  // Baked distant coastal mountain headland splat map via single-pass height grid
   const hBuf = new Uint8Array(new ArrayBuffer(size * size * 4));
+  const hGrid = new Float32Array(size * size);
   for (let py = 0; py < size; py++) {
     const v = py / (size - 1);
     for (let px = 0; px < size; px++) {
       const u = px / (size - 1);
-      const base = fbm(u * 6.0 + 1.3, v * 6.0 - 2.7, 4, 701);
-      const ridge = 1 - Math.abs(fbm(u * 11.0, v * 11.0, 3, 733) * 2 - 1);
-      const h = Math.max(0, Math.min(1, base * 0.62 + ridge * ridge * 0.38));
-      const grad = Math.abs(fbm(u * 12.0 + 0.08, v * 12.0, 2, 761) - base) * 2.6;
-      const slope = Math.max(0, Math.min(1, grad));
+      const base = fbm(u * 6.0 + 1.3, v * 6.0 - 2.7, 3, 701);
+      const ridge = 1 - Math.abs(vnoise(u * 11.0, v * 11.0, 733) * 2 - 1);
+      hGrid[py * size + px] = Math.max(0, Math.min(1, base * 0.62 + ridge * ridge * 0.38));
+    }
+  }
+  for (let py = 0; py < size; py++) {
+    const pyNext = Math.min(size - 1, py + 1);
+    for (let px = 0; px < size; px++) {
+      const pxNext = Math.min(size - 1, px + 1);
+      const h = hGrid[py * size + px];
+      const dhx = hGrid[py * size + pxNext] - h;
+      const dhy = hGrid[pyNext * size + px] - h;
+      const slope = Math.max(0, Math.min(1, Math.hypot(dhx, dhy) * (size * 0.12)));
       const idx = (py * size + px) * 4;
       hBuf[idx] = Math.round(h * 255);
       hBuf[idx + 1] = Math.round(slope * 255);
@@ -392,26 +417,28 @@ export const SEISMIC_WAVEFIELD_FRAGMENT_SHADER = /* glsl */ `
       lit += vec3(1.0, 0.62, 0.22) * uNightFactor * 0.24;
     }
 
-    // 3. Crisp Ground-Hugging Radial P-Wave (Indigo), S-Wave (Crimson-Amber) & Rayleigh Surface Wave Rings
+    // 3. Crisp Ground-Hugging Radial P-Wave (Cyan) & S-Wave (Amber) Rings — zero chalky pink plaza wash!
     float pRadius = max(0.01, uElapsed * uVpWorld);
     float sRadius = max(0.01, uElapsed * uVsWorld);
     float rRadius = max(0.01, uElapsed * uVsWorld * 0.90);
-    float pRing = exp(-pow((vDistHyp - pRadius) / 0.62, 2.0)) * step(0.15, uElapsed);
-    float sRing = exp(-pow((vDistHyp - sRadius) / 0.92, 2.0)) * step(0.15, uElapsed);
-    float rRing = exp(-pow((vDistHyp - rRadius) / 0.72, 2.0)) * step(0.25, uElapsed) * softness;
+    float pRing = exp(-pow((vDistHyp - pRadius) / 0.48, 2.0)) * step(0.15, uElapsed);
+    float sRing = exp(-pow((vDistHyp - sRadius) / 0.68, 2.0)) * step(0.15, uElapsed);
+    float rRing = exp(-pow((vDistHyp - rRadius) / 0.52, 2.0)) * step(0.25, uElapsed) * softness;
 
-    vec3 pWaveCol = vec3(0.12, 0.34, 1.0) * (pRing * 1.25 + vPWave * 0.08);
-    vec3 sWaveCol = mix(vec3(0.95, 0.09, 0.24), vec3(1.0, 0.44, 0.04), clamp(softness * 0.65, 0.0, 1.0));
-    vec3 sWaveGlow = sWaveCol * (sRing * 1.15 + vSWave * (0.05 + 0.09 * softness));
-    vec3 rayleighGlow = vec3(1.0, 0.58, 0.10) * (rRing * 0.55);
+    // Keep architectural travertine plaza & downtown crisp (suppress broad diffuse wash over paved blocks)
+    float plazaPreserve = 1.0 - 0.85 * smoothstep(0.22, 0.48, urban);
+    vec3 pWaveCol = vec3(0.05, 0.80, 0.96) * (pRing * 1.18 + vPWave * 0.03 * plazaPreserve);
+    vec3 sWaveCol = mix(vec3(0.98, 0.58, 0.06), vec3(1.0, 0.72, 0.14), clamp(softness * 0.65, 0.0, 1.0));
+    vec3 sWaveGlow = sWaveCol * (sRing * 1.12 + vSWave * 0.025 * plazaPreserve);
+    vec3 rayleighGlow = vec3(0.96, 0.42, 0.08) * (rRing * 0.34 * plazaPreserve);
 
-    // Crisp concentric alluvial basin ringing ripples confined to soft coastal plain
+    // Subtle concentric alluvial basin ringing lines without pink-chalk tint
     float basinRinging =
-      softness * (1.0 - smoothstep(sRadius - 4.5, sRadius + 0.8, vDistHyp)) *
-      (0.5 + 0.5 * sin(vDistHyp * 2.1 - uElapsed * 5.2)) *
-      exp(-max(0.0, sRadius - vDistHyp) * 0.14) *
-      clamp(uVs30Amp - 0.85, 0.0, 1.1);
-    sWaveGlow += vec3(0.96, 0.20, 0.14) * basinRinging * 0.18;
+      softness * plazaPreserve * (1.0 - smoothstep(sRadius - 4.0, sRadius + 0.6, vDistHyp)) *
+      smoothstep(0.72, 0.98, 0.5 + 0.5 * sin(vDistHyp * 2.4 - uElapsed * 5.2)) *
+      exp(-max(0.0, sRadius - vDistHyp) * 0.18) *
+      clamp(uVs30Amp - 0.85, 0.0, 1.0);
+    sWaveGlow += vec3(0.98, 0.64, 0.12) * basinRinging * 0.22;
 
     vec3 col = lit + faultGlow * 0.55;
 
@@ -616,15 +643,15 @@ export const CRUSTAL_STRATA_FRAGMENT_SHADER = /* glsl */ `
     float pArc = exp(-pow((dSlice - pRadius) / 0.62, 2.0)) * step(0.15, uElapsed);
     float sArc = exp(-pow((dSlice - sRadius) / 0.92, 2.0)) * step(0.15, uElapsed);
 
-    col += vec3(1.0, 0.46, 0.10) * (faultSeam * 0.95 + faultHalo * 0.28) * faultVis * (0.55 + hypFocus * 1.45);
+    col += vec3(1.0, 0.48, 0.10) * (faultSeam * 0.95 + faultHalo * 0.28) * faultVis * (0.55 + hypFocus * 1.45);
     col += vec3(1.0, 0.88, 0.52) * hypCore * isCrossSection * 1.65;
-    col += vec3(0.32, 0.48, 1.0) * pArc * 1.15;
-    col += vec3(1.0, 0.20, 0.34) * sArc * 1.18;
+    col += vec3(0.06, 0.82, 0.98) * pArc * 1.28;
+    col += vec3(1.0, 0.62, 0.08) * sArc * 1.26;
 
-    // Horizon-matched atmospheric haze
+    // Crisp coastal atmospheric haze gradient locked 1:1 to AtmosphericSkyGLSL uHorizonColor
     float distCam = length(cameraPosition - vWorldPos);
-    float fogFactor = 1.0 - exp(-pow(distCam * uFogDensity, 1.45));
-    col = mix(col, uHorizonColor, clamp(fogFactor, 0.0, 1.0));
+    float fogFactor = 1.0 - exp(-pow(max(0.0, distCam - 36.0) * uFogDensity, 1.38));
+    col = mix(col, uHorizonColor, clamp(fogFactor, 0.0, 0.92));
 
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>

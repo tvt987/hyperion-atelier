@@ -30,11 +30,17 @@ import {
   PLANETARY_SURFACE_FRAGMENT_SHADER,
   createCycloneVortexMaterial,
   createJensenWakePlumeMaterial,
+  createNorthSeaHubRingMaterial,
+  createPlanetaryCloudDeckMaterial,
   createPlanetaryEarthDataTexture,
   createPlanetaryEarthMaterial,
   createPlanetaryRayleighLimbMaterial,
   detectRenderTier,
 } from "../graphics";
+import {
+  decodeAndVerifyReplayToken,
+  encodeReplayToken,
+} from "./deterministicReplayCodec";
 import { COPY } from "../data/i18n";
 
 interface GoldenVectors {
@@ -286,10 +292,12 @@ describe("Wave 11 AAA Graphics Craft, SwiftShader Hardening & Zero-Error API Cli
     tex.dispose();
   });
 
-  it("tags all 4 custom climate/wake GLSL shaders with tonemapping, colorspace & <= 3 FBM octaves", () => {
+  it("tags all 6 custom climate/wake/cloud/hub GLSL shaders with tonemapping, colorspace & <= 3 FBM octaves", () => {
     const tex = createPlanetaryEarthDataTexture(64);
     const mats = [
       createPlanetaryEarthMaterial(tex),
+      createPlanetaryCloudDeckMaterial(),
+      createNorthSeaHubRingMaterial(),
       createPlanetaryRayleighLimbMaterial(),
       createCycloneVortexMaterial(),
       createJensenWakePlumeMaterial(),
@@ -307,6 +315,27 @@ describe("Wave 11 AAA Graphics Craft, SwiftShader Hardening & Zero-Error API Cli
     expect(PLANETARY_LIMB_FRAGMENT_SHADER).toContain("uTerminatorColor");
     expect(CYCLONE_VORTEX_FRAGMENT_SHADER).toContain("uHemisphereSign");
     expect(JENSEN_WAKE_FRAGMENT_SHADER).toContain("vDeficit");
+  });
+
+  it("encodes & verifies tamper-evident ?replay= 51-member AI ensemble proof bundles", async () => {
+    const encoded = await encodeReplayToken({
+      appId: "helios-climate-grid",
+      seed: 2026051,
+      stepCount: 240,
+      params: {
+        lat: 45,
+        members: 51,
+        yawDeg: 18.5,
+        yawOn: true,
+      },
+      events: [{ frame: 0, action: "ensemble.init", value: 51 }],
+    });
+    expect(encoded.token.length).toBeGreaterThan(80);
+    const decoded = await decodeAndVerifyReplayToken(encoded.token);
+    expect(decoded.valid).toBe(true);
+    expect(decoded.payload?.params.members).toBe(51);
+    const tampered = await decodeAndVerifyReplayToken(`${encoded.token.slice(0, -2)}AA`);
+    expect(tampered.valid).toBe(false);
   });
 
   it("enforces swiftshaderMaxDpr 1.0 and 512px shadow budget on software WebGL fallback", () => {

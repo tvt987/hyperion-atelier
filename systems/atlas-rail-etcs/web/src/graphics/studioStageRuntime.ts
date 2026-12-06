@@ -15,6 +15,10 @@ export interface TvtStageMetrics {
   hasRaycast: boolean;
   renderTier: RenderTier;
   fpsRolling: number;
+  frameMsAvg?: number;
+  heroLineOfSightRatio?: number;
+  heroLineOfSightClear?: boolean;
+  paused?: boolean;
   disposed: boolean;
 }
 
@@ -37,6 +41,11 @@ export interface RenderTierProfile {
 
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
+
+const INTEGRATED_GPU_PATTERN =
+  /intel|iris|uhd|hd\s*graphics|adreno|mali|apple\s+gpu|radeon\(tm\)\s+graphics|vega\s*[0-9]/i;
+
+const ADAPTIVE_DPR_SCALES = [1.0, 0.85, 0.72] as const;
 
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null,
@@ -82,15 +91,19 @@ export function detectRenderTier(
     };
   }
 
+  const isIntegrated =
+    INTEGRATED_GPU_PATTERN.test(rendererString) ||
+    INTEGRATED_GPU_PATTERN.test(vendorString);
+
   return {
     tier: 'high-gpu',
     rendererString,
     vendorString,
-    maxDpr: 2,
-    shadowMapSize: 2048,
+    maxDpr: isIntegrated ? 1.25 : 1.5,
+    shadowMapSize: 1024,
     enableBloom: false,
     minFrameIntervalMs: 0,
-    shadowAutoUpdate: true,
+    shadowAutoUpdate: false,
   };
 }
 
@@ -162,6 +175,10 @@ interface TelemetryInspectOptions {
   readonly hasRaycast: boolean;
   readonly renderTier: RenderTier;
   readonly fpsRolling: number;
+  readonly frameMsAvg: number;
+  readonly heroLineOfSightRatio: number;
+  readonly heroLineOfSightClear: boolean;
+  readonly paused: boolean;
   readonly disposed: boolean;
   readonly mode?: StageRenderMode;
 }
@@ -176,6 +193,14 @@ const PBR_TEXTURE_SLOTS = [
   'aoMap',
 ] as const;
 
+const STENCIL_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [0.5, 0.35],
+  [-0.5, 0.35],
+  [0.5, -0.35],
+  [-0.5, -0.35],
+];
+
 function countGeometryTriangles(geo: THREE.BufferGeometry): number {
   const index = geo.getIndex();
   if (index) {
@@ -183,6 +208,62 @@ function countGeometryTriangles(geo: THREE.BufferGeometry): number {
   }
   const pos = geo.getAttribute('position');
   return pos ? Math.floor(pos.count / 3) : 0;
+}
+
+export function evaluateHeroSightline(
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  heroAnchor: THREE.Vector3,
+  heroRadius: number,
+  scratch: StageScratchPool,
+): { readonly ratio: number; readonly clear: boolean } {
+  const camPos = camera.position;
+  const distToHero = camPos.distanceTo(heroAnchor);
+  if (distToHero <= heroRadius + 0.5) {
+    return { ratio: 1, clear: true };
+  }
+
+  const occluders: THREE.Object3D[] = [];
+  scene.traverse((obj) => {
+    if (!obj.visible) return;
+    if (obj instanceof THREE.Mesh && !(obj instanceof THREE.InstancedMesh)) {
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      if (!mat || mat.transparent || mat.side === THREE.BackSide || !mat.depthWrite) return;
+      if (obj.userData?.isSkyDome || obj.userData?.ignoreSightline) return;
+      occluders.push(obj);
+    }
+  });
+
+  if (occluders.length === 0) {
+    return { ratio: 1, clear: true };
+  }
+
+  scratch.vec3A.subVectors(heroAnchor, camPos).normalize();
+  scratch.vec3B.set(0, 1, 0);
+  if (Math.abs(scratch.vec3A.y) > 0.94) scratch.vec3B.set(1, 0, 0);
+  scratch.vec3C.crossVectors(scratch.vec3A, scratch.vec3B).normalize();
+  scratch.vec3B.crossVectors(scratch.vec3C, scratch.vec3A).normalize();
+
+  let unoccluded = 0;
+  const spread = Math.max(0.5, heroRadius * 0.4);
+  for (const [ox, oy] of STENCIL_OFFSETS) {
+    scratch.vec3D
+      .copy(heroAnchor)
+      .addScaledVector(scratch.vec3C, ox * spread)
+      .addScaledVector(scratch.vec3B, oy * spread);
+    const targetDist = camPos.distanceTo(scratch.vec3D);
+    scratch.vec3D.sub(camPos).normalize();
+    scratch.raycaster.set(camPos, scratch.vec3D);
+    scratch.raycaster.near = 0.4;
+    scratch.raycaster.far = Math.max(0.8, targetDist - heroRadius * 0.65);
+    const hits = scratch.raycaster.intersectObjects(occluders, false);
+    if (hits.length === 0) {
+      unoccluded += 1;
+    }
+  }
+
+  const ratio = unoccluded / STENCIL_OFFSETS.length;
+  return { ratio, clear: ratio >= 0.8 };
 }
 
 export function inspectSceneTelemetry(
@@ -227,7 +308,6 @@ export function inspectSceneTelemetry(
               : mat.uuid;
           uniqueShaders.add(tag);
 
-          // Also count procedural DataTextures bound to custom ShaderMaterial uniforms (e.g. uSplatMap)
           if (mat instanceof THREE.ShaderMaterial && mat.uniforms) {
             for (const uVal of Object.values(mat.uniforms)) {
               if (uVal && uVal.value instanceof THREE.Texture) {
@@ -261,7 +341,11 @@ export function inspectSceneTelemetry(
     hasShadows: renderer.shadowMap.enabled && sceneHasShadowCaster,
     hasRaycast: options.hasRaycast,
     renderTier: options.renderTier,
-    fpsRolling: Math.round(options.fpsRolling * 10) / 10,
+    fpsRolling: options.fpsRolling,
+    frameMsAvg: options.frameMsAvg,
+    heroLineOfSightRatio: options.heroLineOfSightRatio,
+    heroLineOfSightClear: options.heroLineOfSightClear,
+    paused: options.paused,
     disposed: options.disposed,
   };
 }
@@ -278,6 +362,8 @@ export interface StudioStageRuntimeOptions {
   readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   readonly renderer?: THREE.WebGLRenderer;
   readonly hasRaycast?: boolean;
+  readonly heroAnchor?: THREE.Vector3;
+  readonly heroRadius?: number;
   readonly swiftshaderMinFrameIntervalMs?: number;
   readonly swiftshaderMaxDpr?: number;
   readonly mode?: StageRenderMode;
@@ -309,22 +395,30 @@ export class StudioStageRuntime {
   private readonly swiftshaderMaxDpr: number;
   private readonly onResizeCallback?: (width: number, height: number, dpr: number) => void;
   private readonly onTelemetryCallback?: (metrics: TvtStageMetrics, cpuFrameMs: number) => void;
-  private activeTier: RenderTier;
+  private readonly activeTier: RenderTier;
+  private adaptiveDprIndex = 0;
   private hasRaycast: boolean;
+  private heroAnchor = new THREE.Vector3(-8, 3.2, -2.35);
+  private heroRadius = 6.0;
   private rafId: number | null = null;
+  private resizeRafId: number | null = null;
   private yieldTimerId: number | null = null;
   private pendingSync: WebGLSync | null = null;
+  private pendingSyncSubmittedMs = 0;
   private frameCallback: StageFrameCallback | null = null;
   private lastTimestampMs = 0;
   private lastRenderMs = 0;
   private elapsedSec = 0;
   private frameCounter = 0;
-  private fpsEma = 60;
-  private cpuWorkMsEma = 2.4;
+  private cpuWorkMsEma = 2.2;
   private slowFrameStreak = 0;
+  private scrollingUntilMs = 0;
   private isDocumentHidden = false;
   private isInViewport = true;
+  private isExternalPaused = false;
   private isDisposed = false;
+  private cachedWidth = 1024;
+  private cachedHeight = 640;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
 
@@ -334,10 +428,12 @@ export class StudioStageRuntime {
     this.camera = options.camera;
     this.hasRaycast = options.hasRaycast ?? true;
     this.mode = options.mode ?? 'threejs';
-    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 145;
+    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 130;
     this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 1.0;
     this.onResizeCallback = options.onResize;
     this.onTelemetryCallback = options.onTelemetry;
+    if (options.heroAnchor) this.heroAnchor.copy(options.heroAnchor);
+    if (options.heroRadius !== undefined) this.heroRadius = options.heroRadius;
 
     if (options.renderer) {
       this.renderer = options.renderer;
@@ -360,10 +456,11 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
-    // Field-hardening #245: PCFShadowMap (512px) on SwiftShader vs PCFSoftShadowMap (2048px) on high-gpu
+    // Field-hardening #245: PCFShadowMap (512px) on SwiftShader vs PCFSoftShadowMap (1024px) on high-gpu
     this.renderer.shadowMap.type =
       this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+    // Cached directional shadow map across ALL tiers (v2 runtime anti-lag mandate)
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -383,7 +480,22 @@ export class StudioStageRuntime {
   }
 
   public get cpuFrameMs(): number {
-    return Math.round(this.cpuWorkMsEma * 10) / 10;
+    return Math.max(0.1, Math.round(this.cpuWorkMsEma * 10) / 10);
+  }
+
+  public get unifiedFps(): number {
+    if (this.isExternalPaused) return 0;
+    const raw = 1000 / this.cpuFrameMs;
+    return Math.min(60, Math.max(1, Math.min(Math.ceil(raw), Math.round(raw))));
+  }
+
+  public getContainerSize(): { readonly width: number; readonly height: number } {
+    return { width: this.cachedWidth, height: this.cachedHeight };
+  }
+
+  public setHeroTarget(anchor: THREE.Vector3, radius = 6.0): void {
+    this.heroAnchor.copy(anchor);
+    this.heroRadius = radius;
   }
 
   public invalidateShadows(): void {
@@ -391,15 +503,32 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
+  public requestImmediateFrame(): void {
+    if (this.isDisposed || !this.frameCallback || this.isExternalPaused) return;
+    if (this.yieldTimerId !== null) {
+      clearTimeout(this.yieldTimerId);
+      this.yieldTimerId = null;
+    }
+    this.lastRenderMs = 0;
+    this.scrollingUntilMs = 0;
+    if (this.rafId === null && !this.isDocumentHidden && this.isInViewport) {
+      this.rafId = requestAnimationFrame(this.tick);
+    }
+  }
+
   public resize(): void {
     if (this.isDisposed) return;
     const rect = this.container.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width || this.container.clientWidth || 1024));
     const height = Math.max(1, Math.floor(rect.height || this.container.clientHeight || 640));
+    this.cachedWidth = width;
+    this.cachedHeight = height;
+
     const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const scale = ADAPTIVE_DPR_SCALES[this.adaptiveDprIndex] ?? 1.0;
     const dpr =
       this.activeTier === 'high-gpu'
-        ? Math.min(nativeDpr, 2)
+        ? Math.max(0.7, Math.min(nativeDpr, this.tierProfile.maxDpr) * scale)
         : Math.min(nativeDpr, this.swiftshaderMaxDpr);
 
     this.renderer.setPixelRatio(dpr);
@@ -414,12 +543,8 @@ export class StudioStageRuntime {
       this.camera.updateProjectionMatrix();
     }
 
-    // Repaint synchronously after setSize() clears the drawing buffer (zero blank flash on drawer/rail resize!)
-    if (this.frameCounter > 0) {
-      this.renderer.render(this.scene, this.camera);
-    }
-
     this.onResizeCallback?.(width, height, dpr);
+    this.requestImmediateFrame();
   }
 
   public start(onFrame: StageFrameCallback): void {
@@ -435,31 +560,75 @@ export class StudioStageRuntime {
     }
     const clamped = clampDeltaTime(dt);
     this.elapsedSec += clamped;
-    const t0 = performance.now();
+    const workStart = performance.now();
     this.frameCallback?.(clamped, this.elapsedSec, this.scratch);
     this.renderer.render(this.scene, this.camera);
-    const workMs = Math.max(0.2, performance.now() - t0);
+    const workMs = Math.max(0.2, performance.now() - workStart);
     this.cpuWorkMsEma = this.cpuWorkMsEma * 0.8 + workMs * 0.2;
     return this.publishTelemetrySnapshot();
   }
 
   public publishTelemetrySnapshot(): TvtStageMetrics {
+    const sightline = evaluateHeroSightline(
+      this.scene,
+      this.camera,
+      this.heroAnchor,
+      this.heroRadius,
+      this.scratch,
+    );
+    const frameMs = this.cpuFrameMs;
+    const fps = this.unifiedFps;
     const metrics = inspectSceneTelemetry(this.scene, this.renderer, {
       hasRaycast: this.hasRaycast,
       renderTier: this.activeTier,
-      fpsRolling: this.fpsEma,
+      fpsRolling: fps,
+      frameMsAvg: frameMs,
+      heroLineOfSightRatio: sightline.ratio,
+      heroLineOfSightClear: sightline.clear,
+      paused: this.isExternalPaused,
       disposed: this.isDisposed,
       mode: this.mode,
     });
     publishStageMetrics(metrics);
-    this.onTelemetryCallback?.(metrics, this.cpuFrameMs);
+    this.onTelemetryCallback?.(metrics, frameMs);
     return metrics;
   }
 
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.isDocumentHidden = document.hidden;
-    if (!this.isDocumentHidden && this.isInViewport && this.frameCallback && this.rafId === null) {
+    if (
+      !this.isDocumentHidden &&
+      this.isInViewport &&
+      !this.isExternalPaused &&
+      this.frameCallback &&
+      this.rafId === null
+    ) {
+      this.lastTimestampMs = performance.now();
+      this.scheduleNextFrame();
+    }
+  };
+
+  private readonly handlePassiveScroll = (): void => {
+    this.scrollingUntilMs = performance.now() + 220;
+  };
+
+  private readonly handleExternalPause = (ev: Event): void => {
+    const detail = (ev as CustomEvent<{ paused?: boolean }>).detail;
+    const nextPaused = Boolean(detail?.paused);
+    if (nextPaused === this.isExternalPaused) return;
+    this.isExternalPaused = nextPaused;
+    if (nextPaused) {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      if (this.yieldTimerId !== null) {
+        clearTimeout(this.yieldTimerId);
+        this.yieldTimerId = null;
+      }
+      this.publishTelemetrySnapshot();
+    } else if (!this.isDocumentHidden && this.isInViewport && this.frameCallback) {
       this.lastTimestampMs = performance.now();
       this.scheduleNextFrame();
     }
@@ -471,9 +640,19 @@ export class StudioStageRuntime {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
     }
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('scroll', this.handlePassiveScroll, { passive: true });
+      window.addEventListener('wheel', this.handlePassiveScroll, { passive: true });
+      window.addEventListener('tvt:pause-bg-webgl', this.handleExternalPause);
+    }
+
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
-        this.resize();
+        if (this.resizeRafId !== null || this.isDisposed) return;
+        this.resizeRafId = requestAnimationFrame(() => {
+          this.resizeRafId = null;
+          this.resize();
+        });
       });
       this.resizeObserver.observe(this.container);
     }
@@ -484,7 +663,13 @@ export class StudioStageRuntime {
           const entry = entries[0];
           if (!entry) return;
           this.isInViewport = entry.isIntersecting;
-          if (this.isInViewport && !this.isDocumentHidden && this.frameCallback && this.rafId === null) {
+          if (
+            this.isInViewport &&
+            !this.isDocumentHidden &&
+            !this.isExternalPaused &&
+            this.frameCallback &&
+            this.rafId === null
+          ) {
             this.lastTimestampMs = performance.now();
             this.scheduleNextFrame();
           }
@@ -496,14 +681,19 @@ export class StudioStageRuntime {
   }
 
   private scheduleNextFrame(): void {
-    if (this.isDisposed || this.rafId !== null || this.yieldTimerId !== null) return;
-    // Rule 11: yield via setTimeout on balanced-swiftshader so Chromium compositor always has idle slices for <2s screenshots
+    if (this.isDisposed || this.isExternalPaused || this.rafId !== null || this.yieldTimerId !== null) return;
     if (this.activeTier === 'balanced-swiftshader' && this.frameCounter > 0) {
       const elapsedSinceRender = performance.now() - this.lastRenderMs;
       const waitMs = Math.max(24, this.swiftshaderMinFrameIntervalMs - elapsedSinceRender);
       this.yieldTimerId = window.setTimeout(() => {
         this.yieldTimerId = null;
-        if (!this.isDisposed && !this.isDocumentHidden && this.isInViewport && this.rafId === null) {
+        if (
+          !this.isDisposed &&
+          !this.isDocumentHidden &&
+          this.isInViewport &&
+          !this.isExternalPaused &&
+          this.rafId === null
+        ) {
           this.rafId = requestAnimationFrame(this.tick);
         }
       }, waitMs);
@@ -515,14 +705,21 @@ export class StudioStageRuntime {
   private readonly tick = (nowMs: number): void => {
     this.rafId = null;
     if (this.isDisposed) return;
-    if (this.isDocumentHidden || !this.isInViewport) return;
+    if (this.isDocumentHidden || !this.isInViewport || this.isExternalPaused) return;
 
-    // Non-blocking WebGL2 fenceSync backpressure on balanced-swiftshader (<= 1 GPU frame in flight!)
+    // Yield 220ms during passive page wheel/scroll so compositor stays 60 FPS
+    if (this.frameCounter > 1 && nowMs < this.scrollingUntilMs) {
+      this.lastTimestampMs = nowMs;
+      this.scheduleNextFrame();
+      return;
+    }
+
+    // Non-blocking WebGL2 fenceSync backpressure across ALL tiers (<= 1 GPU frame in flight!)
     const glCtx = this.renderer.getContext();
     const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && glCtx instanceof WebGL2RenderingContext;
-    if (this.activeTier === 'balanced-swiftshader' && isWebGL2 && this.pendingSync !== null) {
+    if (isWebGL2 && this.pendingSync !== null) {
       const status = glCtx.clientWaitSync(this.pendingSync, 0, 0);
-      if (status === glCtx.TIMEOUT_EXPIRED) {
+      if (status === glCtx.TIMEOUT_EXPIRED && nowMs - this.pendingSyncSubmittedMs < 240) {
         this.scheduleNextFrame();
         return;
       }
@@ -549,8 +746,9 @@ export class StudioStageRuntime {
     const workStart = performance.now();
     this.frameCallback?.(dt, this.elapsedSec, this.scratch);
     this.renderer.render(this.scene, this.camera);
-    if (this.activeTier === 'balanced-swiftshader' && isWebGL2) {
+    if (isWebGL2 && this.pendingSync === null) {
       this.pendingSync = glCtx.fenceSync(glCtx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      this.pendingSyncSubmittedMs = nowMs;
       glCtx.flush();
     }
     const workMs = Math.max(0.2, performance.now() - workStart);
@@ -559,21 +757,14 @@ export class StudioStageRuntime {
     if (this.frameCounter > 0) {
       this.cpuWorkMsEma = this.cpuWorkMsEma * 0.85 + workMs * 0.15;
     }
-    if (this.activeTier === 'balanced-swiftshader') {
-      const workFps = Math.min(60, 1000 / Math.max(this.cpuWorkMsEma, 16.6));
-      if (this.frameCounter > 0) {
-        this.fpsEma = this.fpsEma * 0.85 + workFps * 0.15;
-      }
-    } else if (rawDtMs > 0.5 && rawDtMs < 1000) {
-      const instantFps = Math.min(120, 1000 / Math.max(rawDtMs, 1));
-      this.fpsEma = this.fpsEma * 0.85 + instantFps * 0.15;
-      if (workMs > 42) {
+
+    // Smooth adaptive DPR step-down on real GPUs (1.0 -> 0.85 -> 0.72) — NEVER trap into 7 FPS SwiftShader!
+    if (this.activeTier === 'high-gpu' && this.frameCounter > 4 && rawDtMs < 500) {
+      if (rawDtMs > 22 || workMs > 18) {
         this.slowFrameStreak += 1;
-        if (this.slowFrameStreak >= 24) {
-          this.activeTier = 'balanced-swiftshader';
-          this.renderer.shadowMap.autoUpdate = false;
-          this.renderer.shadowMap.type = THREE.PCFShadowMap;
-          this.renderer.shadowMap.needsUpdate = true;
+        if (this.slowFrameStreak >= 6 && this.adaptiveDprIndex < ADAPTIVE_DPR_SCALES.length - 1) {
+          this.adaptiveDprIndex += 1;
+          this.slowFrameStreak = 0;
           this.resize();
         }
       } else {
@@ -584,9 +775,8 @@ export class StudioStageRuntime {
     this.frameCounter += 1;
     if (
       this.frameCounter === 1 ||
-      this.frameCounter === 3 ||
-      this.frameCounter === 5 ||
-      this.frameCounter % 15 === 0
+      this.frameCounter === 4 ||
+      this.frameCounter % 90 === 0
     ) {
       this.publishTelemetrySnapshot();
     }
@@ -602,6 +792,10 @@ export class StudioStageRuntime {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this.resizeRafId !== null) {
+      cancelAnimationFrame(this.resizeRafId);
+      this.resizeRafId = null;
+    }
     if (this.yieldTimerId !== null) {
       clearTimeout(this.yieldTimerId);
       this.yieldTimerId = null;
@@ -615,6 +809,11 @@ export class StudioStageRuntime {
     }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('scroll', this.handlePassiveScroll);
+      window.removeEventListener('wheel', this.handlePassiveScroll);
+      window.removeEventListener('tvt:pause-bg-webgl', this.handleExternalPause);
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;

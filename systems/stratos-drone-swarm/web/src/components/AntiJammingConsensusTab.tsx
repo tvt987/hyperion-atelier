@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { ChaosSloStressEngine } from '../engine/chaosSloStressEngine';
 import { runJammingInjection } from '../engine/swarmPhysics';
 import type { SwarmSimulationRequest, SwarmSimulationResponse } from '../engine/types';
 import { UWB_RESIDUAL_BYZANTINE_THRESHOLD_M } from '../engine/consensus';
@@ -32,6 +33,40 @@ export default function AntiJammingConsensusTab({
       }),
     [config]
   );
+
+  const chaosSnapshot = useMemo(() => {
+    const jamActive = config.jamming.enabled;
+    const powerNorm = Math.max(0, Math.min(1, (config.jamming.power_dbm - 24) / 36));
+    const byzRatio = config.byzantine_count / Math.max(1, config.drone_count);
+    const engine = new ChaosSloStressEngine(
+      (config.seed ^ (config.drone_count * 2654435761)) >>> 0,
+      {
+        sloTarget: 0.999,
+        latencyBudgetUs: 18_000,
+        windowHours: 24,
+      },
+      {
+        baseLatencyUs: Math.round(1800 + config.drone_count * 28),
+        jitterUs: Math.round(620 + (jamActive ? powerNorm * 2400 : 180)),
+        packetLossRate: jamActive ? Math.min(0.18, 0.004 + powerNorm * 0.045 + byzRatio * 0.08) : 0.0005,
+        maxRetries: 2,
+        retryTimeoutUs: 6500,
+        networkPartitionActive: byzRatio >= 0.25,
+        partitionBlastPct: Math.min(0.22, byzRatio * 0.45),
+        thermalThrottlePct: jamActive ? powerNorm * 0.22 : 0.04,
+        noisyNeighborIntensity: Math.min(0.85, byzRatio * 1.8 + (jamActive ? powerNorm * 0.35 : 0.05)),
+      },
+    );
+    if (jamActive && (powerNorm > 0.55 || byzRatio > 0.12)) {
+      engine.markOutageStart(1000);
+    }
+    engine.simulateBatch(240, 1020);
+    if (jamActive && (powerNorm > 0.55 || byzRatio > 0.12)) {
+      const failoverMs = Math.round(1020 + simulation.consensus.gossip_convergence_ms * 2.4 + powerNorm * 42);
+      engine.markOutageRecovered(failoverMs);
+    }
+    return engine.getSnapshot();
+  }, [config, simulation.consensus.gossip_convergence_ms]);
 
   const cons = simulation.consensus;
   const maxResidual = Math.max(4.6, ...simulation.drones.map((d) => d.uwb_residual_m));
@@ -118,6 +153,66 @@ export default function AntiJammingConsensusTab({
           </div>
         </div>
       </div>
+
+      {/* Gil Tene HDR Latency & Google SRE Quorum Burn-Rate Telemetry (Wave 13 Chaos Engine) */}
+      <section className="tactical-card">
+        <div className="card-heading">
+          <div>
+            <h3 className="card-title">{t.consensusTab.chaosSloTitle}</h3>
+            <p className="card-sub">{t.consensusTab.chaosSloSub}</p>
+          </div>
+          <span
+            className={`badge ${
+              chaosSnapshot.alertSeverity === 'OK'
+                ? 'lime'
+                : chaosSnapshot.alertSeverity === 'TICKET_2X'
+                  ? 'amber'
+                  : 'red'
+            }`}
+          >
+            {chaosSnapshot.alertSeverity} · {chaosSnapshot.burnRate.toFixed(2)}x
+          </span>
+        </div>
+        <div className="cov-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.consensusTab.hdrP50P999Label}</div>
+            <div className="cov-cell-val" style={{ color: '#38BDF8', fontSize: 13 }}>
+              {(chaosSnapshot.latency.p50Us / 1000).toFixed(2)} / {(chaosSnapshot.latency.p99Us / 1000).toFixed(2)} /{' '}
+              {(chaosSnapshot.latency.p999Us / 1000).toFixed(2)} ms
+            </div>
+          </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.consensusTab.burnAlertLabel}</div>
+            <div
+              className="cov-cell-val"
+              style={{
+                color:
+                  chaosSnapshot.alertSeverity === 'OK'
+                    ? '#22C55E'
+                    : chaosSnapshot.alertSeverity === 'TICKET_2X'
+                      ? '#F59E0B'
+                      : '#EF4444',
+              }}
+            >
+              {chaosSnapshot.alertSeverity} ({((1 - chaosSnapshot.observedErrorRate) * 100).toFixed(2)}%)
+            </div>
+          </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.consensusTab.errorBudgetLabel}</div>
+            <div className="cov-cell-val" style={{ color: '#34D399' }}>
+              {chaosSnapshot.errorBudgetRemainingPct.toFixed(1)}%
+            </div>
+          </div>
+          <div className="cov-cell">
+            <div className="cov-cell-label">{t.consensusTab.failoverMttrLabel}</div>
+            <div className="cov-cell-val" style={{ color: '#FBBF24' }}>
+              {chaosSnapshot.mttrMs > 0
+                ? `${chaosSnapshot.mttrMs} ms`
+                : `${cons.gossip_convergence_ms.toFixed(1)} ms`}
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Baseline vs Attack Delta Table */}
       <section className="tactical-card danger">

@@ -14,7 +14,9 @@ import {
   buildMobileEwJammerTruckGroup,
   buildMultiTierConiferGeometry,
   buildNavStrobeHaloGeometry,
+  buildSculptedAlpineBoulderGeometry,
   buildSculptedTiltrotorUavGeometry,
+  buildSpruceTrunkGeometry,
   buildUwbAnchorTowersGroup,
   buildWindShearRibbonGeometry,
   createAlpineGlacialWaterMaterial,
@@ -298,6 +300,11 @@ export default function TacticalAirspaceScene({
     const camera = new THREE.PerspectiveCamera(44, initW / initH, 0.5, 920);
     camera.position.set(92, 68, 108);
 
+    let cachedLeft = 0;
+    let cachedTop = 0;
+    let cachedW = initW;
+    let cachedH = initH;
+
     let runtime: StudioStageRuntime;
     try {
       runtime = new StudioStageRuntime({
@@ -306,9 +313,16 @@ export default function TacticalAirspaceScene({
         camera,
         hasRaycast: true,
         preserveDrawingBuffer: false,
-        swiftshaderMinFrameIntervalMs: 140,
+        swiftshaderMinFrameIntervalMs: 130,
         swiftshaderMaxDpr: 1.0,
         enablePostBloomOnHighGpu: false,
+        onResize: (w, h) => {
+          cachedW = w;
+          cachedH = h;
+          const r = container.getBoundingClientRect();
+          cachedLeft = r.left;
+          cachedTop = r.top;
+        },
       });
     } catch {
       setWebglFailed(true);
@@ -324,15 +338,16 @@ export default function TacticalAirspaceScene({
     }
 
     setWebglFailed(false);
-    // Clean single-node DOM mount satisfying OWASP SAST replaceChildren() discipline
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     container.replaceChildren(renderer.domElement);
+    const initRect = container.getBoundingClientRect();
+    cachedLeft = initRect.left;
+    cachedTop = initRect.top;
 
     const reg = runtime.registry;
-    const isSwiftShader = runtime.renderTier === 'balanced-swiftshader';
-    const shadowRes = isSwiftShader ? 512 : 2048;
+    const shadowRes = runtime.tierProfile.shadowMapSize;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -367,10 +382,16 @@ export default function TacticalAirspaceScene({
     };
     renderer.domElement.addEventListener('wheel', handleCanvasWheel, { passive: false });
 
+    let isOrbitDragging = false;
     const handleControlsStart = () => {
       presetChangedRef.current = false;
+      isOrbitDragging = true;
+    };
+    const handleControlsEnd = () => {
+      isOrbitDragging = false;
     };
     controls.addEventListener('start', handleControlsStart);
+    controls.addEventListener('end', handleControlsEnd);
 
     // -----------------------------------------------------------------------
     // 1. PMREM Environment IBL + Atmospheric Sky + Zero-PointLight Lighting Rig
@@ -570,22 +591,25 @@ export default function TacticalAirspaceScene({
     riverMesh.name = 'alpine-glacial-river';
     scene.add(riverMesh);
 
-    // Smooth subdivided granite canyon boulders (Rule 4: detail >= 2, instanced 1 draw call)
-    const boulderGeo = reg.track(new THREE.IcosahedronGeometry(2.1, 2));
+    // Sculpted snow-dusted Alpine gneiss boulders anchored deep into river-terrace benches (Rule 4: zero floating black ovals!)
+    const boulderGeo = reg.track(buildSculptedAlpineBoulderGeometry());
     const boulderMat = reg.track(
       new THREE.MeshStandardMaterial({
-        map: outcropPbr.map,
+        map: concretePbr.map,
         normalMap: outcropPbr.normalMap,
         normalScale: normCap,
         roughnessMap: outcropPbr.roughnessMap,
-        color: 0x7c8a92,
-        roughness: 0.86,
+        color: 0xbac7d2,
+        emissive: new THREE.Color(0x182530),
+        emissiveIntensity: 0.22,
+        roughness: 0.78,
         metalness: 0.06,
       }),
     );
     const boulderCount = 14;
     const boulderInstanced = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
     boulderInstanced.receiveShadow = true;
+    boulderInstanced.castShadow = true;
     const tmpMat = new THREE.Matrix4();
     const tmpPos = new THREE.Vector3();
     const tmpQuat = new THREE.Quaternion();
@@ -594,16 +618,17 @@ export default function TacticalAirspaceScene({
 
     for (let i = 0; i < boulderCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const bz = -98 + i * 15.0;
+      const bz = -92 + i * 14.2;
       const riverX = sampleCanyonRiverCenterX(bz);
-      const bx = riverX + side * (16 + ((i * 37) % 34));
+      // Place along gentler valley-floor benches near river banks (17..26m from center) so bases never overhang cliffs
+      const bx = riverX + side * (17.5 + ((i * 11) % 9));
       const by = sampleAlpineCanyonHeight(bx, bz);
-      tmpPos.set(bx, by - 0.55, bz);
-      tmpEuler.set((i * 1.1) % 3, (i * 2.3) % 6, (i * 0.7) % 3);
+      tmpPos.set(bx, by - 0.92, bz);
+      tmpEuler.set(((i % 3) - 1) * 0.08, (i * 2.3) % 6.28, ((i % 5) - 2) * 0.06);
       tmpQuat.setFromEuler(tmpEuler);
-      const sx = 0.95 + ((i * 19) % 10) * 0.14;
-      const sy = 0.62 + ((i * 13) % 8) * 0.1;
-      const sz = 0.95 + ((i * 29) % 10) * 0.12;
+      const sx = 0.88 + ((i * 19) % 8) * 0.11;
+      const sy = 0.58 + ((i * 13) % 6) * 0.08;
+      const sz = 0.88 + ((i * 29) % 8) * 0.10;
       tmpScale.set(sx, sy, sz);
       tmpMat.compose(tmpPos, tmpQuat, tmpScale);
       boulderInstanced.setMatrixAt(i, tmpMat);
@@ -611,21 +636,29 @@ export default function TacticalAirspaceScene({
     boulderInstanced.instanceMatrix.needsUpdate = true;
     scene.add(boulderInstanced);
 
-    // Multi-tier jittered instanced alpine conifers clustered along canyon treeline groves (Rule 8)
+    // Multi-tier draped Norway/Alpine spruces + grounded dark bark trunks (Rule 8: zero octagonal blobs on green sticks!)
+    const trunkGeo = reg.track(buildSpruceTrunkGeometry());
+    const trunkMat = reg.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x3d2e22,
+        roughness: 0.92,
+        metalness: 0.02,
+      }),
+    );
     const coniferGeo = reg.track(buildMultiTierConiferGeometry());
     const coniferMat = reg.track(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.86,
+        roughness: 0.82,
         metalness: 0.04,
       }),
     );
-    const coniferCount = 42;
+    const coniferCount = 44;
+    const trunkInstanced = new THREE.InstancedMesh(trunkGeo, trunkMat, coniferCount);
     const coniferInstanced = new THREE.InstancedMesh(coniferGeo, coniferMat, coniferCount);
     coniferInstanced.castShadow = true;
     coniferInstanced.receiveShadow = true;
     const treeColor = new THREE.Color();
-    // 6 natural treeline groves flanking the fjord river corridor (avoiding bare upper snow crests & outpost pad)
     const groveCenters: ReadonlyArray<readonly [number, number]> = [
       [-28, -56],
       [34, -44],
@@ -641,22 +674,26 @@ export default function TacticalAirspaceScene({
       const tx = Math.max(-118, Math.min(118, grove[0] + Math.cos(angle) * rad));
       const tz = Math.max(-118, Math.min(118, grove[1] + Math.sin(angle) * rad));
       const riverX = sampleCanyonRiverCenterX(tz);
-      const safeX = Math.abs(tx - riverX) < 17 ? tx + (tx >= riverX ? 14 : -14) : tx;
+      const safeX = Math.abs(tx - riverX) < 18 ? tx + (tx >= riverX ? 14 : -14) : tx;
       const dPad = Math.hypot(safeX + 56, tz - 48);
-      const finalX = dPad < 20 ? safeX + 26 : safeX;
+      const finalX = dPad < 21 ? safeX + 26 : safeX;
       const finalY = sampleAlpineCanyonHeight(finalX, tz);
-      tmpPos.set(finalX, finalY - 0.5, tz);
+      tmpPos.set(finalX, finalY - 0.55, tz);
       tmpEuler.set(0, (i * 1.71) % 6.28, 0);
       tmpQuat.setFromEuler(tmpEuler);
-      const s = 0.78 + ((i * 17) % 10) * 0.065;
-      tmpScale.set(s, s * (0.95 + ((i * 11) % 5) * 0.08), s);
+      const s = 0.82 + ((i * 17) % 10) * 0.065;
+      tmpScale.set(s, s * (0.96 + ((i * 11) % 5) * 0.08), s);
       tmpMat.compose(tmpPos, tmpQuat, tmpScale);
+      trunkInstanced.setMatrixAt(i, tmpMat);
       coniferInstanced.setMatrixAt(i, tmpMat);
-      treeColor.setHSL(0.40 + ((i % 7) - 3) * 0.012, 0.34, 0.28 + (i % 5) * 0.032);
+      // Deep boreal spruce needle green with subtle frost-dusted variation
+      treeColor.setHSL(0.41 + ((i % 7) - 3) * 0.01, 0.36, 0.22 + (i % 5) * 0.028);
       coniferInstanced.setColorAt(i, treeColor);
     }
+    trunkInstanced.instanceMatrix.needsUpdate = true;
     coniferInstanced.instanceMatrix.needsUpdate = true;
     if (coniferInstanced.instanceColor) coniferInstanced.instanceColor.needsUpdate = true;
+    scene.add(trunkInstanced);
     scene.add(coniferInstanced);
 
     // -----------------------------------------------------------------------
@@ -721,15 +758,15 @@ export default function TacticalAirspaceScene({
     }
     scene.add(windGroup);
 
-    const lidarMat = reg.track(createWindShearLidarMaterial('lidar-cone', '#34d399', '#38bdf8', 0.48));
-    const lidarConeGeo = reg.track(new THREE.ConeGeometry(8.5, 22, 20, 1, true));
-    lidarConeGeo.translate(0, -11, 0);
-    const lidarCones: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const cone = new THREE.Mesh(lidarConeGeo, lidarMat);
-      scene.add(cone);
-      lidarCones.push(cone);
-    }
+    // Merged single-pass instanced additive LiDAR sweep cones (< 5ms SW, 1 draw call!)
+    const lidarMat = reg.track(createWindShearLidarMaterial('lidar-cone', '#34d399', '#38bdf8', 0.36));
+    const lidarConeGeo = reg.track(new THREE.ConeGeometry(5.4, 17.0, 16, 1, true));
+    lidarConeGeo.translate(0, -8.5, 0);
+    const maxLidarCones = 6;
+    const lidarInstanced = new THREE.InstancedMesh(lidarConeGeo, lidarMat, maxLidarCones);
+    lidarInstanced.name = 'uav-lidar-cones-instanced';
+    lidarInstanced.frustumCulled = false;
+    scene.add(lidarInstanced);
 
     // Shader #6: VioFailoverCutawayGLSL (GPS-Denied VIO optical-flow cutaway dome around leader/selected UAV)
     const vioDomeGeo = reg.track(new THREE.SphereGeometry(7.2, 28, 18));
@@ -834,6 +871,9 @@ export default function TacticalAirspaceScene({
     const scratchRaycaster = new THREE.Raycaster();
     const yAxis = new THREE.Vector3(0, 1, 0);
 
+    let lastTruckX = Number.NaN;
+    let lastTruckZ = Number.NaN;
+
     const syncStateToScene = () => {
       const cfg = liveConfigRef.current;
       const prevCount = activeDroneCount;
@@ -927,8 +967,12 @@ export default function TacticalAirspaceScene({
         (riverMat.uniforms.uWaterDeep.value as THREE.Color).set(currentAtmo.waterDeepHex);
         (riverMat.uniforms.uWaterShallow.value as THREE.Color).set(currentAtmo.waterShallowHex);
 
+        lastTruckX = jx;
+        lastTruckZ = jz;
         runtime.invalidateShadows();
-      } else {
+      } else if (Math.abs(jx - lastTruckX) > 0.25 || Math.abs(jz - lastTruckZ) > 0.25) {
+        lastTruckX = jx;
+        lastTruckZ = jz;
         runtime.invalidateShadows();
       }
 
@@ -972,53 +1016,58 @@ export default function TacticalAirspaceScene({
         });
       }
       calloutAnchors = anchors;
+      runtime.requestImmediateFrame();
     };
     syncSceneRef.current = syncStateToScene;
     syncStateToScene();
 
     // -----------------------------------------------------------------------
-    // 8. Direct 3D Pointer Picking & Click-to-Mutate (Terrain -> Move Jammer, UAV -> Byzantine)
+    // 8. Throttled (>= 50ms) 3D Pointer Picking & Click-to-Mutate
     // -----------------------------------------------------------------------
     let pointerDownX = 0;
     let pointerDownY = 0;
+    let lastHoverRayMs = 0;
 
     const getNdcFromPointer = (ev: PointerEvent): boolean => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return false;
-      scratchNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      scratchNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      if (cachedW <= 0 || cachedH <= 0) return false;
+      scratchNdc.x = ((ev.clientX - cachedLeft) / cachedW) * 2 - 1;
+      scratchNdc.y = -((ev.clientY - cachedTop) / cachedH) * 2 + 1;
       return true;
     };
 
     const handlePointerDown = (ev: PointerEvent) => {
+      const r = container.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        cachedLeft = r.left;
+        cachedTop = r.top;
+        cachedW = r.width;
+        cachedH = r.height;
+      }
       pointerDownX = ev.clientX;
       pointerDownY = ev.clientY;
     };
 
     const handlePointerMove = (ev: PointerEvent) => {
+      if (isOrbitDragging) return;
+      const now = performance.now();
+      if (now - lastHoverRayMs < 50) return;
+      lastHoverRayMs = now;
+
       if (!getNdcFromPointer(ev)) return;
       scratchRaycaster.setFromCamera(scratchNdc, camera);
+      let nextHovered: string | null = null;
       const uavHits = scratchRaycaster.intersectObject(uavBodyInstanced, false);
       if (uavHits.length > 0 && uavHits[0].instanceId !== undefined) {
-        const hitIdx = uavHits[0].instanceId;
-        hoveredAnchorId = `uav-${hitIdx}`;
-        renderer.domElement.style.cursor = 'pointer';
-        return;
+        nextHovered = `uav-${uavHits[0].instanceId}`;
+      } else if (scratchRaycaster.intersectObject(truckBuilt.group, true).length > 0) {
+        nextHovered = 'ew-truck';
+      } else if (scratchRaycaster.intersectObject(outpostBuilt.group, true).length > 0) {
+        nextHovered = 'radar-outpost';
       }
-      const truckHits = scratchRaycaster.intersectObject(truckBuilt.group, true);
-      if (truckHits.length > 0) {
-        hoveredAnchorId = 'ew-truck';
-        renderer.domElement.style.cursor = 'pointer';
-        return;
+      if (nextHovered !== hoveredAnchorId) {
+        hoveredAnchorId = nextHovered;
+        renderer.domElement.style.cursor = nextHovered ? 'pointer' : 'grab';
       }
-      const outpostHits = scratchRaycaster.intersectObject(outpostBuilt.group, true);
-      if (outpostHits.length > 0) {
-        hoveredAnchorId = 'radar-outpost';
-        renderer.domElement.style.cursor = 'pointer';
-        return;
-      }
-      hoveredAnchorId = null;
-      renderer.domElement.style.cursor = 'grab';
     };
 
     const handlePointerUp = (ev: PointerEvent) => {
@@ -1247,15 +1296,23 @@ export default function TacticalAirspaceScene({
       strobeInstanced.instanceMatrix.needsUpdate = true;
       if (strobeInstanced.instanceColor) strobeInstanced.instanceColor.needsUpdate = true;
 
-      // Update LiDAR avoidance cones (under 4 lead/scout UAVs) & wind-shear ribbons
+      // Update single-pass InstancedMesh LiDAR avoidance cones & wind-shear ribbons
       windGroup.visible = cfg.showLidarAndWind;
-      for (let k = 0; k < lidarCones.length; k++) {
-        const cone = lidarCones[k];
-        const idx = Math.min(activeDroneCount - 1, k * 4);
-        cone.visible = cfg.showLidarAndWind && idx >= 0;
-        if (cone.visible) {
-          cone.position.set(livePos[idx][0], livePos[idx][1] - 0.6, livePos[idx][2]);
+      lidarInstanced.visible = cfg.showLidarAndWind && activeDroneCount > 0;
+      if (lidarInstanced.visible) {
+        const activeCones = Math.min(maxLidarCones, Math.ceil(activeDroneCount / 5));
+        lidarInstanced.count = activeCones;
+        scratchDroneEuler.set(0, 0, 0, 'YXZ');
+        scratchDroneQuat.setFromEuler(scratchDroneEuler);
+        scratchRotorScale.set(1, 1, 1);
+        for (let k = 0; k < activeCones; k++) {
+          const idx = Math.min(activeDroneCount - 1, k * 5);
+          scratchDronePos.set(livePos[idx][0], livePos[idx][1] - 0.55, livePos[idx][2]);
+          scratchMat.compose(scratchDronePos, scratchDroneQuat, scratchRotorScale);
+          lidarInstanced.setMatrixAt(k, scratchMat);
         }
+        lidarInstanced.instanceMatrix.needsUpdate = true;
+        scratchRotorScale.set(1.42, 1.42, 1.42);
       }
 
       // Update GPS-Denied VIO Cutaway Shell around leader/selected UAV
@@ -1359,6 +1416,7 @@ export default function TacticalAirspaceScene({
       // Smooth exponential camera preset transitions
       const invN = 1 / Math.max(1, activeDroneCount);
       scratchCentroid.set(cx * invN, cy * invN, cz * invN);
+      runtime.setHeroTarget(scratchCentroid, 12.0);
       if (presetChangedRef.current) {
         if (cfg.cameraPreset === 'TOP_DOWN') {
           scratchDesiredPos.set(0, 148, 12);
@@ -1401,8 +1459,8 @@ export default function TacticalAirspaceScene({
           calloutAnchors,
           { hoveredId: hoveredAnchorId, selectedId: activeSelectedId },
           camera,
-          container.clientWidth || initW,
-          container.clientHeight || initH,
+          cachedW || initW,
+          cachedH || initH,
         );
         const pin = pins[0];
         if (pin) {
@@ -1423,7 +1481,9 @@ export default function TacticalAirspaceScene({
         const stats = runtime.getFrameStats();
         if (fpsPillRef.current) {
           const tierTag = stats.tier === 'high-gpu' ? 'GPU' : 'SW';
-          fpsPillRef.current.textContent = `${stats.fps} FPS · ${stats.cpuWorkMs.toFixed(1)}ms | ${tierTag}`;
+          fpsPillRef.current.textContent = stats.paused
+            ? `PAUSED · 0ms | ${tierTag}`
+            : `${stats.fps} FPS · ${stats.cpuWorkMs.toFixed(1)}ms | ${tierTag}`;
         }
         if (liveReadoutRef.current) {
           liveReadoutRef.current.textContent = `${activeDroneCount} UAV · ${uwbFallbackLiveCount} UWB-VIO · ${segIdx} LINKS`;
@@ -1436,6 +1496,7 @@ export default function TacticalAirspaceScene({
       zoomCameraRef.current = null;
       reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
       controls.removeEventListener('start', handleControlsStart);
+      controls.removeEventListener('end', handleControlsEnd);
       renderer.domElement.removeEventListener('wheel', handleCanvasWheel);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);

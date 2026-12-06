@@ -136,15 +136,25 @@ export class SeismicBasin3DEngine {
   private readonly epicenterBeaconGroup: THREE.Group;
   private readonly slipChevronA: THREE.Mesh;
   private readonly slipChevronB: THREE.Mesh;
+  private readonly pWaveCutawayShell: THREE.Mesh;
+  private readonly sWaveCutawayShell: THREE.Mesh;
+  private readonly pWaveShellMat: THREE.ShaderMaterial;
+  private readonly sWaveShellMat: THREE.ShaderMaterial;
+  private readonly pRayMat: THREE.MeshBasicMaterial;
+  private readonly sRayMat: THREE.MeshBasicMaterial;
   private pRayTube: THREE.Mesh | null = null;
   private sRayTube: THREE.Mesh | null = null;
   private readonly rayPathGroup: THREE.Group;
+  private lastRaySignature = '';
 
   private readonly fixedFloorSlabs: THREE.InstancedMesh;
   private readonly fixedGlassShafts: THREE.InstancedMesh;
   private readonly fixedCornerMullions: THREE.InstancedMesh;
   private readonly fixedCrownGroup: THREE.Group;
   private readonly fixedShearSheath: THREE.Mesh;
+  private readonly driftGaugeBars: THREE.InstancedMesh;
+  private readonly driftGaugeMast: THREE.Mesh;
+  private readonly tmpColor = new THREE.Color();
 
   private readonly lrbSuperRoot: THREE.Group;
   private readonly lrbFloorSlabs: THREE.InstancedMesh;
@@ -207,9 +217,9 @@ export class SeismicBasin3DEngine {
     this.skyPmrem = new SkyDiurnalPMREM(renderer, 'vernal');
     registry.track(this.skyPmrem);
 
-    this.sunLight = new THREE.DirectionalLight('#ffebd2', 3.2);
+    this.sunLight = new THREE.DirectionalLight('#ffebd2', 3.45);
     this.sunLight.castShadow = true;
-    const shadowSize = isSwiftShader ? 512 : 2048;
+    const shadowSize = isSwiftShader ? 512 : 1024;
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 220;
@@ -229,14 +239,14 @@ export class SeismicBasin3DEngine {
     this.hemiLight = new THREE.HemisphereLight('#b6c8de', '#63584b', 0.96);
     this.scene.add(this.hemiLight);
 
-    // Procedural PBR stacks with soft micro-normals (normalStrength <= 0.60, normalScale <= 0.24)
+    // Procedural 256x256 PBR stacks with soft micro-normals (4x faster T=0 loadLT, zero aliasing!)
     const aniso = isSwiftShader ? 1 : 4;
-    const concretePbr = createArchitecturalConcretePbr({ size: 512, seed: 207, repeatX: 2, repeatY: 2, normalStrength: 0.56, registry });
-    const travertinePbr = createItalianTravertinePbr({ size: 512, seed: 109, repeatX: 2, repeatY: 2, normalStrength: 0.52, registry });
-    const titaniumPbr = createBrushedMetalPbr({ size: 512, seed: 311, preset: 'brushed-titanium', repeatX: 2, repeatY: 2, normalStrength: 0.48, registry });
-    const bronzePbr = createBrushedMetalPbr({ size: 512, seed: 319, preset: 'fluted-bronze', flutedRibs: 0, repeatX: 2, repeatY: 2, normalStrength: 0.52, registry });
-    const obsidianPbr = createBrushedMetalPbr({ size: 512, seed: 327, preset: 'anodized-obsidian', repeatX: 2, repeatY: 2, normalStrength: 0.45, registry });
-    const mullionPbr = createCurtainWallMullionPbr({ size: 512, seed: 411, cols: 4, rows: 4, normalStrength: 0.58, registry });
+    const concretePbr = createArchitecturalConcretePbr({ size: 256, seed: 207, repeatX: 2, repeatY: 2, normalStrength: 0.56, registry });
+    const travertinePbr = createItalianTravertinePbr({ size: 256, seed: 109, repeatX: 2, repeatY: 2, normalStrength: 0.52, registry });
+    const titaniumPbr = createBrushedMetalPbr({ size: 256, seed: 311, preset: 'brushed-titanium', repeatX: 2, repeatY: 2, normalStrength: 0.48, registry });
+    const bronzePbr = createBrushedMetalPbr({ size: 256, seed: 319, preset: 'fluted-bronze', flutedRibs: 0, repeatX: 2, repeatY: 2, normalStrength: 0.52, registry });
+    const obsidianPbr = createBrushedMetalPbr({ size: 256, seed: 327, preset: 'anodized-obsidian', repeatX: 2, repeatY: 2, normalStrength: 0.45, registry });
+    const mullionPbr = createCurtainWallMullionPbr({ size: 256, seed: 411, cols: 4, rows: 4, normalStrength: 0.58, registry });
     for (const stack of [concretePbr, travertinePbr, titaniumPbr, bronzePbr, obsidianPbr, mullionPbr]) {
       for (const tex of [stack.map, stack.normalMap, stack.roughnessMap, stack.metalnessMap]) {
         if (tex) tex.anisotropy = aniso;
@@ -271,11 +281,13 @@ export class SeismicBasin3DEngine {
       roughnessMap: mullionPbr.roughnessMap, color: '#c9d2d8', roughness: 0.62, metalness: 0.18,
     }));
 
-    const { terrainDataTex, headlandDataTex } = bakeCrustalTerrainDataTextures(512, registry);
+    const { terrainDataTex, headlandDataTex } = bakeCrustalTerrainDataTextures(256, registry);
 
     // Sky Dome + Sweeping Pacific Coastal Bay + Distant Coastal Headlands
     this.skyMat = registry.track(createAtmosphericSkyMaterial(0.52));
-    this.scene.add(new THREE.Mesh(registry.track(new THREE.SphereGeometry(340, 32, 20)), this.skyMat));
+    const skyMesh = new THREE.Mesh(registry.track(new THREE.SphereGeometry(340, 24, 14)), this.skyMat);
+    skyMesh.userData.isSkyDome = true;
+    this.scene.add(skyMesh);
 
     const waterGeo = registry.track(new THREE.PlaneGeometry(420, 420, 40, 40));
     waterGeo.rotateX(-Math.PI / 2);
@@ -385,6 +397,63 @@ export class SeismicBasin3DEngine {
     this.slipChevronB = new THREE.Mesh(chevronGeo, chevronMat);
     this.scene.add(this.slipChevronA, this.slipChevronB);
 
+    // 3D Subterranean Cutaway P-Wave (Cyan) & S-Wave (Amber) Expanding Wavefront Shells (v5)
+    // Clipped cleanly inside the crustal block bounds (y <= 0.05, |x| <= 31.85, |z| <= 21.85)
+    const makeCutawayShellMaterial = (hexColor: string, baseOpacity: number): THREE.ShaderMaterial => {
+      const m = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uColor: { value: new THREE.Color(hexColor) },
+          uOpacity: { value: baseOpacity },
+          uHalfBounds: { value: new THREE.Vector3(BASIN_BLOCK_WIDTH * 0.498, BASIN_CRUST_DEPTH - 0.15, BASIN_BLOCK_DEPTH * 0.498) },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vWorldPos;
+          varying vec3 vWorldNormal;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          uniform vec3 uHalfBounds;
+          varying vec3 vWorldPos;
+          varying vec3 vWorldNormal;
+          void main() {
+            if (vWorldPos.y > 0.12 || vWorldPos.y < -uHalfBounds.y ||
+                abs(vWorldPos.x) > uHalfBounds.x || abs(vWorldPos.z) > uHalfBounds.z) {
+              discard;
+            }
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float rim = pow(1.0 - abs(dot(normalize(vWorldNormal), V)), 1.65);
+            // Highlight cutaway cross-section rim along South (+Z) & East (+X) faces
+            float zEdge = smoothstep(uHalfBounds.z - 1.6, uHalfBounds.z, abs(vWorldPos.z));
+            float topEdge = smoothstep(-1.2, 0.05, vWorldPos.y);
+            float alpha = uOpacity * clamp(0.18 + rim * 0.72 + zEdge * 0.55 + topEdge * 0.35, 0.0, 1.0);
+            gl_FragColor = vec4(uColor * (1.1 + zEdge * 0.45), alpha);
+          }
+        `,
+      });
+      m.userData.tvtCustomShader = 'SubterraneanWaveShellGLSL';
+      return registry.track(m);
+    };
+
+    const shellSphereGeo = registry.track(new THREE.SphereGeometry(1.0, 28, 18));
+    this.pWaveShellMat = makeCutawayShellMaterial('#06b6d4', 0.42);
+    this.sWaveShellMat = makeCutawayShellMaterial('#f59e0b', 0.48);
+    this.pWaveCutawayShell = new THREE.Mesh(shellSphereGeo, this.pWaveShellMat);
+    this.sWaveCutawayShell = new THREE.Mesh(shellSphereGeo, this.sWaveShellMat);
+    this.pWaveCutawayShell.renderOrder = 3;
+    this.sWaveCutawayShell.renderOrder = 4;
+    this.scene.add(this.pWaveCutawayShell, this.sWaveCutawayShell);
+
     // Flush Epicenter Surface Seismometer Beacon (tilted to local terrain normal)
     this.epicenterBeaconGroup = new THREE.Group();
     const beaconRingGeo = registry.track(new THREE.TorusGeometry(0.95, 0.1, 10, 28));
@@ -405,6 +474,12 @@ export class SeismicBasin3DEngine {
     this.scene.add(this.epicenterBeaconGroup);
 
     this.rayPathGroup = new THREE.Group();
+    this.pRayMat = registry.track(
+      new THREE.MeshBasicMaterial({ color: '#06b6d4', transparent: true, opacity: 0.84 }),
+    );
+    this.sRayMat = registry.track(
+      new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.88 }),
+    );
     this.scene.add(this.rayPathGroup);
 
     // Unobstructed Waterfront Seismic Engineering Plaza & Twin Hero Towers (deeply grounded skirt — zero hover!)
@@ -479,6 +554,28 @@ export class SeismicBasin3DEngine {
     this.fixedShearSheath = new THREE.Mesh(sheathGeo, this.fixedShearSheathMat);
     this.fixedShearSheath.visible = false;
     fixedTowerRoot.add(this.fixedShearSheath);
+
+    // 3D Floor-by-Floor Inter-Story Drift Shear Gauge alongside Fixed-Base Tower A (v5)
+    const gaugeMastGeo = registry.track(new THREE.CylinderGeometry(0.055, 0.075, 1.0, 8));
+    gaugeMastGeo.translate(0, 0.5, 0);
+    this.driftGaugeMast = new THREE.Mesh(gaugeMastGeo, titaniumMat);
+    this.driftGaugeMast.position.set(2.85, 0.65, 2.35);
+    this.driftGaugeMast.userData.ignoreSightline = true;
+    fixedTowerRoot.add(this.driftGaugeMast);
+
+    const gaugeBarGeo = registry.track(new THREE.BoxGeometry(1.0, 0.11, 0.16));
+    gaugeBarGeo.translate(0.5, 0, 0);
+    const gaugeBarMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.28,
+        metalness: 0.35,
+        emissive: '#111827',
+        emissiveIntensity: 0.22,
+      }),
+    );
+    this.driftGaugeBars = new THREE.InstancedMesh(gaugeBarGeo, gaugeBarMat, MAX_STORIES_SLOTS);
+    fixedTowerRoot.add(this.driftGaugeBars);
 
     // Tower B: Lead-Rubber Base-Isolated (LRB) Twin with Exposed Seismic Moat & 9 Bearings
     const lrbTowerRoot = new THREE.Group();
@@ -569,12 +666,15 @@ export class SeismicBasin3DEngine {
   }
 
   private rebuildSeismicRayPaths(): void {
+    const raySig = `${this.epiWorldX.toFixed(2)}|${this.hypDepthWorld.toFixed(2)}|${this.epiWorldZ.toFixed(2)}`;
+    if (raySig === this.lastRaySignature) return;
+    this.lastRaySignature = raySig;
+
     while (this.rayPathGroup.children.length > 0) {
       const child = this.rayPathGroup.children[0];
       this.rayPathGroup.remove(child);
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();
-        if (child.material instanceof THREE.Material) child.material.dispose();
       }
     }
 
@@ -585,16 +685,16 @@ export class SeismicBasin3DEngine {
     const midP = start.clone().lerp(end, 0.52);
     midP.y -= 1.35;
     this.pRayTube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, midP, end), 24, 0.085, 6, false),
-      new THREE.MeshBasicMaterial({ color: '#6366f1', transparent: true, opacity: 0.78 }),
+      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, midP, end), 14, 0.085, 6, false),
+      this.pRayMat,
     );
     this.rayPathGroup.add(this.pRayTube);
 
     const midS = start.clone().lerp(end, 0.48);
     midS.y += 1.45;
     this.sRayTube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, midS, end), 24, 0.095, 6, false),
-      new THREE.MeshBasicMaterial({ color: '#f43f5e', transparent: true, opacity: 0.82 }),
+      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, midS, end), 14, 0.095, 6, false),
+      this.sRayMat,
     );
     this.rayPathGroup.add(this.sRayTube);
   }
@@ -806,6 +906,22 @@ export class SeismicBasin3DEngine {
     const hypPulse = 1.0 + 0.18 * Math.sin(elapsedSec * 5.4);
     this.hypocenterHalo.scale.set(hypPulse, hypPulse, hypPulse);
 
+    // Update 3D Subterranean Cutaway P-Wave (Cyan) & S-Wave (Amber) Wavefront Shells
+    const pRad = Math.max(0.25, ruptureClockS * this.vpWorld);
+    const sRad = Math.max(0.25, ruptureClockS * this.vsWorld);
+    this.pWaveCutawayShell.position.set(this.epiWorldX, -this.hypDepthWorld, this.epiWorldZ);
+    this.sWaveCutawayShell.position.set(this.epiWorldX, -this.hypDepthWorld, this.epiWorldZ);
+    this.pWaveCutawayShell.visible = ruptureClockS > 0.12 && pRad < 56;
+    this.sWaveCutawayShell.visible = ruptureClockS > 0.12 && sRad < 54;
+    if (this.pWaveCutawayShell.visible) {
+      this.pWaveCutawayShell.scale.setScalar(pRad);
+      this.pWaveShellMat.uniforms.uOpacity.value = 0.44 * Math.max(0.12, 1 - pRad / 56);
+    }
+    if (this.sWaveCutawayShell.visible) {
+      this.sWaveCutawayShell.scale.setScalar(sRad);
+      this.sWaveShellMat.uniforms.uOpacity.value = 0.50 * Math.max(0.14, 1 - sRad / 54);
+    }
+
     let fixedRoofWave = 0;
     let lrbBearingWave = 0;
     let lrbSuperWave = 0;
@@ -843,17 +959,38 @@ export class SeismicBasin3DEngine {
     this.fixedFloorSlabs.count = n;
     this.fixedGlassShafts.count = n;
     this.fixedCornerMullions.count = n * 4;
+    this.driftGaugeBars.count = n;
     this.lrbFloorSlabs.count = n;
     this.lrbGlassShafts.count = n;
     this.lrbCornerMullions.count = n * 4;
 
     let mIdx = 0;
+    let prevDxFixed = 0;
     for (let s = 0; s < n; s++) {
       const normH = (s + 1) / n;
       const phi = Math.sin(0.5 * Math.PI * normH);
       const ySlab = baseOffsetY + s * hStep;
       const yGlass = ySlab + hStep * 0.5;
       const dxFixed = fixedRoofDisp * phi;
+      const storyShear = Math.abs(dxFixed - prevDxFixed) / Math.max(0.35, hStep);
+      prevDxFixed = dxFixed;
+
+      // Floor-by-Floor Drift Shear Gauge bar (emerald < 0.35 -> amber -> crimson ASCE 7 drift)
+      const driftRatio = Math.min(1.0, (this.fixedPeakDriftPct * Math.cos(0.45 * Math.PI * (s / n))) / 1.85 + storyShear * 0.85);
+      const barLen = 0.32 + driftRatio * 1.15;
+      this.tmpQuat.identity();
+      this.tmpPos.set(2.88, yGlass, 2.35);
+      this.tmpScale.set(barLen, 1, 1);
+      this.tmpMat4.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      this.driftGaugeBars.setMatrixAt(s, this.tmpMat4);
+      if (driftRatio < 0.42) {
+        this.tmpColor.setRGB(0.06, 0.72, 0.50);
+      } else if (driftRatio < 0.72) {
+        this.tmpColor.setRGB(0.96, 0.62, 0.06);
+      } else {
+        this.tmpColor.setRGB(0.92, 0.14, 0.28);
+      }
+      this.driftGaugeBars.setColorAt(s, this.tmpColor);
       const dzFixed = fixedRoofDisp * 0.22 * Math.sin(normH * Math.PI);
       const tiltFixed = -dxFixed * 0.045;
 
@@ -910,11 +1047,14 @@ export class SeismicBasin3DEngine {
     this.fixedFloorSlabs.instanceMatrix.needsUpdate = true;
     this.fixedGlassShafts.instanceMatrix.needsUpdate = true;
     this.fixedCornerMullions.instanceMatrix.needsUpdate = true;
+    this.driftGaugeBars.instanceMatrix.needsUpdate = true;
+    if (this.driftGaugeBars.instanceColor) this.driftGaugeBars.instanceColor.needsUpdate = true;
     this.lrbFloorSlabs.instanceMatrix.needsUpdate = true;
     this.lrbGlassShafts.instanceMatrix.needsUpdate = true;
     this.lrbCornerMullions.instanceMatrix.needsUpdate = true;
 
     const totalTowerH = n * hStep;
+    this.driftGaugeMast.scale.set(1, totalTowerH + 0.35, 1);
     this.fixedCrownGroup.position.set(fixedRoofDisp, baseOffsetY + totalTowerH, fixedRoofDisp * 0.14);
     this.fixedCrownGroup.rotation.set(0, 0, -fixedRoofDisp * 0.045);
 

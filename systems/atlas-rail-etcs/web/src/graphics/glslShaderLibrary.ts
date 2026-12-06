@@ -325,7 +325,7 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
     float distAtten = 1.0 / (1.0 + vDistToCam * 0.009);
 
     vec2 grad = evaluateWaveGrad(vWorldPos.xz, t);
-    vec3 N = normalize(vec3(-grad.x * 0.65 * distAtten, 1.0, -grad.y * 0.65 * distAtten));
+    vec3 N = normalize(vec3(-grad.x * 0.36 * distAtten, 1.0, -grad.y * 0.36 * distAtten));
     float NdotV = max(dot(N, V), 0.001);
     float fresnel = 0.03 + 0.97 * pow(1.0 - NdotV, 5.0);
 
@@ -337,16 +337,16 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
     float shallowMask = smoothstep(0.45, 0.96, bankDist);
     vec3 waterBody = mix(uWaterDeepColor, uWaterShallowColor, 0.28 + shallowMask * 0.52);
 
-    // Subtle delicate whitewater glacial current threads & fine rocky bank edge foam
-    float rapidNoise = fbm2(vec2(vWorldPos.x * 0.85, (vWorldPos.z - t * 4.5) * 0.34));
-    float centerRapids = smoothstep(0.74, 0.92, rapidNoise) * (1.0 - shallowMask * 0.5);
-    float bankFoam = smoothstep(0.84, 0.99, bankDist + (rapidNoise - 0.5) * 0.14);
-    float foam = clamp(max(centerRapids * 0.36, bankFoam * 0.48), 0.0, 0.65);
+    // Silky glacial Reuss meltwater current threads & subtle rocky bank edge foam (v5 softened ripples)
+    float rapidNoise = fbm2(vec2(vWorldPos.x * 0.62, (vWorldPos.z - t * 3.6) * 0.26));
+    float centerRapids = smoothstep(0.79, 0.95, rapidNoise) * (1.0 - shallowMask * 0.5);
+    float bankFoam = smoothstep(0.87, 0.99, bankDist + (rapidNoise - 0.5) * 0.12);
+    float foam = clamp(max(centerRapids * 0.20, bankFoam * 0.36), 0.0, 0.48);
     vec3 foamColor = mix(vec3(0.84, 0.93, 0.97), vec3(0.28, 0.40, 0.54), uNightFactor * 0.72);
 
     vec3 sunDir = normalize(uSunDirection);
     float sunVis = smoothstep(-0.04, 0.06, sunDir.y);
-    vec3 sunGlitter = uSunColor * (ggxSpecular(N, V, sunDir, 0.05) * 1.35 + ggxSpecular(N, V, sunDir, 0.16) * 0.42) * sunVis * uSpecularGlitter;
+    vec3 sunGlitter = uSunColor * (ggxSpecular(N, V, sunDir, 0.13) * 0.68 + ggxSpecular(N, V, sunDir, 0.28) * 0.28) * sunVis * uSpecularGlitter;
 
     vec3 moonDir = normalize(uMoonDirection);
     vec3 moonGlitter = uMoonColor * ggxSpecular(N, V, moonDir, 0.06) * uNightFactor * 0.95;
@@ -370,8 +370,8 @@ export function createWaterFresnelMaterial(): THREE.ShaderMaterial {
     fragmentShader: WATER_FRESNEL_FRAGMENT_SHADER,
     uniforms: {
       uTime: { value: 0 },
-      uWaveScale: { value: 0.34 },
-      uWaveSpeed: { value: 1.0 },
+      uWaveScale: { value: 0.24 },
+      uWaveSpeed: { value: 0.85 },
       uSunDirection: { value: new THREE.Vector3(0.45, 0.76, 0.45).normalize() },
       uSunColor: { value: new THREE.Color('#fffaf0') },
       uMoonDirection: { value: new THREE.Vector3(-0.5, 0.58, -0.6).normalize() },

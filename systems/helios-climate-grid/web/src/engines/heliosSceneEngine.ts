@@ -9,6 +9,8 @@ import {
   createVolumetricFieldMaterial,
   createPlanetaryEarthDataTexture,
   createPlanetaryEarthMaterial,
+  createPlanetaryCloudDeckMaterial,
+  createNorthSeaHubRingMaterial,
   createPlanetaryRayleighLimbMaterial,
   createCycloneVortexMaterial,
   createJensenWakePlumeMaterial,
@@ -428,12 +430,15 @@ export class HeliosSceneEngine {
 
   // Orbital materials & dynamic meshes
   private readonly earthMat: THREE.ShaderMaterial;
+  private readonly cloudDeckMat: THREE.ShaderMaterial;
+  private readonly hubRingMat: THREE.ShaderMaterial;
   private readonly innerLimbMat: THREE.ShaderMaterial;
   private readonly outerLimbMat: THREE.ShaderMaterial;
   private readonly rossbyMat: THREE.ShaderMaterial;
   private readonly hvdcRibbonMat: THREE.ShaderMaterial;
   private readonly cycloneMat: THREE.ShaderMaterial;
   private readonly rossbyGroup = new THREE.Group();
+  private readonly rossbyPillarMat: THREE.MeshBasicMaterial;
   private readonly satelliteGroup = new THREE.Group();
   private readonly cycloneHitMesh: THREE.Mesh;
   private readonly northSeaHubHitMesh: THREE.Mesh;
@@ -536,21 +541,21 @@ export class HeliosSceneEngine {
     this.hemiLight = new THREE.HemisphereLight('#8db4e2', '#172338', 0.85);
     this.scene.add(this.hemiLight);
 
-    // 3. Shared Procedural PBR Texture Stacks (normalStrength <= 0.55 to eliminate zebra/blister aliasing!)
+    // 3. Shared 256x256 Procedural PBR Texture Stacks (4x faster T=0 loadLT, normalStrength <= 0.55!)
     const titaniumPbr = createBrushedMetalPbr({
-      size: 512,
+      size: 256,
       preset: 'brushed-titanium',
       normalStrength: 0.45,
       registry: reg,
     });
     const goldFoilPbr = createBrushedMetalPbr({
-      size: 512,
+      size: 256,
       preset: 'champagne-gold',
       normalStrength: 0.5,
       registry: reg,
     });
     const solarPanelPbr = createCurtainWallMullionPbr({
-      size: 512,
+      size: 256,
       cols: 6,
       rows: 3,
       normalStrength: 0.55,
@@ -558,21 +563,22 @@ export class HeliosSceneEngine {
       registry: reg,
     });
     const marineConcretePbr = createArchitecturalConcretePbr({
-      size: 512,
+      size: 256,
       normalStrength: 0.52,
       registry: reg,
     });
 
     // =========================================================================
-    // GROUP A: ORBITAL ISS GOLDEN-TERMINATOR HORIZON LIMB (Default Hero Cam #1)
+    // GROUP A: ORBITAL SYNOPTIC DAYLIGHT HORIZON LIMB (Default Hero Cam #1)
     // =========================================================================
     this.scene.add(this.orbitalGroup);
     this.earthPivot.position.copy(PLANET_CENTER);
     this.earthPivot.rotation.y = EARTH_ROT_Y;
     this.orbitalGroup.add(this.earthPivot);
 
-    // A1. Pre-baked 512x512 Planetary Continents/Bathymetry/CityLights DataTexture + Surface GLSL
-    const earthDataTex = createPlanetaryEarthDataTexture(512, reg);
+    // A1. Fast Pre-Baked Planetary Continental Topography (512x256 SW / 1024x512 GPU) + Normal Relief
+    const earthTexHeight = runtime.renderTier === 'balanced-swiftshader' ? 256 : 512;
+    const earthDataTex = createPlanetaryEarthDataTexture(earthTexHeight, reg);
     this.earthMat = createPlanetaryEarthMaterial(earthDataTex);
     reg.track(this.earthMat);
     const earthGeo = new THREE.SphereGeometry(PLANET_RADIUS, 112, 72);
@@ -581,19 +587,26 @@ export class HeliosSceneEngine {
     earthMesh.receiveShadow = true;
     this.earthPivot.add(earthMesh);
 
-    // A2. Dual-Layer Rayleigh Atmospheric Horizon Limb Halo (Cobalt-Cyan -> Sunset Gold)
+    // A1b. Elevated 3D Drifting Synoptic Cloud Deck Shell (casts subtle shadow onto ocean/continents!)
+    this.cloudDeckMat = createPlanetaryCloudDeckMaterial(0.54);
+    const cloudDeckGeo = new THREE.SphereGeometry(PLANET_RADIUS * 1.012, 80, 52);
+    reg.trackMany([this.cloudDeckMat, cloudDeckGeo]);
+    const cloudDeckMesh = new THREE.Mesh(cloudDeckGeo, this.cloudDeckMat);
+    this.earthPivot.add(cloudDeckMesh);
+
+    // A2. Dual-Layer Rayleigh Atmospheric Horizon Limb Halo (Crisp Synoptic Sapphire -> Cyan)
     this.innerLimbMat = createPlanetaryRayleighLimbMaterial({
       dayColorHex: '#38bdf8',
       terminatorColorHex: '#fb923c',
-      intensity: 0.72,
-      power: 3.8,
+      intensity: 0.68,
+      power: 3.9,
       side: THREE.FrontSide,
     });
     this.outerLimbMat = createPlanetaryRayleighLimbMaterial({
-      dayColorHex: '#22d3ee',
+      dayColorHex: '#0ea5e9',
       terminatorColorHex: '#f59e0b',
-      intensity: 1.15,
-      power: 3.4,
+      intensity: 1.04,
+      power: 3.5,
       side: THREE.BackSide,
     });
     reg.trackMany([this.innerLimbMat, this.outerLimbMat]);
@@ -604,21 +617,27 @@ export class HeliosSceneEngine {
     this.earthPivot.add(new THREE.Mesh(innerLimbGeo, this.innerLimbMat));
     this.earthPivot.add(new THREE.Mesh(outerLimbGeo, this.outerLimbMat));
 
-    // A3. 3D Volumetric Rossby Jetstream Ribbons (non-additive so crisp clouds never blow out!)
+    // A3. Elevated 3D 250 hPa Rossby Jet-Stream Ribbons + Altitude Parallax Struts
     this.rossbyMat = createVolumetricFieldMaterial({
       mode: 'streamline-ribbon',
       primaryColorHex: '#06b6d4',
       accentColorHex: '#fbbf24',
-      opacity: 0.60,
+      opacity: 0.66,
       additive: false,
     });
-    reg.track(this.rossbyMat);
+    this.rossbyPillarMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
+    reg.trackMany([this.rossbyMat, this.rossbyPillarMat]);
     this.earthPivot.add(this.rossbyGroup);
 
     // A4. Raised 3D Cyclone Convective Eye-Wall Spiral + Raycast Hit Target
     this.cycloneMat = createCycloneVortexMaterial();
     reg.track(this.cycloneMat);
-    const cycCapGeo = buildSphericalCapGeometry(PLANET_RADIUS + 0.18, 0.175, 12, 28);
+    const cycCapGeo = buildSphericalCapGeometry(PLANET_RADIUS + 0.22, 0.175, 12, 28);
     reg.track(cycCapGeo);
     this.cycloneCapMesh = new THREE.Mesh(cycCapGeo, this.cycloneMat);
     this.earthPivot.add(this.cycloneCapMesh);
@@ -635,7 +654,7 @@ export class HeliosSceneEngine {
     this.cycloneHitMesh.userData.pickHit = { kind: 'cyclone', id: 'CYCLONE-EYE' } as PickHitResult;
     this.earthPivot.add(this.cycloneHitMesh);
 
-    // A5. North Sea Offshore Hub Radar Ring + Surface-Hugging European HVDC Filaments
+    // A5. Crisp Radial North Sea Offshore Wind-Hub Telemetry Ring (replaces harsh starburst spike decal!)
     this.hvdcRibbonMat = createVolumetricFieldMaterial({
       mode: 'streamline-ribbon',
       primaryColorHex: '#2dd4bf',
@@ -643,19 +662,13 @@ export class HeliosSceneEngine {
       opacity: 0.76,
       additive: false,
     });
-    reg.track(this.hvdcRibbonMat);
-    const hubBeaconGeo = new THREE.RingGeometry(0.28, 0.44, 32);
-    hubBeaconGeo.rotateX(-Math.PI / 2);
-    const hubBeaconMat = new THREE.MeshBasicMaterial({
-      color: '#2dd4bf',
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-    });
-    reg.trackMany([hubBeaconGeo, hubBeaconMat]);
-    this.northSeaHubBeaconMesh = new THREE.Mesh(hubBeaconGeo, hubBeaconMat);
-    this.positionOnEarthSurface(this.northSeaHubBeaconMesh, NORTH_SEA_LAT, NORTH_SEA_LON, PLANET_RADIUS + 0.14);
+    this.hubRingMat = createNorthSeaHubRingMaterial();
+    const hubCapGeo = buildSphericalCapGeometry(PLANET_RADIUS + 0.16, 0.072, 10, 36);
+    reg.trackMany([this.hvdcRibbonMat, this.hubRingMat, hubCapGeo]);
+    this.northSeaHubBeaconMesh = new THREE.Mesh(hubCapGeo, this.hubRingMat);
+    const hubDir = latLonToLocalUnit(NORTH_SEA_LAT, NORTH_SEA_LON, new THREE.Vector3());
+    this.tmpVecB.set(0, 0, 1);
+    this.northSeaHubBeaconMesh.quaternion.setFromUnitVectors(this.tmpVecB, hubDir);
     this.earthPivot.add(this.northSeaHubBeaconMesh);
 
     const hubHitGeo = new THREE.SphereGeometry(3.2, 12, 10);
@@ -668,32 +681,11 @@ export class HeliosSceneEngine {
     } as PickHitResult;
     this.earthPivot.add(this.northSeaHubHitMesh);
 
-    // 5 HVDC interconnectors from Dogger Bank (54.15N, 2.85E) to UK, Norway, Netherlands, Germany, Denmark
-    const hvdcTargets: ReadonlyArray<readonly [number, number]> = [
-      [51.5, -0.1], // London UK
-      [59.9, 10.7], // Oslo Norway
-      [51.9, 4.4], // Rotterdam NL
-      [53.5, 10.0], // Hamburg DE
-      [55.5, 8.4], // Esbjerg DK
-    ];
-    const startPt = latLonToLocalUnit(NORTH_SEA_LAT, NORTH_SEA_LON, new THREE.Vector3()).multiplyScalar(
-      PLANET_RADIUS + 0.10,
-    );
-    for (const [tLat, tLon] of hvdcTargets) {
-      const endPt = latLonToLocalUnit(tLat, tLon, new THREE.Vector3()).multiplyScalar(PLANET_RADIUS + 0.10);
-      const midPt = startPt.clone().add(endPt).normalize().multiplyScalar(PLANET_RADIUS + 0.22);
-      const arcCurve = new THREE.QuadraticBezierCurve3(startPt, midPt, endPt);
-      const arcGeo = new THREE.TubeGeometry(arcCurve, 22, 0.032, 6, false);
-      reg.track(arcGeo);
-      this.earthPivot.add(new THREE.Mesh(arcGeo, this.hvdcRibbonMat));
-    }
-
-    // A6. Sculpted Low-Earth-Orbit Meteosat / Climate Observatory Satellite (clear in upper-right deep space!)
-    //     Carries 13 procedural PBR textures (titanium, champagne-gold MLI, solar array) + real shadow casting!
+    // A6. Sculpted Gold-MLI EUMETSAT Meteosat-12 (MTG-I1) Spacecraft
     this.buildOrbitalSatellite(titaniumPbr, goldFoilPbr, solarPanelPbr);
-    this.satelliteGroup.scale.setScalar(0.62);
-    this.satelliteGroup.position.set(8.2, 7.6, 3.6);
-    this.satelliteGroup.rotation.set(0.24, -0.52, -0.16);
+    this.satelliteGroup.scale.setScalar(0.68);
+    this.satelliteGroup.position.set(8.3, 7.5, 3.8);
+    this.satelliteGroup.rotation.set(0.28, -0.58, -0.18);
     this.orbitalGroup.add(this.satelliteGroup);
 
     // A7. Crisp Jittered Pinpoint Deep-Space Starfield (1,800 spectral stars, 1 draw call)
@@ -898,86 +890,172 @@ export class HeliosSceneEngine {
     solarPanelPbr: ReturnType<typeof createCurtainWallMullionPbr>,
   ): void {
     const reg = this.runtime.registry;
-    const busMat = new THREE.MeshStandardMaterial({
-      color: '#f0cc7e',
+    // Quilted Gold-MLI Kapton thermal blanket (authentic metallic gold sheen, ZERO flat orange cylinder!)
+    const goldMliMat = new THREE.MeshStandardMaterial({
+      color: '#f5d27a',
       map: goldFoilPbr.map,
       normalMap: goldFoilPbr.normalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: goldFoilPbr.roughnessMap,
       metalnessMap: goldFoilPbr.metalnessMap,
-      emissive: '#8f5e1e',
-      emissiveIntensity: 0.28,
-      roughness: 0.32,
-      metalness: 0.85,
+      emissive: '#6b4c12',
+      emissiveIntensity: 0.20,
+      roughness: 0.26,
+      metalness: 0.92,
     });
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#dce6f2',
+    const darkTitaniumMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
       map: titaniumPbr.map,
       normalMap: titaniumPbr.normalMap,
-      normalScale: new THREE.Vector2(0.18, 0.18),
+      normalScale: new THREE.Vector2(0.22, 0.22),
       roughnessMap: titaniumPbr.roughnessMap,
       metalnessMap: titaniumPbr.metalnessMap,
-      emissive: '#334155',
-      emissiveIntensity: 0.26,
-      roughness: 0.26,
-      metalness: 0.82,
+      emissive: '#0f172a',
+      emissiveIntensity: 0.22,
+      roughness: 0.30,
+      metalness: 0.86,
+    });
+    const silverRadiatorMat = new THREE.MeshStandardMaterial({
+      color: '#e2e8f0',
+      map: titaniumPbr.map,
+      normalMap: titaniumPbr.normalMap,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      roughness: 0.18,
+      metalness: 0.90,
+      emissive: '#475569',
+      emissiveIntensity: 0.18,
     });
     const wingMat = new THREE.MeshStandardMaterial({
-      color: '#1e427d',
+      color: '#17386e',
       map: solarPanelPbr.map,
       normalMap: solarPanelPbr.normalMap,
-      normalScale: new THREE.Vector2(0.22, 0.22),
+      normalScale: new THREE.Vector2(0.24, 0.24),
       roughnessMap: solarPanelPbr.roughnessMap,
       metalnessMap: solarPanelPbr.metalnessMap,
       emissiveMap: solarPanelPbr.emissiveMap,
-      emissive: '#38bdf8',
-      emissiveIntensity: 0.28,
-      roughness: 0.22,
-      metalness: 0.62,
+      emissive: '#0ea5e9',
+      emissiveIntensity: 0.34,
+      roughness: 0.20,
+      metalness: 0.68,
     });
-    reg.trackMany([busMat, frameMat, wingMat]);
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: '#0284c7',
+      emissive: '#38bdf8',
+      emissiveIntensity: 1.35,
+      roughness: 0.08,
+      metalness: 0.85,
+    });
+    reg.trackMany([goldMliMat, darkTitaniumMat, silverRadiatorMat, wingMat, lensMat]);
 
-    // Hexagonal spacecraft bus
-    const busGeo = new THREE.CylinderGeometry(0.55, 0.62, 1.32, 6);
-    const busMesh = new THREE.Mesh(busGeo, busMat);
+    // 1. Sculpted chamfered octagonal Meteosat-12 spacecraft bus + titanium structural ribs
+    const busGeo = new THREE.CylinderGeometry(0.58, 0.64, 1.38, 8);
+    const busMesh = new THREE.Mesh(busGeo, goldMliMat);
     busMesh.castShadow = true;
     busMesh.receiveShadow = true;
+    this.satelliteGroup.add(busMesh);
 
-    // Parabolic Ka-band radiometer dish
+    const collarGeo = new THREE.CylinderGeometry(0.66, 0.66, 0.085, 8);
+    for (const cy of [-0.66, 0.0, 0.66]) {
+      const collar = new THREE.Mesh(collarGeo, darkTitaniumMat);
+      collar.position.y = cy;
+      this.satelliteGroup.add(collar);
+    }
+
+    // 2. Optical thermal radiator louvers on side facets
+    const louverGeo = new THREE.BoxGeometry(0.46, 0.78, 0.06);
+    const louverA = new THREE.Mesh(louverGeo, silverRadiatorMat);
+    louverA.position.set(0, 0.04, 0.61);
+    const louverB = new THREE.Mesh(louverGeo, silverRadiatorMat);
+    louverB.position.set(0, 0.04, -0.61);
+    this.satelliteGroup.add(louverA, louverB);
+
+    // 3. Nadir Flexible Combined Imager (FCI) optical baffle + sapphire aperture + sunshield hood
+    const baffleGeo = new THREE.CylinderGeometry(0.25, 0.31, 0.62, 16);
+    const baffleMesh = new THREE.Mesh(baffleGeo, darkTitaniumMat);
+    baffleMesh.position.set(0, -0.92, -0.10);
+    const apertureGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.05, 16);
+    const apertureMesh = new THREE.Mesh(apertureGeo, lensMat);
+    apertureMesh.position.set(0, -1.23, -0.10);
+    this.satelliteGroup.add(baffleMesh, apertureMesh);
+
+    // 4-barrel Lightning Imager (LI) optical sensor cluster
+    const liBarrelGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.28, 10);
+    const liOffsets: ReadonlyArray<readonly [number, number]> = [
+      [-0.22, 0.24],
+      [0.22, 0.24],
+      [-0.22, 0.42],
+      [0.22, 0.42],
+    ];
+    for (const [lx, lz] of liOffsets) {
+      const li = new THREE.Mesh(liBarrelGeo, silverRadiatorMat);
+      li.position.set(lx, -0.80, lz);
+      this.satelliteGroup.add(li);
+    }
+
+    // 4. Gimbaled Ka-band parabolic dish + sub-reflector feedhorn tripod + S-band helix mast
     const dishPts = [
       new THREE.Vector2(0.02, 0),
-      new THREE.Vector2(0.24, 0.04),
-      new THREE.Vector2(0.45, 0.16),
-      new THREE.Vector2(0.56, 0.30),
+      new THREE.Vector2(0.26, 0.05),
+      new THREE.Vector2(0.48, 0.17),
+      new THREE.Vector2(0.60, 0.32),
     ];
-    const dishGeo = new THREE.LatheGeometry(dishPts, 18);
-    const dishMesh = new THREE.Mesh(dishGeo, frameMat);
-    dishMesh.position.set(0, -0.82, 0.24);
-    dishMesh.rotation.x = Math.PI * 0.72;
-    dishMesh.castShadow = true;
+    const dishGeo = new THREE.LatheGeometry(dishPts, 20);
+    const dishGroup = new THREE.Group();
+    dishGroup.position.set(0.36, 0.84, 0.22);
+    dishGroup.rotation.set(-0.42, 0.25, -0.18);
+    const dishMesh = new THREE.Mesh(dishGeo, silverRadiatorMat);
+    const feedHornGeo = new THREE.CylinderGeometry(0.035, 0.06, 0.38, 8);
+    const feedHorn = new THREE.Mesh(feedHornGeo, goldMliMat);
+    feedHorn.position.set(0, 0.22, 0);
+    dishGroup.add(dishMesh, feedHorn);
+    this.satelliteGroup.add(dishGroup);
 
-    // Twin articulated photovoltaic wings + structural truss booms
-    const boomGeo = new THREE.CylinderGeometry(0.045, 0.045, 4.9, 8);
+    const mastGeo = new THREE.CylinderGeometry(0.028, 0.038, 0.65, 8);
+    const mastMesh = new THREE.Mesh(mastGeo, darkTitaniumMat);
+    mastMesh.position.set(-0.28, 1.02, -0.16);
+    this.satelliteGroup.add(mastMesh);
+
+    // 5. Twin 3-panel articulated GaAs solar array wings + deployment yoke trusses + gold busbars
+    const boomGeo = new THREE.CylinderGeometry(0.042, 0.042, 5.8, 8);
     boomGeo.rotateZ(Math.PI / 2);
-    const boomMesh = new THREE.Mesh(boomGeo, frameMat);
+    const boomMesh = new THREE.Mesh(boomGeo, darkTitaniumMat);
+    this.satelliteGroup.add(boomMesh);
 
-    const wingGeo = new THREE.BoxGeometry(1.88, 0.04, 0.76);
-    const wingL = new THREE.Mesh(wingGeo, wingMat);
-    wingL.position.set(-1.58, 0, 0);
-    wingL.castShadow = true;
-    wingL.receiveShadow = true;
-    const wingR = new THREE.Mesh(wingGeo, wingMat);
-    wingR.position.set(1.58, 0, 0);
-    wingR.castShadow = true;
-    wingR.receiveShadow = true;
+    const panelGeo = new THREE.BoxGeometry(0.70, 0.045, 0.88);
+    const frameStripGeo = new THREE.BoxGeometry(0.72, 0.055, 0.045);
+    for (const side of [-1, 1] as const) {
+      const wingGroup = new THREE.Group();
+      wingGroup.position.set(side * 0.92, 0, 0);
+      wingGroup.rotation.x = 0.34;
+      for (let p = 0; p < 3; p++) {
+        const px = side * (0.42 + p * 0.76);
+        const panel = new THREE.Mesh(panelGeo, wingMat);
+        panel.position.set(px, 0, 0);
+        panel.castShadow = true;
+        panel.receiveShadow = true;
+        const barF = new THREE.Mesh(frameStripGeo, goldMliMat);
+        barF.position.set(px, 0, 0.44);
+        const barB = new THREE.Mesh(frameStripGeo, goldMliMat);
+        barB.position.set(px, 0, -0.44);
+        wingGroup.add(panel, barF, barB);
+      }
+      this.satelliteGroup.add(wingGroup);
+    }
 
-    // Nadir Doppler LiDAR optical barrel
-    const lidarGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.56, 14);
-    const lidarMesh = new THREE.Mesh(lidarGeo, frameMat);
-    lidarMesh.position.set(0, -0.78, -0.22);
-
-    reg.trackMany([busGeo, dishGeo, boomGeo, wingGeo, lidarGeo]);
-    this.satelliteGroup.add(busMesh, dishMesh, boomMesh, wingL, wingR, lidarMesh);
+    reg.trackMany([
+      busGeo,
+      collarGeo,
+      louverGeo,
+      baffleGeo,
+      apertureGeo,
+      liBarrelGeo,
+      dishGeo,
+      feedHornGeo,
+      mastGeo,
+      boomGeo,
+      panelGeo,
+      frameStripGeo,
+    ]);
   }
 
   private buildOrbitalStarfield(): void {
@@ -1177,7 +1255,6 @@ export class HeliosSceneEngine {
   }
 
   private rebuildRossbyRibbons(params: AtmosphereParams, result: AtmosphereResult): void {
-    // Dispose old tube geometries cleanly
     while (this.rossbyGroup.children.length > 0) {
       const child = this.rossbyGroup.children[0] as THREE.Mesh;
       child.geometry.dispose();
@@ -1188,10 +1265,11 @@ export class HeliosSceneEngine {
     const baseLat = Math.max(-62, Math.min(62, params.latitudeDeg));
     const ampDeg = 9.5 * Math.pow(5.0 / m, 0.58) * (1.0 + 0.002 * result.cyclonePressureDeficitHpa);
 
+    // Elevated 3D 250 hPa Rossby jet-stream tubes floating cleanly above the 1.012R cloud deck!
     const streams = [
-      { latOff: -4.2, altOff: 0.40, radius: 0.12 },
-      { latOff: 0.0, altOff: 0.62, radius: 0.17 },
-      { latOff: 4.5, altOff: 0.84, radius: 0.11 },
+      { latOff: -4.2, altOff: 0.64, radius: 0.11 },
+      { latOff: 0.0, altOff: 0.92, radius: 0.16 },
+      { latOff: 4.5, altOff: 1.18, radius: 0.10 },
     ];
 
     for (let s = 0; s < streams.length; s++) {
@@ -1200,12 +1278,22 @@ export class HeliosSceneEngine {
       const steps = 96;
       for (let i = 0; i <= steps; i++) {
         const lon = -180.0 + (i / steps) * 360.0;
-        const wave = Math.sin(((lon * m + s * 18.0) * Math.PI) / 180.0);
+        const phaseRad = ((lon * m + s * 18.0) * Math.PI) / 180.0;
+        const wave = Math.sin(phaseRad);
+        const ridgeLift = 0.22 * Math.cos(phaseRad);
         const lat = Math.max(-75, Math.min(75, baseLat + st.latOff + ampDeg * wave));
         const p = latLonToLocalUnit(lat, lon, new THREE.Vector3()).multiplyScalar(
-          PLANET_RADIUS + st.altOff,
+          PLANET_RADIUS + st.altOff + ridgeLift,
         );
         pts.push(p);
+
+        // Geodesic altitude reference pins along core jet stream for crisp 3D height parallax
+        if (s === 1 && i < steps && i % 8 === 0) {
+          const surfacePt = p.clone().normalize().multiplyScalar(PLANET_RADIUS + 0.36);
+          const strutCurve = new THREE.LineCurve3(surfacePt, p);
+          const strutGeo = new THREE.TubeGeometry(strutCurve, 1, 0.022, 5, false);
+          this.rossbyGroup.add(new THREE.Mesh(strutGeo, this.rossbyPillarMat));
+        }
       }
       const curve = new THREE.CatmullRomCurve3(pts, true);
       const geo = new THREE.TubeGeometry(curve, 112, st.radius, 7, true);
@@ -1397,22 +1485,24 @@ export class HeliosSceneEngine {
       this.runtime.invalidateShadows();
     }
 
-    // Orbital terminator sun direction rotates dramatically between Golden / Noon / Night!
+    // Orbital synoptic daylight vs golden terminator vs night sun direction
     const sunDir = this.earthMat.uniforms.uSunDirection.value as THREE.Vector3;
     if (state.lightingPreset === 'noon') {
-      sunDir.set(0.52, 0.56, 0.64).normalize();
-      this.earthMat.uniforms.uCityLightsStrength.value = 0.55;
+      // Crisp Synoptic Daylight / North Sea Clarity (Rule 6 arrival default!)
+      sunDir.set(0.32, 0.56, 0.76).normalize();
+      this.earthMat.uniforms.uCityLightsStrength.value = 0.50;
     } else if (state.lightingPreset === 'night') {
       sunDir.set(-0.78, 0.14, -0.61).normalize();
       this.earthMat.uniforms.uCityLightsStrength.value = 1.75;
     } else {
-      // Dramatic Golden-Terminator slicing right across Europe & the North Sea!
       const hrShift = ((state.dispatchHour - 17) / 24.0) * 0.55;
       sunDir.set(-0.46 + hrShift, 0.34, 0.82).normalize();
       this.earthMat.uniforms.uCityLightsStrength.value = 1.25;
     }
+    (this.cloudDeckMat.uniforms.uSunDirection.value as THREE.Vector3).copy(sunDir);
     (this.innerLimbMat.uniforms.uSunDirection.value as THREE.Vector3).copy(sunDir);
     (this.outerLimbMat.uniforms.uSunDirection.value as THREE.Vector3).copy(sunDir);
+    this.hubRingMat.uniforms.uSelected.value = state.selectedOrbitalTarget === 'north-sea-hub' ? 1.0 : 0.0;
 
     // Sync Cyclone position, intensity, hemisphere spin & RMW on Earth surface
     const cycLat = Math.max(-42, Math.min(48, state.atmosphereParams.latitudeDeg * 0.94));
@@ -1510,8 +1600,17 @@ export class HeliosSceneEngine {
     }
     this.offshoreFog.density = 0.00075;
 
-    // 7. Camera target update (snap immediately on scale transition, damp smoothly within same scale!)
+    // 7. Camera target update + Rule 13 hero focal anchor
     this.applyCameraTargetImmediate(state.cameraPreset, state.drawerOpen);
+    if (targetScale === 'orbital') {
+      const hubWorld = latLonToLocalUnit(NORTH_SEA_LAT, NORTH_SEA_LON, this.tmpVecB)
+        .multiplyScalar(PLANET_RADIUS)
+        .applyAxisAngle(this.tmpVecA.set(0, 1, 0), EARTH_ROT_Y)
+        .add(PLANET_CENTER);
+      this.runtime.setHeroTarget(hubWorld, 5.5);
+    } else {
+      this.runtime.setHeroTarget(this.tmpVecB.set(0, 5.5, 0), 8.0);
+    }
     if (scaleChanged) {
       this.camera.position.copy(this.camTargetPos);
       this.camCurrentLook.copy(this.camTargetLook);
@@ -1536,8 +1635,8 @@ export class HeliosSceneEngine {
         heightPx: 50,
       });
 
-      const hubPos = this.tmpVecB
-        .copy(this.northSeaHubBeaconMesh.position)
+      const hubPos = latLonToLocalUnit(NORTH_SEA_LAT, NORTH_SEA_LON, this.tmpVecB)
+        .multiplyScalar(PLANET_RADIUS + 0.16)
         .applyAxisAngle(this.tmpVecA.set(0, 1, 0), EARTH_ROT_Y)
         .add(PLANET_CENTER);
       this.calloutAnchors.push({
@@ -1674,13 +1773,15 @@ export class HeliosSceneEngine {
     // 2. Mode-specific animated shader uniforms & kinematics
     if (this.lastScaleMode === 'orbital') {
       this.earthMat.uniforms.uTime.value = simTime;
+      this.cloudDeckMat.uniforms.uTime.value = simTime;
+      this.hubRingMat.uniforms.uTime.value = simTime;
       this.cycloneMat.uniforms.uTime.value = simTime;
       updateVolumetricFieldUniforms(this.rossbyMat, simTime);
       updateVolumetricFieldUniforms(this.hvdcRibbonMat, simTime * 1.15);
 
-      // Gentle orbital attitude bobbing of the LEO Meteosat climate satellite
-      this.satelliteGroup.position.y = 7.6 + Math.sin(simTime * 0.75) * 0.14;
-      this.satelliteGroup.rotation.z = -0.16 + Math.sin(simTime * 0.45) * 0.04;
+      // Gentle orbital attitude bobbing of the LEO Meteosat-12 spacecraft
+      this.satelliteGroup.position.y = 7.5 + Math.sin(simTime * 0.75) * 0.12;
+      this.satelliteGroup.rotation.z = -0.18 + Math.sin(simTime * 0.45) * 0.035;
     } else {
       // Spin all 20 offshore wind turbine rotors at their exact Jensen inflow speed!
       if (simDt > 0) {

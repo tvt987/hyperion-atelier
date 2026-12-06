@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 import type { SwarmSimulationRequest, SwarmSimulationResponse } from '../engine/types';
 import type { Translations } from '../i18n/translations';
 import AntiJammingConsensusTab from './AntiJammingConsensusTab';
@@ -20,7 +20,7 @@ export default function WorkbenchDeepLabs({
   onInjectPeakAttack,
   t,
 }: WorkbenchDeepLabsProps) {
-  const [section, setSection] = useState<DeepLabSection>('all');
+  const [section, setSection] = useState<DeepLabSection>('orca');
   const a = simulation.analytics;
   const fallbackCount = simulation.drones.filter(
     (d) => d.nav_mode === 'UWB_SLAM_FALLBACK',
@@ -105,7 +105,7 @@ export default function WorkbenchDeepLabs({
                 key={id}
                 type="button"
                 className={`cam-btn ${section === id ? 'active' : ''}`}
-                onClick={() => setSection(id)}
+                onClick={() => startTransition(() => setSection(id))}
               >
                 {label}
               </button>

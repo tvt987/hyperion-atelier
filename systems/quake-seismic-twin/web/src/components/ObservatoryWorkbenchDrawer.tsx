@@ -103,6 +103,7 @@ export const ObservatoryWorkbenchDrawer: React.FC<ObservatoryWorkbenchDrawerProp
         )}
         {activePanel === 'export' && (
           <QuakeMLExportTab
+            input={input}
             exportBundle={exportBundle}
             rupture={rupture}
             eew={eew}
