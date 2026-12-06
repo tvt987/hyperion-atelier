@@ -20,17 +20,18 @@ interface HeroFlagshipShowcaseProps {
 }
 
 const WAVE11_CHAMPION_IDS = [
-  'kinetix-proptech',
-  'aurelia-resort',
+  'aurora-fusion-tokamak',
   'vortex-cfd-aero',
-  'titan-bridge-fea',
-  'nexus-gpu-raycluster',
-  'synapse-robotics-ik',
-  'pyro-wildfire-twin',
-  'maison-vera',
-  'kuro-omakase',
-  'meridian-subsea-cable',
-  'meridian-logistics',
+  'chronos-horology',
+  'velox-ev-motors',
+  'aeroforge-digital-twin',
+  'helix-protein-forge',
+  'atlas-rail-etcs',
+  'kinetix-proptech',
+  'aether-acoustics',
+  'stratos-drone-swarm',
+  'helios-climate-grid',
+  'gridpulse-vpp-energy',
 ];
 
 export function HeroFlagshipShowcase({
