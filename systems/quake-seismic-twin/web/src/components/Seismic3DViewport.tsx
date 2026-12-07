@@ -93,7 +93,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   const [autoCycle, setAutoCycle] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [tourStopIndex, setTourStopIndex] = useState(0);
-  const [tourStopId, setTourStopId] = useState<SeismicTourStopId>('operator');
+  const [tourStopId, setTourStopId] = useState<SeismicTourStopId>('eew_station');
   const [soundEnabled, setSoundEnabled] = useState(false);
 
   const engineRef = useRef<SeismicBasin3DEngine | null>(null);

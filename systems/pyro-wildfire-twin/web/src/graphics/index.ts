@@ -149,6 +149,8 @@ export {
 
 export {
   COMMAND_POST_XZ,
+  DOZER_CORRIDOR_START_XZ,
+  DOZER_CORRIDOR_END_XZ,
   LivingWildfireActors,
   buildVlatStrobeKit,
   type VlatStrobeKit,

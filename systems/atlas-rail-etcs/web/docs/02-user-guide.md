@@ -30,14 +30,14 @@ Giao diện **Archetype A3 Persistent Mission Command Shell** giữ sân khấu 
 
 ## 2. Điều Khiển Kịch Bản Living World 4 Pha / 4-Phase Living World Choreography
 
-Thanh **ETCS Living World Choreography** ở cạnh dưới sân khấu 3D điều khiển trực tiếp `railActivityDirector.ts`, đồng bộ nhịp nhàng giữa tốc độ tàu, dải băng bảo vệ Moving-Block, 6 bộ Eurobalise, trực thăng tuần tra LiDAR, màn hình Console và cử chỉ Kỹ sư trưởng SBB:
+Thanh **ETCS Living World Choreography** ở cạnh dưới sân khấu 3D điều khiển trực tiếp `railActivityDirector.ts`, đồng bộ nhịp nhàng giữa tốc độ hai đoàn tàu Frecciarossa, dải băng bảo vệ Moving-Block, giàn tín hiệu tay đòn SBB + cột phát sóng GSM-R, các bộ phát đáp Eurobalise vàng và trực thăng kiểm tra lưới `25 kV`:
 
-| Pha / Phase | Nhãn EN / VI | Thời Lượng Tự Động | Trạng Thái Console | Diễn Biến 3D Trực Quan / Visual Choreography |
+| Pha / Phase | Nhãn EN / VI | Thời Lượng Tự Động | Trạng Thái RBC | Diễn Biến 3D Trực Quan / Visual Choreography |
 | :--- | :--- | ---: | :--- | :--- |
-| **01** | `01 Cruise 300` / `01 Hành Trình 300 km/h` | `7.5 s` | `FS 300 KM/H · L3 NOMINAL` | Tàu chạy hành trình chuẩn `1.0x`, đèn tín hiệu xanh lục, kỹ sư ở tư thế giám sát chuẩn, drone tuần tra quỹ đạo cao với chùm quét emerald. |
-| **02** | `02 Balise Handover` / `02 Chuyển Giao Eurobalise` | `7.0 s` | `BG-764 HANDOVER · PKT-15 SYNC` | Tàu giảm nhẹ `0.88x`, 6 Eurobalise dọc ray phát sóng vòng uplink hổ phách-cyan liên hoàn, kỹ sư gõ phím console tay trái chuyển giao Packet 15, drone hạ thấp quét amber. |
-| **03** | `03 Auto Brake` / `03 Phanh Khẩn Cấp ETCS-3` | `6.5 s` | `ETCS-3 EBI · 25KV REGEN MAX` | Kích hoạt can thiệp phanh khẩn cấp (`0.24x` tốc độ), dải băng Moving-Block chuyển đỏ rực, sóng phanh tái sinh `25 kV` bùng sáng quanh pantograph (`26.8 kV +`), kỹ sư giơ cao bảng lệnh dừng đỏ, drone khóa tia LiDAR trực diện mũi tàu `IC-501`. |
-| **04** | `04 Clear Block` / `04 Mở Luồng An Toàn` | `7.0 s` | `BLOCK CLEAR · MA EXTENDED` | Đường thông thoáng, đoàn tàu tăng tốc `1.12x`, dải băng xanh kéo dài mở rộng EOA, kỹ sư vẫy bảng lệnh xanh chào mở luồng an toàn. |
+| **01** | `01 Cruise 300` / `01 Hành Trình 300 km/h` | `7.5 s` | `FS 300 KM/H · L3 NOMINAL` | Tàu chạy hành trình chuẩn `1.0x`, đèn LED giàn tín hiệu SBB bật xanh lục `300 KM/H`, sóng GSM-R phát đều vào nóc tàu, trực thăng quét nón nhiệt/LiDAR hổ phách dọc dây tiếp xúc `25 kV`. |
+| **02** | `02 Balise Handover` / `02 Chuyển Giao Eurobalise` | `7.0 s` | `BG-764 HANDOVER · PKT-15 SYNC` | Tàu giảm nhẹ `0.88x`, đèn tín hiệu chuyển hổ phách `BG-764`, cột GSM-R tăng tốc xung sóng Packet 15 vào nóc tàu, cặp Eurobalise vàng dưới giàn phát chớp quang học-RF liên hoàn, drone hạ thấp quét lưới `25 kV`. |
+| **03** | `03 Auto Brake` / `03 Phanh Khẩn Cấp ETCS-3` | `6.5 s` | `ETCS-3 EBI · 25KV REGEN MAX` | Kích hoạt can thiệp phanh khẩn cấp (`0.24x` tốc độ), đèn tín hiệu SBB nháy đỏ `000 EBI`, dải băng Moving-Block chuyển đỏ rực, sóng phanh tái sinh `25 kV` bùng sáng quanh pantograph (`26.8 kV +`), drone khóa nón nhiệt/LiDAR trực diện cần tiếp điện `IC-501`. |
+| **04** | `04 Clear Block` / `04 Mở Luồng An Toàn` | `7.0 s` | `BLOCK CLEAR · MA EXTENDED` | Đường thông thoáng, đoàn tàu tăng tốc `1.12x`, bảng LED hiện `320 MAX`, dải băng xanh kéo dài mở rộng EOA cùng sóng xác nhận GSM-R và chùm LiDAR xanh lục kiểm chứng hành lang. |
 
 - **Nút `Auto` / `Tự Động`:** Khi bật, hệ thống tự động tuần hoàn liên tục qua cả 4 pha (`01 -> 02 -> 03 -> 04 -> 01`). Khi bạn click thủ công bất kỳ pha nào, chế độ `Auto` sẽ tạm tắt để bạn quan sát chi tiết pha đó.
 
@@ -46,7 +46,7 @@ Thanh **ETCS Living World Choreography** ở cạnh dưới sân khấu 3D đi�
 ## 3. Góc Máy Camera, Ánh Sáng Alpine & Lớp Phủ 3D / Camera, Lighting & Overlays
 
 ### Góc Máy Camera (Camera Presets)
-- **`Viaduct` / `Cầu Cạn` (Mặc định):** Góc rộng điện ảnh nhìn bao quát đài điều độ kỹ sư trưởng SBB bên trái, cầu cạn 6 nhịp ở trung tâm, đoàn tàu `IC-501/IC-502` đối hướng và cửa hầm Gotthard phía xa. Hỗ trợ kéo chuột xoay (`OrbitControls`) và phóng to/thu nhỏ (`Ctrl + Cuộn chuột` hoặc nút `+` / `-`).
+- **`Viaduct` / `Cầu Cạn` (Mặc định):** Góc rộng điện ảnh nhìn bao quát toàn bộ cầu cạn 6 nhịp Gotthard, giàn tín hiệu tay đòn SBB RBC ở trung tâm, đoàn tàu `IC-501/IC-502` đối hướng, trực thăng kiểm tra dây tiếp xúc `25 kV` và cửa hầm Gotthard phía xa. Hỗ trợ kéo chuột xoay (`OrbitControls`) và phóng to/thu nhỏ (`Ctrl + Cuộn chuột` hoặc nút `+` / `-`).
 - **`Cab DMI` / `Buồng Lái`:** Khóa 1:1 vào tầm mắt lái tàu trên kính chắn gió `IC-501` (`y = 2.48 m`) lao thẳng về phía cửa hầm Gotthard, tự động kích hoạt **Đồng Hồ Tốc Độ ETCS DMI Tròn (`EtcsCabDmiOverlay`)** hiển thị tốc độ thực, cung Permitted/Warning/EBI, cột khoảng cách tới EOA (`m`) và công suất phanh tái sinh (`MW`).
 - **`Portal` / `Cửa Hầm`:** Cận cảnh cửa hầm Bắc Erstfeld (NEAT `57 km`), tín hiệu cửa hầm và sự chuyển tiếp vào đường hầm.
 - **`Gorge` / `Toàn Cảnh`:** Góc cao toàn cảnh hẻm núi băng Gotthard, sông băng phản chiếu Fresnel và trạm biến áp kéo `25 kV`.
@@ -61,7 +61,7 @@ Thanh **ETCS Living World Choreography** ở cạnh dưới sân khấu 3D đi�
 
 ## 4. Tác Vụ Click 3D & Tiêm Sự Cố Trên Tuyến / 3D Picking & Incident Injection
 
-Chọn một trong 4 chế độ ở mục **3D Track Click Action** (thanh trái), sau đó di chuột hoặc click lên bất kỳ thực thể nào trong 8 thực thể tương tác của sân khấu 3D (`IC-501`, `IC-503`, `IC-502`, `Gotthard Viaduct`, `Gotthard North Portal`, `25 kV Substation`, `SBB Dispatch Platform`, `Alpine Patrol Drone`):
+Chọn một trong 4 chế độ ở mục **3D Track Click Action** (thanh trái), sau đó di chuột hoặc click lên bất kỳ thực thể nào trong 8 thực thể tương tác của sân khấu 3D (`IC-501`, `IC-503`, `IC-502`, `Gotthard Viaduct`, `Gotthard North Portal`, `25 kV Substation`, `SBB Signal Gantry`, `Alpine Catenary Drone`):
 
 1. **`Inspect` / `Xem`:** Hiển thị thẻ thông số chi tiết gắn tọa độ 3D-to-2D (tốc độ, cự ly phanh SB/EBI, giãn cách L3, công suất tái sinh hoặc trạng thái pha RBC) mà không gây rối màn hình.
 2. **`EBI Trip` / `Phanh EBI`:** Tiêm sự cố dừng khẩn cấp tại vị trí đối tượng được click, tự động đặt tốc độ mục tiêu về `0 km/h`, nâng trễ sơ cấp lên tối thiểu `+11.5 phút`, bật cảnh báo đỏ trên HUD và thu hẹp tốc độ tàu 3D.

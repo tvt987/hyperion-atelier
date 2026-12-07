@@ -135,4 +135,5 @@ export {
 export {
   LivingAbyssalWorld,
   type LivingAbyssalSharedMaterials,
+  type GroundElevationSampler,
 } from './livingAbyssalActors';

@@ -1,28 +1,31 @@
 /**
- * HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Activity Director
- * Deterministic, frame-rate-independent choreography state machine driving:
- *   01 Architect Twin   -> Digital Twin portrait focus & 68-App Fleet Command Helm
- *   02 68-App Mesh      -> Expanded 6-domain satellite constellation & live data shuttles
- *   03 5K RPS Burst     -> Geodesic 5K RPS Surge Shield & high-velocity load balancing
- *   04 68/68 Verified   -> Emerald-gold Verified Crown Halo & ceremonial bridge alignment
+ * HYPERION ATELIER v20.0 — Wave 21D Living 68-System Command Bridge Activity Director
+ * Deterministic, frame-rate-independent choreography state machine driving 100% non-human
+ * sculpted architectural & optical Command Bridge instruments:
+ *   01 Neural Core       -> Floating Holographic Neural-Core Gyroscope ignition & brass vernier spin
+ *   02 6-Probe Sweep     -> 6 Orbiting Live-System Telemetry Probe Drones macro-inspection sweep
+ *   03 HUD Calibration   -> Articulated Telemetry HUD Wings unfold + Dual Optical Calibration Arms scan arcs
+ *   04 68/68 Equilibrium -> Emerald-gold harmonic convergence lock across all 68 live flagship systems
  * Strictly clamps dt <= 0.05s with exponential damping (zero fixed-step 60Hz drift).
  */
 
 export type BridgeActivityPhaseId =
-  | 'architect-twin'
-  | 'mesh-68'
-  | 'rps-burst'
-  | 'verified-68';
+  | 'neural-ignition'
+  | 'probe-sweep'
+  | 'wing-calibration'
+  | 'equilibrium-lock';
 
-export type DomainSatelliteShape =
+export type LiveSystemProbeShape =
   | 'octahedron'
   | 'dual-prism'
   | 'delta-gyro'
   | 'icosa-vault'
-  | 'triaxial-atom'
-  | 'hex-diamond';
+  | 'bipyramid'
+  | 'hex-cell';
 
-export interface DomainSatelliteSpec {
+export type DomainSatelliteShape = LiveSystemProbeShape;
+
+export interface LiveSystemProbeSpec {
   id: string;
   labelEn: string;
   labelVi: string;
@@ -30,13 +33,15 @@ export interface DomainSatelliteSpec {
   workId: string;
   systemsCount: number;
   colorHex: string;
-  shape: DomainSatelliteShape;
+  shape: LiveSystemProbeShape;
   orbitRadiusX: number;
   orbitRadiusZ: number;
   orbitY: number;
   phaseOffset: number;
   tiltRad: number;
 }
+
+export type DomainSatelliteSpec = LiveSystemProbeSpec;
 
 export interface BridgeCameraPose {
   pos: [number, number, number];
@@ -53,6 +58,8 @@ export interface BridgePhaseDefinition {
   shortVi: string;
   statusEn: string;
   statusVi: string;
+  tourCaptionEn: string;
+  tourCaptionVi: string;
   consoleTag: string;
   consoleHeadline: string;
   consoleMetricA: string;
@@ -61,10 +68,11 @@ export interface BridgePhaseDefinition {
   orbitSpeed: number;
   shuttleSpeed: number;
   beamIntensity: number;
-  surgeShieldStrength: number;
-  verifiedCrownStrength: number;
-  meshExpansion: number;
-  gestureEnergy: number;
+  gyroSpinMultiplier: number;
+  probeSweepStrength: number;
+  wingDeployStrength: number;
+  calibrationScanStrength: number;
+  equilibriumLockStrength: number;
   cameraPose: BridgeCameraPose;
   tourPose: {
     pos: [number, number, number];
@@ -82,10 +90,11 @@ export interface BridgeDirectorState {
   guidedTour: boolean;
   phaseElapsedSec: number;
   totalElapsedSec: number;
-  surgeBlend: number;
-  crownBlend: number;
-  meshBlend: number;
-  gestureBlend: number;
+  gyroSpinBlend: number;
+  probeSweepBlend: number;
+  wingDeployBlend: number;
+  calibrationBlend: number;
+  equilibriumBlend: number;
   transitionCount: number;
 }
 
@@ -95,234 +104,248 @@ export const AUTO_CYCLE_INTERVAL_SEC = 6.5;
 export const BRIDGE_ACTIVITY_PHASES: readonly BridgePhaseDefinition[] = [
   {
     index: 0,
-    id: 'architect-twin',
+    id: 'neural-ignition',
     code: '01',
-    labelEn: '01 Architect Twin',
-    labelVi: '01 Bản Sao Kiến Trúc',
-    shortEn: '01 Twin',
-    shortVi: '01 Kiến Trúc',
-    statusEn: 'Principal Architect Digital Twin operating 68-App Command Helm',
-    statusVi: 'Bản sao Kiến Trúc Sư đang điều phối Trạm Chỉ Huy 68 Hệ Thống',
-    consoleTag: 'PHASE 01 · ARCHITECT HELM',
-    consoleHeadline: '68-APP FLEET COMMAND',
-    consoleMetricA: '68/68 LIVE APPS',
-    consoleMetricB: '60 FPS · 0 LEAKS',
-    accentHex: '#ff5a1f',
-    orbitSpeed: 0.24,
-    shuttleSpeed: 0.42,
-    beamIntensity: 0.56,
-    surgeShieldStrength: 0,
-    verifiedCrownStrength: 0,
-    meshExpansion: 0.0,
-    gestureEnergy: 0.48,
+    labelEn: '01 Neural Core',
+    labelVi: '01 Lõi Gyroscope',
+    shortEn: '01 Core',
+    shortVi: '01 Lõi',
+    statusEn: 'Hyperion Neural-Core Gyroscope ignition — 3-axis brass gimbals & optical flux active',
+    statusVi: 'Kích hoạt Lõi Gyroscope Hyperion — vòng gimbal đồng-titan 3 trục & luồng quang học',
+    tourCaptionEn: 'Stop 01 · Neural-Core Gyroscope, 6 Probe Drones & Articulated HUD Wings',
+    tourCaptionVi: 'Trạm 01 · Lõi Gyroscope 3 Trục, 6 Drone Thăm Dò & Cánh HUD Khớp Cơ',
+    consoleTag: 'PHASE 01 · NEURAL CORE',
+    consoleHeadline: 'HYPERION NEURAL-CORE',
+    consoleMetricA: '68 LIVE SYSTEMS · 60 FPS',
+    consoleMetricB: '100% CI GREEN · 0 LEAKS',
+    accentHex: '#f59e0b',
+    orbitSpeed: 0.28,
+    shuttleSpeed: 0.48,
+    beamIntensity: 0.68,
+    gyroSpinMultiplier: 1.0,
+    probeSweepStrength: 0.12,
+    wingDeployStrength: 0.52,
+    calibrationScanStrength: 0,
+    equilibriumLockStrength: 0,
     cameraPose: {
-      pos: [-0.28, 0.84, 6.08],
-      lookAt: [-0.22, 0.04, 0.26],
+      pos: [0.0, 0.88, 6.40],
+      lookAt: [0.0, -0.08, 0.52],
     },
     tourPose: {
-      pos: [-0.92, 0.72, 5.15],
-      lookAt: [-0.68, -0.04, 0.68],
-      orbitAmpX: 0.55,
-      orbitAmpY: 0.14,
+      pos: [0.0, 0.56, 5.18],
+      lookAt: [0.0, -0.46, 1.48],
+      orbitAmpX: 0.56,
+      orbitAmpY: 0.12,
       orbitFreq: 0.34,
     },
   },
   {
     index: 1,
-    id: 'mesh-68',
+    id: 'probe-sweep',
     code: '02',
-    labelEn: '02 68-App Mesh',
-    labelVi: '02 Mạng Lưới 68 Hệ Thống',
-    shortEn: '02 Mesh',
-    shortVi: '02 Mạng 68',
-    statusEn: '6 luminous domain satellites streaming live telemetry across 68 apps',
-    statusVi: '6 vệ tinh miền nghiệp vụ truyền dữ liệu đồng bộ toàn mạng 68 hệ thống',
-    consoleTag: 'PHASE 02 · 68-APP MESH',
-    consoleHeadline: '6-DOMAIN CONSTELLATION',
-    consoleMetricA: '38 .NET 10 · 27 FASTAPI',
-    consoleMetricB: '38 PRO TOOLS v9.0',
+    labelEn: '02 6-Probe Sweep',
+    labelVi: '02 Quét 6 Drone',
+    shortEn: '02 Probes',
+    shortVi: '02 Drone',
+    statusEn: '6-Probe Telemetry Fleet sweeping macro-inspection orbits across 68 live systems',
+    statusVi: 'Đội 6 Drone Thăm Dò quét quỹ đạo cận cảnh đồng bộ toàn mạng 68 hệ thống',
+    tourCaptionEn: 'Stop 02 · 6 Orbiting Live-System Probe Drones & Optical Telemetry Tethers',
+    tourCaptionVi: 'Trạm 02 · 6 Drone Thăm Dò Quỹ Đạo & Tia Quang Học Kết Nối Lõi',
+    consoleTag: 'PHASE 02 · 6-PROBE SWEEP',
+    consoleHeadline: '6-PROBE FLEET SWEEP',
+    consoleMetricA: '6 PROBES · 68 SYSTEMS',
+    consoleMetricB: '38 .NET 10 · 27 FASTAPI',
     accentHex: '#38bdf8',
-    orbitSpeed: 0.44,
-    shuttleSpeed: 0.78,
-    beamIntensity: 1.0,
-    surgeShieldStrength: 0,
-    verifiedCrownStrength: 0,
-    meshExpansion: 1.0,
-    gestureEnergy: 0.82,
+    orbitSpeed: 0.56,
+    shuttleSpeed: 0.94,
+    beamIntensity: 1.08,
+    gyroSpinMultiplier: 1.68,
+    probeSweepStrength: 1.0,
+    wingDeployStrength: 0.78,
+    calibrationScanStrength: 0.14,
+    equilibriumLockStrength: 0,
     cameraPose: {
-      pos: [0.22, 1.08, 6.52],
-      lookAt: [-0.08, 0.16, 0.14],
+      pos: [0.16, 1.06, 6.54],
+      lookAt: [0.0, 0.08, 0.36],
     },
     tourPose: {
-      pos: [0.55, 1.38, 6.68],
-      lookAt: [0.0, 0.22, 0.12],
-      orbitAmpX: 1.25,
-      orbitAmpY: 0.22,
+      pos: [0.48, 1.30, 6.60],
+      lookAt: [0.0, 0.12, 0.34],
+      orbitAmpX: 1.15,
+      orbitAmpY: 0.20,
       orbitFreq: 0.38,
     },
   },
   {
     index: 2,
-    id: 'rps-burst',
+    id: 'wing-calibration',
     code: '03',
-    labelEn: '03 5K RPS Burst',
-    labelVi: '03 Xung Tải 5,000 RPS',
-    shortEn: '03 5K RPS',
-    shortVi: '03 5K RPS',
-    statusEn: '5,000+ RPS Surge Shield engaged — Redis locks & sub-45ms P99 active',
-    statusVi: 'Khiên Xung Tải 5,000+ RPS kích hoạt — Khóa Redis & P99 dưới 45ms',
-    consoleTag: 'PHASE 03 · 5K RPS SURGE',
-    consoleHeadline: '5,120 RPS BURST SHIELD',
-    consoleMetricA: 'P50 1.26ms · P99 42ms',
-    consoleMetricB: 'REDIS LOCK · 0 DOUBLE-SPEND',
-    accentHex: '#f97316',
-    orbitSpeed: 0.72,
-    shuttleSpeed: 1.48,
+    labelEn: '03 HUD Calibration',
+    labelVi: '03 Hiệu Chuẩn Cánh',
+    shortEn: '03 Wings',
+    shortVi: '03 Cánh HUD',
+    statusEn: 'Articulated HUD Wings unfolded — dual optical calibration arms & convergence scan arcs active',
+    statusVi: 'Cánh HUD khớp cơ bung mở — cánh tay hiệu chuẩn quang học & cung quét hội tụ kích hoạt',
+    tourCaptionEn: 'Stop 03 · Articulated Telemetry HUD Wings & Dual Optical Calibration Arms',
+    tourCaptionVi: 'Trạm 03 · Cánh HUD Khớp Cơ & Cặp Cánh Tay Hiệu Chuẩn Quang Học',
+    consoleTag: 'PHASE 03 · CALIBRATION',
+    consoleHeadline: 'HUD WING CALIBRATION',
+    consoleMetricA: 'P50 1.26ms · 5,000+ RPS',
+    consoleMetricB: 'OPTICAL ARMS CONVERGED',
+    accentHex: '#fb923c',
+    orbitSpeed: 0.74,
+    shuttleSpeed: 1.46,
     beamIntensity: 1.25,
-    surgeShieldStrength: 1.0,
-    verifiedCrownStrength: 0,
-    meshExpansion: 0.45,
-    gestureEnergy: 1.0,
+    gyroSpinMultiplier: 2.35,
+    probeSweepStrength: 0.48,
+    wingDeployStrength: 1.0,
+    calibrationScanStrength: 1.0,
+    equilibriumLockStrength: 0,
     cameraPose: {
-      pos: [0.14, 0.94, 6.46],
-      lookAt: [-0.08, 0.14, 0.22],
+      pos: [0.0, 0.82, 6.18],
+      lookAt: [0.0, -0.16, 0.78],
     },
     tourPose: {
-      pos: [0.35, 0.78, 6.32],
-      lookAt: [0.0, 0.16, 0.26],
-      orbitAmpX: 1.05,
-      orbitAmpY: 0.20,
-      orbitFreq: 0.46,
+      pos: [0.24, 0.68, 5.84],
+      lookAt: [0.0, -0.24, 1.06],
+      orbitAmpX: 0.86,
+      orbitAmpY: 0.16,
+      orbitFreq: 0.44,
     },
   },
   {
     index: 3,
-    id: 'verified-68',
+    id: 'equilibrium-lock',
     code: '04',
-    labelEn: '04 68/68 Verified',
-    labelVi: '04 Chuẩn 68/68 Live',
-    shortEn: '04 Verified',
-    shortVi: '04 Chuẩn 68',
-    statusEn: '68/68 Live Verified Crown Halo locked — 10,989 CI Green & 0 SAST',
-    statusVi: 'Vòng Vương Miện 68/68 Live hoàn tất — 10,989 CI Xanh & 0 SAST',
-    consoleTag: 'PHASE 04 · 68/68 VERIFIED',
-    consoleHeadline: '10,989 CI · ALL GREEN',
-    consoleMetricA: '65/65 OPENAPI & DOCKER',
-    consoleMetricB: '0 SAST · 0 WEBGL LEAKS',
+    labelEn: '04 68/68 Equilibrium',
+    labelVi: '04 Cân Bằng 68/68',
+    shortEn: '04 Lock',
+    shortVi: '04 Khóa 68',
+    statusEn: '68-System Equilibrium Lock achieved — emerald-gold harmonic convergence & 100% CI Green',
+    statusVi: 'Khóa Cân Bằng 68 Hệ Thống — hội tụ quang phổ lục bảo-vàng kim & 100% CI Xanh',
+    tourCaptionEn: 'Stop 04 · 68-System Equilibrium Lock & Emerald-Gold Harmonic Convergence',
+    tourCaptionVi: 'Trạm 04 · Khóa Cân Bằng 68 Hệ Thống & Hội Tụ Lục Bảo - Vàng Kim',
+    consoleTag: 'PHASE 04 · EQUILIBRIUM',
+    consoleHeadline: '68 LIVE · 100% CI GREEN',
+    consoleMetricA: '68 LIVE SYSTEMS · 60 FPS',
+    consoleMetricB: '100% CI GREEN · 0 SAST',
     accentHex: '#22c55e',
-    orbitSpeed: 0.30,
-    shuttleSpeed: 0.64,
-    beamIntensity: 0.92,
-    surgeShieldStrength: 0,
-    verifiedCrownStrength: 1.0,
-    meshExpansion: 0.65,
-    gestureEnergy: 0.70,
+    orbitSpeed: 0.34,
+    shuttleSpeed: 0.68,
+    beamIntensity: 0.96,
+    gyroSpinMultiplier: 1.25,
+    probeSweepStrength: 0.36,
+    wingDeployStrength: 0.92,
+    calibrationScanStrength: 0.52,
+    equilibriumLockStrength: 1.0,
     cameraPose: {
-      pos: [-0.08, 1.02, 6.54],
-      lookAt: [-0.08, 0.22, 0.20],
+      pos: [0.0, 0.96, 6.44],
+      lookAt: [0.0, 0.08, 0.46],
     },
     tourPose: {
-      pos: [-0.12, 1.18, 6.48],
-      lookAt: [0.0, 0.28, 0.22],
-      orbitAmpX: 0.88,
-      orbitAmpY: 0.18,
+      pos: [-0.12, 1.10, 6.30],
+      lookAt: [0.0, 0.14, 0.50],
+      orbitAmpX: 0.84,
+      orbitAmpY: 0.16,
       orbitFreq: 0.30,
     },
   },
 ] as const;
 
-export const DOMAIN_SATELLITE_SPECS: readonly DomainSatelliteSpec[] = [
+export const LIVE_SYSTEM_PROBE_SPECS: readonly LiveSystemProbeSpec[] = [
   {
-    id: 'ai-rag',
-    labelEn: 'AI & RAG',
-    labelVi: 'AI & Hybrid RAG',
-    metric: 'MRR 100% · 384d HNSW',
-    workId: 'vectradoc-rag',
+    id: 'deeptech',
+    labelEn: 'DeepTech',
+    labelVi: 'DeepTech & Vật Lý',
+    metric: 'WebGL2 · Fusion, Quantum & FEA',
+    workId: 'aurora-fusion-tokamak',
     systemsCount: 14,
     colorHex: '#38bdf8',
     shape: 'octahedron',
-    orbitRadiusX: 2.48,
-    orbitRadiusZ: 1.52,
-    orbitY: 1.12,
-    phaseOffset: 0.28,
-    tiltRad: 0.16,
+    orbitRadiusX: 2.52,
+    orbitRadiusZ: 1.56,
+    orbitY: 1.08,
+    phaseOffset: 0.32,
+    tiltRad: 0.18,
   },
   {
-    id: 'distributed-dotnet',
-    labelEn: 'Distributed .NET',
-    labelVi: '.NET 10 Phân Tán',
-    metric: '5,000+ RPS · P50 1.26ms',
-    workId: 'aegispulse',
-    systemsCount: 16,
-    colorHex: '#6366f1',
-    shape: 'dual-prism',
-    orbitRadiusX: 2.86,
-    orbitRadiusZ: 1.72,
-    orbitY: 0.56,
-    phaseOffset: 1.32,
-    tiltRad: -0.14,
-  },
-  {
-    id: 'aerospace-3d',
-    labelEn: 'Aerospace 3D',
-    labelVi: 'Hàng Không 3D',
-    metric: '60 FPS · CNC + CFD Twin',
-    workId: 'aeroforge-digital-twin',
-    systemsCount: 10,
-    colorHex: '#f97316',
-    shape: 'delta-gyro',
-    orbitRadiusX: 2.66,
-    orbitRadiusZ: 1.62,
-    orbitY: 1.28,
-    phaseOffset: 2.38,
-    tiltRad: 0.20,
-  },
-  {
-    id: 'fintech-zk',
-    labelEn: 'FinTech & ZK',
+    id: 'finance-crypto',
+    labelEn: 'Finance & Crypto',
     labelVi: 'Tài Chính & ZK',
-    metric: '139K RPS · Zero Double-Spend',
+    metric: '139K RPS · ZK & Zero Double-Spend',
     workId: 'kestrel-hft-matching',
-    systemsCount: 10,
+    systemsCount: 12,
     colorHex: '#10b981',
     shape: 'icosa-vault',
-    orbitRadiusX: 2.74,
-    orbitRadiusZ: 1.64,
-    orbitY: 0.24,
-    phaseOffset: 3.44,
+    orbitRadiusX: 2.86,
+    orbitRadiusZ: 1.72,
+    orbitY: 0.44,
+    phaseOffset: 1.38,
+    tiltRad: -0.16,
+  },
+  {
+    id: 'ai-silicon',
+    labelEn: 'AI & Silicon',
+    labelVi: 'AI & Bán Dẫn',
+    metric: 'MRR 100% · NVFP4 & 384d HNSW',
+    workId: 'vectradoc-rag',
+    systemsCount: 13,
+    colorHex: '#818cf8',
+    shape: 'dual-prism',
+    orbitRadiusX: 2.66,
+    orbitRadiusZ: 1.62,
+    orbitY: 1.24,
+    phaseOffset: 2.42,
+    tiltRad: 0.22,
+  },
+  {
+    id: 'robotics-aero',
+    labelEn: 'Robotics & Aero',
+    labelVi: 'Robot & Hàng Không',
+    metric: '60 FPS · 6-DOF IK, CFD & Swarms',
+    workId: 'aeroforge-digital-twin',
+    systemsCount: 11,
+    colorHex: '#f97316',
+    shape: 'delta-gyro',
+    orbitRadiusX: 2.78,
+    orbitRadiusZ: 1.66,
+    orbitY: 0.22,
+    phaseOffset: 3.48,
     tiltRad: -0.18,
   },
   {
-    id: 'physics-twin',
-    labelEn: 'Physics Twin',
-    labelVi: 'Bản Sao Vật Lý',
-    metric: 'WebGL2 · Tokamak & FEA',
-    workId: 'aurora-fusion-tokamak',
-    systemsCount: 9,
+    id: 'commerce-saas',
+    labelEn: 'Commerce & SaaS',
+    labelVi: 'Thương Mại & SaaS',
+    metric: '5,000+ RPS · 700+ Stores .NET 10',
+    workId: 'aegispulse',
+    systemsCount: 15,
     colorHex: '#f59e0b',
-    shape: 'triaxial-atom',
-    orbitRadiusX: 2.98,
+    shape: 'bipyramid',
+    orbitRadiusX: 2.94,
     orbitRadiusZ: 1.78,
-    orbitY: 0.94,
-    phaseOffset: 4.50,
-    tiltRad: 0.12,
+    orbitY: 0.90,
+    phaseOffset: 4.54,
+    tiltRad: 0.14,
   },
   {
-    id: 'live-commerce',
-    labelEn: 'Live Commerce',
-    labelVi: 'Thương Mại Thực',
-    metric: '700+ Stores · 68 Live Apps',
-    workId: 'maison-vera',
-    systemsCount: 9,
+    id: 'core-hubs',
+    labelEn: 'Hubs',
+    labelVi: 'Cổng Trung Tâm',
+    metric: 'Hyperion OS · Studio v18 · 38 Tools',
+    workId: 'tvt-studio',
+    systemsCount: 3,
     colorHex: '#ec4899',
-    shape: 'hex-diamond',
-    orbitRadiusX: 2.42,
-    orbitRadiusZ: 1.46,
-    orbitY: 0.68,
-    phaseOffset: 5.56,
-    tiltRad: -0.12,
+    shape: 'hex-cell',
+    orbitRadiusX: 2.44,
+    orbitRadiusZ: 1.48,
+    orbitY: 0.66,
+    phaseOffset: 5.58,
+    tiltRad: -0.14,
   },
 ] as const;
+
+export const DOMAIN_SATELLITE_SPECS = LIVE_SYSTEM_PROBE_SPECS;
 
 export function clampDirectorDt(rawDtSec: number): number {
   if (!Number.isFinite(rawDtSec) || rawDtSec <= 0) return 0;
@@ -351,10 +374,11 @@ export function createBridgeDirectorState(
     guidedTour: false,
     phaseElapsedSec: 0,
     totalElapsedSec: 0,
-    surgeBlend: phase.surgeShieldStrength,
-    crownBlend: phase.verifiedCrownStrength,
-    meshBlend: phase.meshExpansion,
-    gestureBlend: phase.gestureEnergy,
+    gyroSpinBlend: phase.gyroSpinMultiplier,
+    probeSweepBlend: phase.probeSweepStrength,
+    wingDeployBlend: phase.wingDeployStrength,
+    calibrationBlend: phase.calibrationScanStrength,
+    equilibriumBlend: phase.equilibriumLockStrength,
     transitionCount: 0,
   };
 }
@@ -440,10 +464,18 @@ export function stepBridgeDirector(
     ...working,
     phaseElapsedSec: nextPhaseElapsed,
     totalElapsedSec: nextTotal,
-    surgeBlend: working.surgeBlend + (target.surgeShieldStrength - working.surgeBlend) * alpha,
-    crownBlend: working.crownBlend + (target.verifiedCrownStrength - working.crownBlend) * alpha,
-    meshBlend: working.meshBlend + (target.meshExpansion - working.meshBlend) * alpha,
-    gestureBlend: working.gestureBlend + (target.gestureEnergy - working.gestureBlend) * alpha,
+    gyroSpinBlend:
+      working.gyroSpinBlend + (target.gyroSpinMultiplier - working.gyroSpinBlend) * alpha,
+    probeSweepBlend:
+      working.probeSweepBlend + (target.probeSweepStrength - working.probeSweepBlend) * alpha,
+    wingDeployBlend:
+      working.wingDeployBlend + (target.wingDeployStrength - working.wingDeployBlend) * alpha,
+    calibrationBlend:
+      working.calibrationBlend +
+      (target.calibrationScanStrength - working.calibrationBlend) * alpha,
+    equilibriumBlend:
+      working.equilibriumBlend +
+      (target.equilibriumLockStrength - working.equilibriumBlend) * alpha,
   };
 
   return { state: nextState, phaseChanged };

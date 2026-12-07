@@ -7,7 +7,7 @@ export interface Vec3Like {
 }
 
 export type CitadelTourStopId =
-  | "soc-console"
+  | "gatekeeper-turrets"
   | "spiffe-vault"
   | "quarantine-airlock"
   | "citadel-overview";
@@ -26,12 +26,12 @@ export interface CitadelTourStop {
 
 export const CITADEL_TOUR_STOPS: readonly CitadelTourStop[] = [
   {
-    id: "soc-console",
+    id: "gatekeeper-turrets",
     index: 0,
     code: "01",
     phase: "svid-issue",
-    position: [1.65, 3.05, 14.65],
-    target: [2.85, 1.65, 8.85],
+    position: [0.85, 3.45, 15.55],
+    target: [2.45, 1.62, 8.75],
     glideDurationSec: 0.95,
     dwellDurationSec: 4.5,
     orbitDriftRad: 0.035,
@@ -52,8 +52,8 @@ export const CITADEL_TOUR_STOPS: readonly CitadelTourStop[] = [
     index: 2,
     code: "03",
     phase: "rogue-trap",
-    position: [-4.6, 3.85, 14.6],
-    target: [-1.15, 1.45, 9.15],
+    position: [-4.8, 3.8, 15.0],
+    target: [-1.45, 1.52, 9.15],
     glideDurationSec: 1.2,
     dwellDurationSec: 4.8,
     orbitDriftRad: 0.04,

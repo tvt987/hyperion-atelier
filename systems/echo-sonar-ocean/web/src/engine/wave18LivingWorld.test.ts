@@ -92,17 +92,22 @@ describe("Wave 18 Living World Activity Director & Kinematics", () => {
     const bio = settle("BIO_CONTACT");
     const lock = settle("SEABED_LOCK");
 
-    // Multibeam Ping intensifies swath boost & ping wavefront rings
+    // Multibeam Ping intensifies swath boost, wingman swath & ping wavefront rings
     expect(ping.swathIntensityBoost).toBeGreaterThan(dive.swathIntensityBoost);
+    expect(ping.wingmanSwathOpacity).toBeGreaterThan(dive.wingmanSwathOpacity);
+    expect(ping.wingmanOffsetX).toBeGreaterThan(dive.wingmanOffsetX);
     expect(ping.pingRingIntensity).toBeGreaterThan(0.9);
     expect(ping.uplinkTarget).toBe("AUV");
 
-    // Bio Contact peaks manta bioluminescence & activates tracking halo
+    // Bio Contact peaks manta & giant squid bioluminescence & activates tracking halo
     expect(bio.bioLockOpacity).toBeGreaterThan(0.8);
     expect(bio.mantaBiolumGlow).toBeGreaterThan(dive.mantaBiolumGlow);
+    expect(bio.squidBiolumGlow).toBeGreaterThan(dive.squidBiolumGlow);
     expect(bio.uplinkTarget).toBe("MANTA");
 
-    // Seabed Lock peaks emerald beacon lock-in & surges hydrothermal vent plume
+    // Seabed Lock plunges benthic lander sediment corer, peaks emerald beacon lock & surges vent plume
+    expect(lock.landerCorerDeploy).toBeGreaterThan(0.75);
+    expect(lock.landerCorerDeploy).toBeGreaterThan(ping.landerCorerDeploy);
     expect(lock.beaconLockProgress).toBeGreaterThan(0.9);
     expect(lock.ventPlumeIntensity).toBeGreaterThan(dive.ventPlumeIntensity);
     expect(lock.uplinkTarget).toBe("BEACON");
@@ -125,12 +130,13 @@ describe("Wave 18 Living World Activity Director & Kinematics", () => {
     const refA = director.step(0.05, true);
     const refB = director.step(0.05, true);
     expect(refA).toBe(refB);
-    expect(refB.pilotBreath).toBe(0);
-    expect(refB.pilotBlink).toBe(0);
+    expect(refB.landerStrobeIntensity).toBeCloseTo(0.35, 6);
+    expect(refB.squidMantlePulse).toBe(0);
+    expect(refB.wingmanRoll).toBe(0);
   });
 });
 
-describe("Wave 18 Craft, Zero-PointLight, Zero-Emoji & SAST Invariants", () => {
+describe("Wave 21A Context-Authentic Non-Human Actors, Zero-PointLight, Zero-Emoji & SAST Invariants", () => {
   const actorsTs = readFileSync(join(SRC_ROOT, "graphics", "livingAbyssalActors.ts"), "utf-8");
   const directorTs = readFileSync(join(SRC_ROOT, "engine", "abyssalActivityDirector.ts"), "utf-8");
   const engineTs = readFileSync(join(SRC_ROOT, "engine", "abyssalSceneEngine.ts"), "utf-8");
@@ -146,12 +152,20 @@ describe("Wave 18 Craft, Zero-PointLight, Zero-Emoji & SAST Invariants", () => {
     expect(css).not.toContain("backdrop-filter");
   });
 
-  it("keeps 3D pilot hair cap tilted backward behind face (+Z open) with 3D eyes and smile", () => {
-    expect(actorsTs).toContain("Math.PI * 0.46");
-    expect(actorsTs).toContain("hairCrown.rotation.x = -0.62");
-    expect(actorsTs).toContain("scleraMat");
-    expect(actorsTs).toContain("catchlightMat");
-    expect(actorsTs).toContain("createSonarWaterfallTexture");
+  it("replaces cartoon human/bathysphere with Benthic Lander Tripod, Wingman AUV & Bioluminescent Giant Squid", () => {
+    expect(actorsTs).toContain("autonomous-benthic-acoustic-lander");
+    expect(actorsTs).toContain("wingman-hugin-6000-auv");
+    expect(actorsTs).toContain("bioluminescent-giant-squid");
+    expect(actorsTs).toContain("createLanderHydrophoneTexture");
+    expect(actorsTs).toContain("mantaShimmerRing");
+    expect(actorsTs).toContain("squidShimmerRing");
+
+    // Zero cartoon human / bathysphere / pilot figure remnants across scene & translations
+    for (const src of [actorsTs, directorTs, engineTs, translationsTs]) {
+      expect(src).not.toMatch(/bathysphere/i);
+      expect(src).not.toMatch(/marine\s+acoustic\s+scientist/i);
+      expect(src).not.toMatch(/pilotHeadGroup|scleraMat|hairCrown/);
+    }
   });
 
   it("enforces zero Unicode emojis/dingbats, zero dangerous DOM sinks, and EN/VI key parity", () => {

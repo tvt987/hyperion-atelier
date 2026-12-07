@@ -58,7 +58,7 @@ pyro-wildfire-twin/
         │   ├── sierraTerrain.ts           # Hàm độ cao 128x128 (112x112 lưới = 25,088 tris) & bake DataTexture 512x512
         │   ├── wildfireShaders.ts         # TerrainSplatFogGLSL, WildfireFrontGLSL, PhosChekCurtainGLSL
         │   ├── glslShaderLibrary.ts       # AtmosphericSkyGLSL, VolumetricFieldGLSL & các shader thư viện chuẩn
-        │   ├── livingWildfireActors.ts    # Bell-412 + LidarScanConeGLSL, Trạm chỉ huy + Commander 3D, EmeraldCrownGLSL
+        │   ├── livingWildfireActors.ts    # Bell-412 + LidarScanConeGLSL, Xe Radar Doppler 6x6, Xe Ủi Tự Hành, TelemetryUplinkArcGLSL, EmeraldCrownGLSL
         │   ├── proceduralPmrem.ts         # SkyDiurnalPMREM bản đồ phản xạ môi trường theo 4 khung giờ
         │   ├── proceduralPbrFoundry.ts    # Sinh 6 bộ texture PBR (gỗ, vỏ thông, lá kim, titan xước, granite, kính)
         │   └── spatialToolsOverlay.ts     # HoverCalloutManager chiếu điểm 3D sang overlay SVG không inline style
@@ -87,7 +87,7 @@ pyro-wildfire-twin/
 - **Byram (1959) & Elip Anderson (1983):** Tính cường độ tuyến lửa `I_B = H_A * R / 60`, chiều dài ngọn lửa `L_f = 0.0775 * I_B^0.46`, tỷ số chiều dài/bề rộng elip `L/B`, chu vi Ramanujan và cự ly nhảy tàn lửa đối lưu (giới hạn vật lý `4,500 m`).
 - **Chuẩn Hóa Đối Soát SHA-256:** Dùng cùng quy tắc làm tròn nửa-lên `rFixed` và tuần tự hóa số thập phân cố định trước khi băm SHA-256 (`hashlib` trong Python và `src/physics/sha256.ts` trong TypeScript), đảm bảo độ lệch bằng `0` trên toàn bộ `tests/golden_vectors.json`.
 
-### 3.2 Hệ Thống 7 Custom GLSL Shaders & Instanced Geometry
+### 3.2 Hệ Thống 8 Custom GLSL Shaders & Instanced Geometry
 1. **`AtmosphericSkyGLSL`:** Bầu trời tán xạ Rayleigh/Mie đồng bộ 1:1 màu chân trời (`horizonColorHex === fogColorHex`) theo hàm `evaluateWildfireAtmosphere` ở 4 khung giờ (`Dawn`, `Noon`, `Sunset`, `Night`).
 2. **`TerrainSplatFogGLSL`:** Pha trộn sinh cảnh Sierra Nevada (rêu ven suối, bụi chaparral, rừng thông, vách granite) từ cặp `DataTexture 512x512` đã bake sẵn 1 lần lúc khởi tạo (0 chi phí FBM nặng mỗi pixel), phủ động vết cháy elip Rothermel, dải Phos-Chek đỏ thẫm và 4 lớp phủ chiến thuật (`Visual`, `FLIR IR` bảng màu Ironbow, `Byram kW/m`, `Spotting`).
 3. **`WildfireFrontGLSL`:** Hai lớp màn lửa elip đồng tâm (`outer` & `inner`) biến dạng theo gió và tự tắt dần phía sau tuyến Phos-Chek.
@@ -95,14 +95,15 @@ pyro-wildfire-twin/
 5. **`VolumetricFieldGLSL`:** 4 dải ống luồng gió (`TubeGeometry`) uốn lượn theo trường gió-dốc hẻm núi.
 6. **`LidarScanConeGLSL`:** Hình nón quét nhiệt Fresnel + dải sóng quét chạy dọc từ gimbal mũi trực thăng Bell-412 xuống bề mặt địa hình.
 7. **`EmeraldContainmentCrownGLSL`:** Vòm sóng năng lượng ngọc lục bảo xuất hiện dọc sống núi khi chuyển sang Pha 4 (`line_held`).
+8. **`TelemetryUplinkArcGLSL`:** Ba vòng cung truyền dẫn dữ liệu vô tuyến phát xung nhịp động nối trực tiếp chảo **Xe Radar Doppler 6x6** lên **Bell-412**, **DC-10 VLAT** và **Xe Ủi Đường Băng Tự Hành**.
 
 ### 3.3 Tối Ưu Draw Calls & Chính Sách 0 PointLights
-- **Tuyệt đối 0 `THREE.PointLight`:** Toàn cảnh chỉ dùng **1 `HemisphereLight`** + **1 `DirectionalLight`** duy nhất đổ bóng mặt trời, kết hợp bản đồ môi trường **`SkyDiurnalPMREM`** (`scene.environment !== null`, 0 ms khi chuyển khung giờ). Mọi hiệu ứng phát sáng cục bộ (đèn cánh DC-10, tia LiDAR, tàn lửa, đèn trụ vành đai, màn hình trạm chỉ huy) đều dùng `MeshBasicMaterial` / `ShaderMaterial` với `toneMapped: false` và `ACESFilmicToneMapping` — loại bỏ hoàn toàn gánh nặng tính toán đa nguồn sáng trên fragment shader.
+- **Tuyệt đối 0 `THREE.PointLight`:** Toàn cảnh chỉ dùng **1 `HemisphereLight`** + **1 `DirectionalLight`** duy nhất đổ bóng mặt trời, kết hợp bản đồ môi trường **`SkyDiurnalPMREM`** (`scene.environment !== null`, 0 ms khi chuyển khung giờ). Mọi hiệu ứng phát sáng cục bộ (đèn cánh DC-10, thanh đèn khẩn cấp xe Radar, tia LiDAR, vòng cung uplink, tàn lửa, đèn trụ vành đai, màn hình Rothermel trên thân xe) đều dùng `MeshBasicMaterial` / `ShaderMaterial` với `toneMapped: false` và `ACESFilmicToneMapping` — loại bỏ hoàn toàn gánh nặng tính toán đa nguồn sáng trên fragment shader.
 - **Gom Lô Hình Học (`mergeGeometries` & `InstancedMesh`):**
   - `265` cây thông Ponderosa 3 tầng tán chỉ tốn **2 draw calls** (thân + tán).
   - `12` nhà gỗ WUI chỉ tốn **3 draw calls** (tường + mái + cửa sổ phát sáng).
-  - `48` tảng đá granite (**1 draw call**), `160` tàn lửa nổi (**1 draw call**), `14` cụm khói mỏng (**1 draw call**), `7` trụ đèn ngọc lục bảo (**3 draw calls**).
-  - Trực thăng Bell-412 được gom lô tĩnh còn đúng **9 draw calls**, nhân vật Chỉ huy trưởng gom lô theo chất liệu giảm 3x số draw call.
+  - `48` tảng đá granite (**1 draw call**), `160` tàn lửa nổi (**1 draw call**), `8` cụm bụi lưỡi ủi (**1 draw call**), `7` trụ đèn ngọc lục bảo (**3 draw calls**).
+  - Trực thăng Bell-412 được gom lô tĩnh còn đúng **9 draw calls**; Xe Radar Doppler 6x6 và Xe Ủi bánh xích tự hành gom lô theo chất liệu giúp giảm 3x số draw call.
 
 ---
 

@@ -59,10 +59,10 @@ Thanh điều khiển nằm ở góc dưới-trái ngay trên chú thích sóng 
 
 | Pha / Phase | Nhãn nút (EN / VI) | Mốc đồng hồ đồng bộ (`T+`) | Diễn biến 3D quan sát được / Live 3D Staging |
 | :--- | :--- | :--- | :--- |
-| **01** | `01 Urban Transit` / `01 Đô Thị & Tàu Shinkansen` | Trước `P-arrival` (`2.4 - 4.6 s`) | Tàu Shinkansen chạy `270 km/h`, đài quan trắc ở chế độ `MONITORING`, drone chờ tại bãi đáp trên cầu cảng. |
-| **02** | `02 P-Wave EEW Brake` / `02 Sóng P & Phanh Tàu Tự Động` | Giữa sóng P và S (`P + 1.6 s`) | Trưởng đài nhấn nút phát tin EEW, đĩa parabol tỏa vòng sóng vô tuyến, đèn cầu cạn nhấp nháy và tàu Shinkansen phanh từ tính về `0 km/h`. |
-| **03** | `03 S-Wave Dampen` / `03 Giảm Chấn Tòa Nhà Cao Tầng` | Sau `S-arrival` (`S + 2.4 s`) | Đoàn tàu đã dừng an toàn (`SAFE STOP`). Sóng S đánh vào bờ: Tháp ngàm cứng rung lắc mạnh với vòng cảnh báo đỏ; Tháp LRB kích hoạt hào quang vàng kim và khối TMD trên mái cân bằng lực. |
-| **04** | `04 Drone Inspect` / `04 Drone Kiểm Định An Toàn` | Hậu chấn (`>= 28.5 s`) | Drone bay quét nón tia `LiDAR` xanh ngọc dọc mặt đứng hai tòa tháp, bảng điều khiển báo `DRONE: LIDAR OK` và tàu khởi hành thận trọng trở lại. |
+| **01** | `01 Urban Transit` / `01 Đô Thị & Tàu Shinkansen` | Trước `P-arrival` (`2.4 - 4.6 s`) | Tàu Shinkansen chạy `270 km/h`, trạm hố khoan JMA TK-09 bật đèn xanh `NOMINAL`, cổng tín hiệu hiển thị đèn thông đường và drone chờ tại bãi đáp trên cầu cảng. |
+| **02** | `02 P-Wave EEW Brake` / `02 Sóng P & Phanh Tàu Tự Động` | Giữa sóng P và S (`P + 1.6 s`) | Trạm JMA TK-09 khóa đĩa vi ba mảng pha bắn vòng sóng EEW màu lam thẳng sang cầu cạn, đèn đỉnh chuyển đỏ-hổ phách, cổng tín hiệu chớp chuỗi vòng cung phanh hổ phách-đỏ trước mũi tàu và Shinkansen phanh từ tính về `0 km/h`. |
+| **03** | `03 S-Wave Dampen` / `03 Giảm Chấn LRB & Quét LiDAR` | Sau `S-arrival` (`S + 2.4 s`) | Đoàn tàu đã dừng an toàn (`SAFE STOP`). Sóng S đánh vào bờ: Tháp ngàm cứng bật vòng cảnh báo đỏ; Tháp LRB sáng hào quang vàng kim + khối TMD cân bằng lực; drone tự hành triển khai nón tia `LiDAR` quét biến dạng dọc tháp LRB. |
+| **04** | `04 Drone Inspect` / `04 Drone Kiểm Định An Toàn` | Hậu chấn (`>= 28.5 s`) | Drone bay quét nón tia `LiDAR` xanh ngọc dọc mặt đứng hai tòa tháp, bảng đơn khối báo `DRONE: LIDAR OK`, đèn trạm JMA chuyển xanh ngọc và tàu khởi hành thận trọng trở lại. |
 
 *Mẹo sử dụng:* Khi bật `Auto` (`Auto ON`), `SeismicActivityDirector` luân phiên tự động qua cả 4 pha (`9.0 s` -> `8.5 s` -> `9.5 s` -> `9.5 s`). Khi người dùng chọn tay bất kỳ pha nào, `Auto` sẽ tự tắt để giữ nguyên góc khảo sát.
 

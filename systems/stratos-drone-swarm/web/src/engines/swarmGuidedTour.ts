@@ -1,7 +1,7 @@
 import type { SwarmActivityPhaseId } from './swarmActivityDirector';
 
 export type SwarmTourStopId =
-  | 'commander_ridge'
+  | 'swarm_hive_ridge'
   | 'swarm_cbf_formation'
   | 'lidar_canyon_sweep'
   | 'tactical_overview';
@@ -112,15 +112,15 @@ export function buildSwarmTourStops(
 
   return [
     {
-      id: 'commander_ridge',
+      id: 'swarm_hive_ridge',
       index: 0,
       code: '01',
-      titleEn: '01 Alpine Rescue Commander & Command Ridge',
-      titleVi: '01 Chỉ Huy Cứu Nạn & Trạm Đỉnh Núi',
+      titleEn: '01 Autonomous Swarm Hive & Anti-Jam Radar Ridge',
+      titleVi: '01 Trạm Phóng UAV Tự Hành & Radar Chống Nhiễu',
       linkedPhase: 'swarm_launch',
-      // Crisp 3/4 portrait over Mobile GCS pad framing Commander's bright face, Radar Console & rising SAR drones
-      position: [84.6, deckY + 4.4, 83.2],
-      target: [75.4, deckY + 2.5, 67.2],
+      // Crisp 3/4 establishing vista framing the Autonomous Swarm-Carrier Hive Pod, Anti-Jam Phased-Array Radar, UGV Relay Rover & rising SAR drones
+      position: [88.6, deckY + 6.7, 87.2],
+      target: [77.6, deckY + 2.1, 67.2],
       glideDurationSec: 1.05,
       dwellDurationSec: 4.8,
       dwellOrbitRad: 0.08,
@@ -143,8 +143,8 @@ export function buildSwarmTourStops(
       id: 'lidar_canyon_sweep',
       index: 2,
       code: '03',
-      titleEn: '03 LiDAR Canyon Sweep & Thermal Target',
-      titleVi: '03 Quét LiDAR Hẻm Núi & Mục Tiêu Nhiệt',
+      titleEn: '03 LiDAR Canyon Sweep & UGV Laser Sync',
+      titleVi: '03 Quét LiDAR Hẻm Núi & Laser UGV',
       linkedPhase: 'lidar_sar_sweep',
       // Glacial river valley vista tracking wide volumetric LiDAR cones & survivor thermal beacon
       position: [-14.0, 46.5, 62.0],

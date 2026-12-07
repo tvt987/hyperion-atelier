@@ -183,10 +183,10 @@ export interface TranslationCatalog {
     tourOff: string;
     tourOn: string;
     tourStops: {
-      cryostat: string;
-      physicist: string;
-      nbi_injectors: string;
-      plasma_core: string;
+      rh_boom: string;
+      pellet_nbi: string;
+      tf_coils: string;
+      fusion_hall: string;
     };
   };
   footer: string;
@@ -363,9 +363,9 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       autoCycleOn: "Auto: ON",
       autoCycleOff: "Auto: OFF",
       phases: {
-        coil_charge: "01 Coil Charge",
-        nbi_heating: "02 NBI Heating",
-        elm_stabilize: "03 ELM Stabilize",
+        coil_charge: "01 RH Boom & Coils",
+        nbi_heating: "02 Pellet & NBI",
+        elm_stabilize: "03 MGI & ELM Clamp",
         ignition_q10: "04 Ignition Q>10",
       },
     },
@@ -376,10 +376,10 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       tourOff: "Tour",
       tourOn: "Tour: ON",
       tourStops: {
-        cryostat: "Cryostat 270",
-        physicist: "Chief Physicist",
-        nbi_injectors: "Dual NBI Ports",
-        plasma_core: "Burning Core",
+        rh_boom: "RH Boom",
+        pellet_nbi: "Pellet & NBI",
+        tf_coils: "TF D-Coils",
+        fusion_hall: "Full Fusion Hall",
       },
     },
     footer: "Aurora Fusion v4.0 | Cadarache ITER/SPARC Digital Twin | WebGPU 50K MHD + Bosch-Hale 1992 + IPB98(y,2)",
@@ -554,10 +554,10 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       autoCycleOn: "Tự Động: BẬT",
       autoCycleOff: "Tự Động: TẮT",
       phases: {
-        coil_charge: "01 Nạp Từ Trường Siêu Dẫn",
-        nbi_heating: "02 Bơm Chùm Hạt 150M °C",
-        elm_stabilize: "03 Ổn Định Bất Ổn MHD",
-        ignition_q10: "04 Đánh Lửa Nhiệt Hạch Q>10",
+        coil_charge: "01 Tay Máy & Cuộn TF",
+        nbi_heating: "02 Viên D-T & NBI",
+        elm_stabilize: "03 Phun MGI & ELM",
+        ignition_q10: "04 Đánh Lửa Q>10",
       },
     },
     stageTools: {
@@ -567,10 +567,10 @@ export const TRANSLATIONS: Record<Locale, TranslationCatalog> = {
       tourOff: "Tham Quan",
       tourOn: "Tham Quan: BẬT",
       tourStops: {
-        cryostat: "Vỏ Lạnh Cryostat",
-        physicist: "Chuyên Gia Plasma",
-        nbi_injectors: "Chùm Hạt NBI Kép",
-        plasma_core: "Lõi Plasma Q>10",
+        rh_boom: "Tay Máy RH",
+        pellet_nbi: "Viên D-T & NBI",
+        tf_coils: "Cuộn D Siêu Dẫn",
+        fusion_hall: "Toàn Cảnh Hầm Lò",
       },
     },
     footer: "Aurora Fusion v4.0 | Lo Tokamak Cadarache | WebGPU 50K MHD + Bosch-Hale 1992 + IPB98(y,2)",

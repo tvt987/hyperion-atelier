@@ -25,6 +25,8 @@ import {
   updateVolumetricFieldUniforms,
   LOOKOUT_PEAK_XZ,
   COMMAND_POST_XZ,
+  DOZER_CORRIDOR_START_XZ,
+  DOZER_CORRIDOR_END_XZ,
   LivingWildfireActors,
   buildVlatStrobeKit,
   METERS_PER_WORLD_UNIT,
@@ -546,6 +548,9 @@ export class SierraCanyonEngine {
     headWorld: 14,
     slopeDeg: 16,
     terrainHalfSize: TERRAIN_HALF_SIZE,
+    commandPostXZ: COMMAND_POST_XZ,
+    dozerStartXZ: DOZER_CORRIDOR_START_XZ,
+    dozerEndXZ: DOZER_CORRIDOR_END_XZ,
     sampleElevation: sampleSierraElevation,
   };
   private cachedHeadWorld = 14;
@@ -965,7 +970,7 @@ export class SierraCanyonEngine {
     this.scene.add(this.ignitionBeacon, this.dropReticle);
     this.runtime.registry.trackMany([ringGeo, ignMat, dropMat]);
 
-    // 15. Wave 18 Living World Actors: Bell-412 Recon Heli + Mobile Ridge Command Post + Incident Commander + Emerald Crown
+    // 15. Wave 21B Context-Authentic Non-Human Living World Actors: Bell-412 Heli + Mobile Doppler Radar Rig + Autonomous Fire-Line Dozer + Telemetry Uplinks + Emerald Crown
     this.livingActors = new LivingWildfireActors(
       this.scene,
       this.runtime.registry,
@@ -1242,30 +1247,44 @@ export class SierraCanyonEngine {
         id: 'command_post',
         worldPos: [
           COMMAND_POST_XZ[0],
-          sampleSierraElevation(COMMAND_POST_XZ[0], COMMAND_POST_XZ[1], slope) + 6.4,
+          sampleSierraElevation(COMMAND_POST_XZ[0], COMMAND_POST_XZ[1], slope) + 5.6,
           COMMAND_POST_XZ[1],
         ],
-        title: 'Mobile Ridge Command Post',
-        subtitle: 'Incident Commander | Live Rothermel Map',
-        badge: 'IC',
+        title: 'Mobile Doppler Radar Rig',
+        subtitle: 'USFS X-Band Fire-Weather Dish | Live Rothermel Uplink',
+        badge: 'RADAR',
+      },
+      {
+        id: 'fireline_dozer',
+        worldPos: [
+          this.choreoFrame.dozer.x,
+          this.choreoFrame.dozer.y + 3.2,
+          this.choreoFrame.dozer.z,
+        ],
+        title: 'Autonomous Fire-Line Dozer',
+        subtitle: 'Robotic Tracked Crawler | Mineral-Earth Firebreak',
+        badge: 'DOZER',
       },
     ];
   }
 
   private generateConiferSites(count: number): void {
     const rng = seededRand(202612);
+    const dozerMidX = (DOZER_CORRIDOR_START_XZ[0] + DOZER_CORRIDOR_END_XZ[0]) * 0.5;
+    const dozerMidZ = (DOZER_CORRIDOR_START_XZ[1] + DOZER_CORRIDOR_END_XZ[1]) * 0.5;
     let attempts = 0;
     while (this.coniferSites.length < count && attempts < count * 8) {
       attempts += 1;
       const x = (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 16);
       const z = (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 16);
 
-      // Keep clear of creek channel center, WUI village bench, lookout tower apex, and Command Post overlook
+      // Keep clear of creek channel center, WUI village bench, lookout tower apex, Radar Rig & Dozer corridor
       if (sampleCreekDistance(x, z) < 3.4) continue;
       if (Math.hypot(x - WUI_VILLAGE_CENTER_XZ[0], z - WUI_VILLAGE_CENTER_XZ[1]) < 10.5) continue;
       if (Math.hypot(x - LOOKOUT_PEAK_XZ[0], z - LOOKOUT_PEAK_XZ[1]) < 5.5) continue;
       if (Math.hypot(x - COMMAND_POST_XZ[0], z - COMMAND_POST_XZ[1]) < 10.2) continue;
-      // Clear Hero Camera foreground sightline corridor toward the Mobile Ridge Command Post
+      if (Math.hypot(x - dozerMidX, z - dozerMidZ) < 6.8) continue;
+      // Clear Hero Camera foreground sightline corridor toward the Mobile Doppler Radar Rig & Dozer
       if (Math.hypot(x - -13.0, z - 28.5) < 7.5) continue;
 
       const { localSlopeDeg } = sampleSierraNormalAndSlope(x, z, 16);
@@ -1316,6 +1335,14 @@ export class SierraCanyonEngine {
         ? creekZ + (rng() > 0.5 ? 1 : -1) * (2.6 + rng() * 3.8)
         : (rng() - 0.5) * (TERRAIN_WORLD_SIZE - 14);
       if (Math.hypot(x - COMMAND_POST_XZ[0], z - COMMAND_POST_XZ[1]) < 8.5) continue;
+      if (
+        Math.hypot(
+          x - (DOZER_CORRIDOR_START_XZ[0] + DOZER_CORRIDOR_END_XZ[0]) * 0.5,
+          z - (DOZER_CORRIDOR_START_XZ[1] + DOZER_CORRIDOR_END_XZ[1]) * 0.5,
+        ) < 6.0
+      ) {
+        continue;
+      }
       this.boulderCoords.push({
         x,
         z,
@@ -1951,7 +1978,7 @@ export class SierraCanyonEngine {
       posAttr.needsUpdate = true;
     }
 
-    // 4. Update Wave 18 Living World Actors (Bell-412 Heli + LiDAR Cone + Command Post + Incident Commander + Emerald Crown)
+    // 4. Update Wave 21B Non-Human Living World Actors (Bell-412 + LiDAR + Doppler Radar Truck + Fire-Line Dozer + Uplinks + Emerald Crown)
     this.livingActors.update(
       frame,
       animTime,

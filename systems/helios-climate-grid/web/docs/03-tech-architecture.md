@@ -60,7 +60,7 @@ helios-climate-grid/
         |   |-- glslShaderLibrary.ts      # WaterFresnel, AtmosphericSky, VolumetricField
         |   |-- proceduralPbrFoundry.ts   # PBR 256x256 procedural + DisposableRegistry
         |   |-- proceduralPmrem.ts        # SkyDiurnalPMREM 4-keyframe IBL cache
-        |   |-- livingClimateActors.ts    # H145, Kỹ sư 3D, Bãi đáp H, SCADA, 36 xung HVDC
+        |   |-- livingClimateActors.ts    # H145, Cẩu HVDC, HAPI, LiDAR, Tàu DP2 SOV, 36 xung HVDC
         |   `-- spatialToolsOverlay.ts    # HoverCalloutManager chống chồng lấn thẻ nổi
         `-- components/
             |-- HeliosClimateStage3D.tsx  # Wrapper React giữ WebGL sống liên tục (0 unmount)

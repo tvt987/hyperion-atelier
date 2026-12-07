@@ -48,7 +48,7 @@ echo-sonar-ocean/
         ├── graphics/
         │   ├── studioStageRuntime.ts     # Runtime 2 tầng GPU/SwiftShader, fenceSync, telemetry
         │   ├── abyssalSonarShaders.ts    # 4 WebGL2 GLSL custom shaders (ACES Filmic)
-        │   ├── livingAbyssalActors.ts    # Bathysphere + Pilot, Manta, 18 Lantern Fish, Lock Rig
+        │   ├── livingAbyssalActors.ts    # Benthic Lander, Wingman AUV, Manta, Giant Squid, 24 Lanternfish
         │   ├── proceduralPbrFoundry.ts   # Tạo map PBR 256x256 + DisposableRegistry
         │   ├── proceduralPmrem.ts        # ObsidianLabPMREM IBL (cache 0 ms rebuild)
         │   └── spatialToolsOverlay.ts    # HoverCalloutManager chiếu thẻ 3D -> 2D

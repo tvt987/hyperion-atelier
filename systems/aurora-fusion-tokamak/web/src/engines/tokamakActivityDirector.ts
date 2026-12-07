@@ -27,10 +27,10 @@ export const TOKAMAK_ACTIVITY_PHASES: readonly TokamakActivityPhaseSpec[] = [
     id: "coil_charge",
     index: 0,
     stepCode: "01",
-    labelEn: "01 Coil Charge",
-    labelVi: "01 Nạp Từ Trường Siêu Dẫn",
-    consoleTagEn: "TF COIL RAMP · 4.5K Nb3Sn",
-    consoleTagVi: "NẠP CUỘN SIÊU DẪN · 4.5K",
+    labelEn: "01 RH Boom & Coils",
+    labelVi: "01 Tay Máy & Cuộn TF",
+    consoleTagEn: "ITER RH BOOM SCAN · 4.5K TF RAMP",
+    consoleTagVi: "TAY MÁY QUÉT DIVERTOR · NẠP TF 4.5K",
     accentHex: "#26d9e8",
     durationSec: 8.5,
     visualModeHint: "BURN",
@@ -48,10 +48,10 @@ export const TOKAMAK_ACTIVITY_PHASES: readonly TokamakActivityPhaseSpec[] = [
     id: "nbi_heating",
     index: 1,
     stepCode: "02",
-    labelEn: "02 NBI Heating",
-    labelVi: "02 Bơm Chùm Hạt 150M °C",
-    consoleTagEn: "DUAL NBI 1 MeV · 150M °C",
-    consoleTagVi: "CHÙM HẠT NBI · 150M °C",
+    labelEn: "02 Pellet & NBI",
+    labelVi: "02 Viên D-T & NBI",
+    consoleTagEn: "D-T PELLET LAUNCHER · 1 MeV NBI",
+    consoleTagVi: "SÚNG VIÊN D-T · CHÙM NBI 1 MeV",
     accentHex: "#f45d9b",
     durationSec: 8.5,
     visualModeHint: "BURN",
@@ -69,10 +69,10 @@ export const TOKAMAK_ACTIVITY_PHASES: readonly TokamakActivityPhaseSpec[] = [
     id: "elm_stabilize",
     index: 2,
     stepCode: "03",
-    labelEn: "03 ELM Stabilize",
-    labelVi: "03 Ổn Định Bất Ổn MHD",
-    consoleTagEn: "ELM DAMPING · RWM SADDLE LOCK",
-    consoleTagVi: "ỔN ĐỊNH MHD · KHÓA TỪ TRƯỜNG",
+    labelEn: "03 MGI & ELM Clamp",
+    labelVi: "03 Phun MGI & ELM",
+    consoleTagEn: "MGI SHATTERED PELLET · ELM CLAMP",
+    consoleTagVi: "PHUN VIÊN MGI · KHÓA BẤT ỔN ELM",
     accentHex: "#ff8c38",
     durationSec: 8.5,
     visualModeHint: "ELM_INSTABILITY",
@@ -91,7 +91,7 @@ export const TOKAMAK_ACTIVITY_PHASES: readonly TokamakActivityPhaseSpec[] = [
     index: 3,
     stepCode: "04",
     labelEn: "04 Ignition Q>10",
-    labelVi: "04 Đánh Lửa Nhiệt Hạch Q>10",
+    labelVi: "04 Đánh Lửa Q>10",
     consoleTagEn: "BURNING PLASMA · Q > 10 LOCK",
     consoleTagVi: "ĐÁNH LỬA NHIỆT HẠCH · Q > 10",
     accentHex: "#34d399",
@@ -139,30 +139,37 @@ export interface TokamakDirectorSnapshot {
   totalTimeSec: number;
   phaseProgress: number;
 
-  // Fusion actor intensities (0..1, smoothly damped)
+  // Fusion reactor subsystem intensities (0..1, smoothly damped)
   coilChargeGlow: number;
   nbiBeamPower: number;
   elmAlertLevel: number;
   elmFeedbackClamp: number;
   ignitionCrownGlow: number;
 
-  // Autonomous magnetic-flux drone kinematics (always inside hero cutaway clear corridor)
+  // Primary Non-Human Actor: Articulated ITER Multi-Purpose Remote-Handling Boom
+  // Extends into the equatorial cutaway port to inspect beryllium/tungsten divertor tiles
+  // with an emerald laser metrology fan in Phase 01, then retracts smoothly before full burn!
+  rhBoomExtension: number; // 0 = retracted inside shielding cask, 1 = extended inspecting divertor
+  rhBoomSweepYaw: number; // lateral sweep angle (rad) over divertor cassettes
+  rhWristPitch: number; // metrology head pitch (rad)
+  rhLaserScanIntensity: number; // 0..1 emerald laser metrology fan strength
+
+  // Secondary Non-Human Actor: Cryogenic D-T Fuel Pellet Injector & Oscillating MGI Emitter
+  pelletInjectorPower: number; // 0..1 cryo D-T fuel pellet firing cadence & glow
+  pelletStreamPhase: number; // 0..1 continuous pellet bolt travel phase
+  mgiEmitterActive: number; // 0..1 shattered-pellet cryogenic mitigation emitter drive
+  mgiEmitterSweepAngle: number; // oscillating dispersion nozzle angle (rad)
+  mgiShardPhase: number; // 0..1 shattered cryo-shard spray phase
+
+  // Autonomous magnetic-flux inspection drone kinematics (inside open cutaway clear corridor)
   droneOrbitPhi: number;
   droneOrbitRadius: number;
   droneAltitudeY: number;
   droneScanIntensity: number;
   droneRotorAngle: number;
 
-  // Chief Plasma Physicist natural articulated pose & facial life
-  physicistLeftArmRaise: number; // 0 = console/rail, 0.72 = point at NBI/plasma, 1.0 = celebratory Q>10 gesture
-  physicistLeftArmSweep: number; // horizontal sweep toward tokamak core (+X local)
-  physicistRightArmConsole: number; // 0.3..1.0 console engagement
-  physicistHeadYaw: number; // subtle turn toward plasma (+X) vs console/camera (0)
-  physicistHeadPitch: number; // subtle look down at console vs up at crown
-  physicistTorsoLean: number; // forward lean during ELM stabilization
-  physicistBreathPhase: number;
-  physicistBlinkAmount: number; // 0 = wide open, 1 = brief natural blink
-  pulsePacketPhase: number; // continuous 0..1 ion pulse stream phase
+  // Continuous 0..1 NBI ion pulse packet phase
+  pulsePacketPhase: number;
 }
 
 interface PhaseKinematicTargets {
@@ -171,37 +178,38 @@ interface PhaseKinematicTargets {
   elmAlertLevel: number;
   elmFeedbackClamp: number;
   ignitionCrownGlow: number;
+  rhBoomExtension: number;
+  rhBoomSweepSpan: number;
+  rhWristPitch: number;
+  rhLaserScan: number;
+  pelletInjectorPower: number;
+  mgiEmitterActive: number;
   droneBasePhi: number;
   dronePhiSpan: number;
   droneRadius: number;
   droneAltY: number;
   droneScan: number;
-  leftArmRaise: number;
-  leftArmSweep: number;
-  rightArmConsole: number;
-  headYaw: number;
-  headPitch: number;
-  torsoLean: number;
 }
 
 const PHASE_TARGETS: Record<TokamakActivityPhaseId, PhaseKinematicTargets> = {
   coil_charge: {
     coilChargeGlow: 1.0,
-    nbiBeamPower: 0.06,
+    nbiBeamPower: 0.08,
     elmAlertLevel: 0.04,
     elmFeedbackClamp: 0.25,
     ignitionCrownGlow: 0.12,
-    droneBasePhi: 0.14, // +8 deg (upper-right open cutaway clear of center callout card!)
+    // Pre-ignition in-vessel maintenance: RH Boom fully deployed with emerald laser metrology fan!
+    rhBoomExtension: 1.0,
+    rhBoomSweepSpan: 0.22,
+    rhWristPitch: 0.42,
+    rhLaserScan: 1.0,
+    pelletInjectorPower: 0.28,
+    mgiEmitterActive: 0.04,
+    droneBasePhi: 0.14, // +8 deg (upper-right open cutaway clear of center callout card)
     dronePhiSpan: 0.16,
     droneRadius: 5.38,
     droneAltY: 2.32,
     droneScan: 0.96,
-    leftArmRaise: 0.24,
-    leftArmSweep: 0.12,
-    rightArmConsole: 0.72,
-    headYaw: 0.08,
-    headPitch: -0.05,
-    torsoLean: 0.02,
   },
   nbi_heating: {
     coilChargeGlow: 0.68,
@@ -209,17 +217,19 @@ const PHASE_TARGETS: Record<TokamakActivityPhaseId, PhaseKinematicTargets> = {
     elmAlertLevel: 0.08,
     elmFeedbackClamp: 0.34,
     ignitionCrownGlow: 0.32,
-    droneBasePhi: 0.22, // +13 deg (upper-right tracking NBI injection throat, clear of callout!)
+    // Safety interlock: RH Boom retracts cleanly into equatorial shielding cask before 150M C burn!
+    rhBoomExtension: 0.06,
+    rhBoomSweepSpan: 0.0,
+    rhWristPitch: -0.15,
+    rhLaserScan: 0.0,
+    // Cryogenic D-T Pellet Launcher & Dual 1 MeV NBI Turret at peak fueling/heating!
+    pelletInjectorPower: 1.0,
+    mgiEmitterActive: 0.06,
+    droneBasePhi: 0.22,
     dronePhiSpan: 0.18,
     droneRadius: 5.3,
     droneAltY: 2.22,
     droneScan: 0.95,
-    leftArmRaise: 0.94,
-    leftArmSweep: 0.72,
-    rightArmConsole: 0.95,
-    headYaw: 0.26,
-    headPitch: 0.06,
-    torsoLean: 0.01,
   },
   elm_stabilize: {
     coilChargeGlow: 0.84,
@@ -227,17 +237,19 @@ const PHASE_TARGETS: Record<TokamakActivityPhaseId, PhaseKinematicTargets> = {
     elmAlertLevel: 1.0,
     elmFeedbackClamp: 1.0,
     ignitionCrownGlow: 0.2,
-    droneBasePhi: 0.1, // +6 deg (upper-right cutaway clamping amber ELM ring)
+    // RH Boom parked & locked behind blast shutter during MHD disruption mitigation
+    rhBoomExtension: 0.03,
+    rhBoomSweepSpan: 0.0,
+    rhWristPitch: -0.2,
+    rhLaserScan: 0.0,
+    pelletInjectorPower: 0.35,
+    // Oscillating MGI Shattered-Pellet Mitigation Emitter actively sweeps & quenches edge MHD!
+    mgiEmitterActive: 1.0,
+    droneBasePhi: 0.1,
     dronePhiSpan: 0.22,
     droneRadius: 5.22,
     droneAltY: 2.02,
     droneScan: 1.0,
-    leftArmRaise: 0.48,
-    leftArmSweep: 0.1,
-    rightArmConsole: 1.0,
-    headYaw: 0.05,
-    headPitch: -0.09,
-    torsoLean: 0.09,
   },
   ignition_q10: {
     coilChargeGlow: 0.88,
@@ -245,17 +257,19 @@ const PHASE_TARGETS: Record<TokamakActivityPhaseId, PhaseKinematicTargets> = {
     elmAlertLevel: 0.0,
     elmFeedbackClamp: 0.52,
     ignitionCrownGlow: 1.0,
-    droneBasePhi: 0.18, // +10 deg elevated sweeping emerald halo over Ignition Crown
+    // RH Boom stowed cleanly outside vacuum vessel during self-sustained Q > 10 burn
+    rhBoomExtension: 0.04,
+    rhBoomSweepSpan: 0.0,
+    rhWristPitch: -0.18,
+    rhLaserScan: 0.0,
+    // Steady sustaining D-T cryo fuel pellet cadence supporting Q > 10 burning plasma
+    pelletInjectorPower: 0.68,
+    mgiEmitterActive: 0.04,
+    droneBasePhi: 0.18,
     dronePhiSpan: 0.2,
     droneRadius: 5.52,
     droneAltY: 2.86,
     droneScan: 0.88,
-    leftArmRaise: 1.0,
-    leftArmSweep: 0.82,
-    rightArmConsole: 0.65,
-    headYaw: 0.22,
-    headPitch: 0.12,
-    torsoLean: -0.02,
   },
 };
 
@@ -291,19 +305,20 @@ export class TokamakActivityDirector {
       elmAlertLevel: t.elmAlertLevel,
       elmFeedbackClamp: t.elmFeedbackClamp,
       ignitionCrownGlow: t.ignitionCrownGlow,
+      rhBoomExtension: t.rhBoomExtension,
+      rhBoomSweepYaw: 0,
+      rhWristPitch: t.rhWristPitch,
+      rhLaserScanIntensity: t.rhLaserScan,
+      pelletInjectorPower: t.pelletInjectorPower,
+      pelletStreamPhase: 0,
+      mgiEmitterActive: t.mgiEmitterActive,
+      mgiEmitterSweepAngle: 0,
+      mgiShardPhase: 0,
       droneOrbitPhi: t.droneBasePhi,
       droneOrbitRadius: t.droneRadius,
       droneAltitudeY: t.droneAltY,
       droneScanIntensity: t.droneScan,
       droneRotorAngle: 0,
-      physicistLeftArmRaise: t.leftArmRaise,
-      physicistLeftArmSweep: t.leftArmSweep,
-      physicistRightArmConsole: t.rightArmConsole,
-      physicistHeadYaw: t.headYaw,
-      physicistHeadPitch: t.headPitch,
-      physicistTorsoLean: t.torsoLean,
-      physicistBreathPhase: 0,
-      physicistBlinkAmount: 0,
       pulsePacketPhase: 0,
     };
   }
@@ -337,7 +352,8 @@ export class TokamakActivityDirector {
   }
 
   /**
-   * Advances activity choreography and damped actor kinematics in-place (ZERO heap allocations!).
+   * Advances activity choreography and damped ITER robotic actor kinematics in-place
+   * with ZERO per-frame heap allocations.
    */
   public step(rawDtSec: number, reducedMotion = false): Readonly<TokamakDirectorSnapshot> {
     const dt = clampDirectorDt(rawDtSec);
@@ -363,12 +379,12 @@ export class TokamakActivityDirector {
     const target = PHASE_TARGETS[this.state.activePhase];
     const tTotal = this.state.totalTimeSec;
 
-    // Smoothly damp fusion phenomena channels
+    // Smoothly damp fusion subsystem intensities
     const dampSpeed = reducedMotion ? 2.4 : 4.8;
     this.state.coilChargeGlow = expDamp(this.state.coilChargeGlow, target.coilChargeGlow, dampSpeed, dt);
     this.state.nbiBeamPower = expDamp(this.state.nbiBeamPower, target.nbiBeamPower, dampSpeed, dt);
 
-    // During ELM Stabilize, pulse amber warning filaments then clamp down rhythmically
+    // During Phase 03 MGI & ELM Clamp, pulse amber warning filaments rhythmically as MGI & RWM clamp down
     const elmWave =
       this.state.activePhase === "elm_stabilize"
         ? 0.62 + 0.38 * Math.sin(tTotal * 5.2)
@@ -387,7 +403,49 @@ export class TokamakActivityDirector {
       dt,
     );
 
-    // Autonomous Magnetic-Flux Drone smooth patrol across front-visible cutaway corridor
+    // Primary Non-Human Actor: Articulated ITER Remote-Handling Boom & Emerald Laser Metrology Fan
+    // During late Phase 01 (final 18% of auto-cycle window), begin pre-retraction smoothly ahead of Phase 02!
+    const preRetract =
+      this.state.activePhase === "coil_charge" && this.state.autoCycle && this.state.phaseProgress > 0.82
+        ? Math.max(0.18, 1.0 - (this.state.phaseProgress - 0.82) / 0.18 * 0.82)
+        : target.rhBoomExtension;
+    this.state.rhBoomExtension = expDamp(this.state.rhBoomExtension, preRetract, 3.6, dt);
+
+    const desiredSweepYaw = Math.sin(tTotal * 1.15) * target.rhBoomSweepSpan;
+    this.state.rhBoomSweepYaw = expDamp(this.state.rhBoomSweepYaw, desiredSweepYaw, 4.2, dt);
+    const desiredWristPitch =
+      target.rhWristPitch + Math.sin(tTotal * 2.3) * 0.08 * this.state.rhBoomExtension;
+    this.state.rhWristPitch = expDamp(this.state.rhWristPitch, desiredWristPitch, 4.5, dt);
+
+    // Laser metrology fan only active while boom is extended into the divertor bay
+    const desiredLaser = target.rhLaserScan * Math.max(0, (this.state.rhBoomExtension - 0.45) / 0.55);
+    this.state.rhLaserScanIntensity = expDamp(this.state.rhLaserScanIntensity, desiredLaser, 5.5, dt);
+
+    // Secondary Non-Human Actor: Cryogenic D-T Fuel Pellet Injector & Oscillating MGI Emitter
+    this.state.pelletInjectorPower = expDamp(
+      this.state.pelletInjectorPower,
+      target.pelletInjectorPower,
+      4.8,
+      dt,
+    );
+    const pelletSpeed = 0.65 + this.state.pelletInjectorPower * 1.95;
+    this.state.pelletStreamPhase = (this.state.pelletStreamPhase + animDt * pelletSpeed) % 1.0;
+
+    this.state.mgiEmitterActive = expDamp(
+      this.state.mgiEmitterActive,
+      target.mgiEmitterActive,
+      5.4,
+      dt,
+    );
+    const desiredMgiSweep =
+      this.state.mgiEmitterActive > 0.15
+        ? Math.sin(tTotal * 3.8) * 0.34 * this.state.mgiEmitterActive
+        : 0;
+    this.state.mgiEmitterSweepAngle = expDamp(this.state.mgiEmitterSweepAngle, desiredMgiSweep, 6.0, dt);
+    const shardSpeed = 0.75 + this.state.mgiEmitterActive * 2.4;
+    this.state.mgiShardPhase = (this.state.mgiShardPhase + animDt * shardSpeed) % 1.0;
+
+    // Autonomous Magnetic-Flux Inspection Drone patrol across open front cutaway corridor
     const desiredPhi = target.droneBasePhi + Math.sin(tTotal * 0.82) * target.dronePhiSpan;
     const desiredAlt = target.droneAltY + Math.sin(tTotal * 1.45) * 0.14;
     this.state.droneOrbitPhi = expDamp(this.state.droneOrbitPhi, desiredPhi, 3.6, dt);
@@ -396,57 +454,7 @@ export class TokamakActivityDirector {
     this.state.droneScanIntensity = expDamp(this.state.droneScanIntensity, target.droneScan, 4.5, dt);
     this.state.droneRotorAngle = (this.state.droneRotorAngle + animDt * 18.0) % (Math.PI * 2);
 
-    // Chief Plasma Physicist articulated gesture & natural facial life
-    const gestureBob = Math.sin(tTotal * 2.1) * 0.04;
-    this.state.physicistLeftArmRaise = expDamp(
-      this.state.physicistLeftArmRaise,
-      target.leftArmRaise + gestureBob,
-      4.4,
-      dt,
-    );
-    this.state.physicistLeftArmSweep = expDamp(
-      this.state.physicistLeftArmSweep,
-      target.leftArmSweep,
-      4.2,
-      dt,
-    );
-    this.state.physicistRightArmConsole = expDamp(
-      this.state.physicistRightArmConsole,
-      target.rightArmConsole + Math.sin(tTotal * 3.4) * 0.035,
-      5.0,
-      dt,
-    );
-    this.state.physicistHeadYaw = expDamp(
-      this.state.physicistHeadYaw,
-      target.headYaw + Math.sin(tTotal * 0.9) * 0.07,
-      3.5,
-      dt,
-    );
-    this.state.physicistHeadPitch = expDamp(
-      this.state.physicistHeadPitch,
-      target.headPitch + Math.sin(tTotal * 1.3) * 0.025,
-      3.5,
-      dt,
-    );
-    this.state.physicistTorsoLean = expDamp(
-      this.state.physicistTorsoLean,
-      target.torsoLean,
-      3.6,
-      dt,
-    );
-
-    this.state.physicistBreathPhase = (tTotal * 2.1) % (Math.PI * 2);
-
-    // Periodic natural blink every 3.6s (0.16s window, wide open >95% of time)
-    const blinkCycle = tTotal % 3.6;
-    if (!reducedMotion && blinkCycle > 3.42 && blinkCycle < 3.58) {
-      const u = (blinkCycle - 3.42) / 0.16;
-      this.state.physicistBlinkAmount = Math.sin(u * Math.PI);
-    } else {
-      this.state.physicistBlinkAmount = 0;
-    }
-
-    // D-T Ion pulse packet stream phase
+    // D-T NBI ion pulse packet stream phase
     const packetSpeed = 0.55 + this.state.nbiBeamPower * 1.45;
     this.state.pulsePacketPhase = (this.state.pulsePacketPhase + animDt * packetSpeed) % 1.0;
 

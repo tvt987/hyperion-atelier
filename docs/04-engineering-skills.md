@@ -18,8 +18,9 @@
 
 ## 2. Đồ Họa Thời Gian Thực, Toán Học 3D & Hiệu Năng / Real-Time 3D Graphics, Math & Performance Engineering
 
-- **Three.js WebGL2 & Custom GLSL Shaders (`HeroShowcaseStage3D.tsx`):**
+- **Three.js WebGL2, Custom GLSL & Khí Cụ 3D Khớp Cơ (`HeroShowcaseStage3D.tsx`, `livingCommandBridgeActors.ts`):**
   - Viết trực tiếp 4 bộ Vertex/Fragment GLSL shaders (`SHOWCASE_PRISM`, `CONSTELLATION_ORB`, `STARFIELD_LATTICE`, `ORBITAL_RING`) xử lý Fresnel, specular sweep, phục hồi sRGB gamma và `InstancedMesh` color instancing.
+  - Điêu khắc 3 cụm khí cụ 3D phi-nhân-vật chuẩn bối cảnh trong `livingCommandBridgeActors.ts`: *HyperionNeuralGyroCore* (gimbal 3 trục `outerGimbal`/`midGimbal`/`innerVernierRing` kèm 24 vạch `InstancedMesh`, lõi pha lê đa diện, cặp vòng flux lục bảo/cyan & cột phát quang), *LiveSystemProbeFleet* (6 drone quỹ đạo obsidian-vàng champagne có raycast tương tác & 24 gói tin `InstancedMesh`), và *ArticulatedTelemetryHudWings* (cặp cánh HUD khớp servo hiển thị `CanvasTexture` thời gian thực cùng cặp cánh tay hiệu chuẩn quang học).
   - Tạo hình học cong tham số (`createCurvedMonolithGeometry`, `createCurvedChassisGeometry`) và bản đồ PBR thủ tục trên Canvas (`brushed titanium`, `radial roughness`, `micro-grid normal`).
   - Thiết lập ánh sáng studio `PMREMGenerator` + `RoomEnvironment` với **0 `PointLight`** và **0 `MeshPhysicalMaterial`**.
 - **60 FPS Frame-Pacing & SwiftShader Anti-Lag Engineering:**

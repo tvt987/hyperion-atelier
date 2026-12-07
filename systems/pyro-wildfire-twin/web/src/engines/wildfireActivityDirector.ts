@@ -1,14 +1,22 @@
 /**
- * Deterministic Wave 18 Living World Activity Director & Multi-Actor Kinematics Engine
+ * Deterministic Wave 21B Living World Activity Director & Multi-Actor Kinematics Engine
  * for PyroTwin Sierra Canyon Wildfire Command.
  *
- * Pure TypeScript (zero DOM/WebGL side effects) so Vitest tests exercise all 4 phases,
- * dt clamping, auto-cycle transitions, and airtanker/helicopter/commander kinematics.
+ * Context-Authentic Non-Human Actors:
+ *   1. CAL FIRE / USFS DC-10-30 VLAT Airtanker + Phos-Chek Drop Curtain
+ *   2. Incident Command Bell-412 Recon Helicopter + Thermal IR LiDAR Cone
+ *   3. Mobile Doppler Fire-Weather Radar Truck & Spinning Dish Mast + Telemetry Uplinks
+ *   4. Autonomous Tracked Fire-Line Dozer (Robotic Firebreak Crawler)
+ *
+ * Pure TypeScript (zero DOM/WebGL side effects, zero per-frame allocations)
+ * so Vitest tests exercise all 4 phases, dt clamping, auto-cycle transitions,
+ * and air/ground non-human actor kinematics directly.
  */
 
 export type WildfireActivityPhaseId = 'recon' | 'airtanker' | 'wind_gust' | 'line_held';
 
-export type CommanderPoseId = 'binoculars' | 'point_drop' | 'wind_brace' | 'victory_hold';
+export type RadarRigModeId = 'doppler_scan' | 'vlat_track' | 'storm_alert' | 'perimeter_lock';
+export type DozerModeId = 'survey_grade' | 'tie_in_anchor' | 'flank_push' | 'line_secured';
 export type LidarColorMode = 'cyan' | 'amber' | 'emerald';
 
 export interface WildfireActivityPhaseSpec {
@@ -27,6 +35,10 @@ export const WILDFIRE_ACTIVITY_PHASES: readonly WildfireActivityPhaseSpec[] = [
 ] as const;
 
 export const MAX_DIRECTOR_DT_SEC = 0.05;
+
+const DEFAULT_COMMAND_RIG_XZ: readonly [number, number] = [-3.2, 26.2];
+const DEFAULT_DOZER_START_XZ: readonly [number, number] = [-1.8, 17.6];
+const DEFAULT_DOZER_END_XZ: readonly [number, number] = [-10.8, 27.0];
 
 export interface WildfireDirectorState {
   phase: WildfireActivityPhaseId;
@@ -51,6 +63,9 @@ export interface WildfireChoreographyContext {
   readonly headWorld: number;
   readonly slopeDeg: number;
   readonly terrainHalfSize: number;
+  readonly commandPostXZ?: readonly [number, number];
+  readonly dozerStartXZ?: readonly [number, number];
+  readonly dozerEndXZ?: readonly [number, number];
   readonly sampleElevation: (x: number, z: number, slopeDeg: number) => number;
 }
 
@@ -86,22 +101,45 @@ export interface HelicopterKinematics {
   lidarTargetZ: number;
 }
 
-export interface CommanderKinematics {
-  pose: CommanderPoseId;
-  headYaw: number;
-  headPitch: number;
-  torsoLeanPitch: number;
-  torsoTwistYaw: number;
-  leftArmPitch: number;
-  leftArmRoll: number;
-  leftForearmPitch: number;
-  rightArmPitch: number;
-  rightArmRoll: number;
-  rightForearmPitch: number;
-  breathOffset: number;
-  blinkClose: number;
-  binocularsRaised: number;
-  smileIntensity: number;
+export interface RadarRigKinematics {
+  mode: RadarRigModeId;
+  /** World-space Doppler dish azimuth heading in radians. */
+  dishAzimuth: number;
+  /** Upward dish tilt angle in radians. */
+  dishElevation: number;
+  radarSweepSpeed: number;
+  /** World-space Rothermel wind-vector vane yaw in radians. */
+  windVaneYaw: number;
+  /** Alternating emergency roof lightbar strobe [0..1]. */
+  strobePhase: number;
+  /** Pulsing amber/cyan telemetry uplink arc intensity to Bell-412 chopper [0..1]. */
+  uplinkToHeliStrength: number;
+  /** Pulsing amber/ember telemetry uplink arc intensity to DC-10 VLAT [0..1]. */
+  uplinkToVlatStrength: number;
+  /** Pulsing ground telemetry link intensity to Autonomous Fire-Line Dozer [0..1]. */
+  uplinkToDozerStrength: number;
+}
+
+export interface FirelineDozerKinematics {
+  mode: DozerModeId;
+  /** Normalized progress along defensive flank corridor [0..1]. */
+  progress: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Hydraulic blade pitch in radians (negative = cutting mineral earth, positive = raised). */
+  bladePitch: number;
+  /** Normalized blade engagement [0..1]. */
+  bladeEngaged: number;
+  /** Continuous caterpillar drive-sprocket rotation angle in radians. */
+  trackPhase: number;
+  /** Continuous 360-deg roof autonomy LiDAR sensor spin angle in radians. */
+  lidarSpinAngle: number;
+  /** Churning dirt-berm / dust plume intensity at bulldozer blade corners [0..1]. */
+  dustIntensity: number;
+  /** Fraction of freshly graded mineral-earth containment trench revealed [0.25..1]. */
+  trenchFraction: number;
 }
 
 export interface EnvironmentChoreography {
@@ -120,7 +158,8 @@ export interface WildfireChoreographyFrame {
   phaseBlend: number;
   airtanker: AirtankerKinematics;
   helicopter: HelicopterKinematics;
-  commander: CommanderKinematics;
+  radarRig: RadarRigKinematics;
+  dozer: FirelineDozerKinematics;
   environment: EnvironmentChoreography;
 }
 
@@ -265,22 +304,30 @@ export function createChoreographyFrameBuffer(): WildfireChoreographyFrame {
       lidarTargetY: 2,
       lidarTargetZ: 0,
     },
-    commander: {
-      pose: 'binoculars',
-      headYaw: 0,
-      headPitch: 0,
-      torsoLeanPitch: 0,
-      torsoTwistYaw: 0,
-      leftArmPitch: 0,
-      leftArmRoll: 0,
-      leftForearmPitch: 0,
-      rightArmPitch: 0,
-      rightArmRoll: 0,
-      rightForearmPitch: 0,
-      breathOffset: 0,
-      blinkClose: 0,
-      binocularsRaised: 0.65,
-      smileIntensity: 0.5,
+    radarRig: {
+      mode: 'doppler_scan',
+      dishAzimuth: 0,
+      dishElevation: 0.28,
+      radarSweepSpeed: 1.9,
+      windVaneYaw: 0,
+      strobePhase: 0,
+      uplinkToHeliStrength: 0.9,
+      uplinkToVlatStrength: 0.65,
+      uplinkToDozerStrength: 0.72,
+    },
+    dozer: {
+      mode: 'survey_grade',
+      progress: 0.35,
+      x: -9.5,
+      y: 4.0,
+      z: 20.3,
+      yaw: 2.28,
+      bladePitch: -0.18,
+      bladeEngaged: 0.85,
+      trackPhase: 0,
+      lidarSpinAngle: 0,
+      dustIntensity: 0.65,
+      trenchFraction: 0.55,
     },
     environment: {
       flameScale: 1,
@@ -306,7 +353,8 @@ function lerpNum(a: number, b: number, t: number): number {
 
 /**
  * Evaluates deterministic kinematics for DC-10 VLAT, Bell-412 Recon Helicopter,
- * Fire Incident Commander, and environment response directly into `out` (zero GC allocs).
+ * Mobile Doppler Fire-Weather Radar Rig, Autonomous Tracked Fire-Line Dozer,
+ * and environment response directly into `out` (zero GC allocs).
  */
 export function evaluateWildfireChoreography(
   state: Readonly<WildfireDirectorState>,
@@ -331,7 +379,7 @@ export function evaluateWildfireChoreography(
   out.phaseBlend = blend;
 
   // -------------------------------------------------------------------------
-  // 1. CAL FIRE / DC-10-style Firefighting Airtanker Kinematics
+  // 1. CAL FIRE / DC-10-30 Very Large Air Tanker (VLAT) Kinematics
   // -------------------------------------------------------------------------
   const orbitSpan = Math.max(22.0, ctx.retHalfLen * 1.42);
   let alongTang = 0;
@@ -344,7 +392,6 @@ export function evaluateWildfireChoreography(
   let dropStrength = 0.0;
 
   if (phase === 'recon') {
-    // Scenic high-altitude canyon holding orbit visible on upper skyline (tanks closed on approach)
     const ang = tt * 0.42 - 0.55;
     alongTang = Math.sin(ang) * (orbitSpan * 0.95);
     offsetNorm = 11.5 + (Math.cos(ang) - 1.0) * 6.0;
@@ -355,7 +402,6 @@ export function evaluateWildfireChoreography(
     pitch = -0.02;
     dropStrength = 0.0;
   } else if (phase === 'airtanker') {
-    // Dramatic low canyon drop run right across center-stage over active containment ridge
     const ang = pt * 0.56 + 0.12;
     alongTang = Math.sin(ang) * (orbitSpan * 1.05);
     offsetNorm = -1.2 + (Math.cos(ang) - 1.0) * 9.5;
@@ -367,7 +413,6 @@ export function evaluateWildfireChoreography(
     const frontLegFactor = Math.max(0, Math.cos(ang));
     dropStrength = 0.78 + 0.22 * frontLegFactor;
   } else if (phase === 'wind_gust') {
-    // Steep banking climb-out above Santa Ana canyon crosswind turbulence
     const ang = pt * 0.68 + 0.55;
     alongTang = Math.sin(ang) * (orbitSpan * 0.92);
     offsetNorm = 7.5 + (Math.cos(ang) - 1.0) * 8.0;
@@ -379,7 +424,6 @@ export function evaluateWildfireChoreography(
     pitch = 0.07;
     dropStrength = 0.28;
   } else {
-    // Phase 4 (line_held): Smooth level victory flypast with gentle wing-rock salute
     const ang = pt * 0.45 - 0.15;
     alongTang = Math.sin(ang) * (orbitSpan * 0.92);
     offsetNorm = 6.5 + (Math.cos(ang) - 1.0) * 5.5;
@@ -424,7 +468,6 @@ export function evaluateWildfireChoreography(
   let lidarSpanOffset = 0;
 
   if (phase === 'recon') {
-    // Low hero thermal recon sweep right above the active firefront ridge
     const hAng = pt * 0.58 - 0.12;
     hAlong = Math.sin(hAng) * 12.5;
     hNorm = -3.2 + Math.cos(hAng) * 4.2;
@@ -438,7 +481,6 @@ export function evaluateWildfireChoreography(
     lidarColor = 'cyan';
     lidarSpanOffset = Math.sin(pt * 1.45) * 4.5;
   } else if (phase === 'airtanker') {
-    // High lead-spotter overwatch off upper-right flank laser-designating drop ridge
     const hAng = pt * 0.52 + 0.25;
     hAlong = 13.5 + Math.sin(hAng) * 3.8;
     hNorm = 5.5 + Math.cos(hAng) * 3.2;
@@ -452,7 +494,6 @@ export function evaluateWildfireChoreography(
     lidarColor = 'cyan';
     lidarSpanOffset = -4.0 + Math.sin(pt * 1.2) * 3.0;
   } else if (phase === 'wind_gust') {
-    // Battling Santa Ana crosswinds on upwind flank with amber thermal hazard beam
     const hAng = pt * 0.85;
     hAlong = -9.5 + Math.sin(hAng) * 5.0;
     hNorm = -4.0 + Math.cos(hAng) * 3.4;
@@ -466,7 +507,6 @@ export function evaluateWildfireChoreography(
     lidarColor = 'amber';
     lidarSpanOffset = Math.sin(pt * 2.3) * 6.0;
   } else {
-    // Phase 4 (line_held): Steady emerald verification hover along extinguished ridge
     const hAng = pt * 0.44 + 0.1;
     hAlong = -5.0 + Math.sin(hAng) * 10.5;
     hNorm = 0.8 + Math.cos(hAng) * 2.6;
@@ -487,7 +527,6 @@ export function evaluateWildfireChoreography(
   const hvx = rtx * hDTang + rnx * hDNorm;
   const hvz = rtz * hDTang + rnz * hDNorm;
 
-  // Target point on ridge/fireline below the helicopter's thermal sweep
   const targetX = clampTerrainCoord(
     ctx.retCenterX + rtx * (hAlong * 0.55 + lidarSpanOffset) + rnx * (phase === 'recon' ? -2.2 : 0.0),
     ctx.terrainHalfSize,
@@ -516,108 +555,150 @@ export function evaluateWildfireChoreography(
   out.helicopter.lidarTargetZ = targetZ;
 
   // -------------------------------------------------------------------------
-  // 3. Sculpted 3D Fire Incident Commander Articulation, Breathing & Blinking
+  // 3. Mobile Doppler Fire-Weather Radar Truck & Spinning Dish Mast Kinematics
   // -------------------------------------------------------------------------
-  const breath = Math.sin(tt * 1.75) * 0.032;
-  // Natural human blink every ~3.8s lasting ~0.15s
-  const blinkPhase = (tt + 0.9) % 3.8;
-  const blinkClose =
-    blinkPhase < 0.075
-      ? blinkPhase / 0.075
-      : blinkPhase < 0.15
-        ? 1 - (blinkPhase - 0.075) / 0.075
-        : 0;
+  const [cmdX, cmdZ] = ctx.commandPostXZ ?? DEFAULT_COMMAND_RIG_XZ;
+  const windVaneYaw = Math.atan2(ctx.windDirX, ctx.windDirZ);
 
-  let pose: CommanderPoseId = 'binoculars';
-  let headYaw = 0;
-  let headPitch = 0;
-  let torsoLean = 0;
-  let torsoTwist = 0;
-  let lArmPitch = 0;
-  let lArmRoll = 0;
-  let lForearm = 0;
-  let rArmPitch = 0;
-  let rArmRoll = 0;
-  let rForearm = 0;
-  let binocRaised = 0;
-  let smile = 0.6;
+  let radarMode: RadarRigModeId = 'doppler_scan';
+  let dishAzimuth = 0;
+  let dishElevation = 0.28;
+  let radarSweepSpeed = 1.9;
+  let strobeRate = 4.2;
+  let uplinkHeli = 0.92;
+  let uplinkVlat = 0.65;
+  let uplinkDozer = 0.72;
 
   if (phase === 'recon') {
-    pose = 'binoculars';
-    headYaw = -0.14 + Math.sin(tt * 0.85) * 0.16;
-    headPitch = -0.08 + Math.cos(tt * 0.7) * 0.05;
-    torsoLean = 0.03;
-    torsoTwist = -0.06 + Math.sin(tt * 0.85) * 0.06;
-    rArmPitch = -1.16 + Math.sin(tt * 1.1) * 0.05;
-    rArmRoll = -0.18;
-    rForearm = -0.82;
-    lArmPitch = -0.45 + Math.sin(tt * 1.3) * 0.06;
-    lArmRoll = 0.20;
-    lForearm = -0.58;
-    binocRaised = 0.78;
-    smile = 0.62;
+    radarMode = 'doppler_scan';
+    radarSweepSpeed = 1.95;
+    dishAzimuth = (tt * radarSweepSpeed) % (Math.PI * 2);
+    dishElevation = 0.26 + Math.sin(tt * 1.2) * 0.06;
+    strobeRate = 4.0;
+    uplinkHeli = 0.96;
+    uplinkVlat = 0.62;
+    uplinkDozer = 0.76;
   } else if (phase === 'airtanker') {
-    pose = 'point_drop';
-    headYaw = -0.24 + Math.sin(pt * 0.9) * 0.12;
-    headPitch = -0.18 + Math.sin(pt * 0.7) * 0.04;
-    torsoLean = -0.04;
-    torsoTwist = -0.12;
-    rArmPitch = -1.92 + Math.sin(tt * 2.1) * 0.07;
-    rArmRoll = -0.34;
-    rForearm = -0.18;
-    lArmPitch = -0.52;
-    lArmRoll = 0.16;
-    lForearm = -0.68;
-    binocRaised = 0.0;
-    smile = 0.82;
+    // Active radar lock tracking the DC-10 VLAT along the retardant drop corridor
+    radarMode = 'vlat_track';
+    radarSweepSpeed = 0.45;
+    dishAzimuth = Math.atan2(vlatX - cmdX, vlatZ - cmdZ);
+    dishElevation = 0.40 + Math.sin(pt * 1.4) * 0.05;
+    strobeRate = 6.8;
+    uplinkHeli = 0.78;
+    uplinkVlat = 1.0;
+    uplinkDozer = 0.84;
   } else if (phase === 'wind_gust') {
-    pose = 'wind_brace';
-    headYaw = 0.16 + Math.sin(tt * 1.6) * 0.10;
-    headPitch = 0.12 + Math.sin(tt * 2.8) * 0.03;
-    torsoLean = 0.14 + Math.sin(tt * 3.4) * 0.025;
-    torsoTwist = 0.10;
-    lArmPitch = -1.28 + Math.sin(tt * 2.4) * 0.04;
-    lArmRoll = 0.36;
-    lForearm = -1.05;
-    rArmPitch = -0.72 + Math.sin(tt * 2.6) * 0.06;
-    rArmRoll = -0.14;
-    rForearm = -0.46;
-    binocRaised = 0.0;
-    smile = 0.25;
+    // High-RPM severe fire-weather Doppler storm sweep + rapid amber alert strobes
+    radarMode = 'storm_alert';
+    radarSweepSpeed = 4.35;
+    dishAzimuth = (tt * radarSweepSpeed) % (Math.PI * 2);
+    dishElevation = 0.34 + Math.sin(tt * 3.8) * 0.09;
+    strobeRate = 10.5;
+    uplinkHeli = 0.95;
+    uplinkVlat = 0.92;
+    uplinkDozer = 0.96;
   } else {
-    pose = 'victory_hold';
-    headYaw = 0.05 + Math.sin(tt * 0.9) * 0.10;
-    headPitch = -0.06;
-    torsoLean = -0.03;
-    torsoTwist = 0.04;
-    rArmPitch = -2.28 + Math.sin(tt * 2.8) * 0.09;
-    rArmRoll = -0.44;
-    rForearm = -0.36;
-    lArmPitch = -0.28;
-    lArmRoll = 0.24;
-    lForearm = -0.48;
-    binocRaised = 0.0;
-    smile = 1.0;
+    // Calm verification sector scan across the secured emerald perimeter
+    radarMode = 'perimeter_lock';
+    radarSweepSpeed = 0.75;
+    const retBearing = Math.atan2(ctx.retCenterX - cmdX, ctx.retCenterZ - cmdZ);
+    dishAzimuth = retBearing + Math.sin(pt * 0.9) * 0.55;
+    dishElevation = 0.20;
+    strobeRate = 2.2;
+    uplinkHeli = 0.72;
+    uplinkVlat = 0.52;
+    uplinkDozer = 0.60;
   }
 
-  out.commander.pose = pose;
-  out.commander.headYaw = headYaw;
-  out.commander.headPitch = headPitch;
-  out.commander.torsoLeanPitch = torsoLean;
-  out.commander.torsoTwistYaw = torsoTwist;
-  out.commander.leftArmPitch = lArmPitch;
-  out.commander.leftArmRoll = lArmRoll;
-  out.commander.leftForearmPitch = lForearm;
-  out.commander.rightArmPitch = rArmPitch;
-  out.commander.rightArmRoll = rArmRoll;
-  out.commander.rightForearmPitch = rForearm;
-  out.commander.breathOffset = breath;
-  out.commander.blinkClose = blinkClose;
-  out.commander.binocularsRaised = binocRaised;
-  out.commander.smileIntensity = smile;
+  out.radarRig.mode = radarMode;
+  out.radarRig.dishAzimuth = dishAzimuth;
+  out.radarRig.dishElevation = dishElevation;
+  out.radarRig.radarSweepSpeed = radarSweepSpeed;
+  out.radarRig.windVaneYaw = windVaneYaw;
+  out.radarRig.strobePhase = 0.5 + 0.5 * Math.sin(tt * strobeRate);
+  out.radarRig.uplinkToHeliStrength = uplinkHeli;
+  out.radarRig.uplinkToVlatStrength = uplinkVlat;
+  out.radarRig.uplinkToDozerStrength = uplinkDozer;
 
   // -------------------------------------------------------------------------
-  // 4. Environment & Containment Perimeter Response
+  // 4. Autonomous Tracked Fire-Line Dozer (Robotic Firebreak Crawler) Kinematics
+  // -------------------------------------------------------------------------
+  const [dsx, dsz] = ctx.dozerStartXZ ?? DEFAULT_DOZER_START_XZ;
+  const [dex, dez] = ctx.dozerEndXZ ?? DEFAULT_DOZER_END_XZ;
+  const corridorDx = dex - dsx;
+  const corridorDz = dez - dsz;
+  const corridorYaw = Math.atan2(corridorDx, corridorDz);
+
+  let dozerMode: DozerModeId = 'survey_grade';
+  let progress = 0.35;
+  let bladePitch = -0.18;
+  let bladeEngaged = 0.85;
+  let trackPhase = 0;
+  let dustIntensity = 0.62;
+  let trenchFraction = 0.55;
+
+  if (phase === 'recon') {
+    // Slot-dozing methodical grading pass along the defensive flank ridge
+    dozerMode = 'survey_grade';
+    const osc = Math.sin(pt * 0.48 - 0.45);
+    const velSign = Math.cos(pt * 0.48 - 0.45);
+    progress = 0.22 + 0.46 * (0.5 + 0.5 * osc);
+    bladeEngaged = velSign >= 0 ? 0.90 : 0.32;
+    bladePitch = velSign >= 0 ? -0.19 : 0.06;
+    trackPhase = (tt * 3.4) % (Math.PI * 2);
+    dustIntensity = velSign >= 0 ? 0.68 : 0.20;
+    trenchFraction = Math.min(0.82, 0.42 + progress * 0.52);
+  } else if (phase === 'airtanker') {
+    // Grading containment anchor berm near NE flank tie-in for DC-10 retardant overlap
+    dozerMode = 'tie_in_anchor';
+    const osc = Math.sin(pt * 0.65);
+    progress = 0.64 + 0.18 * osc;
+    bladeEngaged = 0.92;
+    bladePitch = -0.21 + Math.sin(pt * 2.4) * 0.03;
+    trackPhase = (tt * 4.4) % (Math.PI * 2);
+    dustIntensity = 0.78;
+    trenchFraction = 0.86;
+  } else if (phase === 'wind_gust') {
+    // High-torque rapid flank reinforcement push against Santa Ana wind surge
+    dozerMode = 'flank_push';
+    const osc = Math.sin(pt * 0.92);
+    progress = 0.54 + 0.34 * osc;
+    bladeEngaged = 1.0;
+    bladePitch = -0.26 + Math.sin(tt * 6.0) * 0.025;
+    trackPhase = (tt * 7.2) % (Math.PI * 2);
+    dustIntensity = 1.0;
+    trenchFraction = 0.95;
+  } else {
+    // Containment line 100% secured — crawler parked at ridge anchor, blade lifted cleanly
+    dozerMode = 'line_secured';
+    progress = lerpNum(0.84, 0.92, blend);
+    bladeEngaged = lerpNum(0.3, 0.0, blend);
+    bladePitch = lerpNum(-0.04, 0.28, blend);
+    trackPhase = (tt * 0.25) % (Math.PI * 2);
+    dustIntensity = lerpNum(0.18, 0.0, blend);
+    trenchFraction = 1.0;
+  }
+
+  const dozerX = clampTerrainCoord(lerpNum(dsx, dex, progress), ctx.terrainHalfSize);
+  const dozerZ = clampTerrainCoord(lerpNum(dsz, dez, progress), ctx.terrainHalfSize);
+  const dozerY = ctx.sampleElevation(dozerX, dozerZ, ctx.slopeDeg);
+
+  out.dozer.mode = dozerMode;
+  out.dozer.progress = progress;
+  out.dozer.x = dozerX;
+  out.dozer.y = dozerY;
+  out.dozer.z = dozerZ;
+  out.dozer.yaw = corridorYaw;
+  out.dozer.bladePitch = bladePitch;
+  out.dozer.bladeEngaged = bladeEngaged;
+  out.dozer.trackPhase = trackPhase;
+  out.dozer.lidarSpinAngle = (tt * (phase === 'wind_gust' ? 14.0 : 9.0)) % (Math.PI * 2);
+  out.dozer.dustIntensity = dustIntensity;
+  out.dozer.trenchFraction = trenchFraction;
+
+  // -------------------------------------------------------------------------
+  // 5. Environment & Containment Perimeter Response
   // -------------------------------------------------------------------------
   const env = out.environment;
   if (phase === 'recon') {

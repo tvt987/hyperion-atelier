@@ -99,7 +99,7 @@ export interface TranslationDictionary {
     ariaLabel: string;
     stops: {
       viaductBullet: string;
-      engineerConsole: string;
+      signalGantry: string;
       dronePortal: string;
       corridorPanorama: string;
     };
@@ -307,8 +307,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       ariaLabel: '4-Stop Guided Cinematic Camera Tour',
       stops: {
         viaductBullet: 'Gotthard Viaduct & Frecciarossa Bullet Train',
-        engineerConsole: 'SBB Chief Signalling Engineer & ETCS Console',
-        dronePortal: 'Alpine Inspection Heli-Drone & Tunnel Portal',
+        signalGantry: 'SBB RBC Signal Gantry & Eurobalise Transponder',
+        dronePortal: 'Alpine Catenary Heli-Drone & Tunnel Portal',
         corridorPanorama: 'Full Swiss Corridor Panorama',
       },
     },
@@ -513,8 +513,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       ariaLabel: 'Hành trình góc quay 4 điểm tự động quanh tuyến Gotthard',
       stops: {
         viaductBullet: 'Cầu Cạn Gotthard & Tàu Cao Tốc Frecciarossa',
-        engineerConsole: 'Kỹ Sư Tín Hiệu SBB & Bàn Điều Khiển ETCS',
-        dronePortal: 'Flycam Tuần Tra Alpine & Cửa Hầm Gotthard',
+        signalGantry: 'Giàn Tín Hiệu SBB RBC & Bộ Phát Đáp Eurobalise',
+        dronePortal: 'Flycam Kiểm Tra Lưới 25 kV & Cửa Hầm Gotthard',
         corridorPanorama: 'Toàn Cảnh Hành Lang Cao Tốc Thụy Sĩ',
       },
     },

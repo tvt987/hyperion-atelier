@@ -67,6 +67,12 @@ describe('Wave 19E Zero-Lag & Bundle / Preload Hygiene', () => {
     expect(TRANSLATIONS.vi.audio.soundOn).toBe('Âm: BẬT');
     expect(Object.keys(TRANSLATIONS.en.tour.stops)).toHaveLength(4);
     expect(Object.keys(TRANSLATIONS.vi.tour.stops)).toHaveLength(4);
+    expect(TRANSLATIONS.en.tour.stops.signalGantry).toContain('SBB RBC Signal Gantry');
+    expect(TRANSLATIONS.en.tour.stops.signalGantry).toContain('Eurobalise');
+    expect(TRANSLATIONS.vi.tour.stops.signalGantry).toContain('Giàn Tín Hiệu SBB RBC');
+    expect(TRANSLATIONS.vi.tour.stops.signalGantry).toContain('Eurobalise');
+    expect(JSON.stringify(TRANSLATIONS.en.tour.stops).toLowerCase()).not.toContain('engineer');
+    expect(JSON.stringify(TRANSLATIONS.vi.tour.stops).toLowerCase()).not.toContain('kỹ sư');
   });
 });
 
@@ -75,7 +81,7 @@ describe('Wave 19E 4-Stop Guided Cinematic Tour Kinematics', () => {
     expect(RAIL_TOUR_STOPS).toHaveLength(4);
     expect(RAIL_TOUR_STOPS.map((s) => s.id)).toEqual([
       'viaduct-bullet',
-      'engineer-console',
+      'signal-gantry',
       'drone-portal',
       'corridor-panorama',
     ]);

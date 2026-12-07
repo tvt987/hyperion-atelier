@@ -45,10 +45,10 @@ Thanh đạo diễn nằm ngay phía trên dải thông số góc dưới trái 
 
 | Pha / Phase | Nhãn Nút (EN / VI) | Diễn Biến 3D & Đồng Bộ Vật Lý |
 | :--- | :--- | :--- |
-| **Pha 1 (`approach`)** | `01 Heli Approach` / `01 Trực Thăng Tiếp Cận Trạm` | Trực thăng Airbus H145 bay nghiêng dọc hành lang gió tiếp cận bãi đáp; kỹ sư vẫy cả hai tay hình chữ V rộng với gậy phát sáng cam; vòng bãi đáp xanh lá; xung điện HVDC chảy đều. |
-| **Pha 2 (`touchdown`)** | `02 Helipad Touchdown` / `02 Hạ Cánh Bãi Đáp Trạm HVDC` | Camera tự căn góc `Grid Flow`; trực thăng hạ cánh phẳng tuyệt đối lên tâm chữ `H` trong vòng `< 0.6s`, rotor giảm tốc về chế độ chờ mặt đất (`ground-idle`); kỹ sư gật đầu xác nhận và đồng bộ màn hình SCADA. |
-| **Pha 3 (`gale_feather`)** | `03 Gale Feather` / `03 Bảo Vệ Cánh Quạt Bão Cấp 11` | Bão cấp 11 (`28.4 m/s` trên SCADA); `18` vệt gió hổ phách quét ngang công viên gió; cả 20 tuabin xoay góc lá cánh bảo vệ (`blade feather`) và giảm tốc quay xuống `0.12x`; trực thăng neo chặt trên bãi đáp; đèn viền chuyển vàng cảnh báo. |
-| **Pha 4 (`clean_dispatch`)** | `04 100% Clean Dispatch` / `04 Phát Lưới Sạch 100% HVDC` | Hào quang cân bằng lưới sạch màu ngọc lục bảo bừng sáng quanh trạm HVDC; `36` xung điện HVDC tăng tốc cực đại (`0.96`); 20 tuabin đạt tốc độ đỉnh (`1.24x`); trực thăng cất cánh tuần tra; kỹ sư giơ gậy chào mừng trạng thái Net-Zero 100%. |
+| **Pha 1 (`approach`)** | `01 Heli Approach` / `01 Trực Thăng Tiếp Cận Trạm` | Trực thăng Airbus H145 bay nghiêng dọc luồng đèn quang học HAPI xanh ngọc tiếp cận bãi đáp; cần cẩu đế trụ tự động xoay tránh an toàn khỏi bãi đáp; cột Doppler LiDAR quét gió; tàu DP2 SOV rẽ sóng áp mạn trạm HVDC; xung điện HVDC chảy đều. |
+| **Pha 2 (`touchdown`)** | `02 Helipad Touchdown` / `02 Hạ Cánh Bãi Đáp Trạm HVDC` | Camera tự căn góc `Grid Flow`; trực thăng hạ cánh phẳng tuyệt đối lên tâm chữ `H` trong vòng `< 0.6s`, rotor giảm tốc về chế độ chờ mặt đất (`ground-idle`); cần cẩu giữ góc gập an toàn; tàu DP2 SOV khóa vị trí và vươn cầu Walk-to-Work bù sóng kết nối trực tiếp vào mạn phải trạm HVDC. |
+| **Pha 3 (`gale_feather`)** | `03 Gale Feather` / `03 Bảo Vệ Cánh Quạt Bão Cấp 11` | Bão cấp 11 (`28.4 m/s` trên SCADA); `18` vệt gió hổ phách quét ngang công viên gió; cả 20 tuabin xoay góc lá cánh bảo vệ (`blade feather`) và giảm tốc quay xuống `0.12x`; trực thăng neo chặt trên bãi đáp; cần cẩu gập khóa chống bão; đèn HAPI nháy vàng; tàu SOV thu cầu và lùi ra vị trí chờ bão an toàn. |
+| **Pha 4 (`clean_dispatch`)** | `04 100% Clean Dispatch` / `04 Phát Lưới Sạch 100% HVDC` | Hào quang cân bằng lưới sạch màu ngọc lục bảo bừng sáng quanh trạm HVDC; `36` xung điện HVDC tăng tốc cực đại (`0.96`); 20 tuabin đạt tốc độ đỉnh (`1.24x`); trực thăng cất cánh tuần tra; cần cẩu xoay sang mạn phải vươn cáp nâng cụm thiết bị dự phòng HVDC phía trên tàu SOV. |
 
 - **Nút `Auto: ON` / `Auto: OFF`:** Bật hoặc tắt chu kỳ tự động `8.5s`.
 - **Hỗ trợ `prefers-reduced-motion`:** Nếu hệ điều hành bật chế độ giảm chuyển động, toàn bộ tư thế diễn viên sẽ chuyển dứt khoát tới trạng thái mục tiêu mà không rung lắc liên tục.
@@ -59,9 +59,9 @@ Thanh đạo diễn nằm ngay phía trên dải thông số góc dưới trái 
 
 ### 4.1 4 Góc Camera Chuẩn (`cmd-bottom-dock` bên trái)
 1. **`ISS Horizon` (Phím `1`):** Góc nhìn quỹ đạo toàn cảnh đường chân trời Trái Đất, tầng mây, dải dòng tia Rossby 250 hPa và vệ tinh Meteosat-12.
-2. **`North Sea` (Phím `2` — Mặc định khi tải trang):** Toàn cảnh trang trại điện gió 20 tuabin Biển Bắc, luồng đuôi gió Jensen, trạm HVDC, kỹ sư SCADA và trực thăng H145.
+2. **`North Sea` (Phím `2` — Mặc định khi tải trang):** Toàn cảnh trang trại điện gió 20 tuabin Biển Bắc, luồng đuôi gió Jensen, trạm HVDC, cần cẩu đế trụ, cột Doppler LiDAR, tàu dịch vụ DP2 SOV và trực thăng H145.
 3. **`Cyclone` (Phím `3`):** Cận cảnh mắt bão xoáy thuận Holland trên bề mặt hành tinh kèm trường gió xoắn ngược/thuận theo bán cầu.
-4. **`Grid Flow` (Phím `4`):** Góc nhìn cận cảnh trạm chuyển đổi HVDC, bãi đáp trực thăng 'H', màn hình SCADA, cột mức pin LFP BESS và cáp xuất điện ra biển.
+4. **`Grid Flow` (Phím `4`):** Góc nhìn cận cảnh trạm chuyển đổi HVDC, bãi đáp trực thăng 'H', đèn HAPI, màn hình SCADA, cột mức pin LFP BESS và cầu tàu Walk-to-Work SOV.
 
 ### 4.2 Thanh Thời Gian Hai Chế Độ (Giữa thanh dock)
 - **`24h Grid` (`00:00` - `23:00`):** Quét từng giờ trong ngày để quan sát biểu đồ mặt trời PV, gió ngoài khơi, sạc/xả pin LFP BESS và chiều cao cột năng lượng BESS ngay trên mô hình 3D trạm HVDC.
@@ -69,7 +69,7 @@ Thanh đạo diễn nằm ngay phía trên dải thông số góc dưới trái 
 
 ### 4.3 3 Chế Độ Ánh Sáng Thiên Văn (`cmd-bottom-dock` bên phải)
 - **`Golden`:** Hoàng hôn đường ranh giới ngày-đêm (`17:15`), nổi bật tán xạ vàng hổ phách và bóng đổ dài.
-- **`Noon` (Mặc định):** Ánh sáng đồng đẳng ban trưa Biển Bắc (`12:30`), độ rõ nét cao nhất cho cánh tuabin, kỹ sư và bề mặt SCADA.
+- **`Noon` (Mặc định):** Ánh sáng đồng đẳng ban trưa Biển Bắc (`12:30`), độ rõ nét cao nhất cho cánh tuabin, cần cẩu đế trụ, tàu SOV và bề mặt SCADA.
 - **`Night`:** Ban đêm (`20:30`), làm nổi bật đèn đô thị trên quả cầu, đèn cảnh báo hàng không trên 20 tuabin, đèn viền bãi đáp và xung truyền tải HVDC.
 
 ---

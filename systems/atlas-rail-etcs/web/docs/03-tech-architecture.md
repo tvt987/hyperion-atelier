@@ -52,7 +52,7 @@ atlas-rail-etcs/
         │   ├── proceduralPbrFoundry.ts     # Tạo stack map/normal/roughness/metalness tại bộ nhớ
         │   ├── proceduralPmrem.ts          # Khí quyển ngày-đêm Alpine & SkyDiurnalPMREM
         │   ├── spatialToolsOverlay.ts      # Chiếu tọa độ 3D-to-2D (HoverCalloutManager)
-        │   └── livingRailActors.ts         # Đài SBB, Kỹ sư trưởng, 6 Eurobalise & Heli-Drone
+        │   └── livingRailActors.ts         # Giàn tín hiệu SBB RBC, GSM-R RF, Eurobalise & Heli-Drone 25 kV
         └── components/
             ├── SwissStationHeader.tsx      # Masthead 50px + SBB Clock + Docs Launcher
             ├── CorridorScene3D.tsx         # Host WebGL bền vững + Choreography Bar

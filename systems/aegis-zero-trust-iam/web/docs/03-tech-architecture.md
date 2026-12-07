@@ -99,7 +99,7 @@ Tệp `web/vite.config.ts` chuẩn hóa đường dẫn Windows (`id.split("\\")
 
 | Kỹ Thuật Tối Ưu / Engineering Guard | Chi Tiết Triển Khai Thực Tế / Concrete Implementation |
 | :--- | :--- |
-| **Chính sách 0 `PointLight`** | Tuyệt đối `0` `THREE.PointLight` trong toàn bộ cảnh và dàn nhân vật sống (được kiểm thử tự động trong `citadelActivityDirector.test.ts`). Chỉ sử dụng `HemisphereLight` + `DirectionalLight` chính + `DirectionalLight` viền + vật liệu phát sáng emissive. |
+| **Chính sách 0 `PointLight`** | Tuyệt đối `0` `THREE.PointLight` trong toàn bộ cảnh và dàn thiết bị mật mã sống (được kiểm thử tự động trong `citadelActivityDirector.test.ts`). Chỉ sử dụng `HemisphereLight` + `DirectionalLight` chính + `DirectionalLight` viền + vật liệu phát sáng emissive. |
 | **Phân tầng GPU tự động (`detectRenderTier`)** | Nhận diện `SwiftShader`, `llvmpipe`, `softpipe`, `Mesa`, `swrast` qua `WEBGL_debug_renderer_info` để tách 2 hồ sơ: `high-gpu` (`2048px` `PCFSoftShadowMap`, DPR tối đa `1.5`, thích ứng giảm bậc `hwDprScale` khi phát hiện 6 khung chậm liên tiếp `> 24ms`) và `balanced-swiftshader` (`maxDpr = 1.0`, `512px` `PCFShadowMap`). |
 | **WebGL2 `fenceSync` & Nhịp Pacing** | Thiết lập `preserveDrawingBuffer: false`, chèn hàng rào đồng bộ `gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)` kiểm tra `SIGNALED` trước khung kế tiếp và nghỉ `140ms` (`swiftshaderMinFrameIntervalMs`) giữa các khung trên SwiftShader để giải phóng luồng compositor. |
 | **Bóng Đổ Có Bộ Nhớ Đệm** | Trên SwiftShader tắt `shadowMap.autoUpdate = false` và chỉ bật `shadowMap.needsUpdate = true` qua `invalidateShadows()` khi trạng thái tấn công, ánh sáng hoặc pha thay đổi. |

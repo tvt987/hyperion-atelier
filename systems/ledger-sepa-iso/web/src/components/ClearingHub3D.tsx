@@ -348,9 +348,12 @@ export default function ClearingHub3D({
       const picked = stageSceneRef.current.pickAtNdc(ndcX, ndcY, runtimeRef.current.scratch);
       if (picked?.kind === 'pavilion') {
         callbacksRef.current.onPickPavilion(picked.hit.pavilion);
-      } else if (picked?.kind === 'aml_cage') {
+      } else if (picked?.kind === 'aml_cage' || picked?.kind === 'aml_prism') {
         callbacksRef.current.onSelectStageMode('AML_QUARANTINE');
         callbacksRef.current.onSelectCamera('AML_CAGE');
+      } else if (picked?.kind === 'netting_press') {
+        callbacksRef.current.onSelectStageMode('MULTILATERAL_NETTING');
+        callbacksRef.current.onSelectCamera('NETTING_CONDUIT');
       } else if (picked?.kind === 'vault') {
         callbacksRef.current.onSelectCamera('TIPS_VAULT');
         callbacksRef.current.onToggleCutaway();

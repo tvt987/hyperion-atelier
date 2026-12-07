@@ -268,7 +268,7 @@ describe('Wave 19E — 4-Stop Guided Cinematic Camera Tour (C2 Smoothstep Spheri
     const stops = buildSwarmTourStops({ gcsDeckWorldY: 31.0, sarTargetGroundY: 10.6 });
     expect(stops).toHaveLength(4);
     expect(stops.map((s) => s.id)).toEqual([
-      'commander_ridge',
+      'swarm_hive_ridge',
       'swarm_cbf_formation',
       'lidar_canyon_sweep',
       'tactical_overview',
@@ -276,6 +276,8 @@ describe('Wave 19E — 4-Stop Guided Cinematic Camera Tour (C2 Smoothstep Spheri
     for (const s of stops) {
       expect(s.titleEn.length).toBeGreaterThan(8);
       expect(s.titleVi.length).toBeGreaterThan(8);
+      expect(s.titleEn).not.toMatch(/Commander/i);
+      expect(s.titleVi).not.toMatch(/Chỉ Huy/i);
       expect(s.glideDurationSec).toBeGreaterThan(0.5);
       expect(s.dwellDurationSec).toBeGreaterThan(2.0);
     }
@@ -283,8 +285,8 @@ describe('Wave 19E — 4-Stop Guided Cinematic Camera Tour (C2 Smoothstep Spheri
     const tour = new SwarmGuidedTourController({ gcsDeckWorldY: 31.0, sarTargetGroundY: 10.6 });
     expect(tour.isActive()).toBe(false);
 
-    const startStop = tour.start([84, 38, 92], [2, 27, 4], 0);
-    expect(startStop.id).toBe('commander_ridge');
+    const startStop = tour.start([88.5, 39, 95.5], [14, 27, 2], 0);
+    expect(startStop.id).toBe('swarm_hive_ridge');
     expect(tour.isActive()).toBe(true);
 
     // Step across full 4-stop loop (~32s in 0.05s clamped increments)
@@ -299,7 +301,7 @@ describe('Wave 19E — 4-Stop Guided Cinematic Camera Tour (C2 Smoothstep Spheri
       }
     }
 
-    expect(visitedIds).toContain('commander_ridge');
+    expect(visitedIds).toContain('swarm_hive_ridge');
     expect(visitedIds).toContain('swarm_cbf_formation');
     expect(visitedIds).toContain('lidar_canyon_sweep');
     expect(visitedIds).toContain('tactical_overview');

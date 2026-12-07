@@ -51,8 +51,8 @@ export const PROJECT_DOCS_CATALOG: readonly ProjectDocEntry[] = [
     filename: "docs/03-tech-architecture.md",
     tabLabelVi: "03 Công Nghệ",
     tabLabelEn: "03 Architecture",
-    subtitleVi: "Stack thực tế, 7 GLSL shaders, 60 FPS SwiftShader & CSP",
-    subtitleEn: "Exact stack, 7 GLSL shaders, 60 FPS SwiftShader & CSP",
+    subtitleVi: "Stack thực tế, 8 GLSL shaders, 60 FPS SwiftShader & CSP",
+    subtitleEn: "Exact stack, 8 GLSL shaders, 60 FPS SwiftShader & CSP",
     content: techArchDoc,
   },
   {

@@ -31,8 +31,9 @@ Khi mở ứng dụng **Ledger SEPA ISO v3.0**, giao diện được tổ chức
   - Giữ **`Ctrl + Cuộn`** (hoặc `Cmd/Alt + Cuộn`), hoặc bấm trực tiếp hai nút **`+`** / **`-`** ở góc dưới phải canvas để phóng to/thu nhỏ (`0.62x` đến `1.48x`).
 - **Tương tác nhấp chọn 3D (3D Raycast Pick, ngưỡng dịch chuyển `< 6px`)**:
   - **Nhấp vào bất kỳ tòa nhà ngân hàng nào trong 2x5 Euro-Corridor**: Tự động luân phiên gán ngân hàng đó làm **Bên gửi (`DBTR`)** hoặc **Bên nhận (`CDTR`)** và phát ngay một lệnh `pacs.008` trị giá `EUR 58.400,00` kèm tia hồ quang sáng trực tiếp giữa hai tòa tháp.
+  - **Nhấp vào Máy Ép Bù Trừ Cơ Khí (Mechanical Netting Press)**: Kích hoạt ngay chế độ **Multilateral Netting (`-76.3%`)** và đưa góc máy về trục bù trừ.
+  - **Nhấp vào Lăng Kính Quang Học AML (Optical AML Prism) hoặc Buồng Laser Đỏ AML Cage**: Kích hoạt ngay chế độ **AML Quarantine (`RR04`)** và đưa camera tới góc `AML Cage`.
   - **Nhấp vào Hầm Lõi ECB TIPS Vault**: Di chuyển camera tới góc `ECB Core` (`TIPS_VAULT`) và bật/tắt chế độ **Section Cutaway** để quan sát trục lõi cobalt cùng 3 vòng gimbal bên trong.
-  - **Nhấp vào Buồng Laser Đỏ AML Cage**: Kích hoạt ngay chế độ **AML Quarantine (`RR04`)** và đưa camera tới góc `AML Cage`.
 
 ### Thanh HUD Chế Độ, Ánh Sáng & 4 Góc Máy Camera
 - **3 Chế độ sân khấu (Top-Left HUD)**: `Gross Clearing` (Thanh toán gộp tia xanh cobalt), `Multilateral Netting` (Bù trừ đa phương trục vàng `-76.3%`), `AML Quarantine` (Cách ly vòng rửa tiền `RR04`).
@@ -51,11 +52,13 @@ Thanh **Living Clearing Choreography** nằm ngay dưới khung 3D cho phép the
 
 | Pha / Phase | Mã Nút & Màu | Thời Lượng | Diễn Biến Thực Thể 3D / 3D Actor Choreography |
 | :--- | :--- | :--- | :--- |
-| **01 pacs.008 Ingest** | `01` · Cobalt | `5.8s` | Chuyên viên ECB gõ duyệt lô lệnh trên màn hình `INGEST`; 10 con thoi Euro màu xanh bay dọc vòm Bezier trên cao về lõi TIPS. |
-| **02 Liquidity Net** | `02` · Gold | `6.2s` | Chuyên viên vung tay trái chỉ về trục bù trừ; màn hình chuyển `NETTING (-76.3%)`; các con thoi biến sắc vàng và hội tụ vào trục ống dẫn vàng mặt đất. |
-| **03 AML Screen** | `03` · Crimson | `6.8s` | Chuyên viên giơ tay phải ra hiệu chặn và khóa lệnh `RR04`; Cổng Khiên AML tăng tốc xoay vòng hổ phách–đỏ, quét laser và giữ chặt con thoi đỏ vi phạm trong khi luồng sạch vẫn vượt qua `< 1.4s`. |
-| **04 TIPS Finality** | `04` · Emerald | `6.0s` | Màn hình chuyển `FINALITY · ACSC SEALED`; Vương miện Ngọc lục bảo trên đỉnh ECB Vault sáng rực, phát sóng xung quyết toán không thể hủy ngang và nhuộm xanh các con thoi hoàn tất. |
+| **01 Rail-Shuttle Ingest** | `01` · Cobalt | `5.8s` | 4 tàu con thoi ray đồng–sứ lướt tốc độ cao dọc vòng ray Eurosystem nạp lệnh `pacs.008`; Lăng Kính AML quét tia laser cobalt và màn hình TARGET2 hiển thị `RAIL ACTIVE`. |
+| **02 Netting Press** | `02` · Gold | `6.2s` | Máy Ép Bù Trừ Cơ Khí hạ bàn ép thủy lực, khép hai ngàm đồng và xoay nhanh 8 bánh răng giảm tốc (`InstancedMesh`), nén thanh khoản gộp `-76.3%` về trạng thái cân bằng tổng 0 (`Sum Ni = 0.00 EUR`). |
+| **03 AML Prism Scan** | `03` · Crimson | `6.8s` | Lăng Kính Quang Học AML tăng tốc xoay vòng vernier, phóng chùm tia khóa hổ phách–đỏ thẫm sang Cổng Khiên AML giữ chặt con thoi `RR04` trong khi luồng sạch vượt qua `< 1.4s`. |
+| **04 TARGET2 Finality** | `04` · Emerald | `6.0s` | Màn hình chuyển `ACSC SEALED`; Vương miện Niêm phong Ngọc lục bảo trên đỉnh ECB Vault sáng rực, phát sóng xung quyết toán không thể hủy ngang và nhuộm xanh toàn bộ tàu ray con thoi. |
 
+- Nhấp nút **`Tour`** (phím `T`) để khởi chạy hành trình camera mượt 4 điểm nhìn (**01 Lăng Kính AML & Tàu Ray Con Thoi** -> **02 Máy Ép Bù Trừ & Lõi Kho ECB** -> **03 Tia Khóa AML & Cổng Khiên** -> **04 Toàn Cảnh Sảnh Frankfurt**).
+- Nhấp nút **`Sound: OFF / Sound: ON`** (phím `M`) để kích hoạt tùy chọn âm thanh Web Audio tổng hợp thuần (`0` tệp ngoài) đồng bộ nhịp tàu ray, khóa bánh răng máy ép bù trừ, quét laser AML và chuông chốt quyết toán TIPS.
 - Nhấp nút **`Auto: ON / Auto: OFF`** (`data-testid="director-auto-toggle"`) để bật lại vòng chạy tự động hoặc giữ cố định ở một pha phục vụ thuyết trình/kiểm toán.
 
 ---
@@ -110,7 +113,9 @@ Bên phải sân khấu 3D, **SEPA Instant Corridor Desk** cung cấp luồng th
 | Phím / Key | Chức Năng / Action | Ghi Chú / Notes |
 | :--- | :--- | :--- |
 | `1` – `4` | Mở và chuyển đổi 4 thẻ Deep Workbench | Tự động bỏ qua khi đang gõ trong `INPUT`, `TEXTAREA`, `SELECT` hoặc khi mở Hộp Tài Liệu |
-| `Space` | Tạm dừng / Tiếp tục mô phỏng 3D (`Play / Pause`) | Dừng chuyển động con thoi, chuyên viên và vòng quay |
+| `Space` | Tạm dừng / Tiếp tục mô phỏng 3D (`Play / Pause`) | Dừng chuyển động tàu ray con thoi, lăng kính AML, máy ép bù trừ và vòng quay |
+| `T` | Bật / Tắt Tour 4 điểm nhìn 3D (`Guided Tour`) | Tự động lướt camera mượt qua 4 cụm khí tài trọng tâm, hủy ngay khi kéo chuột |
+| `M` | Bật / Tắt âm thanh phòng thanh toán ECB (`Audio Foley`) | Tắt mặc định (`0` AudioContext), tự tắt tiếng khi mở Tài Liệu hoặc ẩn tab |
 | `R` | Đặt lại góc máy 3D về `Promenade` mặc định | Tắt `Section Cutaway` và đặt lại góc xoay/thu phóng |
 | `L` | Chuyển nhanh song ngữ `EN / VI` | Cập nhật tức thì toàn bộ nhãn UI và bảng điều khiển |
 | `?` | Bật / Tắt bảng chú giải phím tắt | Hiển thị popover phím tắt ở góc dưới phải |

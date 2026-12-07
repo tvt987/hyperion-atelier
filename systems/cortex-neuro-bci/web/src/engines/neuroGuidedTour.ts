@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { NeuroActivityPhaseId } from './neuroActivityDirector';
 
 export type NeuroTourStopId =
-  | 'scientist_console'
+  | 'surgical_robot'
   | 'motor_cortex'
   | 'bionic_hand'
   | 'studio_overview';
@@ -35,11 +35,11 @@ export interface NeuroTourStepResult {
  */
 export const NEURO_TOUR_STOPS: readonly NeuroTourStop[] = [
   {
-    id: 'scientist_console',
+    id: 'surgical_robot',
     order: 1,
     code: '01',
-    pos: [0.04, 0.62, 3.62],
-    target: [-1.62, -0.14, 1.02],
+    pos: [0.98, 1.44, 4.12],
+    target: [-0.94, 0.36, 0.56],
     linkedPhase: 'spike_listen',
     glideDurationSec: 1.05,
     dwellDurationSec: 3.4,
@@ -59,7 +59,7 @@ export const NEURO_TOUR_STOPS: readonly NeuroTourStop[] = [
     order: 3,
     code: '03',
     pos: [3.22, 0.84, 1.38],
-    target: [1.56, 0.02, -0.96],
+    target: [1.62, -0.02, -1.04],
     linkedPhase: 'bionic_grasp',
     glideDurationSec: 1.75,
     dwellDurationSec: 3.6,

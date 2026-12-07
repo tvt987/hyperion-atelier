@@ -24,9 +24,10 @@ Thanh nổi phía trên (`Liquid Glass Navigation Dock`) và thanh phóng nhanh 
 
 Khu vực bên phải màn hình đầu tiên (`HeroFlagshipShowcase`) vận hành một bối cảnh Three.js WebGL2 duy nhất với **3 chế độ trình diễn** chọn trực tiếp ở góc trên bên phải khung 3D:
 
-1. **Chế độ `Monoliths` (3D Monolith):**
-   - Hiển thị 3 khối màn hình cong titan-obsidian của **12 hệ thống vô địch Wave 11 AAA** (từ *Aurora Fusion Tokamak*, *Vortex CFD Aero*, *Chronos 3D Watch*, *Velox EV Motors* đến *GridPulse VPP*).
-   - **Thao tác chuột:** Kéo chuột trái trên sân khấu để xoay góc nhìn camera (orbit yaw/pitch). Click vào cánh trái hoặc cánh phải để xoay vòng sang hệ thống liền kề; click trực tiếp vào khối trung tâm để mở **Split-Screen Live Inspector**.
+1. **Chế độ `Monoliths` (3D Monolith & Hyperion Command Bridge):**
+   - Hiển thị 3 khối màn hình cong titan-obsidian của **12 hệ thống vô địch Wave 11 AAA** (từ *Aurora Fusion Tokamak*, *Vortex CFD Aero*, *Chronos 3D Watch*, *Velox EV Motors* đến *GridPulse VPP*), kết hợp bộ 3 khí cụ chỉ huy quang-cơ 3D ở tiền cảnh: **Floating Neural-Core Gyroscope** (vòng gimbal 3 trục đồng champagne & lõi đa diện pha lê), **6 Orbiting Probe Drones** (quét quỹ đạo 6 miền hệ sinh thái), và **Articulated Telemetry HUD Wings** (2 cánh màn hình kính mờ hiển thị `68 LIVE SYSTEMS · 60 FPS · 100% CI GREEN` cùng cặp cánh tay hiệu chuẩn quang học).
+   - **Thanh 4 Pha Điều Phối (`bridge-choreography-bar`), Auto-Cycle, 4-Stop Guided Tour & Foley Sound:** Chuyển trực tiếp giữa `01 Neural Core` (kích hoạt lõi Gyroscope), `02 6-Probe Sweep` (6 drone quét cận cảnh & bật lưới liên kết lục giác), `03 HUD Calibration` (cánh HUD bung mở & phóng cung quét hội tụ), và `04 68/68 Equilibrium` (khóa cân bằng lục bảo-vàng kim). Nhấn `Tour` để vào 4 trạm góc máy điện ảnh (Trạm 01 đóng khung trực diện Lõi Gyroscope, 6 Drone & 2 Cánh HUD) và nhấn `Sound` để bật âm thanh Web Audio Foley thủ tục (mặc định tắt).
+   - **Thao tác chuột:** Kéo chuột trái trên sân khấu để xoay góc nhìn camera (orbit yaw/pitch). Rê chuột hoặc click lên bất kỳ Drone quỹ đạo nào trong 6 miền để soi thông số và mở ngay flagship tương ứng; click cánh màn hình trái/phải để xoay vòng carousel; click khối trung tâm để mở **Split-Screen Live Inspector**.
    - **Thanh chọn nhanh bên dưới:** Click tên bất kỳ hệ thống Champion nào để nạp ngay ảnh WebP thực tế lên mặt kính cong 3D.
 2. **Chế độ `68-Star` (68 Sao 3D Orrery):**
    - Camera tự động chuyển quỹ đạo mượt sang góc nhìn toàn cảnh thiên hà 68 ứng dụng.

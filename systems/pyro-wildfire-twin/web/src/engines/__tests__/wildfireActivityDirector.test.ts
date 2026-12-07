@@ -16,6 +16,11 @@ import {
   type WildfireChoreographyContext,
 } from '../wildfireActivityDirector';
 import { sampleSierraElevation, TERRAIN_HALF_SIZE } from '../../graphics/sierraTerrain';
+import {
+  COMMAND_POST_XZ,
+  DOZER_CORRIDOR_END_XZ,
+  DOZER_CORRIDOR_START_XZ,
+} from '../../graphics/livingWildfireActors';
 
 const SRC_ROOT = resolve(__dirname, '../..');
 
@@ -33,11 +38,14 @@ function makeTestContext(): WildfireChoreographyContext {
     headWorld: 14.0,
     slopeDeg: 16,
     terrainHalfSize: TERRAIN_HALF_SIZE,
+    commandPostXZ: COMMAND_POST_XZ,
+    dozerStartXZ: DOZER_CORRIDOR_START_XZ,
+    dozerEndXZ: DOZER_CORRIDOR_END_XZ,
     sampleElevation: sampleSierraElevation,
   };
 }
 
-describe('Wave 18 Wildfire Living World Activity Director & Kinematics', () => {
+describe('Wave 21B Wildfire Living World Activity Director & Non-Human Actor Kinematics', () => {
   it('defines all 4 ordered choreography phases with deterministic cyclic next-phase transitions', () => {
     expect(WILDFIRE_ACTIVITY_PHASES.map((p) => p.id)).toEqual([
       'recon',
@@ -65,9 +73,8 @@ describe('Wave 18 Wildfire Living World Activity Director & Kinematics', () => {
     const state = toggleWildfireAutoCycle(createWildfireDirectorState('recon', false), true);
     const seen: WildfireActivityPhaseId[] = [state.phase];
 
-    // Step in 0.05s increments across ~45 seconds (> sum of all 4 phase durations)
     for (let i = 0; i < 920; i++) {
-      const transitioned = stepWildfireDirectorInPlace(state, 0.25, true); // raw 0.25s clamped to 0.05s
+      const transitioned = stepWildfireDirectorInPlace(state, 0.25, true);
       if (transitioned) {
         seen.push(state.phase);
       }
@@ -152,59 +159,114 @@ describe('Wave 18 Wildfire Living World Activity Director & Kinematics', () => {
     expect(buf.environment.extinguishBlend).toBeGreaterThan(0.8);
   });
 
-  it('drives Fire Incident Commander poses, binocular hand-off, arm raises, and periodic natural blinking', () => {
+  it('drives Mobile Doppler Fire-Weather Radar Rig dish tracking, storm sweeps, wind vane & telemetry uplinks', () => {
     const ctx = makeTestContext();
     const buf = createChoreographyFrameBuffer();
 
     const reconState = createWildfireDirectorState('recon', false);
+    stepWildfireDirectorInPlace(reconState, 0.05, true);
+    const out1 = evaluateWildfireChoreography(reconState, ctx, buf);
+    expect(out1).toBe(buf); // Zero-allocation in-place reuse
+    expect(buf.radarRig.mode).toBe('doppler_scan');
+    const az0 = buf.radarRig.dishAzimuth;
+    expect(buf.radarRig.uplinkToHeliStrength).toBeGreaterThan(0.85);
+    expect(buf.radarRig.windVaneYaw).toBeCloseTo(Math.atan2(ctx.windDirX, ctx.windDirZ), 4);
+
+    stepWildfireDirectorInPlace(reconState, 0.05, true);
     evaluateWildfireChoreography(reconState, ctx, buf);
-    expect(buf.commander.pose).toBe('binoculars');
-    expect(buf.commander.binocularsRaised).toBeGreaterThan(0.5);
+    expect(buf.radarRig.dishAzimuth).not.toBe(az0);
 
     const dropState = createWildfireDirectorState('airtanker', false);
+    for (let i = 0; i < 10; i++) stepWildfireDirectorInPlace(dropState, 0.05, true);
     evaluateWildfireChoreography(dropState, ctx, buf);
-    expect(buf.commander.pose).toBe('point_drop');
-    expect(buf.commander.binocularsRaised).toBe(0);
-    expect(buf.commander.rightArmPitch).toBeLessThan(-1.5); // Raised high pointing at airtanker!
+    expect(buf.radarRig.mode).toBe('vlat_track');
+    expect(buf.radarRig.uplinkToVlatStrength).toBe(1.0);
+    const expectedVlatBearing = Math.atan2(
+      buf.airtanker.x - COMMAND_POST_XZ[0],
+      buf.airtanker.z - COMMAND_POST_XZ[1],
+    );
+    expect(buf.radarRig.dishAzimuth).toBeCloseTo(expectedVlatBearing, 5);
 
     const gustState = createWildfireDirectorState('wind_gust', false);
     evaluateWildfireChoreography(gustState, ctx, buf);
-    expect(buf.commander.pose).toBe('wind_brace');
-    expect(buf.commander.leftArmPitch).toBeLessThan(-1.0); // Hand raised to radio headset
+    expect(buf.radarRig.mode).toBe('storm_alert');
+    expect(buf.radarRig.radarSweepSpeed).toBeGreaterThan(4.0);
 
     const heldState = createWildfireDirectorState('line_held', false);
     evaluateWildfireChoreography(heldState, ctx, buf);
-    expect(buf.commander.pose).toBe('victory_hold');
-    expect(buf.commander.rightArmPitch).toBeLessThan(-2.0);
-    expect(buf.commander.smileIntensity).toBe(1.0);
-
-    // Verify natural periodic blink peak occurs across a 4-second cycle
-    let maxBlink = 0;
-    let minBlink = 1;
-    const blinkState = createWildfireDirectorState('recon', false);
-    for (let i = 0; i < 120; i++) {
-      stepWildfireDirectorInPlace(blinkState, 0.035, true);
-      const out = evaluateWildfireChoreography(blinkState, ctx, buf);
-      expect(out).toBe(buf); // Zero-allocation in-place reuse!
-      if (out.commander.blinkClose > maxBlink) maxBlink = out.commander.blinkClose;
-      if (out.commander.blinkClose < minBlink) minBlink = out.commander.blinkClose;
-    }
-    expect(maxBlink).toBeGreaterThan(0.6);
-    expect(minBlink).toBe(0);
+    expect(buf.radarRig.mode).toBe('perimeter_lock');
   });
 
-  it('enforces Wave 18 craft invariants: zero PointLight, zero backdrop-filter, tilted-back hair & hard-hat', () => {
+  it('drives Autonomous Tracked Fire-Line Dozer grading, blade pitch articulation, trench progress & dust plume', () => {
+    const ctx = makeTestContext();
+    const buf = createChoreographyFrameBuffer();
+
+    const reconState = createWildfireDirectorState('recon', false);
+    stepWildfireDirectorInPlace(reconState, 0.05, true);
+    evaluateWildfireChoreography(reconState, ctx, buf);
+    expect(buf.dozer.mode).toBe('survey_grade');
+    expect(buf.dozer.y).toBeCloseTo(sampleSierraElevation(buf.dozer.x, buf.dozer.z, ctx.slopeDeg), 5);
+    expect(buf.dozer.bladePitch).toBeLessThan(0);
+    expect(buf.dozer.dustIntensity).toBeGreaterThan(0.5);
+    const spin0 = buf.dozer.lidarSpinAngle;
+
+    stepWildfireDirectorInPlace(reconState, 0.05, true);
+    evaluateWildfireChoreography(reconState, ctx, buf);
+    expect(buf.dozer.lidarSpinAngle).not.toBe(spin0);
+
+    const dropState = createWildfireDirectorState('airtanker', false);
+    evaluateWildfireChoreography(dropState, ctx, buf);
+    expect(buf.dozer.mode).toBe('tie_in_anchor');
+    expect(buf.dozer.trenchFraction).toBeGreaterThanOrEqual(0.8);
+
+    const gustState = createWildfireDirectorState('wind_gust', false);
+    evaluateWildfireChoreography(gustState, ctx, buf);
+    expect(buf.dozer.mode).toBe('flank_push');
+    expect(buf.dozer.bladeEngaged).toBe(1.0);
+    expect(buf.dozer.dustIntensity).toBe(1.0);
+
+    const heldState = createWildfireDirectorState('line_held', false);
+    for (let i = 0; i < 15; i++) stepWildfireDirectorInPlace(heldState, 0.05, true);
+    evaluateWildfireChoreography(heldState, ctx, buf);
+    expect(buf.dozer.mode).toBe('line_secured');
+    expect(buf.dozer.bladePitch).toBeGreaterThan(0.2); // Blade lifted cleanly on secured line
+    expect(buf.dozer.dustIntensity).toBe(0);
+    expect(buf.dozer.trenchFraction).toBe(1.0);
+  });
+
+  it('enforces Wave 21B non-human craft invariants: zero PointLight, zero backdrop-filter, zero cartoon humans', () => {
     const actorsTs = readFileSync(join(SRC_ROOT, 'graphics', 'livingWildfireActors.ts'), 'utf-8');
+    const directorTs = readFileSync(join(SRC_ROOT, 'engines', 'wildfireActivityDirector.ts'), 'utf-8');
+    const tourTs = readFileSync(join(SRC_ROOT, 'engines', 'wildfireGuidedTour.ts'), 'utf-8');
     const engineTs = readFileSync(join(SRC_ROOT, 'engines', 'sierraCanyonEngine.ts'), 'utf-8');
+    const i18nTs = readFileSync(join(SRC_ROOT, 'i18n', 'translations.ts'), 'utf-8');
     const css = readFileSync(join(SRC_ROOT, 'styles', 'terrain-dark.css'), 'utf-8');
 
     expect(actorsTs).not.toContain('THREE.PointLight');
     expect(engineTs).not.toContain('PointLight');
     expect(css).not.toContain('backdrop-filter');
-    expect(actorsTs).toContain('hairCap.rotation.x = -0.74');
-    expect(actorsTs).toContain('hatDome.rotation.x = -0.38');
+
+    // Context-authentic non-human actors present
+    expect(actorsTs).toContain('MobileDopplerRadarRig');
+    expect(actorsTs).toContain('AutonomousFirelineDozer');
+    expect(actorsTs).toContain('TelemetryUplinkArcGLSL');
     expect(actorsTs).toContain('CanvasTexture');
     expect(actorsTs).toContain('LidarScanConeGLSL');
     expect(actorsTs).toContain('EmeraldContainmentCrownGLSL');
+
+    // Zero cartoon human / Incident Commander figure remnants
+    for (const forbidden of [
+      'fire-incident-commander',
+      'hairCap',
+      'hatDome',
+      'scleraMat',
+      'buildBinoculars',
+      'Incident Commander',
+    ]) {
+      expect(actorsTs).not.toContain(forbidden);
+      expect(directorTs).not.toContain(forbidden);
+      expect(tourTs).not.toContain(forbidden);
+      expect(i18nTs).not.toContain(forbidden);
+    }
   });
 });

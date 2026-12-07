@@ -110,7 +110,7 @@ WeightedTotal     = 0.45 * ResourcesFit
    - `FragmentationHeatmapGLSL`: trường Gaussian RBF nội suy từ 8 mảng uniform (`uNodeUtil[8]`, `uNodeFrag[8]`, `uNodePower[8]`, `uNodePosXZ[8]`) kèm đường đồng mức kiến trúc trên mặt sàn.
    - `DaylightSkylightDomeGLSL`: vòm trời studio có dải trần lấy sáng tự nhiên phản chiếu đồng bộ theo `uLightMix`.
 4. **Máy Trạng Thái Động Học Living World (`clusterActivityDirector.ts`):**
-   - Hàm thuần khiết `stepClusterActivity` và `evaluateClusterKinematics` tính tọa độ cầu trục `(trolleyX, bridgeZ, hoistDrop)`, góc ngàm kẹp `clawOpen`, trạng thái 3 Pod chờ, xung cảnh báo sơ tán, độ sáng ấn ngọc lục bảo và tư thế kỹ sư SRE bằng `smoothstep` và `clampActivityDt` (`MAX_SIM_DT = 0.05s`).
+   - Hàm thuần khiết `stepClusterActivity` và `evaluateClusterKinematics` tính tọa độ cầu trục kép Alpha/Beta `(trolleyX, bridgeZ, hoistDrop, secondaryTrolleyX, secondaryBridgeZ)`, góc ngàm kẹp `clawOpen`, tọa độ và chiều cao bàn nâng/càng nạp khay của robot tự hành AGV `(agvX, agvZ, agvLiftHeight, agvForkExtend)`, vị trí thanh quét nhiệt `thermalScanX`, trạng thái 3 Pod chờ, xung cảnh báo sơ tán và độ sáng ấn ngọc lục bảo bằng `smoothstep` và `clampActivityDt` (`MAX_SIM_DT = 0.05s`).
 
 ---
 

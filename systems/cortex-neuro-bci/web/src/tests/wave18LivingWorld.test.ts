@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import type { MentalState } from "../engine/neuroDsp";
 import {
   MAX_NEURO_DT_SEC,
   NEURO_ACTIVITY_PHASES,
   NEURO_PHASE_ORDER,
   NeuroActivityDirector,
   clampNeuroDt,
-  evaluateBlinkFactor,
+  evaluateOpticalPulseEnvelope,
   getNextNeuroPhaseId,
   getNeuroPhaseConfig,
   type NeuroActivityPhaseId,
@@ -19,8 +20,8 @@ import { TRANSLATIONS } from "../i18n/translations";
 
 const SRC_ROOT = resolve(__dirname, "..");
 
-describe("Wave 18 Living World — NeuroActivityDirector & 4-Phase Choreography", () => {
-  it("defines exactly 4 ordered neuro-bionic choreography phases with finite targets", () => {
+describe("Wave 21C Living World — NeuroActivityDirector & 4-Phase Robotics Choreography", () => {
+  it("defines exactly 4 ordered neuro-bionic choreography phases with finite robotics & haptic targets", () => {
     expect(NEURO_ACTIVITY_PHASES).toHaveLength(4);
     expect(NEURO_PHASE_ORDER).toEqual([
       "spike_listen",
@@ -36,6 +37,12 @@ describe("Wave 18 Living World — NeuroActivityDirector & 4-Phase Choreography"
         expect(curl).toBeGreaterThanOrEqual(0);
         expect(curl).toBeLessThanOrEqual(1);
       }
+      expect(phase.target.robotInsertionDepth).toBeGreaterThanOrEqual(0);
+      expect(phase.target.robotInsertionDepth).toBeLessThanOrEqual(1);
+      expect(phase.target.robotOpticalRingPulse).toBeGreaterThanOrEqual(0);
+      expect(phase.target.robotOpticalRingPulse).toBeLessThanOrEqual(1);
+      expect(phase.target.hapticRingExpansion).toBeGreaterThanOrEqual(0);
+      expect(phase.target.hapticRingExpansion).toBeLessThanOrEqual(1);
       expect(Number.isFinite(phase.target.decoderLatencyMs)).toBe(true);
       expect(Number.isFinite(phase.target.decodedFiringHz)).toBe(true);
     }
@@ -90,7 +97,7 @@ describe("Wave 18 Living World — NeuroActivityDirector & 4-Phase Choreography"
     expect(dir.isAutoCycle()).toBe(true);
   });
 
-  it("drives distinct neuro-bionic kinematics across all 4 phases (grasp, EMG suppression & 12ms lock)", () => {
+  it("drives distinct 6-DOF robot & bionic prosthetic hand kinematics across all 4 phases", () => {
     const settlePhase = (phaseId: NeuroActivityPhaseId, externalArtifactCount = 0) => {
       const dir = new NeuroActivityDirector(phaseId, false);
       for (let i = 0; i < 40; i += 1) {
@@ -105,13 +112,15 @@ describe("Wave 18 Living World — NeuroActivityDirector & 4-Phase Choreography"
     const kLoop = settlePhase("closed_loop");
     const kFault = settlePhase("closed_loop", 2);
 
-    // Bionic hand opens in listen -> pre-shapes in decode -> tightly grasps & lifts sphere in grasp
-    expect(kListen.fingerCurls[1]).toBeLessThan(0.28);
+    // Bionic prosthetic hand opens in listen -> pre-shapes in decode -> tightly grasps & lifts emerald orb
+    expect(kListen.fingerCurls[1]).toBeLessThan(0.26);
     expect(kDecode.fingerCurls[1]).toBeGreaterThan(kListen.fingerCurls[1] + 0.18);
     expect(kGrasp.fingerCurls[1]).toBeGreaterThan(0.8);
-    expect(kGrasp.thumbOpposition).toBeGreaterThan(0.82);
+    expect(kGrasp.thumbOpposition).toBeGreaterThan(0.84);
     expect(kGrasp.sphereLiftOffset).toBeGreaterThan(0.11);
     expect(kGrasp.tactileContactLevel).toBeGreaterThan(0.85);
+    expect(kGrasp.hapticRingExpansion).toBeGreaterThan(0.85);
+    expect(kLoop.hapticRingExpansion).toBeGreaterThan(0.92);
 
     // EMG artifact ring is suppressed cleanly from listen -> closed_loop, but flares on lead faults
     expect(kListen.emgArtifactLevel).toBeGreaterThan(0.65);
@@ -124,23 +133,27 @@ describe("Wave 18 Living World — NeuroActivityDirector & 4-Phase Choreography"
     expect(kLoop.somatosensoryReturnLevel).toBeGreaterThan(0.92);
     expect(kLoop.decoderLatencyMs).toBeLessThanOrEqual(12.2);
 
-    // Neuroscientist shifts gaze across console -> cortex -> bionic hand
-    expect(kListen.scientistHeadYaw).toBeLessThan(0);
-    expect(kGrasp.scientistHeadYaw).toBeGreaterThan(0.2);
-    expect(kGrasp.scientistRightArmLift).toBeGreaterThan(kListen.scientistRightArmLift + 0.5);
+    // 6-DOF Micro-Thread Surgical Insertion Robot aligns deeply over C3/C4 in Listen & Decode,
+    // then elevates cleanly to sterile telemetry clearance during Bionic Grasp & Closed-Loop
+    expect(kListen.robotInsertionDepth).toBeGreaterThan(0.85);
+    expect(kDecode.robotInsertionDepth).toBeGreaterThan(0.68);
+    expect(kGrasp.robotInsertionDepth).toBeLessThan(0.4);
+    expect(kListen.robotOpticalRingPulse).toBeGreaterThan(0.88);
+    expect(kDecode.robotOpticalRingPulse).toBeGreaterThan(0.8);
+    expect(kListen.robotPiezoFeedHz).toBeGreaterThan(kGrasp.robotPiezoFeedHz + 10);
   });
 
-  it("evaluates bounded natural human eye blinks in [0, 1]", () => {
-    expect(evaluateBlinkFactor(0.5)).toBe(0);
-    expect(evaluateBlinkFactor(2.915)).toBeGreaterThan(0.85);
-    expect(evaluateBlinkFactor(2.915)).toBeLessThanOrEqual(1.0);
-    expect(evaluateBlinkFactor(3.4)).toBe(0);
-    expect(evaluateBlinkFactor(-2)).toBe(0);
+  it("evaluates bounded micron optical shutter pulses in [0, 1]", () => {
+    expect(evaluateOpticalPulseEnvelope(0.5)).toBe(0);
+    expect(evaluateOpticalPulseEnvelope(1.93)).toBeGreaterThan(0.85);
+    expect(evaluateOpticalPulseEnvelope(1.93)).toBeLessThanOrEqual(1.0);
+    expect(evaluateOpticalPulseEnvelope(2.25)).toBe(0);
+    expect(evaluateOpticalPulseEnvelope(-2)).toBe(0);
   });
 });
 
-describe("Wave 18 Living World — 3D Actor Craft, Zero-PointLight, Bilingual & Dispose Guards", () => {
-  it("constructs Living World 3D actors cleanly with 0 PointLights, animates all phases, and disposes 100%", () => {
+describe("Wave 21C Non-Human Neuro-BCI Robotics — 3D Actor Craft, Zero-Human, Zero-PointLight & Dispose", () => {
+  it("constructs 6-DOF surgical robot & bionic hand cleanly with 0 humans, 0 PointLights, and 100% disposal", () => {
     const registry = new DisposableRegistry();
     const shared = {
       porcelainMat: registry.track(new THREE.MeshStandardMaterial()),
@@ -162,28 +175,55 @@ describe("Wave 18 Living World — 3D Actor Craft, Zero-PointLight, Bilingual & 
     });
 
     expect(pointLightCount).toBe(0);
-    expect(meshCount).toBeGreaterThan(50);
-    expect(namedGroups.has("chief-neuroscientist")).toBe(true);
+    expect(meshCount).toBeGreaterThan(60);
+    expect(namedGroups.has("micro-thread-surgical-robot")).toBe(true);
+    expect(namedGroups.has("surgical-robot-turret-dof1")).toBe(true);
+    expect(namedGroups.has("surgical-robot-shoulder-dof2")).toBe(true);
+    expect(namedGroups.has("surgical-robot-elbow-dof3")).toBe(true);
+    expect(namedGroups.has("surgical-robot-wrist-dof45")).toBe(true);
+    expect(namedGroups.has("surgical-robot-piezo-dof6")).toBe(true);
+    expect(namedGroups.has("micron-optical-guidance-rings")).toBe(true);
     expect(namedGroups.has("bci-telemetry-console")).toBe(true);
     expect(namedGroups.has("bionic-hand-prosthesis")).toBe(true);
+    expect(namedGroups.has("haptic-calibration-sphere")).toBe(true);
     expect(namedGroups.has("neural-motor-bridge")).toBe(true);
+    // Strictly ZERO cartoon human figures!
+    expect(namedGroups.has("chief-neuroscientist")).toBe(false);
 
-    // Exercise lighting toggles & kinematic updates across all 4 phases
+    // Exercise lighting toggles, all 5 mental states & all 4 choreography phases
     const dir = new NeuroActivityDirector("spike_listen", false);
+    const states: readonly MentalState[] = [
+      "left_hand",
+      "right_hand",
+      "p300_target",
+      "focus_gamma",
+      "rest",
+    ];
     actors.setLightingMode("darkfield");
-    for (const phaseId of NEURO_PHASE_ORDER) {
-      dir.setPhase(phaseId, true);
-      const snap = dir.step(0.05, { isPlaying: true });
-      expect(() => actors.update(snap.kinematics, snap.totalElapsedSec, 0.05)).not.toThrow();
+    for (const ms of states) {
+      actors.setMentalState(ms);
+      for (const phaseId of NEURO_PHASE_ORDER) {
+        dir.setPhase(phaseId, true);
+        const snap = dir.step(0.05, { isPlaying: true });
+        expect(() => actors.update(snap.kinematics, snap.totalElapsedSec, 0.05)).not.toThrow();
+      }
     }
     actors.setLightingMode("daylight");
 
-    expect(registry.count).toBeGreaterThan(40);
+    // Verify 6-DOF robot wrist gimbal stays self-leveled vertical (-(theta1 + theta2)) with finite angles
+    const shoulder = actors.group.getObjectByName("surgical-robot-shoulder-dof2")!;
+    const elbow = actors.group.getObjectByName("surgical-robot-elbow-dof3")!;
+    const wrist = actors.group.getObjectByName("surgical-robot-wrist-dof45")!;
+    expect(Number.isFinite(shoulder.rotation.x)).toBe(true);
+    expect(Number.isFinite(elbow.rotation.x)).toBe(true);
+    expect(wrist.rotation.x).toBeCloseTo(-(shoulder.rotation.x + elbow.rotation.x), 5);
+
+    expect(registry.count).toBeGreaterThan(45);
     registry.disposeAll();
     expect(registry.count).toBe(0);
   });
 
-  it("enforces strictly back-tilted hair, zero PointLight, zero UI emojis & symmetric EN/VI director keys", () => {
+  it("enforces zero cartoon humans, zero PointLight, zero UI emojis & symmetric EN/VI director keys", () => {
     const actorsSrc = readFileSync(resolve(SRC_ROOT, "graphics/livingNeuroActors.ts"), "utf-8");
     const directorSrc = readFileSync(resolve(SRC_ROOT, "engines/neuroActivityDirector.ts"), "utf-8");
     const viewportSrc = readFileSync(resolve(SRC_ROOT, "components/CorticalViewport3D.tsx"), "utf-8");
@@ -191,10 +231,13 @@ describe("Wave 18 Living World — 3D Actor Craft, Zero-PointLight, Bilingual & 
 
     expect(actorsSrc).not.toContain("new THREE.PointLight");
     expect(actorsSrc).not.toContain("new PointLight");
-    expect(actorsSrc).toContain("Math.PI * 0.45");
-    expect(actorsSrc).toContain("hairCrown.rotation.x = -0.64");
+    expect(actorsSrc).not.toContain("chief-neuroscientist");
+    expect(actorsSrc).not.toContain("labCoatMat");
+    expect(actorsSrc).not.toContain("hairCrown");
+    expect(translationsSrc.toLowerCase()).not.toContain("neuroscientist");
+    expect(translationsSrc).not.toContain("Nhà Thần Kinh");
 
-    // Zero Unicode emojis or dingbats across all Wave 18 production source files
+    // Zero Unicode emojis or dingbats across all production source files
     const emojiPattern = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
     expect(emojiPattern.test(actorsSrc)).toBe(false);
     expect(emojiPattern.test(directorSrc)).toBe(false);
@@ -212,6 +255,7 @@ describe("Wave 18 Living World — 3D Actor Craft, Zero-PointLight, Bilingual & 
       Object.keys(TRANSLATIONS.en.director.status).sort(),
     );
     expect(TRANSLATIONS.en.director.phases.bionic_grasp).toContain("Bionic");
+    expect(TRANSLATIONS.en.director.status.spike_listen).toContain("6-DOF");
     expect(TRANSLATIONS.vi.director.phases.closed_loop).toContain("12ms");
   });
 });

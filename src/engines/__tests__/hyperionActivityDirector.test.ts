@@ -7,8 +7,8 @@ import {
   clampDirectorDt,
   createBridgeDirectorState,
   cycleNextBridgePhase,
-  DOMAIN_SATELLITE_SPECS,
   getBridgePhase,
+  LIVE_SYSTEM_PROBE_SPECS,
   MAX_DIRECTOR_DT,
   normalizePhaseIndex,
   selectBridgePhase,
@@ -18,7 +18,9 @@ import {
 } from '../hyperionActivityDirector';
 import { HyperionCommandFoleyEngine } from '../hyperionAudioFoley';
 
-const SRC_DIR = resolve(process.cwd(), 'src');
+const ROOT_DIR = process.cwd();
+const SRC_DIR = resolve(ROOT_DIR, 'src');
+const DOCS_DIR = resolve(ROOT_DIR, 'docs');
 
 function stripComments(txt: string): string {
   return txt
@@ -26,56 +28,65 @@ function stripComments(txt: string): string {
     .replace(/^\s*\/\/.*$/gm, '');
 }
 
-describe('HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Director & Procedural Foley', () => {
-  it('defines all 4 bilingual EN/VI choreography phases with distinct actors, surge shield & verified crown profiles', () => {
+describe('HYPERION ATELIER v20.0 — Wave 21D Non-Human Command Bridge Instruments, Director & Procedural Foley', () => {
+  it('defines all 4 bilingual EN/VI choreography phases & 4 Guided Tour stops spotlighting Neural-Core Gyroscope, 6 Probe Drones & Articulated HUD Wings', () => {
     expect(BRIDGE_ACTIVITY_PHASES).toHaveLength(4);
     expect(BRIDGE_ACTIVITY_PHASES.map((p) => p.labelEn)).toEqual([
-      '01 Architect Twin',
-      '02 68-App Mesh',
-      '03 5K RPS Burst',
-      '04 68/68 Verified',
+      '01 Neural Core',
+      '02 6-Probe Sweep',
+      '03 HUD Calibration',
+      '04 68/68 Equilibrium',
     ]);
     expect(BRIDGE_ACTIVITY_PHASES.map((p) => p.labelVi)).toEqual([
-      '01 Bản Sao Kiến Trúc',
-      '02 Mạng Lưới 68 Hệ Thống',
-      '03 Xung Tải 5,000 RPS',
-      '04 Chuẩn 68/68 Live',
+      '01 Lõi Gyroscope',
+      '02 Quét 6 Drone',
+      '03 Hiệu Chuẩn Cánh',
+      '04 Cân Bằng 68/68',
     ]);
 
-    // Phase 3 exclusively triggers the 5K RPS Surge Shield
-    expect(BRIDGE_ACTIVITY_PHASES[2].surgeShieldStrength).toBe(1);
-    expect(BRIDGE_ACTIVITY_PHASES[0].surgeShieldStrength).toBe(0);
-    expect(BRIDGE_ACTIVITY_PHASES[1].surgeShieldStrength).toBe(0);
-    expect(BRIDGE_ACTIVITY_PHASES[3].surgeShieldStrength).toBe(0);
+    // Tour Stop 01 must cleanly frame the Neural-Core Gyroscope, 6 Probe Drones & Articulated HUD Wings
+    const stop01 = BRIDGE_ACTIVITY_PHASES[0];
+    expect(stop01.id).toBe('neural-ignition');
+    expect(stop01.tourCaptionEn).toContain('Neural-Core Gyroscope');
+    expect(stop01.tourCaptionEn).toContain('6 Probe Drones');
+    expect(stop01.tourCaptionEn).toContain('Articulated HUD Wings');
+    expect(stop01.tourCaptionVi).toContain('Gyroscope');
+    expect(stop01.tourPose.pos[2]).toBeGreaterThan(4.2);
+    expect(stop01.tourPose.pos[2]).toBeLessThan(6.0);
 
-    // Phase 4 exclusively locks the 68/68 Live Verified Crown Halo
-    expect(BRIDGE_ACTIVITY_PHASES[3].verifiedCrownStrength).toBe(1);
-    expect(BRIDGE_ACTIVITY_PHASES[0].verifiedCrownStrength).toBe(0);
-    expect(BRIDGE_ACTIVITY_PHASES[1].verifiedCrownStrength).toBe(0);
-    expect(BRIDGE_ACTIVITY_PHASES[2].verifiedCrownStrength).toBe(0);
+    // Phase 2 peaks 6-Probe Fleet Sweep; Phase 3 peaks HUD Calibration; Phase 4 locks 68-System Equilibrium
+    expect(BRIDGE_ACTIVITY_PHASES[1].probeSweepStrength).toBe(1);
+    expect(BRIDGE_ACTIVITY_PHASES[2].calibrationScanStrength).toBe(1);
+    expect(BRIDGE_ACTIVITY_PHASES[2].wingDeployStrength).toBe(1);
+    expect(BRIDGE_ACTIVITY_PHASES[3].equilibriumLockStrength).toBe(1);
+    expect(BRIDGE_ACTIVITY_PHASES[0].equilibriumLockStrength).toBe(0);
+    expect(BRIDGE_ACTIVITY_PHASES[1].equilibriumLockStrength).toBe(0);
+    expect(BRIDGE_ACTIVITY_PHASES[2].equilibriumLockStrength).toBe(0);
 
-    // All camera and tour poses must be finite 3D vectors
+    // All camera poses, tour poses & bilingual tour captions must be valid and finite
     for (const phase of BRIDGE_ACTIVITY_PHASES) {
       expect(phase.cameraPose.pos.every(Number.isFinite)).toBe(true);
       expect(phase.cameraPose.lookAt.every(Number.isFinite)).toBe(true);
       expect(phase.tourPose.pos.every(Number.isFinite)).toBe(true);
       expect(phase.tourPose.lookAt.every(Number.isFinite)).toBe(true);
+      expect(phase.tourCaptionEn.length).toBeGreaterThan(20);
+      expect(phase.tourCaptionVi.length).toBeGreaterThan(20);
     }
   });
 
-  it('registers all 6 distinct orbiting luminous domain constellation satellites', () => {
-    expect(DOMAIN_SATELLITE_SPECS).toHaveLength(6);
-    expect(DOMAIN_SATELLITE_SPECS.map((s) => s.labelEn)).toEqual([
-      'AI & RAG',
-      'Distributed .NET',
-      'Aerospace 3D',
-      'FinTech & ZK',
-      'Physics Twin',
-      'Live Commerce',
+  it('registers all 6 orbiting Live-System Telemetry Probe Drones spanning all 68 flagship systems', () => {
+    expect(LIVE_SYSTEM_PROBE_SPECS).toHaveLength(6);
+    expect(LIVE_SYSTEM_PROBE_SPECS.map((s) => s.labelEn)).toEqual([
+      'DeepTech',
+      'Finance & Crypto',
+      'AI & Silicon',
+      'Robotics & Aero',
+      'Commerce & SaaS',
+      'Hubs',
     ]);
-    const uniqueShapes = new Set(DOMAIN_SATELLITE_SPECS.map((s) => s.shape));
+    const uniqueShapes = new Set(LIVE_SYSTEM_PROBE_SPECS.map((s) => s.shape));
     expect(uniqueShapes.size).toBe(6);
-    const totalSystems = DOMAIN_SATELLITE_SPECS.reduce((acc, s) => acc + s.systemsCount, 0);
+    const totalSystems = LIVE_SYSTEM_PROBE_SPECS.reduce((acc, s) => acc + s.systemsCount, 0);
     expect(totalSystems).toBe(68);
   });
 
@@ -90,12 +101,13 @@ describe('HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Dir
     expect(normalizePhaseIndex(-1)).toBe(3);
     expect(normalizePhaseIndex(4)).toBe(0);
     expect(normalizePhaseIndex(7)).toBe(3);
-    expect(getBridgePhase(2).id).toBe('rps-burst');
+    expect(getBridgePhase(2).id).toBe('wing-calibration');
   });
 
   it('drives smooth exponential transitions, auto-cycle wraparound, manual override, guided tour & reduced-motion snap', () => {
     let state = createBridgeDirectorState(0);
     expect(state.phaseIndex).toBe(0);
+    expect(state.phaseId).toBe('neural-ignition');
     expect(state.autoCycle).toBe(false);
     expect(state.guidedTour).toBe(false);
 
@@ -114,17 +126,19 @@ describe('HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Dir
     }
     expect(transitions).toBe(1);
     expect(state.phaseIndex).toBe(1);
-    expect(state.phaseId).toBe('mesh-68');
+    expect(state.phaseId).toBe('probe-sweep');
 
     // Cycle through remaining phases back to 0
     state = cycleNextBridgePhase(state);
     expect(state.phaseIndex).toBe(2);
+    expect(state.phaseId).toBe('wing-calibration');
     state = cycleNextBridgePhase(state);
     expect(state.phaseIndex).toBe(3);
+    expect(state.phaseId).toBe('equilibrium-lock');
     state = cycleNextBridgePhase(state);
     expect(state.phaseIndex).toBe(0);
 
-    // Manual phase select disables auto-cycle and blends Surge Shield smoothly to 1.0
+    // Manual phase select disables auto-cycle and blends Calibration & Wing Deploy smoothly to 1.0
     state = setBridgeAutoCycle(state, true);
     state = selectBridgePhase(state, 2, true);
     expect(state.autoCycle).toBe(false);
@@ -132,15 +146,16 @@ describe('HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Dir
     for (let i = 0; i < 40; i += 1) {
       state = stepBridgeDirector(state, 0.05, false).state;
     }
-    expect(state.surgeBlend).toBeGreaterThan(0.98);
-    expect(state.crownBlend).toBeLessThan(0.02);
+    expect(state.calibrationBlend).toBeGreaterThan(0.98);
+    expect(state.wingDeployBlend).toBeGreaterThan(0.98);
+    expect(state.equilibriumBlend).toBeLessThan(0.02);
 
     // Reduced-motion immediately snaps blends to Phase 4 without auto-advancing
     state = setBridgeAutoCycle(selectBridgePhase(state, 3, false), true);
     const reducedStep = stepBridgeDirector(state, 0.05, true);
     expect(reducedStep.phaseChanged).toBe(false);
-    expect(reducedStep.state.crownBlend).toBe(1);
-    expect(reducedStep.state.surgeBlend).toBe(0);
+    expect(reducedStep.state.equilibriumBlend).toBe(1);
+    expect(reducedStep.state.calibrationBlend).toBeCloseTo(0.52, 6);
   });
 
   it('starts muted by default and gracefully handles missing Web Audio API in headless/SSR runtimes', () => {
@@ -169,11 +184,11 @@ describe('HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Dir
     expect(() => foley.dispose()).not.toThrow();
   });
 
-  it('enforces zero PointLight, zero MeshPhysicalMaterial, zero += 0.016, zero backdrop-filter, zero emojis & back-tilted hair across Wave 19 files', () => {
+  it('enforces zero human figure remnants, verifies Neural-Core Gyroscope + 6 Probe Drones + Articulated HUD Wings, and locks 0-PointLight / 60 FPS invariants', () => {
     const emojiOrDingbat = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u;
     const fixedStepBug = /\b[a-zA-Z_]\w*\s*\+=\s*0\.016\b/;
 
-    const wave19Files = [
+    const bridgeFiles = [
       'engines/hyperionActivityDirector.ts',
       'engines/hyperionAudioFoley.ts',
       'graphics/livingCommandBridgeActors.ts',
@@ -181,22 +196,66 @@ describe('HYPERION ATELIER v20.0 — Wave 19 Living 68-System Command Bridge Dir
       'components/HeroFlagshipShowcase.tsx',
     ];
 
-    for (const rel of wave19Files) {
+    const forbiddenHumanPatterns: RegExp[] = [
+      /\bskinMat\b/i,
+      /\bhairCap\b/i,
+      /\bhairBack\b/i,
+      /\beyelidMeshes\b/i,
+      /\bsmileArc\b/i,
+      /\btorsoPivot\b/i,
+      /\barchitectAnchor\b/i,
+      /\barchitectBody\b/i,
+      /\bbootMat\b/i,
+      /\btrousersMat\b/i,
+      /\bjacketMat\b/i,
+      /\barchitect-twin\b/i,
+      /Architect Twin/i,
+      /Bản Sao Kiến Trúc/i,
+      /Bản sao Kiến Trúc/i,
+    ];
+
+    for (const rel of bridgeFiles) {
       const raw = readFileSync(resolve(SRC_DIR, rel), 'utf-8');
       const code = stripComments(raw);
       expect(emojiOrDingbat.test(raw), `Emoji/dingbat found in ${rel}`).toBe(false);
       expect(fixedStepBug.test(code), `+= 0.016 found in ${rel}`).toBe(false);
       expect(code, `PointLight found in ${rel}`).not.toMatch(/new\s+(?:THREE\.)?PointLight\b/);
-      expect(code, `MeshPhysicalMaterial found in ${rel}`).not.toMatch(/new\s+(?:THREE\.)?MeshPhysicalMaterial\b/);
+      expect(code, `MeshPhysicalMaterial found in ${rel}`).not.toMatch(
+        /new\s+(?:THREE\.)?MeshPhysicalMaterial\b/
+      );
       expect(code, `backdrop-filter/blur found in ${rel}`).not.toMatch(/backdrop-(?:blur|filter)/);
+
+      for (const pat of forbiddenHumanPatterns) {
+        expect(pat.test(raw), `Human figure remnant ${pat} found in ${rel}`).toBe(false);
+      }
     }
 
-    // Verify 3D Architect hair dome is strictly back-tilted so face is never obscured
+    // Verify all 4 standalone Markdown docs also contain zero cartoon human bridge remnants
+    const docFiles = [
+      '01-project-overview.md',
+      '02-user-guide.md',
+      '03-tech-architecture.md',
+      '04-engineering-skills.md',
+    ];
+    for (const docFile of docFiles) {
+      const docRaw = readFileSync(resolve(DOCS_DIR, docFile), 'utf-8');
+      for (const pat of forbiddenHumanPatterns) {
+        expect(pat.test(docRaw), `Human figure remnant ${pat} found in docs/${docFile}`).toBe(false);
+      }
+    }
+
+    // Verify the 3 bespoke non-human instruments are constructed in livingCommandBridgeActors.ts
     const actorsSrc = readFileSync(resolve(SRC_DIR, 'graphics/livingCommandBridgeActors.ts'), 'utf-8');
-    expect(actorsSrc).toContain('Math.PI * 0.45');
-    expect(actorsSrc).toContain('hairCap.rotation.x = -0.46');
-    expect(actorsSrc).toContain('hairCap.position.set(0, 0.042, -0.052)');
-    expect(actorsSrc).toContain('catchlight');
-    expect(actorsSrc).toContain('eyelidMeshes');
+    expect(actorsSrc).toContain("gyroCoreRoot.name = 'HyperionNeuralGyroCore'");
+    expect(actorsSrc).toContain("outerGimbal.name = 'outerGimbal'");
+    expect(actorsSrc).toContain("midGimbal.name = 'midGimbal'");
+    expect(actorsSrc).toContain("innerVernierRing.name = 'innerVernierRing'");
+    expect(actorsSrc).toContain('const vernierTickCount = 24');
+    expect(actorsSrc).toContain('new THREE.InstancedMesh');
+    expect(actorsSrc).toContain("probeFleetGroup.name = 'LiveSystemProbeFleet'");
+    expect(actorsSrc).toContain("hudWingsGroup.name = 'ArticulatedTelemetryHudWings'");
+    expect(actorsSrc).toContain('OpticalCalibrationArmLeft');
+    expect(actorsSrc).toContain('OpticalCalibrationArmRight');
+    expect(actorsSrc).toContain('68 LIVE SYSTEMS · 60 FPS · 100% CI GREEN');
   });
 });

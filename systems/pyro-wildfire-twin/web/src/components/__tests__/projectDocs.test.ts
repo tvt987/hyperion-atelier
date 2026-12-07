@@ -33,11 +33,13 @@ describe("Wave 18 Project Documentation Dossier (4 Standalone Bilingual Markdown
     expect(overview).toContain("LivingWildfireActors");
     expect(overview).toContain("Bell-412");
     expect(overview).toContain("DC-10");
+    expect(overview).toContain("Doppler");
+    expect(overview).toContain("Dozer");
     expect(overview).toContain("SHA-256");
 
     // 02 User Guide
-    expect(guide).toContain("01 Recon Sweep");
-    expect(guide).toContain("02 Airtanker Drop");
+    expect(guide).toContain("01 Doppler Recon");
+    expect(guide).toContain("02 VLAT & Dozer");
     expect(guide).toContain("03 Wind Gust");
     expect(guide).toContain("04 Line Held");
     expect(guide).toContain("FLIR IR");
@@ -51,6 +53,7 @@ describe("Wave 18 Project Documentation Dossier (4 Standalone Bilingual Markdown
     expect(arch).toContain("WildfireFrontGLSL");
     expect(arch).toContain("LidarScanConeGLSL");
     expect(arch).toContain("EmeraldContainmentCrownGLSL");
+    expect(arch).toContain("TelemetryUplinkArcGLSL");
     expect(arch).toContain("tvt:pause-bg-webgl");
     expect(arch).toContain("default-src 'self'");
 

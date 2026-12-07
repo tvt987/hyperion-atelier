@@ -123,10 +123,10 @@ describe("Wave 19A+C SwiftShader Adaptive Budget, Guided Tour & Procedural Audio
 
   it("defines all 4 Guided Cinematic Tour stops inside safe bioshield pit clearance with EN/VI labels", () => {
     const expectedIds: TokamakTourStopId[] = [
-      "cryostat",
-      "physicist",
-      "nbi_injectors",
-      "plasma_core",
+      "rh_boom",
+      "pellet_nbi",
+      "tf_coils",
+      "fusion_hall",
     ];
     expect(TOKAMAK_TOUR_STOPS.map((s) => s.id)).toEqual(expectedIds);
 
@@ -168,7 +168,7 @@ describe("Wave 19A+C SwiftShader Adaptive Budget, Guided Tour & Procedural Audio
     });
     expect(tour.isEnabled).toBe(true);
 
-    // Advance 28 seconds in 0.05s steps (560 steps) -> cycles all 4 stops and wraps back to cryostat
+    // Advance 28 seconds in 0.05s steps (560 steps) -> cycles all 4 stops and wraps back to rh_boom
     for (let i = 0; i < 560; i++) {
       const pose = tour.step(0.05, false);
       expect(Number.isFinite(pose.posX)).toBe(true);
@@ -177,15 +177,15 @@ describe("Wave 19A+C SwiftShader Adaptive Budget, Guided Tour & Procedural Audio
     }
 
     expect(visited).toEqual([
-      "cryostat",
-      "physicist",
-      "nbi_injectors",
-      "plasma_core",
-      "cryostat",
+      "rh_boom",
+      "pellet_nbi",
+      "tf_coils",
+      "fusion_hall",
+      "rh_boom",
     ]);
 
     // Reduced motion holds exact landmark position during dwell (zero oscillatory drift)
-    const rmTour = new TokamakGuidedTourController({ enabled: true, initialStop: "physicist" });
+    const rmTour = new TokamakGuidedTourController({ enabled: true, initialStop: "pellet_nbi" });
     for (let i = 0; i < 60; i++) {
       rmTour.step(0.05, true);
     }

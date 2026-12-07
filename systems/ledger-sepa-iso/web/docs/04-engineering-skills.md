@@ -36,7 +36,7 @@
 - **Lập trình GLSL ES tùy biến (6 Custom Shaders)**:
   - Tự viết toàn bộ 6 shader (`EuroClearingGlassGLSL`, `TipsPaymentArcGLSL`, `PromenadeLimestoneGLSL`, `SectionCutawayGLSL`, `AmlQuarantineCageGLSL`, `SkyAtmosphereDomeGLSL`) từ kính Low-E Fresnel, bóng tiếp xúc giải tích đến mặt cắt kiến trúc thời gian thực và ghép chân trời không vết nối sau ACES Filmic tonemapping.
 - **Tối ưu Draw Call & Vòng Đời Bộ Nhớ GPU**:
-  - Gom 10 tòa tháp kính, 10 bệ đá và 12 cột dự trữ vào `InstancedMesh`, hợp nhất hình học tĩnh bằng `mergeGeometries`, dựng sẵn 4 `CanvasTexture` màn hình console (`0` redraw/frame), và đảm bảo dọn sạch 100% tài nguyên WebGL qua `DisposableRegistry` + `scene.traverse`.
+  - Gom 10 tòa tháp kính, 10 bệ đá, 12 cột dự trữ, 16 vạch chia đồng vernier trên Lăng Kính AML, 24 trụ ray nâng cấp Eurosystem và 8 bánh răng giảm tốc có răng trên Máy Ép Bù Trừ vào `InstancedMesh`; hợp nhất hình học tĩnh bằng `mergeGeometries`, dựng sẵn 4 `CanvasTexture` màn hình console (`0` redraw/frame), và đảm bảo dọn sạch 100% tài nguyên WebGL qua `DisposableRegistry` + `scene.traverse`.
 - **Kỹ thuật chống giật khung hình đa tầng phần cứng (60 FPS & SwiftShader Engineering)**:
   - Phát hiện GPU thật so với software rasterizer (`WEBGL_debug_renderer_info`), điều phối không chặn bằng WebGL2 `fenceSync`, chiến lược `0 PointLights`, hạ DPR tự thích ứng cho GPU tích hợp, dừng vòng lặp khi cuộn/ẩn tab/mở hộp thoại (`tvt:pause-bg-webgl`), vòng lặp nóng không cấp phát (`StageScratchPool`), đo đạc FPS chống nhiễu khởi động (`ClientPerfTelemetryGuard`, `skipFirstN: 6`, kiểm định Rule 14).
 - **Tối ưu kích thước tải ban đầu (Zero-Bloat Code Splitting)**:

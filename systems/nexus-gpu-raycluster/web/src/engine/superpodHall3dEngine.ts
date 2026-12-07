@@ -333,7 +333,7 @@ export function mountSuperPodHall3D(
   rimCyanLight.position.copy(new THREE.Vector3(11.0, 9.5, 6.5));
   scene.add(rimCyanLight);
 
-  // Zero-PointLight warm aisle fill directional rig (illuminates Architect face, cart & front racks at 0 GPU light cost)
+  // Zero-PointLight warm aisle fill directional rig (illuminates blade-swapper robot, telemetry console & front racks at 0 GPU light cost)
   const aisleFillLight = new THREE.DirectionalLight(0xffe6c4, 1.25);
   aisleFillLight.position.copy(new THREE.Vector3(4.8, 5.2, 11.2));
   scene.add(aisleFillLight);
@@ -1076,7 +1076,8 @@ export function mountSuperPodHall3D(
   scene.add(faultShieldMesh);
 
   // -------------------------------------------------------------------------
-  // 8B. Wave 18 Living World Actors (Sculpted Architect, Cart, Shuttles, Drone, Halo)
+  // 8B. Wave 21C Autonomous SuperPOD Robotics (Blade-Swapper Gantry, Telemetry Console,
+  //     Overhead Shuttles, Thermal-IR Quadcopter Drone, CDU Flow Gauges, Halo)
   // -------------------------------------------------------------------------
   const activityDirector = new SuperPodActivityDirector({
     initialPhase: initialState.activityPhase,
@@ -1353,14 +1354,24 @@ export function mountSuperPodHall3D(
     cutawayController.setCutaway(st.cutawayEnabled ? 2.45 : null);
     cutawayController.update(dt, 7.5);
 
-    // Update hinged glass front doors (open when cutaway active or rack selected)
+    // Update hinged glass front doors (open when cutaway active, rack selected, or RACK-02 under autonomous swap)
     for (let r = 0; r < RACK_COUNT; r++) {
-      const shouldOpen = st.cutawayEnabled || st.selectedRackIndex === r;
+      const shouldOpen =
+        st.cutawayEnabled ||
+        st.selectedRackIndex === r ||
+        (st.activityPhase === "hot_spare_swap" && r === 2);
       const targetAngle = shouldOpen ? -1.48 : 0.0;
       const alpha = reducedMotion ? 1.0 : dampFactor(6.5, dt);
       rackDoorAngles[r] += (targetAngle - rackDoorAngles[r]) * alpha;
       rackDoorPivots[r].rotation.y = rackDoorAngles[r];
     }
+
+    // Advance Wave 21C Autonomous Robotics first so blade bay coordination stays in exact sync
+    const kin = activityDirector.step(dt, {
+      isPlaying: st.isPlaying,
+      reducedMotion,
+    });
+    livingWorld.update(kin, st.lightingMode === "SERVICE_BAY");
 
     // Update all 72 GPU blades: thermal color + smooth slide-out on selected blade
     let selectedBladeObj: GpuBladeTelemetry | null = null;
@@ -1368,11 +1379,22 @@ export function mountSuperPodHall3D(
       const blade = st.replay.blades[i];
       const isSelected = st.selectedBladeId === blade.id;
       const isHovered = hoveredTargetId === blade.id;
+      const isActiveRobotSwapBay =
+        st.activityPhase === "hot_spare_swap" &&
+        blade.rackIndex === 2 &&
+        blade.bladeIndex === 11 &&
+        (kin.robotHotBladePull > 0.08 || kin.robotColdSpareInsert > 0.08);
       if (isSelected) {
         selectedBladeObj = blade;
       }
 
-      const targetSlide = isSelected ? 1.18 : isHovered ? 0.24 : 0.0;
+      const targetSlide = isActiveRobotSwapBay
+        ? 0.0
+        : isSelected
+          ? 1.18
+          : isHovered
+            ? 0.24
+            : 0.0;
       const slideAlpha = reducedMotion ? 1.0 : dampFactor(8.5, dt);
       bladeSlideZ[i] += (targetSlide - bladeSlideZ[i]) * slideAlpha;
 
@@ -1380,11 +1402,19 @@ export function mountSuperPodHall3D(
       const by = getBladeWorldY(blade.bladeIndex);
       const bz = 0.06 + bladeSlideZ[i];
 
-      scratch.mat4A.makeTranslation(rx, by, bz);
+      if (isActiveRobotSwapBay && kin.robotColdSpareInsert < 0.72) {
+        // Bay B11 is physically extracted on the Blade-Swapper Robot's hydraulic forks
+        scratch.mat4A.makeScale(0.001, 0.001, 0.001);
+        scratch.mat4A.setPosition(rx, by, bz);
+      } else {
+        scratch.mat4A.makeTranslation(rx, by, bz);
+      }
       bladeInstanced.setMatrixAt(i, scratch.mat4A);
 
       // Tint chassis vividly in FLIR Thermal-IR or crisp machined aluminum/obsidian in Cryo/Service mode
-      if (isThermalIr) {
+      if (isActiveRobotSwapBay && kin.robotColdSpareInsert >= 0.72) {
+        scratch.colorA.setHex(0x14b886);
+      } else if (isThermalIr) {
         evaluateBladeTempColor(blade, true, scratch.colorA);
         scratch.colorA.multiplyScalar(1.35);
       } else if (blade.fault !== "NONE" && !blade.isDrained) {
@@ -1400,12 +1430,21 @@ export function mountSuperPodHall3D(
       bladeInstanced.setColorAt(i, scratch.colorA);
 
       // Front thermal LED telemetry bar color
-      evaluateBladeTempColor(blade, isThermalIr, scratch.colorB);
-      if (blade.fault !== "NONE" && !blade.isDrained) {
-        const flash = 0.72 + 0.45 * Math.sin(animTime * 9.0);
-        scratch.colorB.multiplyScalar(flash);
+      if (isActiveRobotSwapBay && kin.robotColdSpareInsert >= 0.72) {
+        scratch.colorB.setHex(0x10b981);
+      } else {
+        evaluateBladeTempColor(blade, isThermalIr, scratch.colorB);
+        if (blade.fault !== "NONE" && !blade.isDrained) {
+          const flash = 0.72 + 0.45 * Math.sin(animTime * 9.0);
+          scratch.colorB.multiplyScalar(flash);
+        }
       }
-      scratch.mat4B.makeTranslation(rx, by, bz + (RACK_DEPTH - 0.32) * 0.5 + 0.03);
+      if (isActiveRobotSwapBay && kin.robotColdSpareInsert < 0.72) {
+        scratch.mat4B.makeScale(0.001, 0.001, 0.001);
+        scratch.mat4B.setPosition(rx, by, bz);
+      } else {
+        scratch.mat4B.makeTranslation(rx, by, bz + (RACK_DEPTH - 0.32) * 0.5 + 0.03);
+      }
       bladeLedInstanced.setMatrixAt(i, scratch.mat4B);
       bladeLedInstanced.setColorAt(i, scratch.colorB);
     }
@@ -1547,13 +1586,6 @@ export function mountSuperPodHall3D(
     }
     packetInstanced.instanceMatrix.needsUpdate = true;
     if (packetInstanced.instanceColor) packetInstanced.instanceColor.needsUpdate = true;
-
-    // Advance Wave 18 Living World Actors (Architect, Cart, Overhead Shuttles, Drone, Halo)
-    const kin = activityDirector.step(dt, {
-      isPlaying: st.isPlaying,
-      reducedMotion,
-    });
-    livingWorld.update(kin, st.lightingMode === "SERVICE_BAY");
 
     // Throttled procedural Web Audio telemetry sync (zero work when muted)
     if (audioFoley.isEnabled() && nowMs - lastAudioSyncMs >= 120) {

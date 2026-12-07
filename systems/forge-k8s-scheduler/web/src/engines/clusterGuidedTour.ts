@@ -1,7 +1,7 @@
 import type { ClusterActivityPhaseId } from "./clusterActivityDirector";
 
 export type GuidedTourStopId =
-  | "sre-console"
+  | "agv-kiosk"
   | "pod-crane"
   | "worker-evict"
   | "hall-overview";
@@ -21,10 +21,10 @@ export interface GuidedTourStop {
 
 export const GUIDED_TOUR_STOPS: readonly GuidedTourStop[] = [
   {
-    id: "sre-console",
+    id: "agv-kiosk",
     index: 0,
-    pos: [2.65, 2.58, 8.25],
-    target: [3.35, 1.62, 1.95],
+    pos: [2.58, 2.74, 8.35],
+    target: [3.80, 1.56, 2.02],
     syncedPhase: "binpack",
     glideSeconds: 0.9,
     dwellSeconds: 4.8,

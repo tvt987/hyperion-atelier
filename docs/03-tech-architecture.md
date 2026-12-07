@@ -44,8 +44,12 @@ hyperion-atelier/
 |   |   |-- federatedCascadeKernel.ts  # 4-domain physics + 56-step KKT simplex + hardened ?cascade=
 |   |   |-- aiTwinEngine.ts            # Chrome LanguageModel probe + 0ms BM25 RAG + JD Scorer
 |   |   |-- constellationLayout.ts     # Deterministic 68-node 3D galaxy coordinates & 5 camera presets
+|   |   |-- hyperionActivityDirector.ts # Deterministic 4-phase choreography, 4-stop tour & 6 probe specs
+|   |   |-- hyperionAudioFoley.ts      # Opt-in procedural Web Audio command bridge foley (muted default)
 |   |   |-- galleryFilter.ts           # Multi-facet filtering & wave/stack classification
 |   |   |-- ambientAudio.ts / tactileAudio.ts / voicePilot.ts / themeTransition.ts / accentEngine.ts
+|   |-- graphics/
+|   |   `-- livingCommandBridgeActors.ts # HyperionNeuralGyroCore, 6 Probe Drones & Articulated HUD Wings
 |   `-- components/                    # Eager hero shell + strictly lazy-loaded heavy drawers
 |       |-- HeroShowcaseStage3D.tsx    # Persistent WebGL2 monoliths + 68-star orrery + API beacons
 |       |-- EcosystemConstellation3D.tsx # Lazy 3D galaxy + interactive SVG fallback
@@ -71,7 +75,7 @@ Hyperion Atelier áp dụng kỷ luật đồ họa thời gian thực nghiêm n
 - **`ConstellationOrbGLSL`**: Vẽ toàn bộ 68 ngôi sao trên một `InstancedMesh` duy nhất có màu theo từng stack (`USE_INSTANCING_COLOR`) và nhịp halo Fresnel.
 - **`StarfieldLatticeGLSL`**: Sàn đài thiên văn hướng tâm kèm sóng quét radar và vòng phản chiếu specular dưới bệ đỡ.
 - **`OrbitalTelemetryRingGLSL`**: Hai vòng quỹ đạo nghiêng siêu mảnh mang gói tin ánh sáng chuyển động ngược chiều.
-- **Chiếu sáng & Vật liệu tối ưu:** Sử dụng `PMREMGenerator` + `RoomEnvironment` kết hợp duy nhất `2 DirectionalLight` + `1 HemisphereLight` (**0 `PointLight`**), 100% vật liệu `MeshStandardMaterial` (**0 `MeshPhysicalMaterial`**), bản đồ đổ bóng `PCFShadowMap` với `autoUpdate = false` (chỉ cập nhật khi đổi mode).
+- **Chiếu sáng, Vật liệu & Khí Cụ Command Bridge tối ưu:** Sử dụng `PMREMGenerator` + `RoomEnvironment` kết hợp duy nhất `2 DirectionalLight` + `1 HemisphereLight` (**0 `PointLight`**), 100% vật liệu `MeshStandardMaterial` / `MeshBasicMaterial` (**0 `MeshPhysicalMaterial`**), bản đồ đổ bóng `PCFShadowMap` với `autoUpdate = false` (chỉ cập nhật khi đổi mode). Trong `livingCommandBridgeActors.ts`, 24 vạch chia vernier đồng trên `innerVernierRing` và 24 gói tin quang học của `LiveSystemProbeFleet` đều dùng `InstancedMesh` (1 draw call mỗi nhóm), chia sẻ hình học/vật liệu cho 6 Drone và 2 cánh HUD khớp cơ với biến tạm cấp phát sẵn (0 allocation/frame).
 
 ### B. Cơ Chế Chống Lag Đa Tầng (Hardware + SwiftShader)
 1. **Nhận diện GPU thực tế qua `WEBGL_debug_renderer_info`:** Tự động phân tầng giới hạn DPR (`SwiftShader: 0.72`, `Integrated GPU: 1.25`, `Discrete GPU: 1.5`) và số phân đoạn lưới (`radSeg`, `tubeSeg`). Trên GPU thật, bộ điều phối tự hạ bước DPR (`1.5 -> 1.25 -> 1.0 -> 0.85`) nếu `rawDtMs > 24ms` liên tục 6 khung hình.

@@ -36,7 +36,7 @@
 - **Zero-GC Frame Loop & GPU Tier Adaptation (`studioStageRuntime.ts`, `swarmActivityDirector.ts`):**
   - Tiền cấp phát toàn bộ `StageScratchPool` (`Vector3`, `Matrix4`, `Quaternion`, `Raycaster`) và mảng trạng thái diễn tập để loại bỏ rác bộ nhớ (GC pause) trong `rAF`.
   - Hỗ trợ `WebGL2 fenceSync`, lưu đệm shadow map (`shadowMap.autoUpdate = false`), thích ứng DPR 3 nấc trên GPU thật, và dừng hoàn toàn vòng lặp vẽ qua `tvt:pause-bg-webgl`, `visibilitychange`, và `IntersectionObserver`.
-- **Procedural 3D Character & Living World Choreography (`livingSwarmActors.ts`, `swarmActivityDirector.ts`):** Thiết kế Chỉ huy trưởng 3D có khớp vai/đầu/mắt/chớp mắt/hô hấp tự nhiên, bàn radar `CanvasTexture` cập nhật tiết chế (`~6 Hz`), và cỗ máy trạng thái 4 pha tất định với `dt` kẹp `[0, 0.05]`.
+- **Procedural 3D Autonomous Hardware & Living World Choreography (`livingSwarmActors.ts`, `swarmActivityDirector.ts`):** Thiết kế Trạm Phóng UAV Tự Hành 4 khoang có cửa vỏ sò thủy lực + khay nâng UAV dự bị, Tháp Radar Mảng Pha Chống Nhiễu AESA tự bám mục tiêu 3D, Xe Bánh Xích Tiếp Sóng UGV có cột laser khớp động + LiDAR 360 độ, màn hình radar `CanvasTexture` cập nhật tiết chế (`~6 Hz`), và cỗ máy trạng thái 4 pha tất định với `dt` kẹp `[0, 0.05]`.
 - **React 19 Concurrency & Bundle Hygiene (`App.tsx`, `vite.config.ts`):** Sử dụng `useDeferredValue`, `startTransition`, `React.lazy`, `IntersectionObserver` cho phần dưới nếp gấp, và tách `manualChunks` (`three`, `react`, `graphics-aaa`, `workbench-deep`, lazy `ProjectDocsDrawer`) giữ tốc độ nạp ban đầu `T=0` tối ưu.
 
 ---

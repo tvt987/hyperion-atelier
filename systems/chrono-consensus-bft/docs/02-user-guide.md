@@ -40,10 +40,10 @@ Ngay trên thanh tiêu đề (`HeaderBar.tsx`), hệ thống hiển thị các c
 
 | Pha / Phase | Thời Lượng / Duration | Màu Chủ Đạo | Chuyển Động 3D Đồng Bộ / Synchronized 3D Choreography |
 | :--- | :--- | :--- | :--- |
-| **`01 Leader Propose`** (`01 Đề Xuất Khối Mới`) | `6.0s` | `#f5b841` (Vàng) | Gậy Leader vàng phóng vòng cung parabol lên đỉnh Ziggurat; Kiến trúc sư vươn bút đồng chỉ hướng đề xuất Pre-Prepare; màn hình console chuyển thẻ `PHASE 01`. |
-| **`02 2f+1 Vote`** (`02 Biểu Quyết Quorum 2f+1`) | `6.2s` | `#38bdf8` (Xanh lam) | `6` tàu chứng chỉ Quorum tăng tốc `1.55x` bay hai chiều gom chữ ký BLS giữa Leader và các nút trung thực; Kiến trúc sư quét tầm nhìn và gõ bảng điều khiển liên tục. |
-| **`03 Byzantine Trap`** (`03 Cô Lập Nút Gian Lận BFT`) | `6.5s` | `#ef4444` (Đỏ) | Mảnh ký đúp đỏ rực tách nhánh ở hành lang trước-trái và bị khóa chặt bởi lồng laser cam-đỏ 8 thanh trong `0.35s`; tối đa `22` khiên ngọc lục bảo cùng dải liên kết sáng rực bảo vệ cụm `2f+1` nút trung thực. |
-| **`04 Finality Lock`** (`04 Chốt Khối Bất Biến`) | `6.0s` | `#10b981` (Ngọc lục bảo) | Vương miện chốt khối ngọc lục bảo hạ xuống niêm phong lõi Ziggurat; gậy Leader neo phía trên; đội tàu QC bay quỹ đạo vòng ăn mừng; Kiến trúc sư nâng tay xác nhận hoàn tất. |
+| **`01 Leader Propose`** (`01 Đề Xuất Khối Mới`) | `6.0s` | `#f5b841` (Vàng) | Cỗ xe Leader đồng thau trượt trên đường ray Pacemaker chiếu chùm tia laser QC ngọc-vàng lên trụ Leader và đỉnh Ziggurat; bệ đồng hồ tourbillon đồng bộ tia quang học và màn hình console chuyển thẻ `PHASE 01`. |
+| **`02 2f+1 Vote`** (`02 Biểu Quyết Quorum 2f+1`) | `6.2s` | `#38bdf8` (Xanh lam) | Cỗ xe Leader quét trọn vòng 360 độ cùng `2` vệ tinh chuyển tiếp đồng thau-lam và `6` tàu chứng chỉ Quorum tăng tốc `1.55x` gom chữ ký BLS giữa Leader và các nút trung thực. |
+| **`03 Byzantine Trap`** (`03 Cô Lập Nút Gian Lận BFT`) | `6.5s` | `#ef4444` (Đỏ) | Lồng khóa Slashing cơ khí đồng thau-đỏ thẫm quay ngược chiều hạ trực tiếp xuống khóa chặt từng trụ validator ký đúp trong `0.35s`, đồng thời tối đa `22` khiên ngọc lục bảo cùng dải liên kết sáng rực bảo vệ cụm `2f+1` nút trung thực. |
+| **`04 Finality Lock`** (`04 Chốt Khối Bất Biến`) | `6.0s` | `#10b981` (Ngọc lục bảo) | Vương miện chốt khối ngọc lục bảo hạ xuống niêm phong lõi Ziggurat; cỗ xe Leader đồng thau khóa đối xứng phía trước chiếu chùm tia xác nhận và đội tàu QC bay quỹ đạo vòng ăn mừng. |
 
 - **Nút `Auto On / Auto Off`**: Khi bấm chọn một pha bất kỳ, chế độ tự chạy sẽ tạm dừng để bạn quan sát kỹ pha đó; bấm lại `Auto On` để tiếp tục chu trình tuần hoàn 4 pha. Nếu hệ điều hành bật `prefers-reduced-motion: reduce`, hệ thống tự giảm biên độ chuyển động và tắt tự chuyển pha.
 
@@ -54,7 +54,7 @@ Ngay trên thanh tiêu đề (`HeaderBar.tsx`), hệ thống hiển thị các c
 Nằm ngay phía trên khung 3D, thanh công cụ cung cấp các bộ chuyển trạng thái tức thời:
 
 1. **4 Góc Camera (`Hero`, `Leader`, `Macro`, `Top`)**:
-   - `Hero`: Góc toàn cảnh không che khuất bao trọn khán đài 220 độ, tháp Ziggurat và Kiến trúc sư 3D.
+   - `Hero`: Góc toàn cảnh không che khuất bao trọn khán đài 220 độ, tháp Ziggurat, cỗ xe Leader đồng thau và bệ đồng hồ Quorum.
    - `Leader`: Bám sát cột obelisk của Leader hiện tại và vương miện quỹ đạo vàng.
    - `Macro`: Cận cảnh tháp 3-Chain Ziggurat, vòng bánh răng Pacemaker và lăng kính QC.
    - `Top`: Nhìn thẳng từ trên xuống để đối chiếu hình học lưới `O(n)` vs `O(n^2)` và ranh giới phân tách mạng.

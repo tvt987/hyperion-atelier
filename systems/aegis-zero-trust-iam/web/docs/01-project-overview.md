@@ -63,16 +63,15 @@ Toàn bộ hạ tầng doanh nghiệp được mô hình hóa đồng nhất gi�
 
 ---
 
-## 5. Thế Giới Sống 3D Wave 18 / Wave 18 Living World 3D Actors
+## 5. Thế Giới Phần Cứng Mật Mã Sống 3D / Living 3D Cryptographic Hardware Actors
 
-Bên cạnh 27 khối trụ kính-titan và 16 vách ngăn chống di chuyển ngang (`InstancedMesh`), sân khấu 3D `CitadelStage3D` tích hợp dàn nhân vật và thiết bị sống (`livingCitadelActors.ts`) do `CitadelActivityDirector` điều phối liên tục qua 4 pha nghiệp vụ:
+Bên cạnh 27 khối trụ kính-titan và 16 vách ngăn chống di chuyển ngang (`InstancedMesh`), sân khấu 3D `CitadelStage3D` tích hợp dàn thiết bị mật mã & cơ khí bảo mật tương tác (`livingCitadelActors.ts`) chế tác bằng gốm alabaster, titan anot phay xước, obsidian mờ và đồng cổ do `CitadelActivityDirector` điều phối liên tục qua 4 pha nghiệp vụ:
 
-- **Chief Zero-Trust Security Architect (Kiến trúc sư trưởng Bảo mật):** Nhân vật 3D có khớp thân, đầu, mí mắt chớp tự nhiên mỗi 3.6 giây, lông mày, kính AR viền đồng, phù hiệu SPIFFE phát sáng, và hai tay có khớp vai/khuỷu thực hiện 4 cử chỉ riêng biệt (`console-audit`, `archway-direct`, `lockdown-command`, `verified-salute`) tại đài chỉ huy tiền cảnh (`x=2.95, z=8.95`).
-- **SPIFFE / SVID Identity Gatehouse Console:** Trạm kiểm định tích hợp màn hình `CanvasTexture` độ phân giải `512x320` tự động cập nhật theo pha (SVID, mTLS, ReBAC, LOCK) chỉ khi pha thay đổi, kèm phím kích hoạt Lockdown và tháp phóng tia khóa mục tiêu.
-- **3 Cổng Xác Thực mTLS Bằng Đồng-Ngọc Bích (mTLS Verification Archways):** Đặt dọc hành lang quỹ đạo `r = 7.95` (gồm cổng chính phía trước `z=+6.65` và 2 cổng Đông/Tây), phát xung xác thực khi tàu con thoi lướt qua.
-- **3 Tàu Con Thoi Định Danh Đã Xác Thực (Verified Workload Identity Shuttles):** Bay tuần hoàn mượt mà mang tinh thể SPIFFE SVID xanh ngọc bích lơ lửng phía trên thân tàu.
-- **Tàu Thăm Dò Giả Mạo & Lồng Cách Ly (Rogue Impostor Probe & Quarantine Cage):** Thiết bị xâm nhập không chữ ký rình rập ở biên Tây và bị kéo gọn vào bệ cách ly (`x=-1.85, z=9.25`) với lồng trường năng lượng hổ phách-đỏ thẫm và 3 tia laser hội tụ trong pha `03 Rogue Trap`.
-- **Ấn Vương Miện Zero-Trust (Emerald Verified Crown Seal):** Vòng ấn ngọc bích 6 đỉnh xoay phía trên lõi HSM trung tâm xác nhận trạng thái bảo vệ toàn vẹn 11/11 kho lõi trong pha `04 Citadel Lock`.
+- **Twin Automated Hex-Laser Gatekeeper Turrets & Optical SVID Verifier Gate (Cặp Tháp Laser Lục Giác & Cổng Quang Kiểm Định SVID):** Cụm đôi tháp kiểm định mTLS/SPIFFE có khớp xoay phương vị/góc ngẩng, mống mắt lục giác 6 cánh co giãn động, cặp vòng chuẩn trực quang học bằng đồng xoay ngược chiều, dải đèn LED chữ V và quạt tia laser lục lam/ngọc bích tự động bám theo con thoi định danh — lập tức khóa tia đỏ thẫm khi phát hiện tác nhân xâm nhập tại đài kiểm định tiền cảnh (`x=2.95, z=8.95`). Đi kèm màn hình `CanvasTexture` độ phân giải `512x320` cập nhật trực tiếp theo pha (`SVID`, `GATE`, `CAGE`, `SEAL`).
+- **4 Autonomous SPIFFE SVID Key-Courier Shuttles (4 Con Thoi Chuyển Khóa SVID Tự Hành):** 4 khoang chuyển khóa gốm trắng-viền đồng vát cạnh trượt dọc tuyến quỹ đạo dẫn từ `r = 7.95` phát sáng qua 3 cổng xác thực mTLS, mang cụm vòng chứng chỉ X.509 xoay liên tục (tỏa sáng xanh ngọc bích khi hợp lệ, chuyển xung hổ phách trong nhịp xoay khóa TTL ngắn hạn rồi bật lại xanh ngọc bích sau khi tái cấp).
+- **Drop-Down Magnetic Quarantine Vault Cage (Lồng Cách Ly Từ Tính Hạ Thả Tự Động):** Cụm vòng lục giác titan-đồng treo trên không phía trên bệ neo từ tính (`x=-1.85, z=9.25`) với 6 ngàm phát từ thò thụt và màn lưới trường năng lượng lục giác trong suốt; tự động hạ xuống và kẹp chặt nút workload bị xâm nhập trong pha `03 Quarantine Drop` (hoặc khi kích hoạt `Inject Stolen Credential`), phát vòng cung khóa đỏ thẫm-vàng đồng cho đến khi được giải tỏa.
+- **3 Cổng Xác Thực mTLS Bằng Đồng-Ngọc Bích (mTLS Verification Archways):** Đặt dọc tuyến hành lang quỹ đạo `r = 7.95` (gồm cổng chính phía trước `z=+6.65` và 2 cổng Đông/Tây), phát xung xác thực khi 4 con thoi SVID lướt qua.
+- **Ấn Vương Miện Zero-Trust (Emerald Verified Crown Seal):** Vòng ấn ngọc bích 6 đỉnh xoay phía trên lõi HSM trung tâm xác nhận trạng thái xoay khóa hoàn tất và bảo vệ toàn vẹn 11/11 kho lõi trong pha `04 Key Rotate & Seal`.
 
 ---
 

@@ -249,7 +249,7 @@ describe("Wave 19E — 4-Stop Guided Cinematic Camera Tour Math & Lifecycle", ()
 
     expect(tour.isActive()).toBe(false);
     const first = tour.start(camPos, camTarget, 0);
-    expect(first.id).toBe("scientist_console");
+    expect(first.id).toBe("surgical_robot");
     expect(tour.isActive()).toBe(true);
 
     // First step starts seamlessly from origin pose (no jump!)
@@ -379,5 +379,9 @@ describe("Wave 19E — Opt-In Procedural Web Audio Cortical BCI Foley", () => {
     );
     expect(TRANSLATIONS.en.audio.soundOff).toBe("Sound: OFF");
     expect(TRANSLATIONS.vi.audio.soundOff).toContain("TẮT");
+    expect(TRANSLATIONS.en.tour.stops.surgical_robot).toContain("6-DOF");
+    expect(TRANSLATIONS.en.tour.stops.surgical_robot.toLowerCase()).not.toContain("neuroscientist");
+    expect(TRANSLATIONS.vi.tour.stops.surgical_robot).toContain("6-DOF");
+    expect(TRANSLATIONS.vi.tour.stops.surgical_robot).not.toContain("Nhà Thần Kinh");
   });
 });

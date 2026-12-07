@@ -6,6 +6,7 @@ import {
   GCS_LAUNCH_LOCAL_OFFSET,
   GCS_PAD_WORLD_XZ,
   SAR_TARGET_WORLD_XZ,
+  UGV_PATROL_RADIUS_M,
   type HeroNavLedMode,
   type PadBeaconMode,
   type SwarmActivityFrame,
@@ -16,33 +17,29 @@ import type { DisposableRegistry } from './proceduralPbrFoundry';
 import type { TacticalPropMaterials } from './stratosGeometry';
 import { createWindShearLidarMaterial, sampleAlpineCanyonHeight } from './stratosShaders';
 
+export interface LivingActorsExternalTargets {
+  readonly jammerWorldPos: readonly [number, number, number];
+  readonly jammerEnabled: boolean;
+  readonly swarmCentroidWorldPos: readonly [number, number, number];
+}
+
 export interface LivingSwarmActorsRig {
   readonly rootGroup: THREE.Group;
   readonly gcsPadGroup: THREE.Group;
-  readonly commanderGroup: THREE.Group;
+  readonly hivePodGroup: THREE.Group;
+  readonly antiJamRadarGroup: THREE.Group;
+  readonly relayRoverGroup: THREE.Group;
   readonly gcsDeckWorldY: number;
   readonly sarTargetGroundY: number;
   readonly gcsWorldAnchor: readonly [number, number, number];
-  readonly update: (frame: Readonly<SwarmActivityFrame>, dt: number, motionScale: number) => void;
-}
-
-interface CommanderAnimatedParts {
-  readonly torsoGroup: THREE.Group;
-  readonly headGroup: THREE.Group;
-  readonly leftEyeGroup: THREE.Group;
-  readonly rightEyeGroup: THREE.Group;
-  readonly leftShoulderPivot: THREE.Group;
-  readonly rightShoulderPivot: THREE.Group;
-  readonly controllerLedMat: THREE.MeshStandardMaterial;
-  readonly arLensMat: THREE.MeshStandardMaterial;
-}
-
-interface HeroSarDroneRig {
-  readonly group: THREE.Group;
-  readonly rotors: readonly THREE.Group[];
-  readonly navLedMat: THREE.MeshStandardMaterial;
-  readonly lidarConeMesh: THREE.Mesh;
-  readonly lidarConeMat: THREE.ShaderMaterial;
+  readonly getRadarFeedWorldPos: (out: THREE.Vector3) => THREE.Vector3;
+  readonly getRoverOpticsWorldPos: (out: THREE.Vector3) => THREE.Vector3;
+  readonly update: (
+    frame: Readonly<SwarmActivityFrame>,
+    dt: number,
+    motionScale: number,
+    externalTargets?: LivingActorsExternalTargets,
+  ) => void;
 }
 
 interface RadarConsoleRig {
@@ -53,26 +50,75 @@ interface RadarConsoleRig {
   readonly draw: (frame: Readonly<SwarmActivityFrame>) => void;
 }
 
+interface SwarmHivePodRig {
+  readonly group: THREE.Group;
+  readonly leftClamDoorPivot: THREE.Group;
+  readonly rightClamDoorPivot: THREE.Group;
+  readonly leftPistons: readonly THREE.Mesh[];
+  readonly rightPistons: readonly THREE.Mesh[];
+  readonly liftTrays: readonly THREE.Group[];
+  readonly standbyRotors: readonly THREE.Group[];
+  readonly hiveBeaconMat: THREE.MeshStandardMaterial;
+  readonly bayCurtainMat: THREE.MeshBasicMaterial;
+  readonly radarConsole: RadarConsoleRig;
+}
+
+interface AntiJamRadarRig {
+  readonly group: THREE.Group;
+  readonly azimuthGroup: THREE.Group;
+  readonly elevationGroup: THREE.Group;
+  readonly feedOrigin: THREE.Object3D;
+  readonly beamConeMesh: THREE.Mesh;
+  readonly beamConeMat: THREE.MeshBasicMaterial;
+  readonly pulseRings: readonly THREE.Mesh[];
+  readonly statusLedMat: THREE.MeshStandardMaterial;
+  readonly baseRingMat: THREE.MeshBasicMaterial;
+}
+
+interface AlpineRelayRoverRig {
+  readonly group: THREE.Group;
+  readonly roadWheels: readonly THREE.Mesh[];
+  readonly mastPivot: THREE.Group;
+  readonly turretHeadGroup: THREE.Group;
+  readonly lidarPuckMesh: THREE.Mesh;
+  readonly opticsOrigin: THREE.Object3D;
+  readonly laserBeamMesh: THREE.Mesh;
+  readonly laserBeamMat: THREE.MeshBasicMaterial;
+  readonly statusStripMat: THREE.MeshStandardMaterial;
+}
+
+interface HeroSarDroneRig {
+  readonly group: THREE.Group;
+  readonly rotors: readonly THREE.Group[];
+  readonly navLedMat: THREE.MeshStandardMaterial;
+  readonly lidarConeMesh: THREE.Mesh;
+  readonly lidarConeMat: THREE.ShaderMaterial;
+}
+
 const COLOR_EMERALD_HEX = 0x34d399;
 const COLOR_CYAN_HEX = 0x38bdf8;
 const COLOR_AMBER_HEX = 0xfbbf24;
 const COLOR_CRIMSON_HEX = 0xf43f5e;
 const COLOR_RTB_HEX = 0x10b981;
 
+const HIVE_LOCAL_POS: readonly [number, number, number] = [1.45, 0.22, -0.45];
+const HIVE_LOCAL_YAW = 0.24;
+const RADAR_TOWER_LOCAL_POS: readonly [number, number, number] = [3.85, 0.22, -3.25];
+
 /**
- * Computes the grounded elevation for the SE Alpine ridge Mobile GCS Launch Pad Overlook
+ * Computes the grounded elevation for the SE Alpine ridge Autonomous Swarm Hive Overlook
  * so that every corner of the structural concrete deck sits solidly anchored into terrain.
  */
 export function computeGcsPadDeckY(): number {
   const [cx, cz] = GCS_PAD_WORLD_XZ;
   let maxGround = sampleAlpineCanyonHeight(cx, cz);
   const sampleOffsets: ReadonlyArray<readonly [number, number]> = [
-    [-5.5, -5.0],
-    [5.5, -5.0],
-    [-5.5, 5.0],
-    [5.5, 5.0],
-    [0, -5.5],
-    [5.5, 0],
+    [-6.2, -5.6],
+    [6.2, -5.6],
+    [-6.2, 5.6],
+    [6.2, 5.6],
+    [0, -6.2],
+    [6.2, 0],
   ];
   for (let i = 0; i < sampleOffsets.length; i++) {
     const h = sampleAlpineCanyonHeight(cx + sampleOffsets[i][0], cz + sampleOffsets[i][1]);
@@ -81,12 +127,16 @@ export function computeGcsPadDeckY(): number {
   return maxGround + 0.55;
 }
 
-function createRadarConsoleRig(
+/**
+ * Builds the ruggedized procedural CanvasTexture Boids/CBF Radar & Hive Bay Diagnostic Display
+ * integrated directly onto the front armored avionics bulkhead of the Autonomous Swarm Hive Pod.
+ */
+function createIntegratedHiveConsoleRig(
   reg: DisposableRegistry,
   mats: TacticalPropMaterials,
 ): RadarConsoleRig {
   const group = new THREE.Group();
-  group.name = 'gcs-boids-cbf-radar-console';
+  group.name = 'hive-boids-cbf-radar-display';
 
   const hasDocument = typeof document !== 'undefined';
   const canvas = hasDocument ? document.createElement('canvas') : null;
@@ -104,65 +154,25 @@ function createRadarConsoleRig(
     texture.generateMipmaps = false;
   }
 
-  // Twin armored pedestal legs + base plate
-  const basePlateGeo = reg.track(new THREE.BoxGeometry(2.35, 0.14, 1.35));
-  const basePlate = new THREE.Mesh(basePlateGeo, mats.obsidianMetal);
-  basePlate.position.set(0, 0.07, 0);
-  group.add(basePlate);
-
-  const legGeo = reg.track(new THREE.BoxGeometry(0.24, 1.48, 0.34));
-  for (const lx of [-0.78, 0.78]) {
-    const leg = new THREE.Mesh(legGeo, mats.brushedTitanium);
-    leg.position.set(lx, 0.82, -0.08);
-    leg.castShadow = true;
-    group.add(leg);
-  }
-
-  // Rugged tactical keyboard & telemetry shelf
-  const deskGeo = reg.track(new THREE.BoxGeometry(2.48, 0.18, 1.18));
-  const desk = new THREE.Mesh(deskGeo, mats.obsidianMetal);
-  desk.position.set(0, 1.56, 0.08);
-  desk.castShadow = true;
-  group.add(desk);
-
-  const keysGeo = reg.track(new THREE.BoxGeometry(1.45, 0.05, 0.48));
-  const keysMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x16241d,
-      emissive: new THREE.Color(0x134e3a),
-      emissiveIntensity: 0.65,
-      roughness: 0.42,
-    }),
-  );
-  const keys = new THREE.Mesh(keysGeo, keysMat);
-  keys.position.set(-0.22, 1.67, 0.24);
-  group.add(keys);
-
-  // Tilted rugged monitor housing + protective sun-hood
-  const monitorGroup = new THREE.Group();
-  monitorGroup.position.set(0, 2.38, -0.18);
-  monitorGroup.rotation.x = -0.22;
-
-  const bezelGeo = reg.track(new THREE.BoxGeometry(2.58, 1.88, 0.22));
+  // Armored bezel housing + titanium sun-hood bolted flush onto Hive front face
+  const bezelGeo = reg.track(new THREE.BoxGeometry(2.22, 1.38, 0.16));
   const bezel = new THREE.Mesh(bezelGeo, mats.obsidianMetal);
   bezel.castShadow = true;
-  monitorGroup.add(bezel);
+  group.add(bezel);
 
-  const hoodTopGeo = reg.track(new THREE.BoxGeometry(2.64, 0.08, 0.42));
+  const hoodTopGeo = reg.track(new THREE.BoxGeometry(2.28, 0.06, 0.34));
   const hoodTop = new THREE.Mesh(hoodTopGeo, mats.brushedTitanium);
-  hoodTop.position.set(0, 0.96, 0.12);
-  monitorGroup.add(hoodTop);
+  hoodTop.position.set(0, 0.71, 0.1);
+  group.add(hoodTop);
 
-  // Side luminous status strips (emissive only, zero extra dynamic lights)
-  const stripGeo = reg.track(new THREE.BoxGeometry(0.07, 1.56, 0.08));
-  for (const sx of [-1.26, 1.26]) {
+  const stripGeo = reg.track(new THREE.BoxGeometry(0.055, 1.18, 0.06));
+  for (const sx of [-1.07, 1.07]) {
     const strip = new THREE.Mesh(stripGeo, mats.cyanEmissive);
-    strip.position.set(sx, 0, 0.12);
-    monitorGroup.add(strip);
+    strip.position.set(sx, 0, 0.09);
+    group.add(strip);
   }
 
-  // Procedural CanvasTexture screen panel (self-lit MeshBasicMaterial for crisp visibility)
-  const screenGeo = reg.track(new THREE.PlaneGeometry(2.36, 1.68));
+  const screenGeo = reg.track(new THREE.PlaneGeometry(2.02, 1.22));
   const screenMat = reg.track(
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -170,16 +180,14 @@ function createRadarConsoleRig(
     }),
   );
   const screenMesh = new THREE.Mesh(screenGeo, screenMat);
-  screenMesh.position.set(0, 0, 0.125);
-  monitorGroup.add(screenMesh);
-
-  group.add(monitorGroup);
+  screenMesh.position.set(0, 0, 0.092);
+  group.add(screenMesh);
 
   const phaseTitleMap: Record<SwarmActivityPhaseId, string> = {
-    swarm_launch: '01 SWARM LAUNCH',
-    lidar_sar_sweep: '02 LIDAR SAR SWEEP',
-    cbf_evade: '03 CBF OBSTACLE EVADE',
-    target_rtb: '04 TARGET LOCK & RTB',
+    swarm_launch: '01 HIVE LAUNCH',
+    lidar_sar_sweep: '02 LIDAR + UGV',
+    cbf_evade: '03 ANTI-JAM CBF',
+    target_rtb: '04 TARGET & RTB',
   };
 
   const phaseAccentMap: Record<SwarmActivityPhaseId, string> = {
@@ -196,7 +204,6 @@ function createRadarConsoleRig(
     const h = canvas.height;
     const accent = phaseAccentMap[frame.phase];
 
-    // Deep olive-charcoal C2 radar background
     ctx.fillStyle = '#07120d';
     ctx.fillRect(0, 0, w, h);
 
@@ -225,25 +232,24 @@ function createRadarConsoleRig(
 
     ctx.fillStyle = '#edf3ee';
     ctx.font = 'bold 16px monospace';
-    ctx.fillText('STRATOS // BOIDS-CBF RADAR', 22, 32);
+    ctx.fillText('STRATOS // HIVE-AESA C2', 20, 32);
 
     ctx.fillStyle = accent;
     ctx.font = 'bold 15px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(phaseTitleMap[frame.phase], w - 20, 32);
+    ctx.fillText(phaseTitleMap[frame.phase], w - 18, 32);
     ctx.textAlign = 'left';
 
     // Circular radar scope on left side
-    const cx = 166;
+    const cx = 162;
     const cy = 216;
-    const maxR = 132;
+    const maxR = 130;
 
     ctx.fillStyle = 'rgba(10, 28, 22, 0.92)';
     ctx.beginPath();
     ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Concentric range rings
     for (let rIdx = 1; rIdx <= 3; rIdx++) {
       ctx.strokeStyle = rIdx === 3 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(52, 211, 153, 0.34)';
       ctx.lineWidth = rIdx === 3 ? 2 : 1.2;
@@ -252,7 +258,6 @@ function createRadarConsoleRig(
       ctx.stroke();
     }
 
-    // Crosshairs
     ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -265,7 +270,7 @@ function createRadarConsoleRig(
     // Rotating phosphor sweep wedge
     const sweep = frame.radarSweepAngleRad;
     ctx.fillStyle =
-      frame.phase === 'cbf_evade' ? 'rgba(244, 63, 94, 0.22)' : 'rgba(52, 211, 153, 0.22)';
+      frame.phase === 'cbf_evade' ? 'rgba(244, 63, 94, 0.24)' : 'rgba(52, 211, 153, 0.22)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, maxR, sweep - 0.55, sweep);
@@ -306,13 +311,12 @@ function createRadarConsoleRig(
       ctx.fillRect(tx - 4, ty - 4, 8, 8);
     }
 
-    // Plot the 3 Hero SAR Drones + Boids velocity vectors
+    // Plot the 3 Hero SAR Drones + velocity vectors
     for (let i = 0; i < 3; i++) {
       const d = frame.heroDrones[i];
-      const rx = cx + Math.max(-108, Math.min(108, (d.position[0] - 42) * 2.1));
-      const ry = cy + Math.max(-108, Math.min(108, (d.position[2] - 42) * 2.1));
+      const rx = cx + Math.max(-106, Math.min(106, (d.position[0] - 42) * 2.1));
+      const ry = cy + Math.max(-106, Math.min(106, (d.position[2] - 42) * 2.1));
 
-      // Heading vector arrow
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -320,7 +324,6 @@ function createRadarConsoleRig(
       ctx.lineTo(rx - Math.sin(d.yawRad) * 18, ry - Math.cos(d.yawRad) * 18);
       ctx.stroke();
 
-      // Drone blip
       ctx.fillStyle =
         frame.phase === 'cbf_evade'
           ? '#fbbf24'
@@ -332,9 +335,9 @@ function createRadarConsoleRig(
       ctx.fill();
     }
 
-    // Right Telemetry Readout Column
-    const colX = 320;
-    const colW = 180;
+    // Right Autonomous Hardware Telemetry Column
+    const colX = 314;
+    const colW = 186;
     ctx.fillStyle = 'rgba(13, 27, 21, 0.92)';
     ctx.fillRect(colX, 58, colW, 312);
     ctx.strokeStyle = 'rgba(154, 178, 162, 0.35)';
@@ -342,37 +345,47 @@ function createRadarConsoleRig(
     ctx.strokeRect(colX, 58, colW, 312);
 
     ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 14px monospace';
-    ctx.fillText('BOIDS + CBF SAFE', colX + 12, 82);
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(`BAY: ${frame.hivePod.bayMode}`, colX + 10, 80);
 
     ctx.fillStyle = '#edf3ee';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText(`CLEAR: ${frame.cbfMinClearanceM.toFixed(1)} m`, colX + 12, 110);
-    ctx.fillText(`BARRIER: h(x) >= 0`, colX + 12, 134);
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(`HATCH: ${Math.round((frame.hivePod.doorOpenRad * 180) / Math.PI)} DEG`, colX + 10, 104);
+    ctx.fillText(`CLEAR: ${frame.cbfMinClearanceM.toFixed(1)} m`, colX + 10, 126);
 
     ctx.fillStyle = frame.cbfHazard.active ? '#f43f5e' : '#34d399';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText(frame.cbfHazard.active ? 'RF HAZARD: EVADE' : 'AIRSPACE: LOCKED', colX + 12, 162);
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(
+      frame.cbfHazard.active ? 'AESA: NULL-STEER' : 'AESA: UWB LOCKED',
+      colX + 10,
+      150,
+    );
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(
+      `UGV: ${Math.abs(frame.relayRover.speedMs).toFixed(1)} m/s SYNC`,
+      colX + 10,
+      172,
+    );
 
     // 3 Hero SAR Drone altitude bars
     for (let i = 0; i < 3; i++) {
       const d = frame.heroDrones[i];
-      const by = 194 + i * 48;
+      const by = 204 + i * 44;
       ctx.fillStyle = '#b4c5ba';
       ctx.font = 'bold 12px monospace';
-      ctx.fillText(`${d.id}  ALT ${d.position[1].toFixed(0)}m`, colX + 12, by);
+      ctx.fillText(`${d.id}  ALT ${d.position[1].toFixed(0)}m`, colX + 10, by);
 
       ctx.fillStyle = '#182820';
-      ctx.fillRect(colX + 12, by + 8, colW - 24, 12);
+      ctx.fillRect(colX + 10, by + 7, colW - 20, 11);
       const fillRatio = Math.max(0.15, Math.min(1, d.position[1] / 46));
       ctx.fillStyle = accent;
-      ctx.fillRect(colX + 12, by + 8, (colW - 24) * fillRatio, 12);
+      ctx.fillRect(colX + 10, by + 7, (colW - 20) * fillRatio, 11);
     }
 
-    // Bottom status badge
     ctx.fillStyle = '#34d399';
     ctx.font = 'bold 12px monospace';
-    ctx.fillText('UWB-VIO + BFT OK', colX + 12, 356);
+    ctx.fillText('4-BAY HIVE + BFT OK', colX + 10, 356);
 
     texture.needsUpdate = true;
   };
@@ -381,530 +394,853 @@ function createRadarConsoleRig(
 }
 
 /**
- * Builds the Sculpted 3D Tactical Airspace Swarm Commander:
- * - Strictly back-tilted sculpted hair NEVER covering front +Z face
- * - Bright warm skin tone with subtle console-bounce emissive (emissive-only lighting)
- * - 3D eyes (white sclera + dark iris + pupil + bright white catchlight) + natural blink
- * - Arched eyebrows, sculpted nose, warm confident smile, translucent AR HUD glasses
- * - Comms headset with mic boom + glowing cyan status LED
- * - Slate-olive SAR field jacket with luminous amber/cyan chest mission patch
- * - Articulated arms raising rugged UAV controller & pointing skyward toward V-formation swarm
+ * Primary Non-Human Actor Part A:
+ * Builds the Autonomous Mobile Swarm-Carrier Hive Pod — a matte-olive/slate tactical
+ * multi-bay automated UAV launcher with:
+ * - 4 grounded hydraulic leveling outriggers + armored power-bus base skid
+ * - Hollow recessed 4-bay automated drone launch cassette with glowing UWB induction rings
+ * - 2 elevating scissor-lift launch platforms carrying warm-up standby quadcopters
+ * - Twin articulated hydraulic clam-shell roof doors swinging wide open/shuttered per phase
+ * - Integrated front live Boids/CBF Radar & Hive Bay telemetry display
  */
-function buildSwarmCommanderRig(
+function buildSwarmCarrierHivePodRig(
   reg: DisposableRegistry,
   mats: TacticalPropMaterials,
-): { group: THREE.Group; parts: CommanderAnimatedParts } {
+): SwarmHivePodRig {
   const group = new THREE.Group();
-  group.name = 'tactical-swarm-commander';
+  group.name = 'autonomous-swarm-hive-pod';
 
-  // Dedicated high-craft commander materials (emissive-assisted PBR)
-  const skinMat = reg.track(
+  const oliveArmorMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: 0xf1c5a8,
-      emissive: new THREE.Color(0x453124),
-      emissiveIntensity: 0.32,
-      roughness: 0.54,
-      metalness: 0.03,
+      color: 0x4b5e4d,
+      emissive: new THREE.Color(0x0f1a12),
+      emissiveIntensity: 0.26,
+      roughness: 0.58,
+      metalness: 0.3,
     }),
   );
-  const hairMat = reg.track(
+  const slateHullMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: 0x1d232b,
-      roughness: 0.72,
-      metalness: 0.08,
+      color: 0x242f2d,
+      emissive: new THREE.Color(0x08100f),
+      emissiveIntensity: 0.22,
+      roughness: 0.52,
+      metalness: 0.46,
     }),
   );
-  const scleraMat = reg.track(
+  const interiorDeckMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: new THREE.Color(0x6e7680),
-      emissiveIntensity: 0.42,
-      roughness: 0.16,
+      color: 0x151e1b,
+      roughness: 0.62,
+      metalness: 0.36,
     }),
   );
-  const irisMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x1a2838,
-      roughness: 0.14,
-      metalness: 0.1,
-    }),
-  );
-  const pupilMat = reg.track(
-    new THREE.MeshBasicMaterial({
-      color: 0x05070a,
-    }),
-  );
-  const catchlightMat = reg.track(
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-    }),
-  );
-  const lipMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0xc26e5c,
-      emissive: new THREE.Color(0x3a1c16),
-      emissiveIntensity: 0.25,
-      roughness: 0.48,
-    }),
-  );
-  const jacketMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x455f4d,
-      emissive: new THREE.Color(0x132018),
-      emissiveIntensity: 0.24,
-      roughness: 0.72,
-      metalness: 0.06,
-    }),
-  );
-  const jacketTrimMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x222c28,
-      roughness: 0.65,
-      metalness: 0.16,
-    }),
-  );
-  const pantsMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x2b3532,
-      roughness: 0.82,
-      metalness: 0.05,
-    }),
-  );
-  const bootMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x181d1c,
-      roughness: 0.85,
-      metalness: 0.1,
-    }),
-  );
-  const gloveMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x202725,
-      roughness: 0.74,
-      metalness: 0.1,
-    }),
-  );
-  const arLensMat = reg.track(
-    new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 0.72,
-      transparent: true,
-      opacity: 0.24,
-      roughness: 0.1,
-      metalness: 0.35,
-      depthWrite: false,
-    }),
-  );
-  const controllerLedMat = reg.track(
+  const hiveBeaconMat = reg.track(
     new THREE.MeshStandardMaterial({
       color: COLOR_EMERALD_HEX,
       emissive: new THREE.Color(COLOR_EMERALD_HEX),
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.55,
       roughness: 0.22,
     }),
   );
+  const bayCurtainMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: COLOR_CYAN_HEX,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
 
-  // Grounding contact shadow disc
-  const shadowDiscGeo = reg.track(new THREE.CircleGeometry(0.95, 20));
-  const shadowDisc = new THREE.Mesh(shadowDiscGeo, mats.shadowDiscMat);
+  // Soft contact grounding shadow disc
+  const shadowDisc = new THREE.Mesh(reg.track(new THREE.CircleGeometry(2.85, 22)), mats.shadowDiscMat);
   shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.02;
+  shadowDisc.position.y = 0.015;
   group.add(shadowDisc);
 
-  // Legs & tactical SAR alpine boots (confident braced stance)
-  const bootGeo = reg.track(new THREE.BoxGeometry(0.32, 0.24, 0.52));
-  const calfGeo = reg.track(new THREE.CylinderGeometry(0.145, 0.135, 0.82, 12));
-  const kneePadGeo = reg.track(new THREE.BoxGeometry(0.22, 0.22, 0.12));
-  const thighGeo = reg.track(new THREE.CylinderGeometry(0.175, 0.15, 0.86, 12));
+  // 4 Heavy Hydraulic Leveling Outriggers & Footplates flush on ridge deck (zero floating gap)
+  const footGeo = reg.track(new THREE.CylinderGeometry(0.32, 0.38, 0.12, 8));
+  const strutGeo = reg.track(new THREE.BoxGeometry(0.22, 0.56, 0.22));
+  const corners: ReadonlyArray<readonly [number, number]> = [
+    [-1.96, -1.24],
+    [1.96, -1.24],
+    [-1.96, 1.24],
+    [1.96, 1.24],
+  ];
+  for (let c = 0; c < corners.length; c++) {
+    const [cx, cz] = corners[c];
+    const foot = new THREE.Mesh(footGeo, slateHullMat);
+    foot.position.set(cx, 0.06, cz);
+    foot.receiveShadow = true;
+    group.add(foot);
 
-  for (const side of [-1, 1]) {
-    const legX = side * 0.26;
-    const boot = new THREE.Mesh(bootGeo, bootMat);
-    boot.position.set(legX, 0.12, 0.08);
-    boot.castShadow = true;
-    group.add(boot);
-
-    const calf = new THREE.Mesh(calfGeo, pantsMat);
-    calf.position.set(legX, 0.62, 0.0);
-    calf.castShadow = true;
-    group.add(calf);
-
-    const kneePad = new THREE.Mesh(kneePadGeo, jacketTrimMat);
-    kneePad.position.set(legX, 1.02, 0.14);
-    group.add(kneePad);
-
-    const thigh = new THREE.Mesh(thighGeo, pantsMat);
-    thigh.position.set(legX, 1.44, 0.0);
-    thigh.castShadow = true;
-    group.add(thigh);
+    const strut = new THREE.Mesh(strutGeo, mats.brushedTitanium);
+    strut.position.set(cx * 0.9, 0.34, cz * 0.9);
+    strut.rotation.z = cx > 0 ? 0.36 : -0.36;
+    strut.rotation.x = cz > 0 ? -0.26 : 0.26;
+    strut.castShadow = true;
+    group.add(strut);
   }
 
-  // Pelvis & Tactical Utility Belt with Buckle & UWB Pouch
-  const pelvisGeo = reg.track(new THREE.BoxGeometry(0.84, 0.34, 0.46));
-  const pelvis = new THREE.Mesh(pelvisGeo, pantsMat);
-  pelvis.position.set(0, 1.86, 0);
-  group.add(pelvis);
+  // Lower Armored Battery & Power-Bus Skid Base
+  const skidGeo = reg.track(new THREE.BoxGeometry(3.68, 0.38, 2.52));
+  const skid = new THREE.Mesh(skidGeo, slateHullMat);
+  skid.position.set(0, 0.32, 0);
+  skid.castShadow = true;
+  skid.receiveShadow = true;
+  group.add(skid);
 
-  const beltGeo = reg.track(new THREE.BoxGeometry(0.9, 0.14, 0.5));
-  const belt = new THREE.Mesh(beltGeo, jacketTrimMat);
-  belt.position.set(0, 1.96, 0);
-  group.add(belt);
+  // Safety amber lower fender chevron stripes
+  const skirtStripeGeo = reg.track(new THREE.BoxGeometry(3.72, 0.06, 0.08));
+  for (const sz of [-1.25, 1.25]) {
+    const stripe = new THREE.Mesh(skirtStripeGeo, mats.amberEmissive);
+    stripe.position.set(0, 0.24, sz);
+    group.add(stripe);
+  }
 
-  const buckleGeo = reg.track(new THREE.BoxGeometry(0.2, 0.13, 0.08));
-  const buckle = new THREE.Mesh(buckleGeo, mats.amberEmissive);
-  buckle.position.set(0, 1.96, 0.25);
-  group.add(buckle);
+  // Recessed Armored Multi-Bay Hull Walls (open-top hangar chamber so interior bays shine!)
+  const longWallGeo = reg.track(new THREE.BoxGeometry(3.64, 1.22, 0.22));
+  for (const wz of [-1.18, 1.18]) {
+    const wall = new THREE.Mesh(longWallGeo, oliveArmorMat);
+    wall.position.set(0, 1.12, wz);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    group.add(wall);
+  }
 
-  // Articulated Upper Torso Group (breathing + natural command twist)
-  const torsoGroup = new THREE.Group();
-  torsoGroup.position.set(0, 2.02, 0);
-  group.add(torsoGroup);
+  const sideWallGeo = reg.track(new THREE.BoxGeometry(0.22, 1.22, 2.18));
+  for (const wx of [-1.72, 1.72]) {
+    const wall = new THREE.Mesh(sideWallGeo, oliveArmorMat);
+    wall.position.set(wx, 1.12, 0);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    group.add(wall);
+  }
 
-  // Slate-Olive Search-and-Rescue Field Jacket
-  const chestGeo = reg.track(new THREE.BoxGeometry(0.96, 1.02, 0.5));
-  const chest = new THREE.Mesh(chestGeo, jacketMat);
-  chest.position.set(0, 0.51, 0);
-  chest.castShadow = true;
-  torsoGroup.add(chest);
+  // Brushed-titanium vertical armor corner gussets & thermal cooling louvers
+  const pillarGeo = reg.track(new THREE.BoxGeometry(0.26, 1.32, 0.26));
+  for (const px of [-1.78, 1.78]) {
+    for (const pz of [-1.24, 1.24]) {
+      const pillar = new THREE.Mesh(pillarGeo, mats.brushedTitanium);
+      pillar.position.set(px, 1.12, pz);
+      pillar.castShadow = true;
+      group.add(pillar);
+    }
+  }
 
-  // Dark shoulder tactical yoke & reinforced pads
-  const yokeGeo = reg.track(new THREE.BoxGeometry(1.04, 0.24, 0.53));
-  const yoke = new THREE.Mesh(yokeGeo, jacketTrimMat);
-  yoke.position.set(0, 0.92, 0);
-  torsoGroup.add(yoke);
+  const louverGeo = reg.track(new THREE.BoxGeometry(0.08, 0.1, 1.48));
+  for (const sx of [-1.85, 1.85]) {
+    for (let l = 0; l < 3; l++) {
+      const louver = new THREE.Mesh(louverGeo, slateHullMat);
+      louver.position.set(sx, 0.78 + l * 0.24, 0);
+      louver.rotation.z = sx > 0 ? -0.32 : 0.32;
+      group.add(louver);
+    }
+  }
 
-  // Center front storm-flap zipper placket
-  const zipGeo = reg.track(new THREE.BoxGeometry(0.08, 0.96, 0.04));
-  const zip = new THREE.Mesh(zipGeo, jacketTrimMat);
-  zip.position.set(0, 0.5, 0.255);
-  torsoGroup.add(zip);
+  // Glowing UWB synchronization light-bars along left & right shoulder rails
+  const uwbRailGeo = reg.track(new THREE.BoxGeometry(0.08, 0.1, 2.26));
+  for (const sx of [-1.86, 1.86]) {
+    const rail = new THREE.Mesh(uwbRailGeo, hiveBeaconMat);
+    rail.position.set(sx, 1.56, 0);
+    group.add(rail);
+  }
 
-  // Luminous Amber & Cyan SAR Chest Mission Patch + Reflective Strip
-  const patchBackGeo = reg.track(new THREE.BoxGeometry(0.28, 0.22, 0.05));
-  const patchBack = new THREE.Mesh(patchBackGeo, jacketTrimMat);
-  patchBack.position.set(0.24, 0.68, 0.255);
-  torsoGroup.add(patchBack);
+  // Interior 4-Bay Honeycomb Drone Launch Cassette Deck
+  const bayFloorGeo = reg.track(new THREE.BoxGeometry(3.26, 0.14, 2.16));
+  const bayFloor = new THREE.Mesh(bayFloorGeo, interiorDeckMat);
+  bayFloor.position.set(0, 0.62, 0);
+  group.add(bayFloor);
 
-  const patchAmberGeo = reg.track(new THREE.BoxGeometry(0.22, 0.08, 0.06));
-  const patchAmber = new THREE.Mesh(patchAmberGeo, mats.amberEmissive);
-  patchAmber.position.set(0.24, 0.72, 0.265);
-  torsoGroup.add(patchAmber);
+  // Internal titanium bay dividers forming 2x2 launch cells
+  const divX = new THREE.Mesh(reg.track(new THREE.BoxGeometry(3.22, 0.68, 0.08)), mats.brushedTitanium);
+  divX.position.set(0, 1.0, 0);
+  group.add(divX);
+  const divZ = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.08, 0.68, 2.12)), mats.brushedTitanium);
+  divZ.position.set(0, 1.0, 0);
+  group.add(divZ);
 
-  const patchCyanGeo = reg.track(new THREE.BoxGeometry(0.22, 0.06, 0.06));
-  const patchCyan = new THREE.Mesh(patchCyanGeo, mats.cyanEmissive);
-  patchCyan.position.set(0.24, 0.63, 0.265);
-  torsoGroup.add(patchCyan);
+  // 4 Recessed Circular UWB Induction-Charging Launch Cells + Alignment Curtains
+  const bayCenters: ReadonlyArray<readonly [number, number]> = [
+    [-0.82, 0.54],
+    [0.82, 0.54],
+    [-0.82, -0.54],
+    [0.82, -0.54],
+  ];
+  const cellRingGeo = reg.track(new THREE.TorusGeometry(0.42, 0.045, 8, 20));
+  cellRingGeo.rotateX(Math.PI / 2);
+  const curtainGeo = reg.track(new THREE.CylinderGeometry(0.42, 0.48, 1.15, 16, 1, true));
 
-  // Left chest radio/SAR ID strip
-  const idStripGeo = reg.track(new THREE.BoxGeometry(0.24, 0.09, 0.05));
-  const idStrip = new THREE.Mesh(idStripGeo, mats.cyanEmissive);
-  idStrip.position.set(-0.24, 0.68, 0.258);
-  torsoGroup.add(idStrip);
+  for (let b = 0; b < bayCenters.length; b++) {
+    const [bx, bz] = bayCenters[b];
+    const ring = new THREE.Mesh(cellRingGeo, hiveBeaconMat);
+    ring.position.set(bx, 0.72, bz);
+    group.add(ring);
 
-  // Stand-up SAR jacket collar
-  const collarGeo = reg.track(new THREE.CylinderGeometry(0.24, 0.27, 0.16, 14, 1, true));
-  const collar = new THREE.Mesh(collarGeo, jacketTrimMat);
-  collar.position.set(0, 1.07, 0);
-  torsoGroup.add(collar);
+    if (b === 1 || b === 2) {
+      const curtain = new THREE.Mesh(curtainGeo, bayCurtainMat);
+      curtain.position.set(bx, 1.32, bz);
+      group.add(curtain);
+    }
+  }
 
-  // Neck
-  const neckGeo = reg.track(new THREE.CylinderGeometry(0.135, 0.155, 0.24, 12));
-  const neck = new THREE.Mesh(neckGeo, skinMat);
-  neck.position.set(0, 1.15, 0.01);
-  torsoGroup.add(neck);
-
-  // -------------------------------------------------------------------------
-  // Head & Expressive Open 3D Face Group (ZERO Hair Occlusion on Front +Z!)
-  // -------------------------------------------------------------------------
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.48, 0.03);
-  torsoGroup.add(headGroup);
-
-  const headGeo = reg.track(new THREE.SphereGeometry(0.32, 20, 16));
-  const headMesh = new THREE.Mesh(headGeo, skinMat);
-  headMesh.scale.set(0.95, 1.08, 0.96);
-  headMesh.castShadow = true;
-  headGroup.add(headMesh);
-
-  // Back-tilted hair crown dome (thetaLength = 0.45 * PI <= 0.5 * PI, tilted backward -0.62 rad, z = -0.095)
-  const hairCrownGeo = reg.track(
-    new THREE.SphereGeometry(0.335, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+  // 2 Elevating Scissor-Lift Drone Launch Trays carrying Standby Mini-Quadcopters (Bays 0 & 3)
+  const liftTrays: THREE.Group[] = [];
+  const standbyRotors: THREE.Group[] = [];
+  const trayPlateGeo = reg.track(new THREE.CylinderGeometry(0.46, 0.5, 0.08, 12));
+  const scissorRodGeo = reg.track(new THREE.BoxGeometry(0.06, 0.95, 0.06));
+  const miniBodyGeo = reg.track(new THREE.CylinderGeometry(0.18, 0.22, 0.14, 6));
+  const miniArmGeo = reg.track(new THREE.BoxGeometry(0.68, 0.04, 0.05));
+  const miniBladeGeo = reg.track(new THREE.BoxGeometry(0.32, 0.018, 0.045));
+  const miniDiscGeo = reg.track(new THREE.CircleGeometry(0.16, 12));
+  miniDiscGeo.rotateX(-Math.PI / 2);
+  const miniBlurMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
   );
-  const hairCrown = new THREE.Mesh(hairCrownGeo, hairMat);
-  hairCrown.rotation.x = -0.62;
-  hairCrown.position.set(0, 0.06, -0.095);
-  headGroup.add(hairCrown);
 
-  // Sculpted upper-crown tactical haircut ridge strictly above forehead (y >= 0.23, zero face cover)
-  const hairCrestGeo = reg.track(new THREE.SphereGeometry(0.245, 14, 10));
-  const hairCrest = new THREE.Mesh(hairCrestGeo, hairMat);
-  hairCrest.scale.set(1.18, 0.42, 0.92);
-  hairCrest.position.set(0, 0.285, -0.01);
-  headGroup.add(hairCrest);
+  const trayIndices = [0, 3];
+  for (let ti = 0; ti < trayIndices.length; ti++) {
+    const [bx, bz] = bayCenters[trayIndices[ti]];
+    const trayGroup = new THREE.Group();
+    trayGroup.position.set(bx, 0.95, bz);
 
-  // Rear nape hair cap strictly behind z <= -0.05
-  const hairBackGeo = reg.track(
-    new THREE.SphereGeometry(0.285, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.46),
-  );
-  const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
-  hairBack.rotation.x = -1.42;
-  hairBack.position.set(0, -0.02, -0.13);
-  headGroup.add(hairBack);
+    const plate = new THREE.Mesh(trayPlateGeo, mats.brushedTitanium);
+    trayGroup.add(plate);
 
-  // Side temple trim strictly behind the eyes
-  const templeGeo = reg.track(new THREE.BoxGeometry(0.05, 0.16, 0.12));
-  for (const side of [-1, 1]) {
-    const temple = new THREE.Mesh(templeGeo, hairMat);
-    temple.position.set(side * 0.28, 0.05, -0.05);
-    headGroup.add(temple);
+    // Scissor-lift vertical stabilizer struts descending into bay floor
+    for (const sx of [-0.22, 0.22]) {
+      const rod = new THREE.Mesh(scissorRodGeo, slateHullMat);
+      rod.position.set(sx, -0.46, 0);
+      rod.rotation.z = sx > 0 ? 0.18 : -0.18;
+      trayGroup.add(rod);
+    }
+
+    // Sculpted Standby Mini-Quadcopter perched on elevator platen
+    const miniUav = new THREE.Group();
+    miniUav.position.set(0, 0.14, 0);
+
+    const mBody = new THREE.Mesh(miniBodyGeo, slateHullMat);
+    miniUav.add(mBody);
+
+    const mCap = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.18, 0.06, 0.28)), mats.amberEmissive);
+    mCap.position.set(0, 0.09, 0);
+    miniUav.add(mCap);
+
+    const armA = new THREE.Mesh(miniArmGeo, mats.obsidianMetal);
+    armA.rotation.y = Math.PI * 0.25;
+    miniUav.add(armA);
+    const armB = new THREE.Mesh(miniArmGeo, mats.obsidianMetal);
+    armB.rotation.y = -Math.PI * 0.25;
+    miniUav.add(armB);
+
+    const rotorOffsets: ReadonlyArray<readonly [number, number]> = [
+      [-0.24, -0.24],
+      [0.24, -0.24],
+      [-0.24, 0.24],
+      [0.24, 0.24],
+    ];
+    for (let r = 0; r < 4; r++) {
+      const rg = new THREE.Group();
+      rg.position.set(rotorOffsets[r][0], 0.06, rotorOffsets[r][1]);
+      rg.add(new THREE.Mesh(miniBladeGeo, mats.brushedTitanium));
+      const disc = new THREE.Mesh(miniDiscGeo, miniBlurMat);
+      disc.position.y = 0.01;
+      rg.add(disc);
+      miniUav.add(rg);
+      standbyRotors.push(rg);
+    }
+
+    trayGroup.add(miniUav);
+    group.add(trayGroup);
+    liftTrays.push(trayGroup);
   }
 
-  // Sculpted Ears
-  const earGeo = reg.track(new THREE.SphereGeometry(0.065, 10, 8));
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.scale.set(0.55, 1.15, 0.85);
-    ear.position.set(side * 0.295, -0.01, -0.01);
-    headGroup.add(ear);
-  }
+  // Twin Articulated Clam-Shell Roof Doors (Hinged along X = -1.82 and X = +1.82, Y = 1.72)
+  const buildClamDoor = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 1.82, 1.73, 0);
 
-  // 3D Expressive Eyes (White Sclera + Dark Iris + Pupil + Bright White Catchlights)
-  const scleraGeo = reg.track(new THREE.SphereGeometry(0.048, 12, 10));
-  const irisGeo = reg.track(new THREE.SphereGeometry(0.029, 10, 8));
-  const pupilGeo = reg.track(new THREE.SphereGeometry(0.017, 8, 8));
-  const catchGeo = reg.track(new THREE.SphereGeometry(0.01, 8, 8));
+    const leafCenterX = -side * 0.91;
+    const leafGeo = reg.track(new THREE.BoxGeometry(1.82, 0.14, 2.54));
+    const leaf = new THREE.Mesh(leafGeo, oliveArmorMat);
+    leaf.position.set(leafCenterX, 0.06, 0);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    pivot.add(leaf);
 
-  const buildEye = (side: -1 | 1): THREE.Group => {
-    const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.108, 0.032, 0.268);
+    // Beveled outer titanium stiffening ribs across roof door exterior
+    const ribGeo = reg.track(new THREE.BoxGeometry(1.68, 0.08, 0.14));
+    for (const rz of [-0.95, 0, 0.95]) {
+      const rib = new THREE.Mesh(ribGeo, mats.brushedTitanium);
+      rib.position.set(leafCenterX, 0.16, rz);
+      pivot.add(rib);
+    }
 
-    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-    sclera.scale.set(1.05, 0.92, 0.72);
-    eyeGroup.add(sclera);
+    // High-vis amber tactical chevron bar along inner seam edge
+    const seamEdge = new THREE.Mesh(
+      reg.track(new THREE.BoxGeometry(0.12, 0.16, 2.48)),
+      mats.amberEmissive,
+    );
+    seamEdge.position.set(-side * 1.76, 0.07, 0);
+    pivot.add(seamEdge);
 
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(0, 0, 0.026);
-    iris.scale.set(1.0, 1.0, 0.55);
-    eyeGroup.add(iris);
+    // Luminous UWB bay work-light strip mounted on underside of clam-shell lid
+    const underStrip = new THREE.Mesh(
+      reg.track(new THREE.BoxGeometry(0.16, 0.05, 2.12)),
+      hiveBeaconMat,
+    );
+    underStrip.position.set(-side * 0.96, -0.02, 0);
+    pivot.add(underStrip);
 
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.set(0, 0, 0.037);
-    pupil.scale.set(1.0, 1.0, 0.45);
-    eyeGroup.add(pupil);
-
-    const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-    catchlight.position.set(0.012, 0.013, 0.044);
-    eyeGroup.add(catchlight);
-
-    return eyeGroup;
+    return pivot;
   };
 
-  const leftEyeGroup = buildEye(-1);
-  const rightEyeGroup = buildEye(1);
-  headGroup.add(leftEyeGroup);
-  headGroup.add(rightEyeGroup);
+  const leftClamDoorPivot = buildClamDoor(-1);
+  const rightClamDoorPivot = buildClamDoor(1);
+  group.add(leftClamDoorPivot);
+  group.add(rightClamDoorPivot);
 
-  // Arched Expressive Eyebrows
-  const browGeo = reg.track(new THREE.BoxGeometry(0.095, 0.022, 0.026));
-  for (const side of [-1, 1]) {
-    const brow = new THREE.Mesh(browGeo, hairMat);
-    brow.position.set(side * 0.108, 0.106, 0.278);
-    brow.rotation.z = -side * 0.14;
-    brow.rotation.y = side * 0.18;
-    headGroup.add(brow);
+  // Twin Brushed-Titanium Hydraulic Actuator Pistons per Clam-Shell Door
+  const pistonGeo = reg.track(new THREE.CylinderGeometry(0.055, 0.07, 1.15, 8));
+  pistonGeo.translate(0, 0.56, 0);
+  const leftPistons: THREE.Mesh[] = [];
+  const rightPistons: THREE.Mesh[] = [];
+
+  for (const pz of [-1.04, 1.04]) {
+    const lp = new THREE.Mesh(pistonGeo, mats.brushedTitanium);
+    lp.position.set(-1.58, 1.05, pz);
+    group.add(lp);
+    leftPistons.push(lp);
+
+    const rp = new THREE.Mesh(pistonGeo, mats.brushedTitanium);
+    rp.position.set(1.58, 1.05, pz);
+    group.add(rp);
+    rightPistons.push(rp);
   }
 
-  // Sculpted 3D Nose
-  const noseGeo = reg.track(new THREE.ConeGeometry(0.036, 0.095, 8));
-  const nose = new THREE.Mesh(noseGeo, skinMat);
-  nose.rotation.x = Math.PI * 0.42;
-  nose.position.set(0, -0.028, 0.312);
-  headGroup.add(nose);
-
-  // Confident Warm Smiling Mouth
-  const smileGeo = reg.track(new THREE.TorusGeometry(0.07, 0.0135, 8, 16, Math.PI * 0.72));
-  const smile = new THREE.Mesh(smileGeo, lipMat);
-  smile.position.set(0, -0.088, 0.278);
-  smile.rotation.z = Math.PI + Math.PI * 0.14;
-  smile.rotation.x = 0.22;
-  headGroup.add(smile);
-
-  const teethGeo = reg.track(new THREE.BoxGeometry(0.082, 0.018, 0.016));
-  const teeth = new THREE.Mesh(teethGeo, catchlightMat);
-  teeth.position.set(0, -0.132, 0.274);
-  headGroup.add(teeth);
-
-  // Tactical AR HUD Glasses (translucent cyan HUD lenses letting 3D eyes & catchlights shine cleanly!)
-  const bridgeGeo = reg.track(new THREE.BoxGeometry(0.06, 0.018, 0.022));
-  const bridge = new THREE.Mesh(bridgeGeo, mats.brushedTitanium);
-  bridge.position.set(0, 0.048, 0.332);
-  headGroup.add(bridge);
-
-  const lensGeo = reg.track(new THREE.BoxGeometry(0.125, 0.082, 0.014));
-  const topRimGeo = reg.track(new THREE.BoxGeometry(0.132, 0.016, 0.024));
-  const templeArmGeo = reg.track(new THREE.BoxGeometry(0.016, 0.02, 0.34));
-  for (const side of [-1, 1]) {
-    const lens = new THREE.Mesh(lensGeo, arLensMat);
-    lens.position.set(side * 0.112, 0.034, 0.326);
-    lens.rotation.y = side * 0.12;
-    headGroup.add(lens);
-
-    const rim = new THREE.Mesh(topRimGeo, mats.brushedTitanium);
-    rim.position.set(side * 0.112, 0.078, 0.328);
-    rim.rotation.y = side * 0.12;
-    headGroup.add(rim);
-
-    const arm = new THREE.Mesh(templeArmGeo, mats.brushedTitanium);
-    arm.position.set(side * 0.225, 0.055, 0.17);
-    arm.rotation.y = side * -0.18;
-    headGroup.add(arm);
-  }
-
-  // Tactical Comms Headset (over-ear cups, rear-top headband, mic boom & glowing cyan status LED)
-  const cupGeo = reg.track(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 14));
-  for (const side of [-1, 1]) {
-    const cup = new THREE.Mesh(cupGeo, jacketTrimMat);
-    cup.rotation.z = Math.PI / 2;
-    cup.position.set(side * 0.325, 0.0, -0.01);
-    headGroup.add(cup);
-  }
-
-  const headbandGeo = reg.track(new THREE.TorusGeometry(0.328, 0.024, 8, 22, Math.PI));
-  const headband = new THREE.Mesh(headbandGeo, jacketTrimMat);
-  headband.position.set(0, 0.04, -0.03);
-  headband.rotation.x = -0.14;
-  headGroup.add(headband);
-
-  const micBoomGeo = reg.track(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8));
-  const micBoom = new THREE.Mesh(micBoomGeo, mats.brushedTitanium);
-  micBoom.position.set(-0.22, -0.11, 0.17);
-  micBoom.rotation.x = Math.PI / 2;
-  micBoom.rotation.z = -0.58;
-  headGroup.add(micBoom);
-
-  const micTipGeo = reg.track(new THREE.SphereGeometry(0.028, 8, 8));
-  const micTip = new THREE.Mesh(micTipGeo, jacketTrimMat);
-  micTip.position.set(-0.11, -0.125, 0.315);
-  headGroup.add(micTip);
-
-  const commsLedGeo = reg.track(new THREE.SphereGeometry(0.026, 8, 8));
-  const commsLed = new THREE.Mesh(commsLedGeo, mats.cyanEmissive);
-  commsLed.position.set(0.36, 0.02, 0.03);
-  headGroup.add(commsLed);
-
-  // -------------------------------------------------------------------------
-  // Left Articulated Arm + Rugged Dual-Stick UAV Ground Controller
-  // -------------------------------------------------------------------------
-  const leftShoulderPivot = new THREE.Group();
-  leftShoulderPivot.position.set(-0.58, 0.88, 0.02);
-  torsoGroup.add(leftShoulderPivot);
-
-  const upperArmGeo = reg.track(new THREE.CylinderGeometry(0.12, 0.105, 0.62, 10));
-  const foreArmGeo = reg.track(new THREE.CylinderGeometry(0.1, 0.088, 0.56, 10));
-  const sleeveStripeGeo = reg.track(new THREE.CylinderGeometry(0.112, 0.112, 0.07, 10));
-  const handGeo = reg.track(new THREE.SphereGeometry(0.095, 10, 8));
-
-  const leftUpper = new THREE.Mesh(upperArmGeo, jacketMat);
-  leftUpper.position.set(0, -0.28, 0);
-  leftUpper.castShadow = true;
-  leftShoulderPivot.add(leftUpper);
-
-  const leftStripe = new THREE.Mesh(sleeveStripeGeo, mats.amberEmissive);
-  leftStripe.position.set(0, -0.44, 0);
-  leftShoulderPivot.add(leftStripe);
-
-  const leftElbowGroup = new THREE.Group();
-  leftElbowGroup.position.set(0, -0.58, 0);
-  leftElbowGroup.rotation.x = -1.28;
-  leftElbowGroup.rotation.z = 0.26;
-  leftShoulderPivot.add(leftElbowGroup);
-
-  const leftFore = new THREE.Mesh(foreArmGeo, jacketMat);
-  leftFore.position.set(0, -0.25, 0);
-  leftElbowGroup.add(leftFore);
-
-  const leftHand = new THREE.Mesh(handGeo, gloveMat);
-  leftHand.position.set(0, -0.54, 0);
-  leftElbowGroup.add(leftHand);
-
-  // Rugged UAV Ground Controller mounted in left hand
-  const controllerGroup = new THREE.Group();
-  controllerGroup.position.set(0.24, -0.54, 0.08);
-  controllerGroup.rotation.x = 1.15;
-  controllerGroup.rotation.z = -0.22;
-
-  const ctrlBodyGeo = reg.track(new THREE.BoxGeometry(0.62, 0.36, 0.14));
-  const ctrlBody = new THREE.Mesh(ctrlBodyGeo, jacketTrimMat);
-  controllerGroup.add(ctrlBody);
-
-  const ctrlScreenGeo = reg.track(new THREE.BoxGeometry(0.36, 0.22, 0.03));
-  const ctrlScreen = new THREE.Mesh(ctrlScreenGeo, controllerLedMat);
-  ctrlScreen.position.set(0, 0.03, 0.075);
-  controllerGroup.add(ctrlScreen);
-
-  const antGeo = reg.track(new THREE.CylinderGeometry(0.012, 0.016, 0.34, 6));
-  for (const ax of [-0.2, 0.2]) {
-    const ant = new THREE.Mesh(antGeo, mats.brushedTitanium);
-    ant.position.set(ax, 0.32, 0);
-    ant.rotation.z = ax < 0 ? 0.15 : -0.15;
-    controllerGroup.add(ant);
-  }
-  leftElbowGroup.add(controllerGroup);
-
-  // -------------------------------------------------------------------------
-  // Right Articulated Arm (Pointing Skyward Toward Ascending V-Formation Swarm)
-  // -------------------------------------------------------------------------
-  const rightShoulderPivot = new THREE.Group();
-  rightShoulderPivot.position.set(0.58, 0.88, 0.02);
-  torsoGroup.add(rightShoulderPivot);
-
-  const rightUpper = new THREE.Mesh(upperArmGeo, jacketMat);
-  rightUpper.position.set(0, -0.28, 0);
-  rightUpper.castShadow = true;
-  rightShoulderPivot.add(rightUpper);
-
-  const rightStripe = new THREE.Mesh(sleeveStripeGeo, mats.cyanEmissive);
-  rightStripe.position.set(0, -0.44, 0);
-  rightShoulderPivot.add(rightStripe);
-
-  const rightElbowGroup = new THREE.Group();
-  rightElbowGroup.position.set(0, -0.58, 0);
-  rightElbowGroup.rotation.x = -0.52;
-  rightShoulderPivot.add(rightElbowGroup);
-
-  const rightFore = new THREE.Mesh(foreArmGeo, jacketMat);
-  rightFore.position.set(0, -0.25, 0);
-  rightElbowGroup.add(rightFore);
-
-  const rightHand = new THREE.Mesh(handGeo, gloveMat);
-  rightHand.position.set(0, -0.54, 0);
-  rightElbowGroup.add(rightHand);
-
-  // Extended pointing finger silhouette
-  const pointerGeo = reg.track(new THREE.CylinderGeometry(0.024, 0.028, 0.16, 8));
-  const pointerFinger = new THREE.Mesh(pointerGeo, gloveMat);
-  pointerFinger.position.set(0, -0.66, 0.02);
-  rightElbowGroup.add(pointerFinger);
+  // Integrated Ruggedized Front Boids-CBF Radar & Hive Bay Telemetry Display
+  const radarConsole = createIntegratedHiveConsoleRig(reg, mats);
+  radarConsole.group.position.set(0, 1.14, 1.38);
+  radarConsole.group.rotation.x = -0.22;
+  group.add(radarConsole.group);
 
   return {
     group,
-    parts: {
-      torsoGroup,
-      headGroup,
-      leftEyeGroup,
-      rightEyeGroup,
-      leftShoulderPivot,
-      rightShoulderPivot,
-      controllerLedMat,
-      arLensMat,
-    },
+    leftClamDoorPivot,
+    rightClamDoorPivot,
+    leftPistons,
+    rightPistons,
+    liftTrays,
+    standbyRotors,
+    hiveBeaconMat,
+    bayCurtainMat,
+    radarConsole,
+  };
+}
+
+/**
+ * Primary Non-Human Actor Part B:
+ * Builds the Rotating Phased-Array Anti-Jam UWB Radar Dish mounted on a braced
+ * titanium lattice tower on the Alpine ridge pad, locked dynamically onto the
+ * 32-UAV swarm and orange RF Jammer Dome.
+ */
+function buildAntiJamPhasedArrayRadarRig(
+  reg: DisposableRegistry,
+  mats: TacticalPropMaterials,
+): AntiJamRadarRig {
+  const group = new THREE.Group();
+  group.name = 'anti-jam-phased-array-radar';
+
+  const oliveArmorMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: 0x45584a,
+      emissive: new THREE.Color(0x0c1710),
+      emissiveIntensity: 0.25,
+      roughness: 0.56,
+      metalness: 0.34,
+    }),
+  );
+  const slateTrimMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: 0x1f2a29,
+      roughness: 0.48,
+      metalness: 0.55,
+    }),
+  );
+  const statusLedMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: COLOR_CYAN_HEX,
+      emissive: new THREE.Color(COLOR_CYAN_HEX),
+      emissiveIntensity: 1.65,
+      roughness: 0.2,
+    }),
+  );
+  const baseRingMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: COLOR_CYAN_HEX,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const beamConeMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: COLOR_CYAN_HEX,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+
+  // Grounded Octagonal Pedestal Plinth + Glowing UWB Sync Collar
+  const plinth = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(1.16, 1.38, 0.56, 8)),
+    slateTrimMat,
+  );
+  plinth.position.y = 0.28;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  const baseRingGeo = reg.track(new THREE.TorusGeometry(1.25, 0.06, 8, 24));
+  baseRingGeo.rotateX(Math.PI / 2);
+  const baseRing = new THREE.Mesh(baseRingGeo, baseRingMat);
+  baseRing.position.y = 0.56;
+  group.add(baseRing);
+
+  // 4-Strut Braced Titanium Lattice Radar Mast (height 3.1m above plinth)
+  const legGeo = reg.track(new THREE.CylinderGeometry(0.085, 0.125, 3.18, 8));
+  const legCorners: ReadonlyArray<readonly [number, number]> = [
+    [-0.68, -0.68],
+    [0.68, -0.68],
+    [-0.68, 0.68],
+    [0.68, 0.68],
+  ];
+  for (let i = 0; i < legCorners.length; i++) {
+    const [lx, lz] = legCorners[i];
+    const leg = new THREE.Mesh(legGeo, mats.brushedTitanium);
+    leg.position.set(lx * 0.84, 2.08, lz * 0.84);
+    leg.rotation.z = lx > 0 ? 0.09 : -0.09;
+    leg.rotation.x = lz > 0 ? -0.09 : 0.09;
+    leg.castShadow = true;
+    group.add(leg);
+  }
+
+  // Central RF Waveguide Conduit Core + Horizontal Lattice Collar Braces
+  const coreMast = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(0.24, 0.3, 3.15, 10)),
+    oliveArmorMat,
+  );
+  coreMast.position.y = 2.08;
+  coreMast.castShadow = true;
+  group.add(coreMast);
+
+  const braceGeo = reg.track(new THREE.TorusGeometry(0.76, 0.055, 6, 4));
+  braceGeo.rotateX(Math.PI / 2);
+  braceGeo.rotateY(Math.PI / 4);
+  for (const by of [1.45, 2.65]) {
+    const brace = new THREE.Mesh(braceGeo, mats.brushedTitanium);
+    brace.position.y = by;
+    group.add(brace);
+  }
+
+  // Rotating Azimuth Slewing Turret (y = 3.66)
+  const azimuthGroup = new THREE.Group();
+  azimuthGroup.position.set(0, 3.66, 0);
+  group.add(azimuthGroup);
+
+  const slewRing = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(0.84, 0.92, 0.34, 14)),
+    slateTrimMat,
+  );
+  azimuthGroup.add(slewRing);
+
+  const yokeBase = new THREE.Mesh(
+    reg.track(new THREE.BoxGeometry(1.72, 0.42, 0.92)),
+    oliveArmorMat,
+  );
+  yokeBase.position.set(0, 0.34, 0.08);
+  yokeBase.castShadow = true;
+  azimuthGroup.add(yokeBase);
+
+  const trunnionGeo = reg.track(new THREE.BoxGeometry(0.24, 0.82, 0.46));
+  for (const tx of [-0.88, 0.88]) {
+    const trunnion = new THREE.Mesh(trunnionGeo, mats.brushedTitanium);
+    trunnion.position.set(tx, 0.72, 0.08);
+    azimuthGroup.add(trunnion);
+  }
+
+  // Pitch-Articulated AESA Phased-Array Anti-Jam Dish (Forward Face = -Z)
+  const elevationGroup = new THREE.Group();
+  elevationGroup.position.set(0, 0.98, 0.08);
+  azimuthGroup.add(elevationGroup);
+
+  // Armored rear transceiver housing & liquid cooling heat-sinks
+  const backHousing = new THREE.Mesh(
+    reg.track(new THREE.BoxGeometry(2.96, 1.92, 0.42)),
+    oliveArmorMat,
+  );
+  backHousing.position.set(0, 0, 0.14);
+  backHousing.castShadow = true;
+  elevationGroup.add(backHousing);
+
+  const finGeo = reg.track(new THREE.BoxGeometry(0.08, 1.48, 0.32));
+  for (let f = -3; f <= 3; f++) {
+    const fin = new THREE.Mesh(finGeo, mats.brushedTitanium);
+    fin.position.set(f * 0.34, 0, 0.44);
+    elevationGroup.add(fin);
+  }
+  // Rear transceiver status telemetry bars + brushed-titanium outer frame (crisp rear 3/4 silhouette)
+  const rearBarGeo = reg.track(new THREE.BoxGeometry(2.58, 0.09, 0.08));
+  for (const ry of [-0.82, 0.82]) {
+    const rearBar = new THREE.Mesh(rearBarGeo, statusLedMat);
+    rearBar.position.set(0, ry, 0.42);
+    elevationGroup.add(rearBar);
+  }
+
+  // Beveled Titanium RF Shield Baffles framing the AESA Aperture
+  const horizBaffleGeo = reg.track(new THREE.BoxGeometry(3.16, 0.16, 0.32));
+  for (const by of [-0.98, 0.98]) {
+    const baffle = new THREE.Mesh(horizBaffleGeo, mats.brushedTitanium);
+    baffle.position.set(0, by, -0.06);
+    baffle.rotation.x = by > 0 ? 0.35 : -0.35;
+    elevationGroup.add(baffle);
+  }
+  const vertBaffleGeo = reg.track(new THREE.BoxGeometry(0.16, 2.02, 0.32));
+  for (const bx of [-1.52, 1.52]) {
+    const baffle = new THREE.Mesh(vertBaffleGeo, mats.brushedTitanium);
+    baffle.position.set(bx, 0, -0.06);
+    baffle.rotation.y = bx > 0 ? -0.35 : 0.35;
+    elevationGroup.add(baffle);
+  }
+
+  // Glowing Emerald-Copper PCB Phased-Array Active Aperture Face (-Z)
+  const aesaFace = new THREE.Mesh(
+    reg.track(new THREE.BoxGeometry(2.82, 1.74, 0.12)),
+    mats.pcbEmitter,
+  );
+  aesaFace.position.set(0, 0, -0.1);
+  elevationGroup.add(aesaFace);
+
+  // 3x2 Waveguide Sub-Array Dipole Dividers + Phase-Shifter LED Bars
+  const vDivGeo = reg.track(new THREE.BoxGeometry(0.07, 1.72, 0.08));
+  for (const vx of [-0.47, 0.47]) {
+    const vd = new THREE.Mesh(vDivGeo, mats.brushedTitanium);
+    vd.position.set(vx, 0, -0.17);
+    elevationGroup.add(vd);
+  }
+  const hDiv = new THREE.Mesh(
+    reg.track(new THREE.BoxGeometry(2.8, 0.07, 0.08)),
+    mats.brushedTitanium,
+  );
+  hDiv.position.set(0, 0, -0.17);
+  elevationGroup.add(hDiv);
+
+  const phaseRailGeo = reg.track(new THREE.BoxGeometry(2.68, 0.09, 0.09));
+  for (const py of [-0.8, 0.8]) {
+    const rail = new THREE.Mesh(phaseRailGeo, statusLedMat);
+    rail.position.set(0, py, -0.18);
+    elevationGroup.add(rail);
+  }
+
+  // Twin Outrigger Cylindrical UWB Null-Steering Interferometry Horns
+  const hornArmGeo = reg.track(new THREE.BoxGeometry(0.46, 0.12, 0.14));
+  const hornBodyGeo = reg.track(new THREE.CylinderGeometry(0.15, 0.19, 0.72, 10));
+  hornBodyGeo.rotateX(Math.PI / 2);
+  const hornTipGeo = reg.track(new THREE.SphereGeometry(0.14, 10, 8));
+
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(hornArmGeo, mats.brushedTitanium);
+    arm.position.set(side * 1.72, 0.15, -0.02);
+    elevationGroup.add(arm);
+
+    const horn = new THREE.Mesh(hornBodyGeo, slateTrimMat);
+    horn.position.set(side * 1.92, 0.15, -0.26);
+    elevationGroup.add(horn);
+
+    const tip = new THREE.Mesh(hornTipGeo, statusLedMat);
+    tip.position.set(side * 1.92, 0.15, -0.62);
+    elevationGroup.add(tip);
+  }
+
+  // Central Feed-Horn Emitter & World-Space Telemetry Anchor
+  const feedOrigin = new THREE.Object3D();
+  feedOrigin.position.set(0, 0, -0.45);
+  elevationGroup.add(feedOrigin);
+
+  const centerBeacon = new THREE.Mesh(reg.track(new THREE.OctahedronGeometry(0.24, 1)), statusLedMat);
+  centerBeacon.position.set(0, 1.24, 0.06);
+  elevationGroup.add(centerBeacon);
+
+  // Live Translucent Volumetric Anti-Jam Tracking Beam Cone projecting along -Z
+  const beamLen = 14.5;
+  const beamConeGeo = reg.track(new THREE.ConeGeometry(3.4, beamLen, 18, 1, true));
+  beamConeGeo.rotateX(Math.PI / 2);
+  beamConeGeo.translate(0, 0, -beamLen * 0.5 - 0.35);
+  const beamConeMesh = new THREE.Mesh(beamConeGeo, beamConeMat);
+  beamConeMesh.frustumCulled = false;
+  elevationGroup.add(beamConeMesh);
+
+  // 2 Concentric Traveling Anti-Jam Pulse Rings along the beam axis
+  const pulseRings: THREE.Mesh[] = [];
+  for (let k = 0; k < 2; k++) {
+    const prGeo = reg.track(new THREE.TorusGeometry(0.95 + k * 0.65, 0.055, 8, 22));
+    const prMesh = new THREE.Mesh(prGeo, beamConeMat);
+    prMesh.position.set(0, 0, -2.5 - k * 4.5);
+    elevationGroup.add(prMesh);
+    pulseRings.push(prMesh);
+  }
+
+  return {
+    group,
+    azimuthGroup,
+    elevationGroup,
+    feedOrigin,
+    beamConeMesh,
+    beamConeMat,
+    pulseRings,
+    statusLedMat,
+    baseRingMat,
+  };
+}
+
+/**
+ * Secondary Non-Human Actor:
+ * Builds the Autonomous Tracked Alpine Relay Rover (UGV) patrolling the ridge perimeter
+ * with heavy rubber caterpillar tracks, spinning titanium road wheels, twin LED headlamps,
+ * spinning 360-deg rooftop LiDAR puck, and an articulating laser target-designator mast!
+ */
+function buildAlpineRelayRoverRig(
+  reg: DisposableRegistry,
+  mats: TacticalPropMaterials,
+): AlpineRelayRoverRig {
+  const group = new THREE.Group();
+  group.name = 'autonomous-alpine-relay-rover';
+
+  const ugvArmorMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: 0x425648,
+      emissive: new THREE.Color(0x0d1810),
+      emissiveIntensity: 0.28,
+      roughness: 0.58,
+      metalness: 0.3,
+    }),
+  );
+  const ugvDarkMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: 0x1d2524,
+      roughness: 0.56,
+      metalness: 0.44,
+    }),
+  );
+  const statusStripMat = reg.track(
+    new THREE.MeshStandardMaterial({
+      color: COLOR_CYAN_HEX,
+      emissive: new THREE.Color(COLOR_CYAN_HEX),
+      emissiveIntensity: 1.6,
+      roughness: 0.22,
+    }),
+  );
+  const laserBeamMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: COLOR_EMERALD_HEX,
+      transparent: true,
+      opacity: 0.58,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+
+  // Soft grounding shadow disc
+  const shadowDisc = new THREE.Mesh(reg.track(new THREE.CircleGeometry(1.48, 18)), mats.shadowDiscMat);
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.015;
+  group.add(shadowDisc);
+
+  // Twin Armored Continuous Caterpillar Track Pods (Left & Right at X = +-0.64)
+  const trackCoreGeo = reg.track(new THREE.BoxGeometry(0.36, 0.52, 1.92));
+  const trackEndGeo = reg.track(new THREE.CylinderGeometry(0.26, 0.26, 0.36, 12));
+  trackEndGeo.rotateZ(Math.PI / 2);
+  const wheelGeo = reg.track(new THREE.CylinderGeometry(0.18, 0.18, 0.41, 10));
+  wheelGeo.rotateZ(Math.PI / 2);
+  const mudguardGeo = reg.track(new THREE.BoxGeometry(0.44, 0.1, 2.26));
+
+  const roadWheels: THREE.Mesh[] = [];
+  const wheelZPositions = [-0.88, -0.32, 0.32, 0.88];
+
+  for (const side of [-1, 1]) {
+    const tx = side * 0.64;
+
+    const core = new THREE.Mesh(trackCoreGeo, mats.tireRubber);
+    core.position.set(tx, 0.28, 0);
+    core.castShadow = true;
+    core.receiveShadow = true;
+    group.add(core);
+
+    // Front & rear rounded track sprocket rollers
+    for (const ez of [-0.96, 0.96]) {
+      const roller = new THREE.Mesh(trackEndGeo, mats.tireRubber);
+      roller.position.set(tx, 0.28, ez);
+      group.add(roller);
+    }
+
+    // 4 visible spinning brushed-titanium road wheels per track pod
+    for (let w = 0; w < wheelZPositions.length; w++) {
+      const wheel = new THREE.Mesh(wheelGeo, mats.brushedTitanium);
+      wheel.position.set(tx, 0.25, wheelZPositions[w]);
+      group.add(wheel);
+      roadWheels.push(wheel);
+    }
+
+    // Sloped olive-slate armored top track mudguards
+    const fender = new THREE.Mesh(mudguardGeo, ugvArmorMat);
+    fender.position.set(tx, 0.62, 0);
+    fender.castShadow = true;
+    group.add(fender);
+  }
+
+  // Faceted Angular Matte-Olive UGV Chassis (Forward = +Z)
+  const lowerHull = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.96, 0.44, 1.98)), ugvDarkMat);
+  lowerHull.position.set(0, 0.56, 0);
+  lowerHull.castShadow = true;
+  group.add(lowerHull);
+
+  const upperDeck = new THREE.Mesh(reg.track(new THREE.BoxGeometry(1.06, 0.34, 1.66)), ugvArmorMat);
+  upperDeck.position.set(0, 0.88, -0.06);
+  upperDeck.castShadow = true;
+  group.add(upperDeck);
+
+  // Sloped front glacis armor plate + stereo optical visor + twin amber LED headlamps
+  const glacis = new THREE.Mesh(reg.track(new THREE.BoxGeometry(1.02, 0.26, 0.48)), ugvArmorMat);
+  glacis.position.set(0, 0.82, 0.92);
+  glacis.rotation.x = 0.42;
+  group.add(glacis);
+
+  const visor = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.68, 0.12, 0.08)), mats.darkGlass);
+  visor.position.set(0, 0.86, 1.12);
+  group.add(visor);
+
+  const lampGeo = reg.track(new THREE.BoxGeometry(0.18, 0.1, 0.08));
+  for (const lx of [-0.36, 0.36]) {
+    const lamp = new THREE.Mesh(lampGeo, mats.amberEmissive);
+    lamp.position.set(lx, 0.72, 1.08);
+    group.add(lamp);
+  }
+
+  // Glowing side telemetry status strips
+  const sideStripGeo = reg.track(new THREE.BoxGeometry(0.06, 0.08, 1.24));
+  for (const sx of [-0.55, 0.55]) {
+    const strip = new THREE.Mesh(sideStripGeo, statusStripMat);
+    strip.position.set(sx, 0.9, -0.06);
+    group.add(strip);
+  }
+
+  // Twin rear UWB telemetry whip antennas
+  const whipGeo = reg.track(new THREE.CylinderGeometry(0.018, 0.026, 1.05, 6));
+  const whipTipGeo = reg.track(new THREE.SphereGeometry(0.05, 8, 8));
+  for (const wx of [-0.38, 0.38]) {
+    const whip = new THREE.Mesh(whipGeo, mats.brushedTitanium);
+    whip.position.set(wx, 1.48, -0.78);
+    whip.rotation.x = -0.14;
+    group.add(whip);
+
+    const tip = new THREE.Mesh(whipTipGeo, statusStripMat);
+    tip.position.set(wx, 1.98, -0.85);
+    group.add(tip);
+  }
+
+  // Articulating Laser Target-Designator & 360-deg LiDAR Mast
+  const turretCollar = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(0.32, 0.38, 0.16, 12)),
+    ugvDarkMat,
+  );
+  turretCollar.position.set(0, 1.1, 0.05);
+  group.add(turretCollar);
+
+  const mastPivot = new THREE.Group();
+  mastPivot.position.set(0, 1.16, 0.05);
+  group.add(mastPivot);
+
+  // Twin telescoping brushed-titanium mast struts
+  const mastStrutGeo = reg.track(new THREE.CylinderGeometry(0.048, 0.062, 1.18, 8));
+  for (const mx of [-0.11, 0.11]) {
+    const mStrut = new THREE.Mesh(mastStrutGeo, mats.brushedTitanium);
+    mStrut.position.set(mx, 0.58, 0);
+    mStrut.castShadow = true;
+    mastPivot.add(mStrut);
+  }
+
+  // Stabilized Multi-Axis Laser Target-Designator Optics Pod at Mast Top
+  const turretHeadGroup = new THREE.Group();
+  turretHeadGroup.position.set(0, 1.24, 0);
+  mastPivot.add(turretHeadGroup);
+
+  const podBody = new THREE.Mesh(reg.track(new THREE.BoxGeometry(0.56, 0.36, 0.62)), ugvArmorMat);
+  podBody.castShadow = true;
+  turretHeadGroup.add(podBody);
+
+  // EO/IR thermal lens & glowing laser designator emitter barrel (+Z forward of turret head)
+  const lensMesh = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 12)),
+    mats.darkGlass,
+  );
+  lensMesh.rotation.x = Math.PI / 2;
+  lensMesh.position.set(-0.13, 0, 0.34);
+  turretHeadGroup.add(lensMesh);
+
+  const laserEmitter = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(0.08, 0.1, 0.18, 10)),
+    statusStripMat,
+  );
+  laserEmitter.rotation.x = Math.PI / 2;
+  laserEmitter.position.set(0.14, 0, 0.36);
+  turretHeadGroup.add(laserEmitter);
+
+  // Continuously Spinning 360-deg Rooftop Puck LiDAR Cylinder
+  const lidarPuckMesh = new THREE.Mesh(
+    reg.track(new THREE.CylinderGeometry(0.16, 0.18, 0.18, 12)),
+    mats.brushedTitanium,
+  );
+  lidarPuckMesh.position.set(0, 0.28, 0);
+  const puckBand = new THREE.Mesh(
+    reg.track(new THREE.BoxGeometry(0.36, 0.06, 0.08)),
+    statusStripMat,
+  );
+  lidarPuckMesh.add(puckBand);
+  turretHeadGroup.add(lidarPuckMesh);
+
+  const opticsOrigin = new THREE.Object3D();
+  opticsOrigin.position.set(0.14, 0, 0.44);
+  turretHeadGroup.add(opticsOrigin);
+
+  // Live Synchronized Laser Target-Designator Beam (unit length along +Y, oriented in world space!)
+  const laserBeamGeo = reg.track(new THREE.CylinderGeometry(0.025, 0.11, 1.0, 8, 1, true));
+  laserBeamGeo.translate(0, 0.5, 0);
+  const laserBeamMesh = new THREE.Mesh(laserBeamGeo, laserBeamMat);
+  laserBeamMesh.frustumCulled = false;
+
+  return {
+    group,
+    roadWheels,
+    mastPivot,
+    turretHeadGroup,
+    lidarPuckMesh,
+    opticsOrigin,
+    laserBeamMesh,
+    laserBeamMat,
+    statusStripMat,
   };
 }
 
 /**
  * Builds one Hero Sculpted Quadcopter SAR Drone with:
- * - Faceted carbon/titanium avionics airframe + SAR rescue orange/emerald trim
+ * - Faceted carbon/titanium avionics airframe + SAR rescue amber/emerald trim
  * - 4 carbon tubular rotor arms + protective circular shrouds + machined motors
  * - 4 independently spinning counter-rotating propeller groups
  * - 4 dynamic cyan/amber LED navigation pods
@@ -927,13 +1263,11 @@ function buildHeroSarQuadcopter(
     }),
   );
 
-  // Faceted central avionics body
   const hullGeo = reg.track(new THREE.CylinderGeometry(0.62, 0.78, 0.44, 6));
   const hull = new THREE.Mesh(hullGeo, mats.obsidianMetal);
   hull.castShadow = true;
   group.add(hull);
 
-  // High-vis SAR rescue dorsal canopy stripe
   const dorsalGeo = reg.track(new THREE.BoxGeometry(0.54, 0.18, 1.12));
   const dorsal = new THREE.Mesh(dorsalGeo, mats.amberEmissive);
   dorsal.position.set(0, 0.28, 0);
@@ -944,7 +1278,6 @@ function buildHeroSarQuadcopter(
   uwbDome.position.set(0, 0.36, -0.14);
   group.add(uwbDome);
 
-  // Underslung EO/IR thermal gimbal & landing skids
   const gimbalGeo = reg.track(new THREE.SphereGeometry(0.26, 12, 10));
   const gimbal = new THREE.Mesh(gimbalGeo, mats.darkGlass);
   gimbal.position.set(0, -0.34, -0.25);
@@ -958,7 +1291,6 @@ function buildHeroSarQuadcopter(
     group.add(skid);
   }
 
-  // 4 X-Frame Carbon Arms + Shrouds + Motors + Nav LED Pods + Spinning Propellers
   const armGeo = reg.track(new THREE.CylinderGeometry(0.065, 0.085, 1.55, 8));
   armGeo.rotateZ(Math.PI / 2);
   const motorGeo = reg.track(new THREE.CylinderGeometry(0.16, 0.19, 0.24, 10));
@@ -1021,7 +1353,6 @@ function buildHeroSarQuadcopter(
     rotors.push(rotorGroup);
   }
 
-  // Downward Volumetric LiDAR Searchlight Cone (high-visibility cyan-emerald volumetric sweep + scan ring)
   const lidarConeGeo = reg.track(new THREE.ConeGeometry(4.2, 16.5, 20, 1, true));
   lidarConeGeo.translate(0, -8.25, 0);
   const lidarConeMat = reg.track(
@@ -1051,12 +1382,15 @@ function buildHeroSarQuadcopter(
 }
 
 /**
- * Builds the complete Wave 18 Living World 3D Ensemble for Stratos Alpine Swarm:
- * 1. Illuminated Mobile Ground Control Station (GCS) Launch Pad grounded on SE alpine ridge
- * 2. Sculpted 3D Tactical Airspace Swarm Commander + Illuminated Procedural Boids/CBF Radar Console
- * 3. 3 Hero Sculpted Quadcopter SAR Drones with spinning rotors & downward volumetric LiDAR cones
- * 4. Autonomous No-Fly / RF-Jamming Intrusion Ring (Phase 3 CBF Evade)
- * 5. Emerald SAR Target Survivor Beacon & Safe RTB Crown (Phase 4 Target & RTB)
+ * Builds the complete Wave 21B Context-Authentic Non-Human Interactive Actors Ensemble:
+ * 1. Illuminated Autonomous Alpine Ridge Pad grounded cleanly on SE ridge overlook
+ * 2. Primary Actor A: Autonomous Mobile Swarm-Carrier Hive Pod (articulated clam-shell roof doors,
+ *    4-bay drone launch cassette, elevating scissor-lift standby drones & integrated Boids-CBF Radar screen)
+ * 3. Primary Actor B: Continuously Rotating Phased-Array Anti-Jam UWB Radar Dish locked onto the
+ *    32-UAV swarm and orange RF Jammer Dome
+ * 4. Secondary Actor: Autonomous Tracked Alpine Relay Rover (UGV) patrolling the outer ridge perimeter
+ *    with an articulating laser target-designator mast synchronizing live LiDAR SAR sweeps
+ * 5. 3 Hero Sculpted Quadcopter SAR Drones, CBF Intrusion Ring & Emerald Survivor Beacon / RTB Crown
  */
 export function buildLivingSwarmActorsRig(
   reg: DisposableRegistry,
@@ -1072,14 +1406,13 @@ export function buildLivingSwarmActorsRig(
   );
 
   // -------------------------------------------------------------------------
-  // 1. Illuminated Mobile Ground Control Station (GCS) Launch Pad Overlook
+  // 1. Autonomous Alpine Ridge Launch & UGV Patrol Deck Overlook
   // -------------------------------------------------------------------------
   const gcsPadGroup = new THREE.Group();
-  gcsPadGroup.name = 'mobile-gcs-launch-pad';
+  gcsPadGroup.name = 'autonomous-swarm-hive-ridge-pad';
   gcsPadGroup.position.set(GCS_PAD_WORLD_XZ[0], gcsDeckWorldY, GCS_PAD_WORLD_XZ[1]);
   rootGroup.add(gcsPadGroup);
 
-  // Cool alpine aerospace reinforced slate-concrete foundation (zero floating gaps!)
   const gcsFoundationMat = reg.track(
     new THREE.MeshStandardMaterial({
       color: 0x3a4a54,
@@ -1091,7 +1424,7 @@ export function buildLivingSwarmActorsRig(
   );
   const gcsDeckMat = reg.track(
     new THREE.MeshStandardMaterial({
-      color: 0x1e2b27,
+      color: 0x1d2925,
       emissive: new THREE.Color(0x0a1612),
       emissiveIntensity: 0.3,
       roughness: 0.56,
@@ -1106,21 +1439,19 @@ export function buildLivingSwarmActorsRig(
     }),
   );
 
-  const foundationGeo = reg.track(new THREE.CylinderGeometry(6.8, 8.2, 12.0, 8));
+  const foundationGeo = reg.track(new THREE.CylinderGeometry(7.35, 8.95, 13.5, 8));
   const foundation = new THREE.Mesh(foundationGeo, gcsFoundationMat);
-  foundation.position.set(0, -6.0, 0);
+  foundation.position.set(0, -6.75, 0);
   foundation.receiveShadow = true;
   foundation.castShadow = true;
   gcsPadGroup.add(foundation);
 
-  // Upper beveled dark brushed-titanium tactical GCS deck + glowing perimeter edge ring
-  const deckGeo = reg.track(new THREE.CylinderGeometry(6.55, 6.85, 0.28, 8));
+  const deckGeo = reg.track(new THREE.CylinderGeometry(7.15, 7.42, 0.28, 8));
   const deck = new THREE.Mesh(deckGeo, gcsDeckMat);
   deck.position.set(0, 0.08, 0);
   deck.receiveShadow = true;
   gcsPadGroup.add(deck);
 
-  // Vivid saturated beacon material (avoids ACES Filmic white desaturation!)
   const padBeaconMat = reg.track(
     new THREE.MeshBasicMaterial({
       color: COLOR_EMERALD_HEX,
@@ -1128,53 +1459,69 @@ export function buildLivingSwarmActorsRig(
     }),
   );
 
-  // Glowing perimeter tactical LED trim band around GCS overlook rim
-  const deckTrimGeo = reg.track(new THREE.TorusGeometry(6.62, 0.09, 8, 8));
+  const deckTrimGeo = reg.track(new THREE.TorusGeometry(7.2, 0.09, 8, 8));
   deckTrimGeo.rotateX(Math.PI / 2);
   deckTrimGeo.rotateY(Math.PI / 8);
   const deckTrim = new THREE.Mesh(deckTrimGeo, padBeaconMat);
   deckTrim.position.set(0, 0.22, 0);
   gcsPadGroup.add(deckTrim);
 
-  const bollardGeo = reg.track(new THREE.CylinderGeometry(0.11, 0.15, 0.72, 8));
-  const bollardCapGeo = reg.track(new THREE.SphereGeometry(0.13, 8, 8));
+  // Subtle UGV Autonomous Perimeter Patrol Lane Arc on deck apron (R = UGV_PATROL_RADIUS_M)
+  const patrolTrackMat = reg.track(
+    new THREE.MeshBasicMaterial({
+      color: COLOR_CYAN_HEX,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const patrolTrackGeo = reg.track(
+    new THREE.RingGeometry(UGV_PATROL_RADIUS_M - 0.14, UGV_PATROL_RADIUS_M + 0.14, 28, 1, -0.05, 1.72),
+  );
+  patrolTrackGeo.rotateX(Math.PI / 2);
+  const patrolTrackArc = new THREE.Mesh(patrolTrackGeo, patrolTrackMat);
+  patrolTrackArc.position.set(0, 0.245, 0);
+  gcsPadGroup.add(patrolTrackArc);
+
+  const bollardGeo = reg.track(new THREE.CylinderGeometry(0.1, 0.14, 0.68, 8));
+  const bollardCapGeo = reg.track(new THREE.SphereGeometry(0.12, 8, 8));
   for (let b = 0; b < 6; b++) {
     const ang = (b * Math.PI * 2) / 6 + 0.35;
-    const bx = Math.cos(ang) * 5.85;
-    const bz = Math.sin(ang) * 5.85;
+    const bx = Math.cos(ang) * 6.52;
+    const bz = Math.sin(ang) * 6.52;
     const bollard = new THREE.Mesh(bollardGeo, mats.brushedTitanium);
-    bollard.position.set(bx, 0.56, bz);
+    bollard.position.set(bx, 0.54, bz);
     gcsPadGroup.add(bollard);
 
     const cap = new THREE.Mesh(bollardCapGeo, padBeaconMat);
-    cap.position.set(bx, 0.96, bz);
+    cap.position.set(bx, 0.92, bz);
     gcsPadGroup.add(cap);
   }
 
-  // Mobile GCS Launch Pad Glowing Beacon Ring (left-forward of deck, zero overlap with console/commander)
+  // Autonomous UAV Launch / RTB Pad Glowing Beacon Ring (left-front of deck)
   const [lxOff, lzOff] = GCS_LAUNCH_LOCAL_OFFSET;
-  const launchPadPlateGeo = reg.track(new THREE.CylinderGeometry(2.68, 2.84, 0.14, 24));
+  const launchPadPlateGeo = reg.track(new THREE.CylinderGeometry(2.38, 2.52, 0.14, 24));
   const launchPadPlate = new THREE.Mesh(launchPadPlateGeo, gcsPadApronMat);
   launchPadPlate.position.set(lxOff, 0.22, lzOff);
   launchPadPlate.receiveShadow = true;
   gcsPadGroup.add(launchPadPlate);
 
-  const outerRingGeo = reg.track(new THREE.RingGeometry(2.14, 2.58, 32));
+  const outerRingGeo = reg.track(new THREE.RingGeometry(1.9, 2.28, 32));
   outerRingGeo.rotateX(-Math.PI / 2);
   const outerBeaconRing = new THREE.Mesh(outerRingGeo, padBeaconMat);
   outerBeaconRing.position.set(lxOff, 0.31, lzOff);
   gcsPadGroup.add(outerBeaconRing);
 
-  const innerRingGeo = reg.track(new THREE.RingGeometry(1.06, 1.28, 24));
+  const innerRingGeo = reg.track(new THREE.RingGeometry(0.95, 1.15, 24));
   innerRingGeo.rotateX(-Math.PI / 2);
   const innerBeaconRing = new THREE.Mesh(innerRingGeo, padBeaconMat);
   innerBeaconRing.position.set(lxOff, 0.31, lzOff);
   gcsPadGroup.add(innerBeaconRing);
 
-  // High-contrast stenciled "H" launch markings on pad
-  const hBarLongGeo = reg.track(new THREE.BoxGeometry(0.24, 0.04, 1.65));
-  const hBarCrossGeo = reg.track(new THREE.BoxGeometry(1.12, 0.04, 0.24));
-  for (const hx of [-0.52, 0.52]) {
+  const hBarLongGeo = reg.track(new THREE.BoxGeometry(0.22, 0.04, 1.48));
+  const hBarCrossGeo = reg.track(new THREE.BoxGeometry(1.02, 0.04, 0.22));
+  for (const hx of [-0.46, 0.46]) {
     const bar = new THREE.Mesh(hBarLongGeo, mats.amberEmissive);
     bar.position.set(lxOff + hx, 0.31, lzOff);
     gcsPadGroup.add(bar);
@@ -1183,32 +1530,7 @@ export function buildLivingSwarmActorsRig(
   hCross.position.set(lxOff, 0.31, lzOff);
   gcsPadGroup.add(hCross);
 
-  // Rugged battery & UAV transport pelicases + Rear UWB Telemetry Whip Antenna Mast
-  const caseGeo = reg.track(new THREE.BoxGeometry(1.35, 0.62, 0.88));
-  const caseA = new THREE.Mesh(caseGeo, mats.obsidianMetal);
-  caseA.position.set(3.4, 0.52, -1.8);
-  caseA.rotation.y = -0.35;
-  caseA.castShadow = true;
-  gcsPadGroup.add(caseA);
-
-  const caseLatchGeo = reg.track(new THREE.BoxGeometry(1.38, 0.08, 0.14));
-  const caseLatch = new THREE.Mesh(caseLatchGeo, mats.amberEmissive);
-  caseLatch.position.set(3.4, 0.68, -1.4);
-  caseLatch.rotation.y = -0.35;
-  gcsPadGroup.add(caseLatch);
-
-  const mastGeo = reg.track(new THREE.CylinderGeometry(0.08, 0.14, 5.2, 8));
-  const mast = new THREE.Mesh(mastGeo, mats.brushedTitanium);
-  mast.position.set(4.1, 2.8, -3.4);
-  mast.castShadow = true;
-  gcsPadGroup.add(mast);
-
-  const mastHeadGeo = reg.track(new THREE.OctahedronGeometry(0.32, 1));
-  const mastHead = new THREE.Mesh(mastHeadGeo, mats.cyanEmissive);
-  mastHead.position.set(4.1, 5.55, -3.4);
-  gcsPadGroup.add(mastHead);
-
-  // Rising Emerald Safe RTB Crown over the Mobile GCS Launch Pad (Phase 4)
+  // Rising Emerald Safe RTB Crown over the Launch Apron (Phase 4)
   const padRtbCrownGroup = new THREE.Group();
   padRtbCrownGroup.position.set(lxOff, 0.45, lzOff);
   const rtbCrownMat = reg.track(
@@ -1222,7 +1544,7 @@ export function buildLivingSwarmActorsRig(
   );
   const padRtbRings: THREE.Mesh[] = [];
   for (let k = 0; k < 3; k++) {
-    const rGeo = reg.track(new THREE.TorusGeometry(2.65 - k * 0.32, 0.085, 8, 28));
+    const rGeo = reg.track(new THREE.TorusGeometry(2.35 - k * 0.28, 0.08, 8, 28));
     rGeo.rotateX(Math.PI / 2);
     const ring = new THREE.Mesh(rGeo, rtbCrownMat);
     ring.position.y = 0.8 + k * 1.45;
@@ -1232,21 +1554,37 @@ export function buildLivingSwarmActorsRig(
   gcsPadGroup.add(padRtbCrownGroup);
 
   // -------------------------------------------------------------------------
-  // 2. Sculpted 3D Commander + Illuminated Procedural Boids/CBF Radar Console
+  // 2. Primary Non-Human Actors: Autonomous Swarm-Carrier Hive Pod &
+  //    Rotating Phased-Array Anti-Jam UWB Radar Dish
   // -------------------------------------------------------------------------
-  const commanderBuilt = buildSwarmCommanderRig(reg, mats);
-  // Placed cleanly on the right-front deck terrace facing 3/4 toward camera with open bright face!
-  commanderBuilt.group.position.set(2.8, 0.22, 0.25);
-  commanderBuilt.group.rotation.y = 0.08;
-  gcsPadGroup.add(commanderBuilt.group);
+  const hivePodRig = buildSwarmCarrierHivePodRig(reg, mats);
+  hivePodRig.group.position.set(HIVE_LOCAL_POS[0], HIVE_LOCAL_POS[1], HIVE_LOCAL_POS[2]);
+  hivePodRig.group.rotation.y = HIVE_LOCAL_YAW;
+  gcsPadGroup.add(hivePodRig.group);
 
-  const radarConsole = createRadarConsoleRig(reg, mats);
-  radarConsole.group.position.set(0.35, 0.22, 2.05);
-  radarConsole.group.rotation.y = 0.3;
-  gcsPadGroup.add(radarConsole.group);
+  const antiJamRadarRig = buildAntiJamPhasedArrayRadarRig(reg, mats);
+  antiJamRadarRig.group.position.set(
+    RADAR_TOWER_LOCAL_POS[0],
+    RADAR_TOWER_LOCAL_POS[1],
+    RADAR_TOWER_LOCAL_POS[2],
+  );
+  gcsPadGroup.add(antiJamRadarRig.group);
 
   // -------------------------------------------------------------------------
-  // 3. Three Hero Sculpted Quadcopter SAR Drones
+  // 3. Secondary Non-Human Actor: Autonomous Tracked Alpine Relay Rover (UGV)
+  // -------------------------------------------------------------------------
+  const relayRoverRig = buildAlpineRelayRoverRig(reg, mats);
+  relayRoverRig.group.position.set(
+    Math.cos(0.54) * UGV_PATROL_RADIUS_M,
+    0.22,
+    Math.sin(0.54) * UGV_PATROL_RADIUS_M,
+  );
+  gcsPadGroup.add(relayRoverRig.group);
+  // Laser target-designator beam lives in rootGroup (world space) so it points cleanly to airborne SAR UAVs
+  rootGroup.add(relayRoverRig.laserBeamMesh);
+
+  // -------------------------------------------------------------------------
+  // 4. Three Hero Sculpted Quadcopter SAR Drones
   // -------------------------------------------------------------------------
   const heroDroneRigs: [HeroSarDroneRig, HeroSarDroneRig, HeroSarDroneRig] = [
     buildHeroSarQuadcopter(reg, mats, 0),
@@ -1258,7 +1596,7 @@ export function buildLivingSwarmActorsRig(
   }
 
   // -------------------------------------------------------------------------
-  // 4. Autonomous No-Fly / RF-Jamming Intrusion Ring (Phase 3: CBF Evade)
+  // 5. Autonomous No-Fly / RF-Jamming Intrusion Ring (Phase 3: CBF Evade)
   // -------------------------------------------------------------------------
   const cbfHazardGroup = new THREE.Group();
   cbfHazardGroup.name = 'cbf-hazard-intrusion-ring';
@@ -1324,7 +1662,6 @@ export function buildLivingSwarmActorsRig(
   cbfRingC.rotation.x = -Math.PI * 0.34;
   cbfHazardGroup.add(cbfRingC);
 
-  // Outer Ice-Cyan Control Barrier Function Safe Perimeter Ring (R + safety margin)
   const cbfSafeRing = new THREE.Mesh(
     reg.track(
       new THREE.TorusGeometry(CBF_HAZARD_RADIUS_M + CBF_SAFETY_MARGIN_M, 0.22, 8, 48),
@@ -1334,7 +1671,6 @@ export function buildLivingSwarmActorsRig(
   cbfSafeRing.rotation.x = Math.PI / 2;
   cbfHazardGroup.add(cbfSafeRing);
 
-  // Ground warning ring directly beneath CBF Intrusion Zone
   const cbfGroundY = Math.max(1.0, sampleAlpineCanyonHeight(CBF_HAZARD_CENTER[0], CBF_HAZARD_CENTER[2]));
   const cbfGroundRing = new THREE.Mesh(
     reg.track(new THREE.RingGeometry(CBF_HAZARD_RADIUS_M - 0.8, CBF_HAZARD_RADIUS_M + 0.8, 36)),
@@ -1345,7 +1681,7 @@ export function buildLivingSwarmActorsRig(
   cbfHazardGroup.add(cbfGroundRing);
 
   // -------------------------------------------------------------------------
-  // 5. Emerald SAR Survivor Beacon & Safe RTB Lock Crown (Phase 4)
+  // 6. Emerald SAR Survivor Beacon & Safe RTB Lock Crown (Phase 4)
   // -------------------------------------------------------------------------
   const sarTargetGroup = new THREE.Group();
   sarTargetGroup.name = 'sar-target-survivor-beacon';
@@ -1370,7 +1706,6 @@ export function buildLivingSwarmActorsRig(
   beaconCore.position.y = 1.25;
   sarTargetGroup.add(beaconCore);
 
-  // Vertical Emerald Target Lock Beam & Rotating Precision Lock Crown
   const lockBeamMat = reg.track(
     new THREE.MeshBasicMaterial({
       color: COLOR_EMERALD_HEX,
@@ -1407,10 +1742,20 @@ export function buildLivingSwarmActorsRig(
   }
   sarTargetGroup.add(targetCrownGroup);
 
-  // Pre-allocated animation state (ZERO per-frame object allocations!)
+  // Pre-allocated animation & world-tracking scratch state (ZERO per-frame object allocations!)
   let lastConsoleDrawSec = -10;
   let lastDrawnPhase: SwarmActivityPhaseId | null = null;
+  let standbyRotorAngle = 0;
+  let roverWheelAngle = 0;
   const rotorAngles: [number, number, number] = [0, 1.1, 2.2];
+
+  const scratchRadarWorld = new THREE.Vector3();
+  const scratchTrackTarget = new THREE.Vector3();
+  const scratchRoverOrigin = new THREE.Vector3();
+  const scratchLaserTarget = new THREE.Vector3();
+  const scratchLaserDir = new THREE.Vector3();
+  const scratchUpAxis = new THREE.Vector3(0, 1, 0);
+  const scratchLaserQuat = new THREE.Quaternion();
 
   const getPadBeaconHex = (mode: PadBeaconMode): number => {
     if (mode === 'cyan_sweep') return COLOR_CYAN_HEX;
@@ -1426,40 +1771,197 @@ export function buildLivingSwarmActorsRig(
     return COLOR_EMERALD_HEX;
   };
 
+  const getRadarFeedWorldPos = (out: THREE.Vector3): THREE.Vector3 => {
+    antiJamRadarRig.feedOrigin.getWorldPosition(out);
+    return out;
+  };
+
+  const getRoverOpticsWorldPos = (out: THREE.Vector3): THREE.Vector3 => {
+    relayRoverRig.opticsOrigin.getWorldPosition(out);
+    return out;
+  };
+
   const update = (
     frame: Readonly<SwarmActivityFrame>,
     dt: number,
     motionScale: number,
+    externalTargets?: LivingActorsExternalTargets,
   ): void => {
     const t = frame.elapsedSec;
-
-    // 1. Update Commander articulation, natural breathing, blinking & skyward pointing gesture
-    const cmd = frame.commander;
-    const cp = commanderBuilt.parts;
-    cp.torsoGroup.position.y = 2.02 + cmd.breathingY;
-    cp.torsoGroup.rotation.y = cmd.torsoTwistRad;
-
-    cp.headGroup.rotation.y = cmd.headYawRad;
-    cp.headGroup.rotation.x = -cmd.headPitchRad;
-
-    const eyeScaleY = Math.max(0.08, 1.0 - cmd.blinkClosed * 0.92);
-    cp.leftEyeGroup.scale.y = eyeScaleY;
-    cp.rightEyeGroup.scale.y = eyeScaleY;
-
-    // Left arm holds rugged dual-stick UAV controller steady in front
-    cp.leftShoulderPivot.rotation.x = -cmd.leftArmRaiseRad;
-    cp.leftShoulderPivot.rotation.z = -0.18;
-
-    // Right arm raises boldly & points skyward toward the V-formation swarm / SAR drones!
-    cp.rightShoulderPivot.rotation.x = -cmd.rightArmPointElevRad - 0.85;
-    cp.rightShoulderPivot.rotation.z = 0.28 + cmd.rightArmSweepRad;
-
-    cp.controllerLedMat.emissiveIntensity = 1.05 + cmd.controllerLedPulse * 0.75;
-    cp.arLensMat.emissiveIntensity = frame.cbfHazard.active ? 1.15 : 0.72;
-
-    // 2. Update Mobile GCS Launch Pad glowing beacon ring & Phase 4 Safe RTB Crown
     const padHex = getPadBeaconHex(frame.padBeaconMode);
+
+    // 1. Update Autonomous Mobile Swarm-Carrier Hive Pod (Clam-Shell Doors, Launch Trays & UWB Beacons)
+    const hive = frame.hivePod;
+    hivePodRig.leftClamDoorPivot.rotation.z = hive.doorOpenRad;
+    hivePodRig.rightClamDoorPivot.rotation.z = -hive.doorOpenRad;
+
+    // Articulated hydraulic pistons track clam-shell door opening angle smoothly
+    const pistonTilt = 0.25 + (1.35 - hive.doorOpenRad) * 0.45;
+    const pistonStretch = 0.72 + (hive.doorOpenRad / 1.35) * 0.42;
+    for (let p = 0; p < hivePodRig.leftPistons.length; p++) {
+      hivePodRig.leftPistons[p].rotation.z = pistonTilt;
+      hivePodRig.leftPistons[p].scale.y = pistonStretch;
+      hivePodRig.rightPistons[p].rotation.z = -pistonTilt;
+      hivePodRig.rightPistons[p].scale.y = pistonStretch;
+    }
+
+    // Scissor-lift launch trays elevate standby mini-UAVs cleanly above the open multi-bay rim
+    const liftY = 1.04 + hive.bayLiftRatio * 0.78;
+    hivePodRig.liftTrays[0].position.y = liftY;
+    hivePodRig.liftTrays[1].position.y = 0.96 + (1.0 - hive.bayLiftRatio * 0.45) * 0.62;
+
+    standbyRotorAngle += dt * hive.standbyRotorSpeedRadS * motionScale;
+    for (let r = 0; r < hivePodRig.standbyRotors.length; r++) {
+      const dir = r % 2 === 0 ? 1 : -1;
+      hivePodRig.standbyRotors[r].rotation.y = dir * standbyRotorAngle + r * 0.6;
+    }
+
+    hivePodRig.hiveBeaconMat.color.setHex(padHex);
+    hivePodRig.hiveBeaconMat.emissive.setHex(padHex);
+    hivePodRig.hiveBeaconMat.emissiveIntensity = 1.05 + hive.uwbSyncPulse * 0.75;
+    hivePodRig.bayCurtainMat.color.setHex(padHex);
+    hivePodRig.bayCurtainMat.opacity = Math.max(0, (hive.doorOpenRad - 0.42) * 0.28);
+
+    // 2. Update Rotating Phased-Array Anti-Jam UWB Radar Dish (Live Swarm + EW Jammer Tracking!)
+    const radar = frame.antiJamRadar;
+    scratchRadarWorld.set(
+      GCS_PAD_WORLD_XZ[0] + RADAR_TOWER_LOCAL_POS[0],
+      gcsDeckWorldY + RADAR_TOWER_LOCAL_POS[1] + 4.64,
+      GCS_PAD_WORLD_XZ[1] + RADAR_TOWER_LOCAL_POS[2],
+    );
+
+    const swarmCx = externalTargets ? externalTargets.swarmCentroidWorldPos[0] : 8.0;
+    const swarmCy = externalTargets ? externalTargets.swarmCentroidWorldPos[1] : 38.0;
+    const swarmCz = externalTargets ? externalTargets.swarmCentroidWorldPos[2] : 0.0;
+
+    const jamActive = externalTargets ? externalTargets.jammerEnabled : true;
+    const jamTx =
+      frame.phase === 'cbf_evade'
+        ? CBF_HAZARD_CENTER[0]
+        : externalTargets && jamActive
+          ? externalTargets.jammerWorldPos[0]
+          : 12.0;
+    const jamTy =
+      frame.phase === 'cbf_evade'
+        ? CBF_HAZARD_CENTER[1]
+        : externalTargets && jamActive
+          ? externalTargets.jammerWorldPos[1]
+          : 34.0;
+    const jamTz =
+      frame.phase === 'cbf_evade'
+        ? CBF_HAZARD_CENTER[2]
+        : externalTargets && jamActive
+          ? externalTargets.jammerWorldPos[2]
+          : 4.0;
+
+    const blendJ = radar.jammerLockBlend;
+    scratchTrackTarget.set(
+      swarmCx + (jamTx - swarmCx) * blendJ,
+      swarmCy + (jamTy - swarmCy) * blendJ,
+      swarmCz + (jamTz - swarmCz) * blendJ,
+    );
+
+    const rdx = scratchTrackTarget.x - scratchRadarWorld.x;
+    const rdy = scratchTrackTarget.y - scratchRadarWorld.y;
+    const rdz = scratchTrackTarget.z - scratchRadarWorld.z;
+    // Phased-array front face points along local -Z, so yaw = atan2(-dx, -dz) aims directly at target
+    const targetAzimuth = Math.atan2(-rdx, -rdz) + radar.azimuthOffsetRad;
+    const horizDist = Math.max(4.0, Math.hypot(rdx, rdz));
+    const targetPitch = Math.max(-0.28, Math.min(0.45, Math.atan2(rdy, horizDist) + radar.elevationRad * 0.35));
+
+    antiJamRadarRig.azimuthGroup.rotation.y = targetAzimuth;
+    antiJamRadarRig.elevationGroup.rotation.x = targetPitch;
+
+    const radarTintHex =
+      frame.phase === 'cbf_evade'
+        ? COLOR_AMBER_HEX
+        : frame.phase === 'lidar_sar_sweep'
+          ? COLOR_CYAN_HEX
+          : COLOR_EMERALD_HEX;
+    antiJamRadarRig.statusLedMat.color.setHex(radarTintHex);
+    antiJamRadarRig.statusLedMat.emissive.setHex(radarTintHex);
+    antiJamRadarRig.statusLedMat.emissiveIntensity = 1.15 + radar.pulse * 0.9;
+    antiJamRadarRig.baseRingMat.color.setHex(radarTintHex);
+    antiJamRadarRig.beamConeMat.color.setHex(radarTintHex);
+    antiJamRadarRig.beamConeMat.opacity = 0.14 + radar.beamOpacity * 0.16;
+
+    for (let k = 0; k < antiJamRadarRig.pulseRings.length; k++) {
+      const travel = ((t * 0.95 + k * 0.5) % 1.0);
+      antiJamRadarRig.pulseRings[k].position.z = -1.2 - travel * 12.2;
+      const s = 0.55 + travel * 1.45;
+      antiJamRadarRig.pulseRings[k].scale.set(s, s, 1.0);
+    }
+
+    // 3. Update Secondary Actor: Autonomous Tracked Alpine Relay Rover (UGV)
+    const rover = frame.relayRover;
+    relayRoverRig.group.position.set(rover.localXZ[0], 0.22, rover.localXZ[1]);
+    relayRoverRig.group.rotation.y = rover.headingYawRad;
+
+    // Spin all 8 titanium road wheels proportionally to rover perimeter speed
+    roverWheelAngle += dt * rover.speedMs * 4.8 * motionScale;
+    for (let w = 0; w < relayRoverRig.roadWheels.length; w++) {
+      relayRoverRig.roadWheels[w].rotation.x = roverWheelAngle;
+    }
+
+    // Articulate mast pitch & 360-deg LiDAR puck rotation
+    relayRoverRig.mastPivot.rotation.x = -0.18 + (rover.mastElevationRad - 0.75) * 0.38;
+    relayRoverRig.lidarPuckMesh.rotation.y = rover.lidarSpinRad;
+
+    // Aim UGV Laser Target-Designator turret & live laser beam toward airborne SAR-01 / Target Beacon
+    const leadDronePos = frame.heroDrones[0].position;
+    if (frame.phase === 'target_rtb') {
+      scratchLaserTarget.set(
+        SAR_TARGET_WORLD_XZ[0],
+        sarTargetGroundY + 2.4,
+        SAR_TARGET_WORLD_XZ[1],
+      );
+    } else if (frame.phase === 'cbf_evade') {
+      scratchLaserTarget.set(
+        CBF_HAZARD_CENTER[0],
+        CBF_HAZARD_CENTER[1],
+        CBF_HAZARD_CENTER[2],
+      );
+    } else {
+      scratchLaserTarget.set(leadDronePos[0], leadDronePos[1] - 0.5, leadDronePos[2]);
+    }
+
+    // Compute turret yaw in rover-local frame so optics pod tracks the live target cleanly
+    const roverWorldX = GCS_PAD_WORLD_XZ[0] + rover.localXZ[0];
+    const roverWorldZ = GCS_PAD_WORLD_XZ[1] + rover.localXZ[1];
+    const worldAimYaw = Math.atan2(
+      scratchLaserTarget.x - roverWorldX,
+      scratchLaserTarget.z - roverWorldZ,
+    );
+    relayRoverRig.turretHeadGroup.rotation.y = worldAimYaw - rover.headingYawRad;
+
+    // Orient translucent laser target-designator beam from UGV optics pod toward live SAR target
+    gcsPadGroup.updateMatrixWorld(true);
+    relayRoverRig.opticsOrigin.getWorldPosition(scratchRoverOrigin);
+    scratchLaserDir.subVectors(scratchLaserTarget, scratchRoverOrigin);
+    const fullDist = scratchLaserDir.length();
+    const beamDist = Math.min(34.0, Math.max(3.5, fullDist));
+    if (fullDist > 1e-4) {
+      scratchLaserDir.divideScalar(fullDist);
+      scratchLaserQuat.setFromUnitVectors(scratchUpAxis, scratchLaserDir);
+      relayRoverRig.laserBeamMesh.position.copy(scratchRoverOrigin);
+      relayRoverRig.laserBeamMesh.quaternion.copy(scratchLaserQuat);
+      relayRoverRig.laserBeamMesh.scale.set(1.0, beamDist, 1.0);
+    }
+
+    const roverLaserHex =
+      frame.phase === 'cbf_evade'
+        ? COLOR_AMBER_HEX
+        : frame.phase === 'lidar_sar_sweep'
+          ? COLOR_CYAN_HEX
+          : COLOR_EMERALD_HEX;
+    relayRoverRig.laserBeamMat.color.setHex(roverLaserHex);
+    relayRoverRig.laserBeamMat.opacity = 0.28 + rover.laserIntensity * 0.34;
+    relayRoverRig.statusStripMat.color.setHex(roverLaserHex);
+    relayRoverRig.statusStripMat.emissive.setHex(roverLaserHex);
+
+    // 4. Update Ridge Launch Pad Glowing Beacon Ring & Phase 4 Safe RTB Crown
     padBeaconMat.color.setHex(padHex);
+    patrolTrackMat.color.setHex(roverLaserHex);
 
     const rtbStr = frame.sarTarget.rtbCrownStrength;
     padRtbCrownGroup.visible = rtbStr > 0.02;
@@ -1472,7 +1974,7 @@ export function buildLivingSwarmActorsRig(
       }
     }
 
-    // 3. Update 3 Hero Sculpted Quadcopter SAR Drones
+    // 5. Update 3 Hero Sculpted Quadcopter SAR Drones
     for (let i = 0; i < 3; i++) {
       const kd = frame.heroDrones[i];
       const rig = heroDroneRigs[i];
@@ -1498,7 +2000,7 @@ export function buildLivingSwarmActorsRig(
       rig.lidarConeMat.uniforms.uOpacity.value = kd.lidarConeOpacity;
     }
 
-    // 4. Update Autonomous CBF No-Fly / RF-Jamming Intrusion Ring (Phase 3)
+    // 6. Update Autonomous CBF No-Fly / RF-Jamming Intrusion Ring (Phase 3)
     const hInt = frame.cbfHazard.intensity;
     cbfHazardGroup.visible = hInt > 0.02;
     if (cbfHazardGroup.visible) {
@@ -1518,7 +2020,7 @@ export function buildLivingSwarmActorsRig(
       cbfSafeRing.rotation.z = -t * 0.55 * motionScale;
     }
 
-    // 5. Update Emerald SAR Survivor Beacon & Target Lock Crown (Phase 4)
+    // 7. Update Emerald SAR Survivor Beacon & Target Lock Crown (Phase 4)
     const lockStr = frame.sarTarget.lockStrength;
     beaconCore.rotation.y = t * 1.8 * motionScale;
     const targetHex = frame.sarTarget.locked ? COLOR_EMERALD_HEX : COLOR_AMBER_HEX;
@@ -1538,21 +2040,25 @@ export function buildLivingSwarmActorsRig(
       }
     }
 
-    // 6. Throttled procedural CanvasTexture redraw for Illuminated Boids/CBF Radar Console
+    // 8. Throttled procedural CanvasTexture redraw for Integrated Hive-AESA Radar Screen
     if (lastDrawnPhase !== frame.phase || t - lastConsoleDrawSec >= 0.16) {
       lastDrawnPhase = frame.phase;
       lastConsoleDrawSec = t;
-      radarConsole.draw(frame);
+      hivePodRig.radarConsole.draw(frame);
     }
   };
 
   return {
     rootGroup,
     gcsPadGroup,
-    commanderGroup: commanderBuilt.group,
+    hivePodGroup: hivePodRig.group,
+    antiJamRadarGroup: antiJamRadarRig.group,
+    relayRoverGroup: relayRoverRig.group,
     gcsDeckWorldY,
     sarTargetGroundY,
-    gcsWorldAnchor: [GCS_PAD_WORLD_XZ[0], gcsDeckWorldY + 3.2, GCS_PAD_WORLD_XZ[1]],
+    gcsWorldAnchor: [GCS_PAD_WORLD_XZ[0], gcsDeckWorldY + 3.4, GCS_PAD_WORLD_XZ[1]],
+    getRadarFeedWorldPos,
+    getRoverOpticsWorldPos,
     update,
   };
 }

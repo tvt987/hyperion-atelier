@@ -38,13 +38,15 @@ describe("Wave 18 Standalone Project Documentation Dossier & Pure-JSX Markdown P
     expect(overview.content).toContain("ITER_Q10");
     expect(overview.content).toContain("SPARC_HF");
 
-    // 02 User Guide
-    expect(guide.content).toContain("01 Coil Charge");
-    expect(guide.content).toContain("02 NBI Heating");
-    expect(guide.content).toContain("03 ELM Stabilize");
+    // 02 User Guide (Wave 21A non-human ITER machinery choreography)
+    expect(guide.content).toContain("01 RH Boom & Coils");
+    expect(guide.content).toContain("02 Pellet & NBI");
+    expect(guide.content).toContain("03 MGI & ELM Clamp");
     expect(guide.content).toContain("04 Ignition Q>10");
     expect(guide.content).toContain("DeepWorkbench");
     expect(guide.content).toContain("Ctrl");
+    expect(overview.content).not.toMatch(/Physicist|Trưởng Phòng Vật Lý/i);
+    expect(guide.content).not.toMatch(/Physicist|Trưởng phòng/i);
 
     // 03 Tech Architecture
     expect(tech.content).toContain("React ^19.0.0");

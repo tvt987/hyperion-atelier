@@ -485,7 +485,6 @@ export class HeliosSceneEngine {
   private readonly bessSocBarMesh: THREE.Mesh;
   private readonly bessSocMat: THREE.MeshStandardMaterial;
   private readonly beaconMat: THREE.MeshStandardMaterial;
-  private readonly ctvVesselGroup = new THREE.Group();
   private readonly activityDirector: ClimateActivityDirector;
   private readonly tourDirector: ClimateTourDirector;
   private readonly livingActors: LivingClimateActorsRig;
@@ -551,6 +550,7 @@ export class HeliosSceneEngine {
   private readonly tmpVecA = new THREE.Vector3();
   private readonly tmpVecB = new THREE.Vector3();
   private readonly tmpVecC = new THREE.Vector3();
+  private readonly sovWakeVec4 = new THREE.Vector4();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly tmpColor = new THREE.Color();
@@ -919,7 +919,8 @@ export class HeliosSceneEngine {
     this.hvdcHitMesh = hitMesh;
     this.bessSocBarMesh = socBarMesh;
 
-    // B6. Wave 18 Living World Actors (Airbus H145 Chopper, Sculpted Offshore Engineer, SCADA Console,
+    // B6. Wave 21B Context-Authentic Non-Human Actors (Airbus H145 Chopper, Articulated Knuckle-Boom Pedestal Crane,
+    // Automated HAPI Optical Glide-Slope Beacon, Spinning Doppler LiDAR Mast, Autonomous DP2 SOV Vessel + W2W Gangway,
     // Glowing 'H' Helipad, HVDC Power Pulses, Gale Wind Streaks & Emerald Net-Zero Halo!)
     const prefersReduced =
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -942,9 +943,6 @@ export class HeliosSceneEngine {
       registry: reg,
     });
     this.livingActors.update(0, this.activityDirector.getSnapshot());
-
-    this.buildCrewTransferVessel(nacelleMat, yellowJacketMat);
-    this.offshoreGroup.add(this.ctvVesselGroup);
 
     // Apply initial camera position (syncState immediately aligns to active camera preset!)
     this.applyCameraTargetImmediate('offshore', false);
@@ -1341,52 +1339,6 @@ export class HeliosSceneEngine {
     return { hvdcGroup, hitMesh, socBarMesh };
   }
 
-  private buildCrewTransferVessel(
-    cabinMat: THREE.MeshStandardMaterial,
-    accentMat: THREE.MeshStandardMaterial,
-  ): void {
-    const reg = this.runtime.registry;
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: '#0f172a',
-      roughness: 0.42,
-      metalness: 0.48,
-    });
-    reg.track(hullMat);
-
-    // Pointed-bow catamaran hulls + wheelhouse cabin
-    const hullShape = new THREE.Shape();
-    hullShape.moveTo(-1.45, -0.35);
-    hullShape.lineTo(1.1, -0.35);
-    hullShape.lineTo(1.75, 0.0);
-    hullShape.lineTo(1.1, 0.35);
-    hullShape.lineTo(-1.45, 0.35);
-    hullShape.closePath();
-
-    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
-      depth: 0.48,
-      bevelEnabled: true,
-      bevelSize: 0.05,
-      bevelThickness: 0.05,
-      bevelSegments: 2,
-    });
-    hullGeo.rotateX(Math.PI / 2);
-    normalizePlanarUVs(hullGeo, 0.4);
-    const hull = new THREE.Mesh(hullGeo, hullMat);
-    hull.position.y = 0.52;
-
-    const deckBandGeo = new THREE.BoxGeometry(2.3, 0.14, 0.72);
-    const deckBand = new THREE.Mesh(deckBandGeo, accentMat);
-    deckBand.position.set(-0.1, 0.58, 0);
-
-    const cabinGeo = new THREE.BoxGeometry(1.15, 0.54, 0.58);
-    const cabin = new THREE.Mesh(cabinGeo, cabinMat);
-    cabin.position.set(-0.25, 0.88, 0);
-
-    reg.trackMany([hullGeo, deckBandGeo, cabinGeo]);
-    this.ctvVesselGroup.add(hull, deckBand, cabin);
-    this.ctvVesselGroup.scale.setScalar(1.35);
-  }
-
   private rebuildRossbyRibbons(params: AtmosphereParams, result: AtmosphereResult): void {
     while (this.rossbyGroup.children.length > 0) {
       const child = this.rossbyGroup.children[0] as THREE.Mesh;
@@ -1560,13 +1512,13 @@ export class HeliosSceneEngine {
       this.camTargetPos.y += 2.0;
       this.camTargetLook.copy(worldEye).addScaledVector(normal, -1.2);
     } else if (preset === 'offshore') {
-      // Sweeping Living World North Sea Panorama: HVDC Substation + Helipad + Sculpted Engineer + Approaching H145 + 20-Turbine Wind Park!
-      this.camTargetPos.set(-34.5, 10.6, 56.5);
-      this.camTargetLook.set(-18.5 + drawerShift * 0.85, 5.4, 37.8);
+      // Sweeping North Sea Panorama: HVDC Substation + Pedestal Crane + LiDAR Mast + HAPI Helipad + H145 + Autonomous DP2 SOV + 20 Turbines!
+      this.camTargetPos.set(-35.2, 11.0, 58.6);
+      this.camTargetLook.set(-16.8 + drawerShift * 0.85, 5.0, 38.6);
     } else {
-      // Close-up Hero Framing on HVDC Substation Helipad Touchdown, Sculpted Engineer & Illuminated SCADA Console with Turbines Behind!
-      this.camTargetPos.set(-29.8, 9.6, 50.2);
-      this.camTargetLook.set(-19.8 + drawerShift * 0.65, 6.2, 38.6);
+      // Close-up Hero Framing on HVDC Helipad Touchdown, Pedestal Crane, Illuminated SCADA & SOV Walk-to-Work Gangway Lock!
+      this.camTargetPos.set(-28.4, 9.8, 52.8);
+      this.camTargetLook.set(-17.8 + drawerShift * 0.65, 5.7, 39.2);
     }
   }
 
@@ -1742,6 +1694,13 @@ export class HeliosSceneEngine {
     }
 
     // 6. Sync sky/water uniforms immediately so static captures never see stale colors
+    this.livingActors.getSovWorldWakeTuple(this.sovWakeVec4);
+    this.ctvBoats[0] = [
+      this.sovWakeVec4.x,
+      this.sovWakeVec4.y,
+      this.sovWakeVec4.z,
+      this.sovWakeVec4.w,
+    ];
     updateSkyUniforms(this.offshoreSkyMat, atmo, 0);
     updateWaterUniforms(this.waterMat, atmo, 0, this.ctvBoats);
     // Keep foreground North Sea ocean crisp, deep marine cobalt (zero pale-grey golden fog washout!)
@@ -2037,20 +1996,18 @@ export class HeliosSceneEngine {
         this.updateRotorMatrices(simDt, choreo.turbineSpinMultiplier, choreo.turbineBladeFeatherNorm);
       }
 
-      // Animate Crew Transfer Vessel (CTV) carving a live Kelvin V-wake cleanly across foreground-right channel
-      const boatAngle = simTime * 0.16;
-      const bx = -2.0 + Math.cos(boatAngle) * 11.0;
-      const bz = 36.2 + Math.sin(boatAngle) * 4.0;
-      const vx = -Math.sin(boatAngle) * 11.0;
-      const vz = Math.cos(boatAngle) * 4.0;
-      const heading = Math.atan2(vz, vx);
-      this.ctvVesselGroup.position.set(bx, Math.sin(simTime * 2.2) * 0.08, bz);
-      this.ctvVesselGroup.rotation.set(Math.sin(simTime * 1.8) * 0.04, -heading, Math.cos(simTime * 2.1) * 0.03);
-      this.ctvBoats[0] = [bx, bz, heading, 0.92];
+      // Feed live Autonomous DP2 SOV world pose straight into the North Sea Kelvin V-wake water shader!
+      this.livingActors.getSovWorldWakeTuple(this.sovWakeVec4);
+      this.ctvBoats[0] = [
+        this.sovWakeVec4.x,
+        this.sovWakeVec4.y,
+        this.sovWakeVec4.z,
+        this.sovWakeVec4.w,
+      ];
 
       this.waterMat.uniforms.uTime.value = simTime * choreo.galeWindSpeedFactor;
       const boatsUniform = this.waterMat.uniforms.uBoatPos.value as THREE.Vector4[];
-      boatsUniform[0].set(bx, bz, heading, 0.92);
+      boatsUniform[0].copy(this.sovWakeVec4);
 
       this.offshoreSkyMat.uniforms.uTime.value = simTime * (0.8 + choreo.galeWindSpeedFactor * 0.35);
       this.wakePlumeMat.uniforms.uTime.value = simTime * choreo.galeWindSpeedFactor;

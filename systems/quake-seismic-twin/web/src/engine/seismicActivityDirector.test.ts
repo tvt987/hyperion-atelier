@@ -3,6 +3,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  DISH_VIADUCT_LOCK_AZIMUTH,
   SEISMIC_ACTIVITY_PHASES,
   SEISMIC_PHASE_SPECS,
   SHINKANSEN_CRUISE_SPEED,
@@ -14,7 +15,7 @@ import {
 import { DisposableRegistry, LivingSeismicActors } from '../graphics';
 import { TRANSLATIONS } from '../i18n/translations';
 
-describe('Wave 18 Living World Activity Director & Choreography Kinematics', () => {
+describe('Wave 21B Living World Activity Director & Non-Human Telemetry Actors', () => {
   it('defines all 4 choreography phases with bilingual EN/VI labels and matched rupture clocks', () => {
     expect(SEISMIC_ACTIVITY_PHASES).toEqual([
       'transit',
@@ -61,18 +62,25 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
     expect(snap.train.shinkansenX).toBeLessThanOrEqual(VIADUCT_MAX_X);
   });
 
-  it('engages Shinkansen emergency magnetic braking in Phase 2 and achieves safe stop before S-wave', () => {
+  it('locks JMA Borehole EEW dish onto viaduct, triggers Signal Gantry braking arcs, and halts Shinkansen cleanly', () => {
     const director = new SeismicActivityDirector('transit', false);
     for (let i = 0; i < 20; i++) director.step(0.04);
     expect(director.getSnapshot().train.shinkansenSpeed).toBeGreaterThan(4.0);
     expect(director.getSnapshot().train.eewBeaconsActive).toBe(false);
+    expect(director.getSnapshot().train.signalGantryAlertActive).toBe(false);
+    expect(director.getSnapshot().station.eewBroadcastActive).toBe(false);
+    expect(director.getSnapshot().station.seismicLockState).toBe('nominal');
 
     director.setPhase('eew_brake');
     const onset = director.getSnapshot();
     expect(onset.train.eewBeaconsActive).toBe(true);
+    expect(onset.train.signalGantryAlertActive).toBe(true);
+    expect(onset.train.brakingArcsIntensity).toBeGreaterThan(0.85);
     expect(onset.train.brakeIntensity).toBeGreaterThan(0.8);
-    expect(onset.operator.eewButtonPressed).toBe(true);
-    expect(onset.operator.consoleStatusCode).toBe('EEW_SENT');
+    expect(onset.station.eewBroadcastActive).toBe(true);
+    expect(onset.station.seismicLockState).toBe('eew_broadcast');
+    expect(onset.station.dishAzimuthRad).toBeCloseTo(DISH_VIADUCT_LOCK_AZIMUTH, 2);
+    expect(onset.station.consoleStatusCode).toBe('EEW_SENT');
 
     // Step 2.0s of braking simulation — bullet train & shuttle must decelerate cleanly to 0
     for (let i = 0; i < 40; i++) director.step(0.05);
@@ -81,9 +89,11 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
     expect(halted.train.shinkansenSpeedKmh).toBe(0);
     expect(halted.train.shuttleSpeed).toBe(0);
     expect(halted.train.safeStopAchieved).toBe(true);
+    expect(halted.train.signalGantryAlertActive).toBe(true);
+    expect(halted.train.brakingArcsIntensity).toBeGreaterThan(0.7);
   });
 
-  it('activates gold LRB dampers in Phase 3 and emerald inspection drone LiDAR scan in Phase 4', () => {
+  it('activates gold LRB dampers + S-Wave drone LiDAR sweep in Phase 3 and emerald all-clear in Phase 4', () => {
     const director = new SeismicActivityDirector('transit', false);
 
     director.setPhase('swave_dampen');
@@ -91,9 +101,14 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
     const sSnap = director.getSnapshot();
     expect(sSnap.train.shinkansenSpeed).toBe(0);
     expect(sSnap.train.safeStopAchieved).toBe(true);
+    expect(sSnap.train.signalGantryAlertActive).toBe(true);
     expect(sSnap.dampers.lrbGoldGlow).toBeGreaterThan(0.85);
     expect(sSnap.dampers.fixedAlertPulse).toBeGreaterThan(0.7);
-    expect(sSnap.drone.scanBeamActive).toBe(false);
+    expect(sSnap.station.seismicLockState).toBe('seismic_lock');
+    expect(sSnap.station.boreholeTelemetryLevelN).toBeGreaterThan(0.6);
+    // Upgraded Quadcopter deploys active scanning LiDAR cone sweeping LRB skyscrapers during S-Wave
+    expect(sSnap.drone.scanBeamActive).toBe(true);
+    expect(sSnap.drone.scanBeamOpacity).toBeGreaterThan(0.5);
 
     director.setPhase('drone_inspect');
     for (let i = 0; i < 25; i++) director.step(0.05);
@@ -101,8 +116,11 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
     expect(dSnap.drone.scanBeamActive).toBe(true);
     expect(dSnap.drone.scanBeamOpacity).toBeGreaterThan(0.5);
     expect(dSnap.drone.beaconColorHex).toBe('#10b981');
+    expect(dSnap.drone.scanBeamColorHex).toBe('#10b981');
     expect(dSnap.dampers.allClearEmeraldGlow).toBeGreaterThan(0.8);
-    expect(dSnap.operator.consoleStatusCode).toBe('ALL_CLEAR');
+    expect(dSnap.station.seismicLockState).toBe('all_clear');
+    expect(dSnap.station.consoleStatusCode).toBe('ALL_CLEAR');
+    expect(dSnap.train.signalGantryAlertActive).toBe(false);
   });
 
   it('supports Auto-Cycle across all 4 phases and disables Auto-Cycle on manual phase selection', () => {
@@ -132,14 +150,23 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
     expect(director.phase).toBe('eew_brake');
   });
 
-  it('builds LivingSeismicActors with ZERO PointLights, back-tilted hair, and clean headless lifecycle', () => {
+  it('builds context-authentic non-human LivingSeismicActors with ZERO PointLights, ZERO human figures, and clean headless lifecycle', () => {
     const actorsSrc = fs.readFileSync(
       path.resolve(__dirname, '../graphics/livingSeismicActors.ts'),
       'utf-8',
     );
     expect(actorsSrc).not.toContain('PointLight');
-    expect(actorsSrc).toContain('hairCap.rotation.x = -0.62');
-    expect(actorsSrc).toContain('Math.PI * 0.46');
+    // Strictly ZERO cartoon human operator geometry remains
+    expect(actorsSrc).not.toContain('buildChiefSeismologist');
+    expect(actorsSrc).not.toContain('hairCap');
+    expect(actorsSrc).not.toContain('operatorHeadGroup');
+    expect(actorsSrc).not.toContain('leftEyelid');
+    // Authentic non-human telemetry hardware builders present
+    expect(actorsSrc).toContain('buildBoreholeObservatoryTower');
+    expect(actorsSrc).toContain('buildTelemetryMonolith');
+    expect(actorsSrc).toContain('buildEmergencyBrakeSignalGantry');
+    expect(actorsSrc).toContain('buildShinkansenBrakingArcs');
+    expect(actorsSrc).toContain('buildInspectionDrone');
 
     const scene = new THREE.Scene();
     const registry = new DisposableRegistry();
@@ -165,7 +192,7 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
     expect(actors.rootGroup.children.length).toBeGreaterThanOrEqual(5);
 
     const director = new SeismicActivityDirector('eew_brake', false);
-    actors.update(1.2, director.step(0.04), {
+    const towerMeta = {
       stationBaseX: 8.4,
       towerFixedZ: 5.4,
       towerLrbZ: -4.2,
@@ -175,7 +202,12 @@ describe('Wave 18 Living World Activity Director & Choreography Kinematics', () 
       fixedRoofDisp: 0.4,
       lrbBearingDisp: 0.2,
       lrbSuperDisp: 0.08,
-    });
+    };
+
+    for (const phase of SEISMIC_ACTIVITY_PHASES) {
+      director.setPhase(phase);
+      actors.update(1.2, director.step(0.04), towerMeta);
+    }
 
     actors.dispose();
     registry.disposeAll();

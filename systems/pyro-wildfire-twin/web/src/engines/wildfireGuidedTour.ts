@@ -1,9 +1,9 @@
 /**
- * Deterministic Wave 19E 4-Stop Guided Cinematic Camera Tour Engine
+ * Deterministic Wave 21B 4-Stop Guided Cinematic Camera Tour Engine
  * for PyroTwin Sierra Nevada Wildfire GIS Theater.
  *
- * Glides smoothly across:
- *   1. Mobile Ridge Command Post & Incident Commander
+ * Glides smoothly across context-authentic non-human suppression & telemetry actors:
+ *   1. Mobile Doppler Fire-Weather Radar Rig & Autonomous Fire-Line Dozer on Command Ridge
  *   2. DC-10 VLAT Airtanker Retardant Drop
  *   3. Bell-412 Recon Chopper IR LiDAR
  *   4. Full Sierra Canyon Basin
@@ -185,15 +185,15 @@ export function evaluateGuidedTourCamera(
   let dampingSpeed = 3.2;
 
   if (spec.id === 'command_post') {
-    // Stop 1: Mobile Ridge Command Post & Incident Commander (facing +Z toward cleared SW corridor)
+    // Stop 1: Mobile Doppler Radar Rig & Autonomous Fire-Line Dozer on Command Ridge + Aerial Uplinks
     const [cx, cz] = ctx.commandPostXZ;
     const gy = ctx.sampleElevation(cx, cz, ctx.slopeDeg);
-    posX = cx - 14.2 - sweep * 2.6;
-    posZ = cz + 8.6 + sweep * 1.4;
-    posY = gy + 7.2 + Math.sin(phaseFrac * Math.PI) * 0.9;
-    targetX = cx - 0.35;
-    targetY = gy + 3.45;
-    targetZ = cz - 0.1;
+    posX = cx - 16.2 - sweep * 2.4;
+    posZ = cz + 11.4 + sweep * 1.4;
+    posY = gy + 6.9 + Math.sin(phaseFrac * Math.PI) * 0.85;
+    targetX = cx - 2.4;
+    targetY = gy + 3.4;
+    targetZ = cz - 3.6;
     dampingSpeed = 3.4;
   } else if (spec.id === 'airtanker_drop') {
     // Stop 2: DC-10 VLAT Airtanker Retardant Drop — dramatic 3/4 side-aft aerial tracking shot

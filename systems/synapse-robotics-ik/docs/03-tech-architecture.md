@@ -51,7 +51,7 @@ synapse-robotics-ik/
         |-- engines/roboticsActivityDirector.ts # Wave 18 4-phase ISO-15066 choreography engine
         |-- graphics/studioStageRuntime.ts   # Adaptive GPU/SwiftShader runtime + WebGL2 fenceSync
         |-- graphics/cleanroomWorkcellEngine.ts # 6-DOF cobot, PMREM, 6 PBR stacks, 5 GLSL shaders
-        |-- graphics/livingRoboticsActors.ts # Engineer, booth, conveyor, ISO curtain, QC crown
+        |-- graphics/livingRoboticsActors.ts # AMR-07 wafer shuttle, overhead vision gantry, conveyor, ISO-15066 pillars, QC crown
         |-- graphics/glslShaderLibrary.ts    # Reusable VolumetricField & physical GLSL library
         |-- graphics/proceduralPbrFoundry.ts # Zero-CDN procedural PBR DataTexture generator
         |-- graphics/proceduralPmrem.ts      # ClinicalDaylightPMREM & ObsidianLabPMREM
@@ -110,7 +110,7 @@ Mỗi khâu biến đổi theo công thức chuẩn `A_i = R_z(theta_i) * T_z(d_
   4. `ActuatorTorqueHaloGLSL` (vòng hào quang mô-men động theo tải trên 6 khớp harmonic-drive).
   5. `TcpLaserSightGLSL` (tia laser định vị lục bảo cộng hưởng tại đầu `Tool0 TCP`).
   6. `IsoSafetyCurtainGLSL` (hàng rào laser an toàn ISO-15066 dùng `NormalBlending` nổi bật cả dưới ánh sáng phòng sạch ban ngày).
-- **Hình Học Điêu Khắc & Nén Draw Call:** Dùng `ExtrudeGeometry`, `LatheGeometry`, `TubeGeometry` cùng các khối `InstancedMesh` (14 thanh băng tải, 15 tia laser an toàn ngang, 24 vạch du xích vương miện QC, cụm cổ áo/bu-lông khớp). Màn hình console (`512x320`) và teach pendant (`160x160`) vẽ bằng `CanvasTexture` chỉ cập nhật lại khi chữ ký trạng thái thay đổi.
+- **Hình Học Điêu Khắc & Nén Draw Call:** Dùng `ExtrudeGeometry` (thân xe tự hành AMR-07 bo cạnh, cánh tay cobot, cụm camera lập thể), `LatheGeometry` (ống kính đo xa giàn quang học, khớp harmonic-drive), `TubeGeometry` cùng các khối `InstancedMesh` (8 thanh nâng cắt kéo AMR, 6 con lăn nạp, 4 tấm wafer FOUP, 40 mắt diode trụ rèm laser, 14 thanh băng tải, 20 tia laser an toàn ngang, 24 vạch du xích vương miện QC). Màn hình console (`512x320`) và màn hình LCD trên xe AMR-07 (`256x144`) vẽ bằng `CanvasTexture` chỉ cập nhật lại khi chữ ký trạng thái thay đổi.
 
 ### 4.2 Chiến Lược 60 FPS, Zero PointLights & Chống Nghẽn SwiftShader (`StudioStageRuntime`)
 1. **Tuyệt Đối 0 `PointLight` (Zero PointLights):** Toàn bộ buồng phòng sạch và tập thực thể sống chỉ sử dụng đúng 1 `HemisphereLight` + 2 `DirectionalLight` (1 đèn chính đổ bóng + 1 đèn viền xanh) — được khóa cứng bằng kiểm thử hồi quy tự động (`expect(src).not.toContain('PointLight')`).

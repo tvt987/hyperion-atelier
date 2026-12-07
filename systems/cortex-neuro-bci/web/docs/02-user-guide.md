@@ -26,7 +26,7 @@ Giao diện theo phong cách **Swiss Clinical Lab Daylight** được tổ chứ
 
 | Nút Bấm (EN / VI) | Mã Preset | Mục Đích Quan Sát / Inspection Focus |
 | :--- | :--- | :--- |
-| **`HERO`** / **`TOÀN CẢNH`** | `hero` | Góc nhìn tổng thể vỏ não 3D, nhà khoa học thần kinh, trạm telemetry và bàn tay sinh học |
+| **`HERO`** / **`TOÀN CẢNH`** | `hero` | Góc nhìn tổng thể vỏ não 3D, robot cấy vi sợi 6-DOF, trạm telemetry và bàn tay sinh học |
 | **`MOTOR C3/C4`** / **`VẬN ĐỘNG`** | `motor` | Cận cảnh dải vỏ não vận động sơ cấp `C3/C4` và 64 vi sợi polymer nội vỏ não |
 | **`X-RAY`** / **`X-QUANG`** | `connectome` | Làm mờ bán trong suốt vỏ não để lộ mạng lưới sợi chất trắng (`WhiteMatterConnectomeGLSL`) và bó vỏ-tủy |
 | **`CUTAWAY`** / **`MẶT CẮT`** | `cutaway` | Cắt dọc mặt phẳng sagittal phơi bày lớp chất xám, chất trắng, thể chai và lõi lưỡng cực (`DipoleFieldVolumeGLSL`) |
@@ -50,7 +50,7 @@ Giao diện theo phong cách **Swiss Clinical Lab Daylight** được tổ chứ
 Thanh **Neuro-Bionic Loop** ngay dưới khung 3D điều khiển bộ máy trạng thái `NeuroActivityDirector` qua 4 pha tuần tự (mặc định tự chuyển sau mỗi `7.0 s`):
 
 1. **`01 Spike Listen` (`01 Thu Tín Hiệu Nơ-ron`)** — Độ trễ `26.5 ms` · Tần số `42 Hz`:
-   - Bàn tay sinh học mở nhẹ ở tư thế chờ; vòng nhiễu EMG màu hổ phách dao động mạnh (`emgArtifactLevel = 0.78`); nhà khoa học xoay đầu kiểm tra màn hình telemetry.
+   - Robot cấy vi sợi 6-DOF căn chỉnh đầu kim quang học ngay trên dải vận động `C3/C4` cùng bộ vòng dẫn hướng tím-lục lam phát xung; vòng nhiễu EMG màu hổ phách dao động mạnh (`emgArtifactLevel = 0.78`); bàn tay sinh học mở nhẹ ở tư thế chờ.
 2. **`02 Kalman Decode` (`02 Giải Mã Ý Định Vận Động`)** — Độ trễ `17.8 ms` · Tần số `68 Hz`:
    - Vòng giải mã Kalman Holographic tăng tốc quay (`1.95x`), nhiễu EMG giảm mạnh (`0.46`), 5 ngón tay sinh học bắt đầu uốn định hình trước quanh quả cầu hiệu chuẩn.
 3. **`03 Bionic Grasp` (`03 Điều Khiển Tay Sinh Học`)** — Độ trễ `13.6 ms` · Tần số `94 Hz`:

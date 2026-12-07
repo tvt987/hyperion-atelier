@@ -73,7 +73,7 @@ export function computeAbyssalAudioMix(state: AbyssalAudioSyncState): AbyssalAud
       : 1.0;
 
   const droneBoost =
-    state.tourActive && state.tourStopId === "BATHYSPHERE" ? 1.25 : 1.0;
+    state.tourActive && state.tourStopId === "BENTHIC_LANDER" ? 1.25 : 1.0;
 
   let pingGain = state.scanning ? 0.11 : 0.065;
   let pingIntervalMs = Math.round(3800 - speedNorm * 900);
@@ -117,7 +117,7 @@ const DEFAULT_SYNC_STATE: AbyssalAudioSyncState = {
   activityPhase: "SUB_DIVE",
   ventPlumeIntensity: 0.95,
   tourActive: false,
-  tourStopId: "BATHYSPHERE",
+  tourStopId: "BENTHIC_LANDER",
 };
 
 export class SonarAudioFoleyEngine {

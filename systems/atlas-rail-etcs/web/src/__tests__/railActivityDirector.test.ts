@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  CATENARY_CONTACT_WIRE_Y,
   clampDirectorDt,
   computeBaliseProximity,
   computeTrainSpeedMultiplier,
@@ -58,33 +59,33 @@ describe('Wave 18 Living World Activity Director - 4 Phases, Clamping & Auto-Cyc
     // Switch to 02 Balise Handover
     st = setRailDirectorPhase(st, 'balise-handover');
     for (let i = 0; i < 40; i++) {
-      st = stepRailDirectorState(st, 0.05, { leadTrainX: -2, balisePositionsX: [-18, -2, 14] });
+      st = stepRailDirectorState(st, 0.05, { leadTrainX: 6.75, balisePositionsX: [-18, -2, 6.75, 22] });
     }
     expect(st.phase).toBe('balise-handover');
-    expect(st.engineerConsoleBlend).toBeGreaterThan(0.9);
+    expect(st.gantryRfPulseBlend).toBeGreaterThan(0.9);
     expect(st.balisePulseEnergy).toBeGreaterThan(0.8);
 
     // Switch to 03 Auto Brake
     st = setRailDirectorPhase(st, 'auto-brake');
     for (let i = 0; i < 45; i++) {
-      st = stepRailDirectorState(st, 0.05, { leadTrainX: 10, balisePositionsX: [-18, -2, 14] });
+      st = stepRailDirectorState(st, 0.05, { leadTrainX: 10, balisePositionsX: [-18, -2, 6.75, 22] });
     }
     expect(st.phase).toBe('auto-brake');
     expect(st.speedRatio).toBeLessThan(0.32);
     expect(st.brakingIntensity).toBeGreaterThan(0.92);
     expect(st.ribbonAlertLevel).toBeGreaterThan(0.92);
-    expect(st.engineerPointBlend).toBeGreaterThan(0.92);
+    expect(st.gantryAlertBlend).toBeGreaterThan(0.92);
     expect(st.droneBeamIntensity).toBeGreaterThan(0.88);
 
     // Switch to 04 Clear Block
     st = setRailDirectorPhase(st, 'clear-block');
     for (let i = 0; i < 45; i++) {
-      st = stepRailDirectorState(st, 0.05, { leadTrainX: 22, balisePositionsX: [-18, -2, 14] });
+      st = stepRailDirectorState(st, 0.05, { leadTrainX: 22, balisePositionsX: [-18, -2, 6.75, 22] });
     }
     expect(st.phase).toBe('clear-block');
     expect(st.speedRatio).toBeGreaterThan(1.06);
     expect(st.ribbonAlertLevel).toBeLessThan(0.08);
-    expect(st.engineerClearBlend).toBeGreaterThan(0.9);
+    expect(st.gantryClearBlend).toBeGreaterThan(0.9);
   });
 
   it('auto-cycles sequentially across all 4 phases when enabled and pauses cleanly when paused=true', () => {
@@ -133,11 +134,14 @@ describe('Wave 18 Living World Activity Director - 4 Phases, Clamping & Auto-Cyc
     writeDroneKinematics(brake, 8, snap);
     expect(snap.y).toBeGreaterThan(7.0);
     expect(snap.y).toBeLessThan(12.0);
+    expect(snap.targetY).toBeCloseTo(CATENARY_CONTACT_WIRE_Y, 4);
     expect(snap.targetZ).toBe(-2.35);
     expect(getRailPhaseSpec('auto-brake').signalColorHex).toBe(0xef4444);
+    expect(getRailPhaseSpec('cruise').droneScanMode).toBe('amber');
+    expect(getRailPhaseSpec('cruise').gantryAspectLabel).toBe('300 KM/H');
   });
 
-  it('enforces Wave 18 Living World craft invariants (0 PointLights, 0 clearcoat, 0 backdrop-filter, open +Z face, bilingual labels)', () => {
+  it('enforces Wave 21B Non-Human Swiss SBB Signal Gantry craft invariants (0 cartoon humans, 0 PointLights, 0 clearcoat, 0 backdrop-filter, bilingual labels)', () => {
     const actorsSrc = readWeb('src/graphics/livingRailActors.ts');
     const cssSrc = readWeb('src/index.css');
 
@@ -145,9 +149,18 @@ describe('Wave 18 Living World Activity Director - 4 Phases, Clamping & Auto-Cyc
     expect(actorsSrc).not.toContain('clearcoat');
     expect(cssSrc).not.toContain('backdrop-filter');
 
-    // Verify back-tilted hair cap never covers the front +Z face
-    expect(actorsSrc).toContain('hairCrown.rotation.x = -0.58');
-    expect(actorsSrc).toContain('Math.PI * 0.44');
+    // Wave 21B: zero oversized cartoon human geometry anywhere in LivingRailActorsRig
+    expect(actorsSrc).not.toContain('buildChiefEngineer');
+    expect(actorsSrc).not.toContain('hairCrown');
+    expect(actorsSrc).not.toContain('eyelid');
+    expect(actorsSrc).not.toContain('wandStem');
+
+    // Verify authentic Swiss SBB Cantilever Signal Gantry, GSM-R RF arcs & Catenary Heli-Drone
+    expect(actorsSrc).toContain('sbb-cantilever-signal-gantry');
+    expect(actorsSrc).toContain('rfPulseRings');
+    expect(actorsSrc).toContain('cabRecvHalo');
+    expect(actorsSrc).toContain('wireScanBarMesh');
+    expect(actorsSrc).toContain('CATENARY_CONTACT_WIRE_Y');
 
     // Verify zero per-frame THREE allocations inside LivingRailActorsRig.update()
     const updateIdx = actorsSrc.indexOf('public update(');

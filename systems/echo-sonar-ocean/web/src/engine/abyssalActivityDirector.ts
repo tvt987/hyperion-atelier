@@ -1,11 +1,11 @@
 /**
- * Wave 18 Living World Activity Director for Echo Sonar Ocean.
+ * Wave 21A Context-Authentic Non-Human Living World Activity Director for Echo Sonar Ocean.
  *
  * Pure deterministic, zero-allocation-per-frame choreography engine driving:
- *  - Phase 1 (SUB_DIVE): Bathysphere observation pod & HUGIN-6000 AUV dive alignment
- *  - Phase 2 (MULTIBEAM_PING): High-intensity 128-beam MBES ping sweeps & waterfall telemetry
- *  - Phase 3 (BIO_CONTACT): Bioluminescent deep-sea manta ray & lantern fish acoustic contact
- *  - Phase 4 (SEABED_LOCK): Emerald precision seabed beacon lock-in & hydrothermal plume surge
+ *  - Phase 1 (SUB_DIVE): Autonomous Benthic Acoustic Lander Tripod & Dual HUGIN-6000 AUV Formation deploy
+ *  - Phase 2 (MULTIBEAM_PING): Synchronized dual-AUV 128-beam MBES swath sweeps & rotating hydrophone array
+ *  - Phase 3 (BIO_CONTACT): Bioluminescent Manta Ray, Abyssal Giant Squid & 24 Lanternfish swath-reactive echo
+ *  - Phase 4 (SEABED_LOCK): Lander sediment-core sampler plunge, emerald beacon lock-in & hydrothermal plume surge
  */
 
 export type AbyssalActivityPhase =
@@ -26,6 +26,9 @@ export const ABYSSAL_ACTIVITY_PHASES: readonly AbyssalActivityPhase[] = [
 export const MAX_DIRECTOR_DT_SEC = 0.05;
 export const DEFAULT_PHASE_DURATION_SEC = 10.5;
 
+export const BENTHIC_LANDER_WORLD_X = 7.25;
+export const BENTHIC_LANDER_WORLD_Z = 5.35;
+
 export interface PhaseWeights {
   SUB_DIVE: number;
   MULTIBEAM_PING: number;
@@ -36,33 +39,30 @@ export interface PhaseWeights {
 export interface LivingAbyssalKinematics {
   activePhase: AbyssalActivityPhase;
   phaseProgress: number; // 0..1 within current phase
-  // Panoramic Bathysphere Observation Pod
-  podPosX: number;
-  podPosY: number;
-  podPosZ: number;
-  podYaw: number;
-  podPitch: number;
-  podRoll: number;
-  podThrusterSpinRad: number;
+  // Autonomous Benthic Acoustic Lander Tripod (seated on Mariana basalt ridge)
+  landerPosX: number;
+  landerPosZ: number;
+  landerHydrophoneYaw: number;
+  landerStrobeIntensity: number; // 0..1 flashing deep-sea recovery strobe
+  landerCorerDeploy: number; // 0 = retracted, 1 = plunged into seabed sediment
+  landerArmTurretYaw: number;
+  landerAcousticRingPhase: number; // 0..1 expanding hydrophone listening ring
+  landerAcousticRingOpacity: number;
   consolePulse: number;
-  consoleScanPos: number; // -1..+1 sweep bar on sonar waterfall
-  podSpotOpacity: number;
-  // Sculpted Marine Acoustic Scientist Pilot
-  pilotBreath: number;
-  pilotHeadYaw: number;
-  pilotHeadPitch: number;
-  pilotBlink: number; // 0 = open, 1 = closed
-  pilotBrowLift: number;
-  pilotLeftArmPitch: number;
-  pilotRightArmPitch: number;
-  pilotRightArmYaw: number;
-  // AUV & Multibeam Sonar Sweeps
+  consoleScanPos: number; // -1..+1 sweep bar on lander acoustic waterfall display
+  // Lead & Wingman HUGIN-6000 AUV Dual-Swath Formation
   auvDiveOffsetY: number;
   auvPitchOffset: number;
+  wingmanOffsetX: number;
+  wingmanOffsetY: number;
+  wingmanOffsetZ: number;
+  wingmanRoll: number;
+  wingmanPropSpinRad: number;
+  wingmanSwathOpacity: number;
   swathIntensityBoost: number;
   pingWavePhase: number;
   pingRingIntensity: number;
-  // Bioluminescent Deep-Sea Manta Ray & Lantern Fish School
+  // Bioluminescent Deep-Sea Manta Ray, Abyssal Giant Squid & 24 Lanternfish School
   mantaPosX: number;
   mantaPosY: number;
   mantaPosZ: number;
@@ -72,6 +72,15 @@ export interface LivingAbyssalKinematics {
   mantaWingPhase: number;
   mantaBiolumGlow: number;
   bioLockOpacity: number;
+  squidPosX: number;
+  squidPosY: number;
+  squidPosZ: number;
+  squidYaw: number;
+  squidPitch: number;
+  squidRoll: number;
+  squidMantlePulse: number;
+  squidTentaclePhase: number;
+  squidBiolumGlow: number;
   schoolSpeedScale: number;
   schoolGlow: number;
   // Hydrothermal Vents & Seabed Telemetry Lock-In
@@ -111,10 +120,13 @@ export class AbyssalActivityDirector {
 
   private phaseElapsedSec = 0;
   private totalElapsedSec = 0;
-  private thrusterAngle = 0;
+  private hydrophoneAngle = 0.4;
+  private wingmanPropAngle = 0;
   private beaconRingAngle = 0;
   private mantaWingPhase = 0;
   private mantaPathTime = 0.65;
+  private squidPathTime = 1.25;
+  private squidTentaclePhase = 0;
 
   private readonly weights: PhaseWeights = {
     SUB_DIVE: 0,
@@ -136,26 +148,24 @@ export class AbyssalActivityDirector {
     this.kinematics = {
       activePhase: this.phase,
       phaseProgress: 0,
-      podPosX: 11.4,
-      podPosY: 5.5,
-      podPosZ: 7.4,
-      podYaw: 0.42,
-      podPitch: 0,
-      podRoll: 0,
-      podThrusterSpinRad: 0,
-      consolePulse: 0.65,
+      landerPosX: BENTHIC_LANDER_WORLD_X,
+      landerPosZ: BENTHIC_LANDER_WORLD_Z,
+      landerHydrophoneYaw: 0.4,
+      landerStrobeIntensity: 0.35,
+      landerCorerDeploy: 0.28,
+      landerArmTurretYaw: 0,
+      landerAcousticRingPhase: 0,
+      landerAcousticRingOpacity: 0.4,
+      consolePulse: 0.68,
       consoleScanPos: 0,
-      podSpotOpacity: 0.16,
-      pilotBreath: 0,
-      pilotHeadYaw: 0,
-      pilotHeadPitch: 0,
-      pilotBlink: 0,
-      pilotBrowLift: 0,
-      pilotLeftArmPitch: 0,
-      pilotRightArmPitch: 0,
-      pilotRightArmYaw: 0,
       auvDiveOffsetY: 0,
       auvPitchOffset: 0,
+      wingmanOffsetX: 3.4,
+      wingmanOffsetY: 0.55,
+      wingmanOffsetZ: -1.65,
+      wingmanRoll: 0,
+      wingmanPropSpinRad: 0,
+      wingmanSwathOpacity: 0.46,
       swathIntensityBoost: 1.0,
       pingWavePhase: 0,
       pingRingIntensity: 0.28,
@@ -168,12 +178,21 @@ export class AbyssalActivityDirector {
       mantaWingPhase: 0,
       mantaBiolumGlow: 0.55,
       bioLockOpacity: 0,
+      squidPosX: -2.4,
+      squidPosY: 5.85,
+      squidPosZ: -1.4,
+      squidYaw: 0.4,
+      squidPitch: 0,
+      squidRoll: 0,
+      squidMantlePulse: 0,
+      squidTentaclePhase: 0,
+      squidBiolumGlow: 0.58,
       schoolSpeedScale: 1.0,
       schoolGlow: 0.62,
       ventPlumeIntensity: 0.95,
       beaconLockProgress: 0.18,
       beaconRingSpinRad: 0,
-      uplinkBeamOpacity: 0.35,
+      uplinkBeamOpacity: 0.38,
       uplinkTarget: "AUV",
     };
 
@@ -250,110 +269,106 @@ export class AbyssalActivityDirector {
     k.activePhase = this.phase;
     k.phaseProgress = Math.max(0, Math.min(1, this.phaseElapsedSec / this.phaseDurationSec));
 
-    // 1. Bathysphere Observation Pod hover & phase-directed orientation
-    const bob = reducedMotion ? 0 : Math.sin(t * 1.18) * 0.16;
-    const sway = reducedMotion ? 0 : Math.cos(t * 0.72) * 0.12;
-    const diveDrop = wDive * (0.28 - 0.52 * Math.sin(Math.min(1, k.phaseProgress) * Math.PI * 0.5));
-    k.podPosX = 11.45 - wPing * 0.35 - wBio * 0.25 + wLock * 0.12 + sway;
-    k.podPosY = 5.42 + diveDrop - wPing * 0.18 + wBio * 0.16 - wLock * 0.22 + bob;
-    k.podPosZ = 7.35 + wPing * 0.28 + wBio * 0.18 - wLock * 0.15;
+    // 1. Autonomous Benthic Acoustic Lander Tripod (Hydrophone Array, Strobe & Sediment Corer)
+    k.landerPosX = BENTHIC_LANDER_WORLD_X;
+    k.landerPosZ = BENTHIC_LANDER_WORLD_Z;
 
-    // Facing 3/4 toward foreground camera (+0.45 rad) while tracking each phase focus
-    k.podYaw =
-      0.46 * wDive +
-      0.40 * wPing +
-      0.30 * wBio +
-      0.48 * wLock +
-      (reducedMotion ? 0 : Math.sin(t * 0.55) * 0.04);
-    k.podPitch =
-      -0.08 * wDive -
-      0.04 * wPing +
-      0.03 * wBio -
-      0.06 * wLock +
-      (reducedMotion ? 0 : Math.cos(t * 0.9) * 0.02);
-    k.podRoll = reducedMotion ? 0 : Math.sin(t * 0.85) * 0.035;
+    const hydroRate = 1.45 + wPing * 2.15 + wBio * 0.95 + wLock * 0.55;
+    this.hydrophoneAngle = (this.hydrophoneAngle + scaledDt * hydroRate) % (Math.PI * 200);
+    k.landerHydrophoneYaw = this.hydrophoneAngle;
 
-    const thrusterRate = 5.2 + wDive * 3.8 + wPing * 2.4 + wBio * 1.4 + wLock * 0.8;
-    this.thrusterAngle = (this.thrusterAngle + scaledDt * thrusterRate) % (Math.PI * 200);
-    k.podThrusterSpinRad = this.thrusterAngle;
+    // Crisp dual-pulse oceanographic optical recovery strobe every 2.4s (steady calm under reducedMotion)
+    if (reducedMotion) {
+      k.landerStrobeIntensity = 0.35;
+    } else {
+      const strobeCycle = t % 2.4;
+      const pulseA = strobeCycle < 0.16 ? Math.sin((strobeCycle / 0.16) * Math.PI) : 0;
+      const pulseB =
+        strobeCycle >= 0.28 && strobeCycle < 0.42
+          ? Math.sin(((strobeCycle - 0.28) / 0.14) * Math.PI) * 0.85
+          : 0;
+      k.landerStrobeIntensity = Math.min(1, 0.18 + (pulseA + pulseB) * (0.72 + 0.18 * wLock));
+    }
+
+    // Articulated sediment-core sampler arm: ready hover in SUB_DIVE -> deep plunge in SEABED_LOCK
+    const corerLockStroke = 0.78 + 0.22 * Math.sin(Math.min(1, k.phaseProgress * 1.4) * Math.PI * 0.5);
+    k.landerCorerDeploy =
+      0.34 * wDive +
+      0.16 * wPing +
+      0.20 * wBio +
+      corerLockStroke * wLock;
+    k.landerArmTurretYaw = reducedMotion
+      ? 0
+      : Math.sin(t * 0.55) * (0.24 * wDive + 0.18 * wPing + 0.32 * wBio) + 0.04 * wLock;
+
+    k.landerAcousticRingPhase = (t * (0.48 + 0.42 * wPing + 0.25 * wBio)) % 1;
+    k.landerAcousticRingOpacity = 0.36 * wDive + 0.82 * wPing + 0.68 * wBio + 0.56 * wLock;
 
     k.consolePulse =
-      0.58 +
-      0.38 * wPing +
+      0.62 +
+      0.36 * wPing +
       0.24 * wBio +
-      0.32 * wLock +
+      0.34 * wLock +
       0.08 * Math.sin(t * (2.6 + wPing * 4.2));
     k.consoleScanPos = Math.sin(t * (1.5 + wPing * 2.4));
-    k.podSpotOpacity = 0.08 + 0.04 * wDive + 0.06 * wPing + 0.03 * wBio + 0.03 * wLock;
 
-    // 2. Sculpted Expressive Marine Acoustic Scientist Pilot
-    k.pilotBreath = reducedMotion ? 0 : Math.sin(t * 2.15) * 0.018;
-    // Natural blink cycle every 3.8s (~160ms close-open envelope)
-    const blinkCycle = (t + 1.1) % 3.8;
-    k.pilotBlink =
-      !reducedMotion && blinkCycle > 3.62
-        ? Math.sin(((blinkCycle - 3.62) / 0.18) * Math.PI)
-        : 0;
-
-    k.pilotHeadYaw =
-      (Math.sin(t * 0.85) * 0.12) * wDive +
-      (-0.08 + Math.sin(t * 1.6) * 0.08) * wPing +
-      (-0.28 + Math.sin(t * 1.1) * 0.07) * wBio +
-      (0.06 + Math.sin(t * 0.95) * 0.06) * wLock;
-
-    k.pilotHeadPitch =
-      (-0.04 + Math.sin(t * 1.1) * 0.04) * wDive +
-      (-0.14 + Math.sin(t * 2.2) * 0.04) * wPing +
-      (0.06 + Math.sin(t * 1.4) * 0.04) * wBio +
-      (0.02 + Math.sin(t * 2.4) * 0.08) * wLock;
-
-    k.pilotBrowLift = 0.008 * wPing + 0.022 * wBio + 0.016 * wLock;
-
-    // Articulated hands: steady console piloting -> rapid sonar tuning -> excited pointing -> lock-in
-    k.pilotLeftArmPitch =
-      -0.46 +
-      Math.sin(t * (1.8 + wPing * 3.0)) * (0.04 + 0.07 * wPing) -
-      0.06 * wDive;
-    k.pilotRightArmPitch =
-      -0.48 * wDive +
-      (-0.56 + Math.sin(t * 4.4) * 0.09) * wPing +
-      (-0.98 + Math.sin(t * 2.1) * 0.08) * wBio +
-      (-0.62 + Math.sin(t * 2.6) * 0.05) * wLock;
-    k.pilotRightArmYaw = -0.08 * wDive - 0.04 * wPing - 0.38 * wBio + 0.08 * wLock;
-
-    // 3. AUV & Multibeam Sonar Choreography
+    // 2. Lead & Wingman HUGIN-6000 AUV Dual-Swath Formation Choreography
     const diveProgress = Math.min(1, k.phaseProgress * 1.25);
-    k.auvDiveOffsetY = wDive * (1.15 * (1 - diveProgress));
-    k.auvPitchOffset = wDive * (0.14 * (1 - diveProgress * 0.65));
-    k.swathIntensityBoost = 1.0 + 0.58 * wPing + 0.12 * wBio + 0.25 * wLock;
-    k.pingWavePhase = (t * (0.55 + 0.65 * wPing)) % 1;
-    k.pingRingIntensity = 0.22 * wDive + 1.0 * wPing + 0.45 * wBio + 0.32 * wLock;
+    k.auvDiveOffsetY = wDive * (0.95 * (1 - diveProgress));
+    k.auvPitchOffset = wDive * (0.12 * (1 - diveProgress * 0.65));
 
-    // 4. Bioluminescent Deep-Sea Manta Ray & Lantern Fish School
+    const wingFloat = reducedMotion ? 0 : Math.sin(t * 1.25) * 0.14;
+    k.wingmanOffsetX =
+      3.75 * wDive +
+      4.35 * wPing +
+      3.15 * wBio +
+      3.65 * wLock +
+      (reducedMotion ? 0 : Math.cos(t * 0.68) * 0.16);
+    k.wingmanOffsetY =
+      (0.88 + 0.32 * (1 - diveProgress)) * wDive +
+      0.34 * wPing +
+      0.92 * wBio +
+      0.48 * wLock +
+      wingFloat;
+    k.wingmanOffsetZ =
+      1.35 * wDive +
+      0.55 * wPing +
+      1.05 * wBio +
+      0.95 * wLock;
+    k.wingmanRoll = reducedMotion ? 0 : Math.sin(t * 1.45 + 0.8) * 0.055;
+
+    const wingPropRate = 10.5 + 3.2 * wDive + 4.4 * wPing + 2.0 * wBio + 1.2 * wLock;
+    this.wingmanPropAngle = (this.wingmanPropAngle + scaledDt * wingPropRate) % (Math.PI * 200);
+    k.wingmanPropSpinRad = this.wingmanPropAngle;
+    k.wingmanSwathOpacity = 0.44 * wDive + 0.88 * wPing + 0.56 * wBio + 0.64 * wLock;
+
+    k.swathIntensityBoost = 1.0 + 0.58 * wPing + 0.16 * wBio + 0.25 * wLock;
+    k.pingWavePhase = (t * (0.55 + 0.65 * wPing)) % 1;
+    k.pingRingIntensity = 0.28 * wDive + 1.0 * wPing + 0.48 * wBio + 0.34 * wLock;
+
+    // 3. Bioluminescent Deep-Sea Manta Ray
     const mantaRate = 0.34 + 0.12 * wPing + 0.18 * wBio;
     this.mantaPathTime += scaledDt * mantaRate;
     const mt = this.mantaPathTime;
 
-    // Patrol ellipse in open foreground-left abyssal water column, sweeping hero-center during BIO_CONTACT
     const patrolX = -4.2 + Math.sin(mt) * 3.1;
-    const patrolY = 4.65 + Math.sin(mt * 1.4) * 0.52;
-    const patrolZ = 5.4 + Math.cos(mt * 0.85) * 2.8;
+    const patrolY = 4.65 + Math.sin(mt * 1.4) * 0.48;
+    const patrolZ = 5.2 + Math.cos(mt * 0.85) * 2.8;
 
-    const bioX = -1.6 + Math.sin(mt * 1.25) * 2.6;
-    const bioY = 4.55 + Math.sin(mt * 1.8) * 0.42;
-    const bioZ = 6.2 + Math.cos(mt * 1.1) * 1.9;
+    const bioX = -1.6 + Math.sin(mt * 1.25) * 2.5;
+    const bioY = 4.55 + Math.sin(mt * 1.8) * 0.40;
+    const bioZ = 5.6 + Math.cos(mt * 1.1) * 1.85;
 
     const blendBio = Math.max(0, Math.min(1, wBio + wPing * 0.25));
     const nextX = patrolX + (bioX - patrolX) * blendBio;
     const nextY = patrolY + (bioY - patrolY) * blendBio;
     const nextZ = patrolZ + (bioZ - patrolZ) * blendBio;
 
-    // Compute smooth forward heading tangent analytically from small lookahead
     const mtAhead = mt + 0.08;
     const aheadPatrolX = -4.2 + Math.sin(mtAhead) * 3.1;
-    const aheadPatrolZ = 5.4 + Math.cos(mtAhead * 0.85) * 2.8;
-    const aheadBioX = -1.6 + Math.sin(mtAhead * 1.25) * 2.6;
-    const aheadBioZ = 6.2 + Math.cos(mtAhead * 1.1) * 1.9;
+    const aheadPatrolZ = 5.2 + Math.cos(mtAhead * 0.85) * 2.8;
+    const aheadBioX = -1.6 + Math.sin(mtAhead * 1.25) * 2.5;
+    const aheadBioZ = 5.6 + Math.cos(mtAhead * 1.1) * 1.85;
     const dx = (aheadPatrolX + (aheadBioX - aheadPatrolX) * blendBio) - nextX;
     const dz = (aheadPatrolZ + (aheadBioZ - aheadPatrolZ) * blendBio) - nextZ;
 
@@ -369,13 +384,56 @@ export class AbyssalActivityDirector {
 
     const pingEchoFlash = 0.5 + 0.5 * Math.sin(t * 5.2);
     k.mantaBiolumGlow =
-      0.48 * wDive +
-      (0.68 + 0.26 * pingEchoFlash) * wPing +
+      0.50 * wDive +
+      (0.70 + 0.25 * pingEchoFlash) * wPing +
       (0.92 + 0.08 * Math.sin(t * 3.8)) * wBio +
-      0.56 * wLock;
-    k.bioLockOpacity = Math.max(0, Math.min(1, wBio * 0.95 + wPing * 0.22));
-    k.schoolSpeedScale = 0.9 + 0.35 * wPing + 0.55 * wBio + 0.15 * wLock;
-    k.schoolGlow = 0.52 + 0.32 * wPing + 0.48 * wBio + 0.20 * wLock;
+      0.58 * wLock;
+    k.bioLockOpacity = Math.max(0, Math.min(1, wBio * 0.95 + wPing * 0.24));
+
+    // 4. Bioluminescent Abyssal Giant Squid gliding through SOFAR acoustic duct
+    const squidRate = 0.28 + 0.10 * wPing + 0.20 * wBio;
+    this.squidPathTime += scaledDt * squidRate;
+    const sqT = this.squidPathTime;
+
+    const sqPatrolX = -2.2 + Math.cos(sqT * 0.85) * 3.8;
+    const sqPatrolY = 5.95 + Math.sin(sqT * 1.2) * 0.45;
+    const sqPatrolZ = -1.1 + Math.sin(sqT * 0.95) * 3.1;
+
+    const sqBioX = -0.3 + Math.cos(sqT * 1.1) * 2.6;
+    const sqBioY = 5.45 + Math.sin(sqT * 1.5) * 0.35;
+    const sqBioZ = 2.6 + Math.sin(sqT * 1.05) * 2.1;
+
+    const sqBlend = Math.max(0, Math.min(1, wBio * 0.92 + wPing * 0.20));
+    const sqX = sqPatrolX + (sqBioX - sqPatrolX) * sqBlend;
+    const sqY = sqPatrolY + (sqBioY - sqPatrolY) * sqBlend;
+    const sqZ = sqPatrolZ + (sqBioZ - sqPatrolZ) * sqBlend;
+
+    const sqAhead = sqT + 0.08;
+    const sqAheadX =
+      (-2.2 + Math.cos(sqAhead * 0.85) * 3.8) +
+      ((-0.3 + Math.cos(sqAhead * 1.1) * 2.6) - (-2.2 + Math.cos(sqAhead * 0.85) * 3.8)) * sqBlend;
+    const sqAheadZ =
+      (-1.1 + Math.sin(sqAhead * 0.95) * 3.1) +
+      ((2.6 + Math.sin(sqAhead * 1.05) * 2.1) - (-1.1 + Math.sin(sqAhead * 0.95) * 3.1)) * sqBlend;
+
+    k.squidPosX = sqX;
+    k.squidPosY = sqY;
+    k.squidPosZ = sqZ;
+    k.squidYaw = Math.atan2(sqAheadX - sqX, sqAheadZ - sqZ);
+    k.squidPitch = Math.cos(sqT * 1.2) * 0.09;
+    k.squidRoll = reducedMotion ? 0 : Math.sin(sqT * 0.9) * 0.14;
+
+    this.squidTentaclePhase = (this.squidTentaclePhase + scaledDt * (3.1 + 1.2 * wBio + 0.6 * wPing)) % (Math.PI * 200);
+    k.squidTentaclePhase = this.squidTentaclePhase;
+    k.squidMantlePulse = reducedMotion ? 0 : 0.5 + 0.5 * Math.sin(this.squidTentaclePhase * 0.72);
+    k.squidBiolumGlow =
+      0.52 * wDive +
+      (0.74 + 0.22 * (0.5 + 0.5 * Math.cos(t * 4.6))) * wPing +
+      (0.94 + 0.06 * Math.sin(t * 4.4)) * wBio +
+      0.58 * wLock;
+
+    k.schoolSpeedScale = 0.95 + 0.35 * wPing + 0.58 * wBio + 0.18 * wLock;
+    k.schoolGlow = 0.54 + 0.32 * wPing + 0.46 * wBio + 0.22 * wLock;
 
     // 5. Hydrothermal Vent Plume Surge & Seabed Telemetry Beacon Lock-In
     k.ventPlumeIntensity = 0.92 + 0.12 * wPing + 0.08 * wBio + 0.42 * wLock;
@@ -383,7 +441,7 @@ export class AbyssalActivityDirector {
     this.beaconRingAngle = (this.beaconRingAngle + scaledDt * (1.2 + 2.4 * wLock)) % (Math.PI * 200);
     k.beaconRingSpinRad = this.beaconRingAngle;
 
-    k.uplinkBeamOpacity = 0.28 * wDive + 0.62 * wPing + 0.56 * wBio + 0.85 * wLock;
+    k.uplinkBeamOpacity = 0.34 * wDive + 0.68 * wPing + 0.58 * wBio + 0.88 * wLock;
     if (this.phase === "BIO_CONTACT") {
       k.uplinkTarget = "MANTA";
     } else if (this.phase === "SEABED_LOCK") {

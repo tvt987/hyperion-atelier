@@ -80,7 +80,7 @@ export {
 
 export {
   ACTIVE_BALISE_XS,
-  DISPATCH_PLATFORM_POS,
+  SIGNAL_GANTRY_POS,
   LivingRailActorsRig,
   type LivingActorsUpdateInput,
 } from './livingRailActors';

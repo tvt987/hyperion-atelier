@@ -315,16 +315,16 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
     },
     director: {
       barLabel: 'Living Clearing Choreography',
-      phase1: '01 pacs.008 Ingest',
-      phase2: '02 Liquidity Net',
-      phase3: '03 AML Screen',
-      phase4: '04 TIPS Finality',
+      phase1: '01 Rail-Shuttle Ingest',
+      phase2: '02 Netting Press',
+      phase3: '03 AML Prism Scan',
+      phase4: '04 TARGET2 Finality',
       autoOn: 'Auto: ON',
       autoOff: 'Auto: OFF',
-      caption1: 'ECB Officer approving ISO 20022 pacs.008 Euro Liquidity Shuttles',
-      caption2: 'Multilateral RTGS spine netting -76.3% intraday Euro liquidity',
-      caption3: 'Sanctions Hold RR04 intercepting flagged transfer | clean bypass <1.4s',
-      caption4: 'Emerald Instant Finality Seal Crown locking irrevocable TIPS ACSC'
+      caption1: 'Brass & porcelain Euro Rail-Shuttles ingesting ISO 20022 pacs.008 transfers',
+      caption2: 'Mechanical Netting Press compressing bilateral flows -76.3% to zero-sum net',
+      caption3: 'Optical AML Prism flaring amber/crimson interlock beams on RR04 anomaly',
+      caption4: 'TARGET2/TIPS Emerald Finality Seal Crown locking irrevocable ACSC settlement'
     },
     console: {
       title: 'SEPA Instant Corridor Desk',
@@ -532,16 +532,16 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
     },
     director: {
       barLabel: 'Kịch bản Vận hành Trực tiếp',
-      phase1: '01 Tiếp Nhận Lệnh ISO 20022',
-      phase2: '02 Bù Trừ Thanh Khoản RTGS',
-      phase3: '03 Quét Sàng Lọc Tuân Thủ',
-      phase4: '04 Chốt Thanh Toán Tức Thì',
+      phase1: '01 Tàu Ray ISO 20022',
+      phase2: '02 Máy Ép Bù Trừ',
+      phase3: '03 Lăng Kính Quét AML',
+      phase4: '04 Niêm Phong TARGET2',
       autoOn: 'Tự động: BẬT',
       autoOff: 'Tự động: TẮT',
-      caption1: 'Chuyên viên ECB duyệt lô lệnh pacs.008 trên bàn TARGET2',
-      caption2: 'Trục bù trừ đa phương RTGS tiết giảm 76.3% vốn thanh khoản Euro',
-      caption3: 'Cổng Khiên AML giữ lệnh nghi vấn RR04 | luồng sạch thông suốt <1.4s',
-      caption4: 'Vương miện Ngọc lục bảo chốt quyết toán tức thì TIPS ACSC'
+      caption1: 'Tàu ray đồng-sứ Euro tiếp nhận lệnh ISO 20022 pacs.008 tức thời',
+      caption2: 'Máy ép bù trừ cơ khí nén -76.3% thanh khoản gộp về cân bằng tổng 0',
+      caption3: 'Lăng kính quang học AML phát chùm tia khóa hổ phách-đỏ chặn lệnh RR04',
+      caption4: 'Vương miện niêm phong TARGET2/TIPS chốt quyết toán tức thì ACSC'
     },
     console: {
       title: 'Bàn Điều phối SEPA Tức thời',

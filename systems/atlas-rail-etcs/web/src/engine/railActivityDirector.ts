@@ -2,7 +2,7 @@ export type RailActivityPhaseId = 'cruise' | 'balise-handover' | 'auto-brake' | 
 
 export type DroneScanMode = 'emerald' | 'amber' | 'crimson';
 
-export type EngineerPosture = 'monitor' | 'console-handover' | 'brake-alert' | 'clear-salute';
+export type SignalGantryMode = 'aspect-green' | 'balise-handover' | 'ebi-alert' | 'clear-proceed';
 
 export interface RailActivityPhaseSpec {
   readonly id: RailActivityPhaseId;
@@ -17,7 +17,9 @@ export interface RailActivityPhaseSpec {
   readonly signalColorHex: number;
   readonly droneScanMode: DroneScanMode;
   readonly droneBeamIntensity: number;
-  readonly engineerPosture: EngineerPosture;
+  readonly signalGantryMode: SignalGantryMode;
+  readonly gantryAspectLabel: string;
+  readonly gantrySubLabel: string;
   readonly consoleStatusCode: string;
 }
 
@@ -31,11 +33,13 @@ export const RAIL_ACTIVITY_PHASES: readonly RailActivityPhaseSpec[] = [
     ribbonAlertLevel: 0.04,
     ribbonLengthFactor: 1.0,
     brakingIntensity: 0.08,
-    balisePulseRate: 1.2,
+    balisePulseRate: 1.6,
     signalColorHex: 0x10b981,
-    droneScanMode: 'emerald',
-    droneBeamIntensity: 0.42,
-    engineerPosture: 'monitor',
+    droneScanMode: 'amber',
+    droneBeamIntensity: 0.56,
+    signalGantryMode: 'aspect-green',
+    gantryAspectLabel: '300 KM/H',
+    gantrySubLabel: 'ETCS L3 · FS NOMINAL',
     consoleStatusCode: 'FS 300 KM/H · L3 NOMINAL',
   },
   {
@@ -47,11 +51,13 @@ export const RAIL_ACTIVITY_PHASES: readonly RailActivityPhaseSpec[] = [
     ribbonAlertLevel: 0.44,
     ribbonLengthFactor: 1.12,
     brakingIntensity: 0.28,
-    balisePulseRate: 4.2,
+    balisePulseRate: 4.5,
     signalColorHex: 0xf59e0b,
     droneScanMode: 'amber',
-    droneBeamIntensity: 0.72,
-    engineerPosture: 'console-handover',
+    droneBeamIntensity: 0.78,
+    signalGantryMode: 'balise-handover',
+    gantryAspectLabel: 'BG-764',
+    gantrySubLabel: 'BALISE HANDOVER · PKT-15',
     consoleStatusCode: 'BG-764 HANDOVER · PKT-15 SYNC',
   },
   {
@@ -63,11 +69,13 @@ export const RAIL_ACTIVITY_PHASES: readonly RailActivityPhaseSpec[] = [
     ribbonAlertLevel: 1.0,
     ribbonLengthFactor: 0.76,
     brakingIntensity: 1.0,
-    balisePulseRate: 6.0,
+    balisePulseRate: 6.4,
     signalColorHex: 0xef4444,
     droneScanMode: 'crimson',
     droneBeamIntensity: 0.96,
-    engineerPosture: 'brake-alert',
+    signalGantryMode: 'ebi-alert',
+    gantryAspectLabel: '000 EBI',
+    gantrySubLabel: 'EBI AUTO-BRAKE · 25KV REGEN',
     consoleStatusCode: 'ETCS-3 EBI · 25KV REGEN MAX',
   },
   {
@@ -79,11 +87,13 @@ export const RAIL_ACTIVITY_PHASES: readonly RailActivityPhaseSpec[] = [
     ribbonAlertLevel: 0.0,
     ribbonLengthFactor: 1.18,
     brakingIntensity: 0.0,
-    balisePulseRate: 2.8,
+    balisePulseRate: 3.0,
     signalColorHex: 0x22c55e,
     droneScanMode: 'emerald',
-    droneBeamIntensity: 0.85,
-    engineerPosture: 'clear-salute',
+    droneBeamIntensity: 0.72,
+    signalGantryMode: 'clear-proceed',
+    gantryAspectLabel: '320 MAX',
+    gantrySubLabel: 'BLOCK CLEAR · MA EXTENDED',
     consoleStatusCode: 'BLOCK CLEAR · MA EXTENDED',
   },
 ] as const;
@@ -108,9 +118,9 @@ export interface RailDirectorState {
   baliseWavePhase: number;
   droneOrbitAngle: number;
   droneBeamIntensity: number;
-  engineerPointBlend: number;
-  engineerConsoleBlend: number;
-  engineerClearBlend: number;
+  gantryAlertBlend: number;
+  gantryRfPulseBlend: number;
+  gantryClearBlend: number;
   pantographCompliance: number;
   headlampIntensity: number;
 }
@@ -136,6 +146,7 @@ export interface DroneKinematicsSnapshot {
 }
 
 export const MAX_DIRECTOR_DT_SEC = 0.05;
+export const CATENARY_CONTACT_WIRE_Y = 5.35;
 
 export function clampDirectorDt(rawDtSec: number): number {
   if (!Number.isFinite(rawDtSec) || rawDtSec <= 0) {
@@ -177,9 +188,9 @@ export function createInitialRailDirectorState(
     baliseWavePhase: 0,
     droneOrbitAngle: 0.45,
     droneBeamIntensity: spec.droneBeamIntensity,
-    engineerPointBlend: initialPhase === 'auto-brake' ? 1.0 : 0.15,
-    engineerConsoleBlend: initialPhase === 'balise-handover' ? 1.0 : 0.55,
-    engineerClearBlend: initialPhase === 'clear-block' ? 1.0 : 0.0,
+    gantryAlertBlend: initialPhase === 'auto-brake' ? 1.0 : 0.12,
+    gantryRfPulseBlend: initialPhase === 'balise-handover' ? 1.0 : 0.58,
+    gantryClearBlend: initialPhase === 'clear-block' ? 1.0 : 0.0,
     pantographCompliance: 0,
     headlampIntensity: initialPhase === 'auto-brake' ? 1.0 : 0.65,
   };
@@ -268,47 +279,47 @@ export function stepRailDirectorInPlace(
 
   const proximity =
     options.leadTrainX !== undefined && options.balisePositionsX
-      ? computeBaliseProximity(options.leadTrainX, options.balisePositionsX, 7.5)
+      ? computeBaliseProximity(options.leadTrainX, options.balisePositionsX, 8.5)
       : 0;
   const basePulse =
     state.phase === 'balise-handover'
-      ? 0.85
+      ? 0.88
       : state.phase === 'auto-brake'
         ? 0.95
         : state.phase === 'clear-block'
           ? 0.65
-          : 0.22;
+          : 0.28;
   const targetBaliseEnergy = Math.min(1, Math.max(basePulse, proximity));
   state.balisePulseEnergy = damp(state.balisePulseEnergy, targetBaliseEnergy, 6.5, dt);
 
   if (!options.paused) {
     state.baliseWavePhase = (state.baliseWavePhase + effDt * spec.balisePulseRate) % (Math.PI * 2);
     const orbitSpeed =
-      state.phase === 'auto-brake' ? 0.92 : state.phase === 'balise-handover' ? 0.68 : 0.48;
+      state.phase === 'auto-brake' ? 0.82 : state.phase === 'balise-handover' ? 0.64 : 0.46;
     state.droneOrbitAngle = (state.droneOrbitAngle + effDt * orbitSpeed) % (Math.PI * 2);
   }
 
-  const targetPoint =
-    spec.engineerPosture === 'brake-alert'
+  const targetAlert =
+    spec.signalGantryMode === 'ebi-alert'
       ? 1.0
-      : spec.engineerPosture === 'console-handover'
+      : spec.signalGantryMode === 'balise-handover'
         ? 0.52
-        : spec.engineerPosture === 'monitor'
-          ? 0.22
+        : spec.signalGantryMode === 'aspect-green'
+          ? 0.14
           : 0.0;
-  const targetConsole =
-    spec.engineerPosture === 'console-handover'
+  const targetRfPulse =
+    spec.signalGantryMode === 'balise-handover'
       ? 1.0
-      : spec.engineerPosture === 'brake-alert'
-        ? 0.85
-        : spec.engineerPosture === 'monitor'
+      : spec.signalGantryMode === 'ebi-alert'
+        ? 0.92
+        : spec.signalGantryMode === 'aspect-green'
           ? 0.58
-          : 0.25;
-  const targetClear = spec.engineerPosture === 'clear-salute' ? 1.0 : 0.0;
+          : 0.72;
+  const targetClear = spec.signalGantryMode === 'clear-proceed' ? 1.0 : 0.0;
 
-  state.engineerPointBlend = damp(state.engineerPointBlend, targetPoint, 5.5, dt);
-  state.engineerConsoleBlend = damp(state.engineerConsoleBlend, targetConsole, 5.5, dt);
-  state.engineerClearBlend = damp(state.engineerClearBlend, targetClear, 5.5, dt);
+  state.gantryAlertBlend = damp(state.gantryAlertBlend, targetAlert, 5.5, dt);
+  state.gantryRfPulseBlend = damp(state.gantryRfPulseBlend, targetRfPulse, 5.5, dt);
+  state.gantryClearBlend = damp(state.gantryClearBlend, targetClear, 5.5, dt);
 
   const targetHeadlamp =
     state.phase === 'auto-brake'
@@ -341,7 +352,9 @@ export function stepRailDirectorState(
 }
 
 /**
- * Writes Alpine Inspection Heli-Drone position, attitude, and laser scan target into `out` (0 allocations!).
+ * Writes Alpine Catenary-Inspection Heli-Drone position, attitude, and thermal/LiDAR scan target
+ * locked along the 25 kV catenary contact wire (y = 5.35 m) & Frecciarossa pantograph into `out` (0 allocations!).
+ * Stays strictly clear of the SBB Signal Gantry cantilever truss (y <= 9.5 m) and GSM-R tower (z = +6.35 m).
  */
 export function writeDroneKinematics(
   state: RailDirectorState,
@@ -351,56 +364,56 @@ export function writeDroneKinematics(
   const a = state.droneOrbitAngle;
   const t = state.totalElapsedSec;
 
-  // Sweep cleanly along the catenary inspection arc above the Gotthard viaduct (always in hero frame!)
-  let centerX = 6.0;
-  let radiusX = 16.0;
-  let baseY = 10.6;
-  let baseZ = 5.5;
-  let radiusZ = 4.2;
+  // Sweep cleanly above the 25 kV catenary wires on the west-central viaduct span (clear of x=6.75 gantry tower!)
+  let centerX = -10.5;
+  let radiusX = 9.5;
+  let baseY = 10.95;
+  let baseZ = 0.65;
+  let radiusZ = 1.9;
 
   if (state.phase === 'balise-handover') {
-    centerX = 2.0;
-    radiusX = 12.0;
-    baseY = 8.9;
-    baseZ = 4.0;
-    radiusZ = 3.2;
+    centerX = -6.5;
+    radiusX = 7.5;
+    baseY = 10.75;
+    baseZ = 0.85;
+    radiusZ = 1.7;
   } else if (state.phase === 'auto-brake') {
-    const clampedLead = Math.max(-22, Math.min(24, leadTrainX + 10));
-    centerX = clampedLead * 0.55 + 5.0;
-    radiusX = 8.5;
-    baseY = 8.6;
-    baseZ = 3.6;
-    radiusZ = 2.6;
+    const clampedLead = Math.max(-26, Math.min(26, leadTrainX + 0.32));
+    centerX = clampedLead * 0.65 - 2.0;
+    radiusX = 5.5;
+    baseY = 11.05;
+    baseZ = 0.95;
+    radiusZ = 1.4;
   } else if (state.phase === 'clear-block') {
-    centerX = 12.0;
-    radiusX = 18.0;
-    baseY = 11.4;
-    baseZ = 4.5;
-    radiusZ = 3.8;
+    centerX = -4.5;
+    radiusX = 11.5;
+    baseY = 11.35;
+    baseZ = 0.55;
+    radiusZ = 1.9;
   }
 
   const x = centerX + Math.sin(a) * radiusX;
-  const z = baseZ + Math.sin(a * 2) * radiusZ * 0.55 + Math.cos(a) * 1.4;
-  const y = baseY + Math.sin(t * 2.1) * 0.42 + Math.cos(a) * 0.65;
+  const z = Math.max(-2.6, Math.min(2.4, baseZ + Math.sin(a * 2) * radiusZ * 0.55 + Math.cos(a) * 0.75));
+  const y = Math.max(10.35, Math.min(11.85, baseY + Math.sin(t * 2.1) * 0.28 + Math.cos(a) * 0.34));
 
   const vx = Math.cos(a) * radiusX;
-  const vz = Math.cos(a * 2) * radiusZ * 1.1 - Math.sin(a) * 1.4;
+  const vz = Math.cos(a * 2) * radiusZ * 1.1 - Math.sin(a) * 0.75;
   const yaw = Math.atan2(vx, vz);
 
   out.x = x;
   out.y = y;
   out.z = z;
   out.yaw = yaw;
-  out.pitch = Math.max(-0.22, Math.min(0.22, -vz * 0.015));
-  out.roll = Math.max(-0.26, Math.min(0.26, -vx * 0.012));
+  out.pitch = Math.max(-0.2, Math.min(0.2, -vz * 0.015));
+  out.roll = Math.max(-0.24, Math.min(0.24, -vx * 0.012));
 
-  // Target laser cone onto track ballast / balises / oncoming lead train nose
-  out.targetX =
-    state.phase === 'auto-brake'
-      ? Math.max(-34, Math.min(34, leadTrainX + 12))
-      : x + Math.sin(t * 1.4) * 3.2;
-  out.targetY = 0.25;
-  out.targetZ = state.phase === 'auto-brake' ? -2.35 : Math.sin(a) * 2.35;
+  // Lock volumetric thermal/LiDAR scan cone directly onto the 25 kV catenary wire & Frecciarossa pantograph!
+  const pantoX = Math.max(-34, Math.min(34, leadTrainX + 0.32));
+  const distToPanto = Math.abs(pantoX - x);
+  const trackPanto = state.phase === 'auto-brake' || distToPanto < 16.0;
+  out.targetX = trackPanto ? pantoX : x + Math.sin(t * 1.5) * 3.4;
+  out.targetY = CATENARY_CONTACT_WIRE_Y;
+  out.targetZ = state.phase === 'auto-brake' ? -2.35 : trackPanto ? -2.35 : Math.sin(a) > 0 ? 2.35 : -2.35;
   out.rotorSpinRad = t * 28.0;
   return out;
 }

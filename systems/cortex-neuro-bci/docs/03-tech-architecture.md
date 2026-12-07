@@ -39,7 +39,7 @@ cortex-neuro-bci/
         ├── graphics/
         │   ├── studioStageRuntime.ts       <-- Quản lý vòng lặp WebGL2, SwiftShader fenceSync, DPR thích ứng
         │   ├── buildNeuroCortexScene.ts    <-- Điêu khắc bán cầu, tiểu não, thân não, mũ 64 kênh, 1024 vi sợi
-        │   ├── livingNeuroActors.ts        <-- Nhà khoa học 3D, trạm Telemetry, tay sinh học 5 ngón, cầu nối
+        │   ├── livingNeuroActors.ts        <-- Robot vi sợi 6-DOF, trạm Telemetry, tay sinh học 5 ngón, cầu nối
         │   ├── corticalShaders.ts          <-- 4 Custom GLSL ShaderMaterials
         │   ├── proceduralPbrFoundry.ts     <-- 6 chuỗi vật liệu PBR thủ tục (>= 22 GPU DataTexture)
         │   └── proceduralPmrem.ts          <-- 2 giàn IBL PMREM (Daylight & Obsidian Dark-Field)

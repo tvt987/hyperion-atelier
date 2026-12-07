@@ -260,7 +260,7 @@ describe("Wave 19E Zero-Lag Bundle Hygiene, Shadow Clamping, Concurrent React, G
 
     tour.start(camPos, camTarget, 0);
     expect(tour.isActive()).toBe(true);
-    expect(enteredStops).toEqual(["architect_console"]);
+    expect(enteredStops).toEqual(["blade_swapper_console"]);
 
     // Glide through Stop 1 (1.45s -> 30 steps @ 0.05s = 1.5s)
     for (let i = 0; i < 30; i++) {

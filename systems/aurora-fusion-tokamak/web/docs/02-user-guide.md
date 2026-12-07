@@ -37,7 +37,7 @@ Khi mở ứng dụng, không gian làm việc được chia thành ba vùng ch�
 ## 2. Góc Nhìn Camera, Ánh Sáng & Vỏ Cắt Cryostat / Cameras & Lighting
 
 ### 2.1 Bốn Góc Nhìn Camera Chuyên Dụng
-1. **`Hero` (Phím `1`):** Toàn cảnh hầm lò Cadarache 3/4 nhìn thẳng vào cửa sổ cắt 90 độ, thấy trọn bộ lõi plasma, 18 cuộn D, đài quan sát Trưởng phòng Vật lý Plasma và Drone quét từ thông.
+1. **`Hero` (Phím `1`):** Toàn cảnh hầm lò Cadarache 3/4 nhìn thẳng vào cửa sổ cắt 90 độ, thấy trọn bộ lõi plasma, 18 cuộn D, Tay Máy Xử Lý Từ Xa ITER, Súng Bắn Viên Nhiên Liệu D-T siêu lạnh và Drone quét từ thông.
 2. **`Cutaway` / `POLOIDAL` (Phím `2`):** Cận cảnh mặt cắt chữ D poloidal; hệ thống tự động ẩn 3 cuộn từ trường TF phía trước cửa sổ cắt để lộ rõ mặt cắt lớp vỏ chăn Beryllium và đường sức xoắn `q95`.
 3. **`Divertor` (Phím `3`):** Hạ góc nhìn xuống rãnh X-point đáy lò để quan sát cận cảnh 54 khối cassette Divertor Vonfram phát sáng theo thông lượng nhiệt `q_div`.
 4. **`Top View` / `NBI_TOP` (Phím `4`):** Góc nhìn từ trên cao xuống đỉnh lò, phù hợp theo dõi hướng bơm tiếp tuyến của 2 chùm hạt NBI và vòng vương miện đánh lửa `Q > 10`.
@@ -56,10 +56,10 @@ Thanh **`LIVING STAGE`** (hoặc **`KỊCH BẢN`** khi bật `VI`) nằm ngay p
 
 | Pha / Phase | Nhãn Hiển Thị | Thời Lượng | Diễn Biến Vật Lý & Chuyển Động 3D Tương Ứng |
 | :--- | :--- | :--- | :--- |
-| **01** | `01 Coil Charge` / `01 Nạp Từ Trường Siêu Dẫn` | `8.5 s` | Nạp dòng siêu dẫn 4.5K `Nb3Sn` (`5.3 T`, `15.0 MA`, `16.5 keV`). Dải ống cryo xanh ngọc trên 18 cuộn D sáng rực; Drone bay ở góc `+8 deg` quét toàn bộ cuộn TF; Trưởng phòng thao tác bảng điều khiển. |
-| **02** | `02 NBI Heating` / `02 Bơm Chùm Hạt 150M °C` | `8.5 s` | Tăng nhiệt lõi lên `21.8 keV` với `P_aux = 78 MW`. Hai chùm tia NBI tiếp tuyến và `16` gói xung ion D-T phóng liên hồi vào tâm plasma; Trưởng phòng nâng tay trái chỉ về vùng gia nhiệt và Drone theo sát họng phun NBI. |
-| **03** | `03 ELM Stabilize` / `03 Ổn Định Bất Ổn MHD` | `8.5 s` | Kích hoạt nhiễu bất ổn biên (`kinkPerturbation = 0.56`) cùng chế độ `HYBRID_AI_MGI`. `18` tia cảnh báo ELM hổ phách bùng lên quanh xích đạo plasma rồi bị `6` cung kẹp từ trường phản hồi màu cyan khống chế; Trưởng phòng nghiêng người siết điều khiển. |
-| **04** | `04 Ignition Q>10` / `04 Đánh Lửa Nhiệt Hạch Q>10` | `9.0 s` | Đạt cân bằng nhiệt hạch tự cháy (`6.2 T`, `16.4 MA`, `20.5 keV`, `n_e = 1.08e20`). Vòng vương miện Ngọc Lục Bảo - Vàng cùng `12` đèn hiệu trên đỉnh lò rực sáng, Drone nâng độ cao (`y = 2.86 m`) quét hào quang đánh lửa. |
+| **01** | `01 RH Boom & Coils` / `01 Tay Máy & Cuộn TF` | `8.5 s` | Nạp dòng siêu dẫn 4.5K `Nb3Sn` (`5.3 T`, `15.0 MA`, `16.5 keV`). Tay Máy Xử Lý Từ Xa ITER vươn dài vào cửa sổ cắt quét laser ngọc lục bảo lên các tấm Divertor Vonfram/Beryllium; dải ống cryo sáng rực và tự thu gọn trước khi gia nhiệt. |
+| **02** | `02 Pellet & NBI` / `02 Viên D-T & NBI` | `8.5 s` | Tay máy RH khóa kín trong vỏ bọc chắn bức xạ. Súng bắn viên nhiên liệu D-T siêu lạnh phóng `12` viên phát quang cyan xuyên vào xuyến plasma, đồng thời hai chùm NBI tiếp tuyến (`P_aux = 78 MW`) và `16` gói xung ion đẩy nhiệt lõi đạt `150M °C`. |
+| **03** | `03 MGI & ELM Clamp` / `03 Phun MGI & ELM` | `8.5 s` | Kích hoạt nhiễu bất ổn biên (`kinkPerturbation = 0.56`) cùng chế độ `HYBRID_AI_MGI`. Đầu phun MGI dao động xả đám mây `18` mảnh tinh thể Neon lạnh vào vùng biên, kết hợp `18` tia cảnh báo ELM hổ phách bị `6` cung kẹp từ trường phản hồi màu cyan khống chế. |
+| **04** | `04 Ignition Q>10` / `04 Đánh Lửa Q>10` | `9.0 s` | Đạt cân bằng nhiệt hạch tự cháy (`6.2 T`, `16.4 MA`, `20.5 keV`, `n_e = 1.08e20`). Súng viên D-T duy trì nhịp cấp liệu ổn định, vòng vương miện Ngọc Lục Bảo - Vàng cùng `12` đèn hiệu trên đỉnh lò rực sáng, Drone nâng độ cao (`y = 2.86 m`) quét hào quang đánh lửa. |
 
 - **Chế độ `Auto: ON`:** Tự động luân chuyển liên tục cả 4 pha theo chu kỳ `34.5 giây`.
 - **Chọn pha thủ công:** Nhấn trực tiếp vào bất kỳ nút pha `01..04` nào để khóa cảnh tại pha đó (`Auto` chuyển sang `OFF`) và tự động nạp cấu hình vật lý gợi ý cho pha. Nhấn **`Auto: OFF`** để bật lại vòng lặp tự động bất kỳ lúc nào.

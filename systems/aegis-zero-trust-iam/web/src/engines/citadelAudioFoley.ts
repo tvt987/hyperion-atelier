@@ -70,8 +70,8 @@ const MASTER_ACTIVE_GAIN = 0.52;
  * Opt-In Procedural Web Audio Zero-Trust Citadel Foley ($0, zero external files, CSP-safe).
  *
  * - Strictly muted by default: creates ZERO AudioContext until explicit user opt-in.
- * - Synthesizes cleanroom SOC hum, SPIFFE SVID issuance crystalline arpeggio,
- *   mTLS 1.3 handshake/rotation confirmation chimes, and Rogue-Pod Quarantine lock pulses.
+ * - Synthesizes cleanroom HSM vault hum, SPIFFE SVID courier attestation arpeggio,
+ *   hex-laser mTLS collimator lock chimes, and drop-down magnetic quarantine cage clamp pulses.
  * - Auto-silences immediately on `tvt:pause-bg-webgl`, `document.hidden`, Docs open, or dispose().
  * - Safe no-op fallback if Web Audio API is unavailable.
  */
@@ -171,6 +171,7 @@ export class CitadelAudioFoley {
       this.playSvidIssuanceArpeggio();
     } else if (phase === "mtls-verify") {
       this.playMtlsRotationChime();
+      this.playTurretLaserLockCue();
     } else if (phase === "rogue-trap") {
       this.playQuarantineLockPulse();
     } else {
@@ -310,6 +311,33 @@ export class CitadelAudioFoley {
   }
 
   /**
+   * Crisp optical collimator servo-lock chirp for Twin Hex-Laser Gatekeeper Turrets.
+   */
+  public playTurretLaserLockCue(): void {
+    if (this.isSilenced() || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.scheduleTone({
+      freq: 740,
+      endFreq: 1174.66,
+      type: "sine",
+      start: now,
+      attack: 0.004,
+      duration: 0.13,
+      peakGain: 0.075,
+      filterHz: 3200,
+    });
+    this.scheduleTone({
+      freq: 1480,
+      type: "triangle",
+      start: now + 0.085,
+      attack: 0.004,
+      duration: 0.14,
+      peakGain: 0.055,
+      filterHz: 3600,
+    });
+  }
+
+  /**
    * Subtle crystalline tone when Guided Tour transitions to a new architectural stop.
    */
   public playTourStopCue(stopIndex: number): void {
@@ -384,7 +412,7 @@ export class CitadelAudioFoley {
       master.gain.setValueAtTime(0.0001, created.currentTime);
       master.connect(created.destination);
 
-      // Quiet cleanroom SOC hum bed (low-passed 58Hz + 116Hz + 174Hz harmonic air)
+      // Quiet cleanroom HSM vault hum bed (low-passed 58Hz + 116Hz + 174Hz harmonic air)
       const ambGain = created.createGain();
       ambGain.gain.setValueAtTime(AMBIENT_BED_GAIN, created.currentTime);
 

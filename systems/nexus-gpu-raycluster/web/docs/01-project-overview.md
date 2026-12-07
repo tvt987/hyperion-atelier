@@ -51,15 +51,15 @@ Việc huấn luyện các mô hình nền tảng lớn như **Llama-3 70B Dense
 
 ---
 
-## 4. Thế Giới Sống 3D Wave 18 (Living World 3D Actors)
+## 4. Thế Giới Sống 3D Tự Hành (Autonomous NVL72 Datacenter Robotics)
 
-Khác với các mô hình phòng máy tĩnh, `superpodActivityDirector.ts` và `livingSuperpodActors.ts` điều phối 5 thực thể hoạt động nhịp nhàng theo chu kỳ 4 pha (`10.0 giây/pha` hoặc chọn thủ công):
+Khác với các mô hình phòng máy tĩnh, `superpodActivityDirector.ts` và `livingSuperpodActors.ts` điều phối 5 thực thể tự hành đậm chất siêu máy tính AI hoạt động nhịp nhàng theo chu kỳ 4 pha (`10.0 giây/pha` hoặc chọn thủ công):
 
-- **Kỹ Sư Kiến Trúc Hạ Tầng SuperPOD (Sculpted 3D SuperPOD Architect):** Tuần tra trên hành lang chống tĩnh điện phía trước (`z = 3.88`, tách biệt hoàn toàn với góc mở cửa tủ), sở hữu chu kỳ bước chân, nhịp thở lồng ngực, chớp mắt tự nhiên mỗi `3.85s`, kính bảo hộ ESD xanh sapphire và cử chỉ tay thay đổi theo từng pha (`inspect_cart`, `point_overhead`, `direct_failover`, `celebrate_lock`).
-- **Xe Đẩy Đo Lường NVLink Di Động (Rolling Diagnostic Telemetry Cart):** Di chuyển đồng bộ cạnh kỹ sư với bánh xe quay theo vận tốc dịch chuyển và màn hình `CanvasTexture 512x320` vẽ biểu đồ nhiệt 4 tủ rack cùng dạng sóng AllReduce (chỉ vẽ lại khi đổi pha, `0` cấp phát bộ nhớ trên mỗi khung hình).
+- **Robot Thủy Lực Thay Blade Dự Phòng Chạy Ray (Rail-Mounted Autonomous Hot-Spare GPU Blade-Swapper Robot):** Gantry công nghiệp khung obsidian & đồng cryo chạy trên tuyến ray thép đôi phía trước (`z = 3.88`, tách biệt hoàn toàn với góc mở cửa tủ), trang bị bàn xoay 360°, cột nâng thủy lực lồng ống 2 tầng, 2 càng rút thủy lực mạ chrome và khoang đôi chứa sẵn blade dự phòng lạnh màu lục bảo. Trong pha `Hot-Spare Swap`, robot tự khóa ray trước `RACK-02`, nâng cột lên tầng `R2-B11`, rút blade quá nhiệt `89.4 C` ra khay cách ly và nạp blade lạnh dự phòng vào tủ không gián đoạn.
+- **Trạm Đo Telemetry NVLink Gắn Ray (Rail-Coupled Diagnostic Telemetry Console):** Di chuyển đồng bộ cạnh robot qua tay nối nguồn-quang bọc đồng, hiển thị màn hình `CanvasTexture 512x320` vẽ biểu đồ nhiệt 4 tủ rack, lưu lượng CDU và dạng sóng AllReduce (chỉ vẽ lại khi đổi pha, `0` cấp phát bộ nhớ trên mỗi khung hình).
 - **Thanh Bus Quang Đồng-Lam & 16 Tàu Con Thoi Gradient (Overhead Bus Bars & 16 Luminous Shuttles):** 16 gói gradient `InstancedMesh` chạy hai chiều dọc trần tủ rack, tăng tốc `2.35x` ở pha `Ring AllReduce`, và 6 gói cuối tự động nhảy lên nhánh rẽ ngọc lục bảo sang Rack 3 khi kích hoạt `Hot-Spare Swap`.
-- **Drone Quét Nhiệt & Chuyển Mạch Tự Hành (Autonomous Thermal-Imaging Drone):** Quad-rotor 4 cánh quạt bọc ống bay tuần tra trục quang; trong pha `Hot-Spare Swap`, drone xoay trực diện vào Rack 2 đang cảnh báo `89.4 C`, chiếu chùm quét nhiệt hình nón màu lục lam cùng tia laser quét dọc.
-- **Vòng Hào Quang Khóa Hiệu Suất `99.4% GOODPUT LOCK` (Goodput Lock Crown Halo):** Ở pha 4, hai vòng tròn đồng tâm xoay ngược chiều với 8 nút khóa bát diện, 4 cột ánh sáng hội tụ xuống 4 tủ NVL72 và bảng hiệu holographic xác nhận hội tụ AllReduce + Async Checkpoint.
+- **Drone Quét Nhiệt Hồng Ngoại Tự Hành (Autonomous Thermal-IR Inspection Quadcopter):** Quad-rotor 4 cánh quạt bọc ống mang cụm gimbal FLIR/laser 2 khẩu độ phát nón nhiệt hồng ngoại hổ phách-lam quét liên tục trên `RACK-00..03`; trong pha `Hot-Spare Swap`, drone áp sát khóa mục tiêu `RACK-02` đang cảnh báo `89.4 C` đồng thời phối hợp cùng robot thay blade.
+- **Đồng Hồ Lưu Lượng & Cột Kính CDU Làm Mát Chất Lỏng + Hào Quang `99.4% GOODPUT LOCK`:** Hai tủ CDU hai bên tích hợp cột kính lưu lượng, cánh quạt tuabin quay liên tục, đồng hồ áp suất kim dao động theo tải nhiệt và 32 xung chất lỏng chạy dọc ống góp 4 tủ; ở pha 4, vương miện hào quang ngọc lục bảo-vàng cùng 4 cột ánh sáng hội tụ xác nhận hội tụ AllReduce + Async Checkpoint.
 
 ---
 

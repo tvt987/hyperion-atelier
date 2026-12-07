@@ -1015,6 +1015,7 @@ export default function CitadelStage3D({
     const compromisedNodeIds = new Set<string>();
     let liveState: StageSyncState = initialStateRef.current;
     let hasSyncedOnce = false;
+    let prevBreachActive = initialStateRef.current.breachActive;
     let prevSvidTtl = initialStateRef.current.svidTtlMinutes;
     let prevArchMode = initialStateRef.current.simulation.activeArchitectureMode;
     let hoveredIndex = -1;
@@ -1246,13 +1247,34 @@ export default function CitadelStage3D({
 
       // Rule 7: Refresh hover/selected callout dynamically whenever state mutates
       updateCalloutContent(hoveredIndex >= 0 ? hoveredIndex : selectedIndex);
-      if (
-        hasSyncedOnce &&
-        (prevSvidTtl !== next.svidTtlMinutes ||
-          prevArchMode !== next.simulation.activeArchitectureMode)
-      ) {
-        audioFoley.playMtlsRotationChime();
+      if (hasSyncedOnce) {
+        if (prevSvidTtl !== next.svidTtlMinutes) {
+          activityDirector.triggerKeyRotationPulse(2.4);
+          audioFoley.playMtlsRotationChime();
+        } else if (prevArchMode !== next.simulation.activeArchitectureMode) {
+          audioFoley.playMtlsRotationChime();
+        }
+
+        if (!prevBreachActive && next.breachActive) {
+          activityDirector.setPhase("rogue-trap", true);
+          audioFoley.playTurretLaserLockCue();
+          window.clearTimeout(phaseSyncTimer);
+          phaseSyncTimer = window.setTimeout(() => {
+            setActivityPhase("rogue-trap");
+            setAutoCycle(false);
+          }, 0);
+        } else if (prevBreachActive && !next.breachActive) {
+          if (activityDirector.getPhase() === "rogue-trap") {
+            activityDirector.setPhase("citadel-lock", true);
+            window.clearTimeout(phaseSyncTimer);
+            phaseSyncTimer = window.setTimeout(() => {
+              setActivityPhase("citadel-lock");
+              setAutoCycle(false);
+            }, 0);
+          }
+        }
       }
+      prevBreachActive = next.breachActive;
       prevSvidTtl = next.svidTtlMinutes;
       prevArchMode = next.simulation.activeArchitectureMode;
       hasSyncedOnce = true;

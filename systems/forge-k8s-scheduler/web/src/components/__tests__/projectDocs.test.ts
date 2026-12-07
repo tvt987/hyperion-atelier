@@ -46,7 +46,8 @@ describe("Wave 18 Standalone Project Documentation Dossier (forge-k8s-scheduler)
     expect(overview.markdown).toContain("B200");
     expect(overview.markdown).toContain("Karpenter");
     expect(overview.markdown).toContain("PodDisruptionBudget");
-    expect(overview.markdown).toContain("Platform SRE Cluster Commander");
+    expect(overview.markdown).toContain("Autonomous AGV GPU-Sled Shuttle");
+    expect(overview.markdown).not.toContain("Platform SRE Cluster Commander");
 
     // 02 User Guide
     expect(guide.markdown).toContain("Hướng Dẫn Sử Dụng");

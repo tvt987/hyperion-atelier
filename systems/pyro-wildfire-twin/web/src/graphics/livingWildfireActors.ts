@@ -7,8 +7,15 @@ import type {
   WildfireChoreographyFrame,
 } from '../engines/wildfireActivityDirector';
 
-/** Grounded Mobile Ridge Telemetry Command Post location on flanking SE overlook spur. */
-export const COMMAND_POST_XZ: readonly [number, number] = [-4.8, 24.8];
+/** Grounded Mobile Doppler Fire-Weather Radar Rig location on flanking SE command ridge. */
+export const COMMAND_POST_XZ: readonly [number, number] = [-3.2, 26.2];
+
+/** Autonomous Tracked Fire-Line Dozer defensive flank firebreak corridor (cuts SW along flank, 3/4 front hero view). */
+export const DOZER_CORRIDOR_START_XZ: readonly [number, number] = [-1.8, 17.6];
+export const DOZER_CORRIDOR_END_XZ: readonly [number, number] = [-10.8, 27.0];
+
+/** World yaw of the Mobile Doppler Radar Truck on Command Ridge (3/4 hero angle to Hero & Tour Stop 1). */
+const RADAR_RIG_YAW = -0.92;
 
 const _batchMatrix = new THREE.Matrix4();
 const _batchPos = new THREE.Vector3();
@@ -45,7 +52,6 @@ function xformGeo(
   if (!nonIndexed.getAttribute('normal')) {
     nonIndexed.computeVertexNormals();
   }
-  // Ensure consistent attribute set (position + normal) so mergeGeometries never fails
   if (nonIndexed.getAttribute('uv')) {
     nonIndexed.deleteAttribute('uv');
   }
@@ -129,9 +135,37 @@ const EMERALD_CROWN_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+const UPLINK_ARC_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const UPLINK_ARC_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uColor;
+  uniform float uOpacity;
+
+  varying vec2 vUv;
+
+  void main() {
+    float core = 1.0 - abs(vUv.y - 0.5) * 2.0;
+    core = pow(clamp(core, 0.0, 1.0), 1.65);
+    float endFade = smoothstep(0.0, 0.09, vUv.x) * (1.0 - smoothstep(0.91, 1.0, vUv.x));
+    float packetWave = 0.42 + 0.58 * pow(0.5 + 0.5 * sin(vUv.x * 28.0 - uTime * 9.5), 3.0);
+    float carrierDash = 0.72 + 0.28 * sin(vUv.x * 58.0 - uTime * 16.0);
+    float alpha = core * endFade * packetWave * carrierDash * uOpacity;
+    vec3 col = uColor * (1.05 + 0.95 * packetWave);
+    if (alpha < 0.015) discard;
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.86));
+  }
+`;
+
 /**
- * Generates a crisp procedural CanvasTexture Rothermel Wind/Spread tactical map
- * for a given Living World phase (baked once at startup, zero per-frame canvas draws).
+ * Generates a crisp procedural CanvasTexture Rothermel Doppler Fire-Weather & Dozer
+ * tactical map for a given Living World phase (baked once at startup, zero per-frame draws).
  */
 function createRothermelTacticalScreenTexture(mode: WildfireActivityPhaseId): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') {
@@ -182,18 +216,18 @@ function createRothermelTacticalScreenTexture(mode: WildfireActivityPhaseId): TH
 
   const headerText =
     mode === 'recon'
-      ? '01 IR RECON SWEEP  |  FLIR LOCK'
+      ? '01 DOPPLER RADAR  |  BELL-412 IR LOCK'
       : mode === 'airtanker'
-        ? '02 VLAT DROP CORRIDOR  |  PHOS-CHEK'
+        ? '02 VLAT DROP UPLINK  |  DOZER TIE-IN'
         : mode === 'wind_gust'
-          ? '03 SANTA ANA GUST ALERT  |  52 KM/H'
+          ? '03 DOPPLER GUST ALERT  |  52 KM/H'
           : '04 PERIMETER LOCKED  |  LINE HELD 100%';
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
   ctx.fillRect(0, 0, 512, 42);
   ctx.fillStyle = accent;
   ctx.fillRect(0, 40, 512, 4);
-  ctx.font = 'bold 19px monospace';
+  ctx.font = 'bold 18px monospace';
   ctx.fillStyle = '#f8fafc';
   ctx.fillText(headerText, 14, 27);
 
@@ -252,7 +286,7 @@ function createRothermelTacticalScreenTexture(mode: WildfireActivityPhaseId): TH
     ctx.setLineDash([]);
     ctx.fillStyle = '#fff7ed';
     ctx.font = 'bold 17px monospace';
-    ctx.fillText('DC-10 VLAT DROP PASS', 274, 84);
+    ctx.fillText('DC-10 VLAT + DOZER LINE', 250, 84);
   } else if (mode === 'wind_gust') {
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 4;
@@ -287,11 +321,11 @@ function createRothermelTacticalScreenTexture(mode: WildfireActivityPhaseId): TH
   ctx.fillStyle = accent;
   const footerText =
     mode === 'recon'
-      ? 'BELL-412 IR  |  ROS 40.8 M/MIN  |  WIND 24 KM/H NE'
+      ? 'DOPPLER X-BAND  |  BELL-412 IR  |  DOZER GRADING'
       : mode === 'airtanker'
-        ? 'PHOS-CHEK L5  |  DROP 45,400 L  |  HOLDING RIDGE'
+        ? 'PHOS-CHEK L5  |  VLAT 45,400 L  |  DOZER ANCHOR'
         : mode === 'wind_gust'
-          ? 'GUST SURGE +140%  |  SPOTTING WATCH  |  FM4'
+          ? 'GUST SURGE +140%  |  DOZER PUSH  |  FM4 ALERT'
           : 'CONTAINMENT 100%  |  FLAME 0.0 M  |  SIERRA SAFE';
   ctx.fillText(footerText, 14, 305);
 
@@ -314,25 +348,40 @@ interface HelicopterAssembly {
   readonly lidarRingMat: THREE.MeshBasicMaterial;
 }
 
-interface CommanderAssembly {
-  readonly postRoot: THREE.Group;
-  readonly commanderRoot: THREE.Group;
-  readonly torsoPivot: THREE.Group;
-  readonly headPivot: THREE.Group;
-  readonly leftUpperLid: THREE.Mesh;
-  readonly rightUpperLid: THREE.Mesh;
-  readonly smileHighlight: THREE.Mesh;
-  readonly leftShoulder: THREE.Group;
-  readonly leftElbow: THREE.Group;
-  readonly rightShoulder: THREE.Group;
-  readonly rightElbow: THREE.Group;
-  readonly handBinoculars: THREE.Group;
-  readonly chestBinoculars: THREE.Group;
+interface MobileDopplerRadarRig {
+  readonly rigRoot: THREE.Group;
+  readonly radarTurret: THREE.Group;
+  readonly radarDishPitch: THREE.Group;
+  readonly dishEmitterMat: THREE.MeshBasicMaterial;
+  readonly dishSweepMat: THREE.MeshBasicMaterial;
+  readonly anemometerRotor: THREE.Group;
+  readonly windVanePivot: THREE.Group;
+  readonly windVaneGlowMat: THREE.MeshBasicMaterial;
+  readonly mastBeaconMat: THREE.MeshBasicMaterial;
+  readonly lightbarLeftMat: THREE.MeshBasicMaterial;
+  readonly lightbarRightMat: THREE.MeshBasicMaterial;
   readonly screenMat: THREE.MeshBasicMaterial;
   readonly screenTextures: Record<WildfireActivityPhaseId, THREE.CanvasTexture | null>;
-  readonly mastBeaconMat: THREE.MeshBasicMaterial;
-  readonly anemometerRotor: THREE.Group;
-  readonly headsetLedMat: THREE.MeshBasicMaterial;
+  readonly dishOriginLocal: THREE.Vector3;
+}
+
+interface AutonomousFirelineDozer {
+  readonly root: THREE.Group;
+  readonly bladePivot: THREE.Group;
+  readonly leftSprocket: THREE.Group;
+  readonly rightSprocket: THREE.Group;
+  readonly lidarPuck: THREE.Group;
+  readonly beaconMat: THREE.MeshBasicMaterial;
+  readonly firebreakGeo: THREE.PlaneGeometry;
+  readonly firebreakMesh: THREE.Mesh;
+  readonly dustMesh: THREE.InstancedMesh;
+  readonly dustMat: THREE.MeshBasicMaterial;
+}
+
+interface TelemetryUplinkArc {
+  readonly geo: THREE.PlaneGeometry;
+  readonly mat: THREE.ShaderMaterial;
+  readonly mesh: THREE.Mesh;
 }
 
 interface EmeraldPerimeterAssembly {
@@ -383,7 +432,7 @@ export function buildVlatStrobeKit(registry: DisposableRegistry): VlatStrobeKit 
 
 /**
  * Builds the Incident Command Bell-412 Recon Helicopter with batched static geometry
- * (only 9 draw calls total!) + spinning main/tail rotors + glowing Thermal IR LiDAR cone.
+ * (9 draw calls total!) + spinning main/tail rotors + glowing Thermal IR LiDAR cone.
  */
 function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembly {
   const root = new THREE.Group();
@@ -425,7 +474,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   });
   const strobeMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
 
-  // Batched Navy Fuselage + Tail Boom (1 draw call)
   const navyGeo = mergeBatch(
     [
       xformGeo(new THREE.CapsuleGeometry(0.68, 1.55, 6, 12), 0, 0, 0, Math.PI / 2, 0, 0, 0.92, 1.15, 0.88),
@@ -437,7 +485,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   navyMesh.castShadow = true;
   root.add(navyMesh);
 
-  // Batched White Cowling + Horizontal Stabilizers (1 draw call)
   const whiteGeo = mergeBatch(
     [
       xformGeo(new THREE.BoxGeometry(0.84, 0.42, 1.85), 0, 0.56, -0.18),
@@ -447,7 +494,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   );
   root.add(new THREE.Mesh(whiteGeo, whiteTrimMat));
 
-  // Batched Amber Rescue Stripes + Tail Fin (1 draw call)
   const amberGeo = mergeBatch(
     [
       xformGeo(new THREE.BoxGeometry(1.30, 0.20, 1.95), 0, -0.05, 0.12),
@@ -458,7 +504,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   );
   root.add(new THREE.Mesh(amberGeo, amberMat));
 
-  // Forward tinted cockpit canopy (1 draw call)
   const canopyGeo = new THREE.SphereGeometry(0.64, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58);
   canopyGeo.rotateX(Math.PI * 0.44);
   const canopy = new THREE.Mesh(canopyGeo, glassMat);
@@ -466,7 +511,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   canopy.scale.set(0.86, 0.72, 1.08);
   root.add(canopy);
 
-  // Batched Dark Metal Skids + Struts + Mast + FLIR Gimbal (1 draw call instead of 8!)
   const darkParts: THREE.BufferGeometry[] = [
     xformGeo(new THREE.SphereGeometry(0.24, 10, 8), 0, -0.58, 1.38),
     xformGeo(new THREE.CylinderGeometry(0.09, 0.12, 0.45, 8), 0, 0.94, -0.05),
@@ -484,7 +528,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   const darkMetalGeo = mergeBatch(darkParts, registry);
   root.add(new THREE.Mesh(darkMetalGeo, darkMetalMat));
 
-  // Spinning 4-blade main rotor (1 batched blade mesh + 1 blur disc)
   const mainRotor = new THREE.Group();
   mainRotor.position.set(0, 1.16, -0.05);
   const bladeParts: THREE.BufferGeometry[] = [];
@@ -510,14 +553,12 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   mainRotor.add(blurDisc);
   root.add(mainRotor);
 
-  // Spinning 2-blade tail rotor
   const tailRotor = new THREE.Group();
   tailRotor.position.set(0.16, 0.74, -4.22);
   const tailBladeGeo = new THREE.BoxGeometry(0.03, 0.98, 0.10);
   tailRotor.add(new THREE.Mesh(tailBladeGeo, amberMat));
   root.add(tailRotor);
 
-  // Batched FLIR Lens + Tail Strobe Beacon (1 draw call!)
   const strobeGeo = mergeBatch(
     [
       xformGeo(new THREE.SphereGeometry(0.11, 8, 6), 0, 1.18, -4.38),
@@ -529,7 +570,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
 
   root.scale.setScalar(1.32);
 
-  // Glowing Thermal IR LiDAR Fireline Perimeter Cone
   const coneGeo = new THREE.ConeGeometry(1.0, 1.0, 22, 1, true);
   coneGeo.translate(0, -0.5, 0);
   const lidarConeMat = new THREE.ShaderMaterial({
@@ -549,7 +589,6 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   const lidarConeMesh = new THREE.Mesh(coneGeo, lidarConeMat);
   lidarConeMesh.renderOrder = 6;
 
-  // Ground IR LiDAR scanning perimeter ring
   const ringGeo = new THREE.RingGeometry(2.1, 2.75, 24);
   ringGeo.rotateX(-Math.PI / 2);
   const lidarRingMat = new THREE.MeshBasicMaterial({
@@ -592,181 +631,386 @@ function buildBell412Helicopter(registry: DisposableRegistry): HelicopterAssembl
   };
 }
 
-function buildBinoculars(
-  bodyMat: THREE.Material,
-  lensMat: THREE.Material,
-  registry: DisposableRegistry,
-): THREE.Group {
-  const g = new THREE.Group();
-  const bodyGeo = mergeBatch(
-    [
-      xformGeo(new THREE.CylinderGeometry(0.082, 0.105, 0.38, 10), -0.115, 0, 0, Math.PI / 2, 0, 0),
-      xformGeo(new THREE.CylinderGeometry(0.082, 0.105, 0.38, 10), 0.115, 0, 0, Math.PI / 2, 0, 0),
-      xformGeo(new THREE.BoxGeometry(0.20, 0.06, 0.15), 0, 0, 0),
-    ],
-    registry,
-  );
-  const lensesGeo = mergeBatch(
-    [
-      xformGeo(new THREE.CylinderGeometry(0.088, 0.088, 0.03, 10), -0.115, 0, 0.195, Math.PI / 2, 0, 0),
-      xformGeo(new THREE.CylinderGeometry(0.088, 0.088, 0.03, 10), 0.115, 0, 0.195, Math.PI / 2, 0, 0),
-    ],
-    registry,
-  );
-  g.add(new THREE.Mesh(bodyGeo, bodyMat), new THREE.Mesh(lensesGeo, lensMat));
-  return g;
-}
-
 /**
- * Builds the grounded Mobile Ridge Telemetry Command Post + Sculpted 3D Fire Incident Commander
- * using batched static meshes (high visual craft, minimal draw calls!).
- * Strictly obeys 3D Human Face Craft: hair & yellow wildfire hard-hat tilted cleanly backward
- * so forehead, arched eyebrows, 3D sclera/iris/pupil/catchlights, nose, and smiling mouth
- * remain 100% open, bright, and expressive!
+ * Builds the Wave 21B Primary Non-Human Actor on Command Ridge:
+ * Detailed USFS Red-and-Amber 6x6 Mobile Doppler Fire-Weather Radar Truck parked on a
+ * graded crushed-granite tactical turnout pad, featuring:
+ *   - Actively rotating roof-mounted parabolic Doppler Radar Dish + sweep fan
+ *   - Illuminated exterior live Rothermel GIS CanvasTexture telemetry bay
+ *   - Telescopic Rothermel wind-vector arrow vane + spinning 3-cup anemometer mast
+ *   - Deployed hydraulic outrigger stabilizers + alternating USFS roof strobe lightbar
+ *
+ * Strictly batched static geometry + zero PointLights + complete DisposableRegistry tracking.
  */
-function buildCommandPostAndCommander(registry: DisposableRegistry): CommanderAssembly {
-  const postRoot = new THREE.Group();
-  postRoot.name = 'mobile-ridge-command-post';
-  // Face local +Z toward Hero Camera (-43, 18, 42) while overlooking canyon on -X / -Z
-  postRoot.rotation.y = -1.12;
+function buildMobileDopplerRadarRig(registry: DisposableRegistry): MobileDopplerRadarRig {
+  const rigRoot = new THREE.Group();
+  rigRoot.name = 'MobileDopplerRadarRig';
+  rigRoot.rotation.y = RADAR_RIG_YAW;
 
-  const graniteMat = new THREE.MeshStandardMaterial({
-    color: '#4c4640',
-    roughness: 0.94,
+  const padY = 0.28;
+
+  const granitePadMat = new THREE.MeshStandardMaterial({
+    color: '#4e4841',
+    roughness: 0.95,
     metalness: 0.04,
   });
-  const cedarDeckMat = new THREE.MeshStandardMaterial({
-    color: '#7c5b3e',
-    roughness: 0.80,
-    metalness: 0.06,
+  const gravelTopMat = new THREE.MeshStandardMaterial({
+    color: '#635b50',
+    roughness: 0.94,
+    metalness: 0.03,
   });
-  const steelMat = new THREE.MeshStandardMaterial({
-    color: '#233042',
-    roughness: 0.44,
-    metalness: 0.62,
+  const usfsCrimsonMat = new THREE.MeshStandardMaterial({
+    color: '#c81e2b',
+    roughness: 0.34,
+    metalness: 0.28,
+    emissive: new THREE.Color('#3d070c'),
+    emissiveIntensity: 0.14,
   });
-  const hazardYellowMat = new THREE.MeshStandardMaterial({
-    color: '#eab308',
-    roughness: 0.42,
-    metalness: 0.18,
+  const usfsWhiteMat = new THREE.MeshStandardMaterial({
+    color: '#eef2f6',
+    roughness: 0.32,
+    metalness: 0.22,
   });
-  const consoleCaseMat = new THREE.MeshStandardMaterial({
-    color: '#1b2636',
-    roughness: 0.50,
-    metalness: 0.38,
+  const usfsAmberMat = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    roughness: 0.32,
+    metalness: 0.24,
+    emissive: new THREE.Color('#78350f'),
+    emissiveIntensity: 0.28,
   });
-  const gearOrangeMat = new THREE.MeshStandardMaterial({
-    color: '#ea580c',
-    roughness: 0.46,
-    metalness: 0.12,
+  const chassisMat = new THREE.MeshStandardMaterial({
+    color: '#1b232e',
+    roughness: 0.62,
+    metalness: 0.42,
   });
+  const steelTrimMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    roughness: 0.28,
+    metalness: 0.78,
+  });
+  const cabGlassMat = new THREE.MeshStandardMaterial({
+    color: '#0c1b2e',
+    roughness: 0.12,
+    metalness: 0.72,
+  });
+  const dishSurfaceMat = new THREE.MeshStandardMaterial({
+    color: '#e2e8f0',
+    roughness: 0.28,
+    metalness: 0.56,
+    side: THREE.DoubleSide,
+  });
+  const headlightMat = new THREE.MeshBasicMaterial({ color: '#fef3c7', toneMapped: false });
+  const taillightMat = new THREE.MeshBasicMaterial({ color: '#ef4444', toneMapped: false });
+  const lightbarLeftMat = new THREE.MeshBasicMaterial({ color: '#ff3b30', toneMapped: false });
+  const lightbarRightMat = new THREE.MeshBasicMaterial({ color: '#fbbf24', toneMapped: false });
+  const dishEmitterMat = new THREE.MeshBasicMaterial({ color: '#fbbf24', toneMapped: false });
+  const dishSweepMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const mastBeaconMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
+  const windVaneGlowMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
 
-  // Deck sits cleanly grounded at y = 1.25 atop dark angular Sierra granite ridge crags
-  const deckY = 1.25;
-
-  // 1. Batched Angular Dark Sierra Granite Ridge Abutment (no smooth tan blob!)
-  const rockGeo = mergeBatch(
+  // 1. Natural Sloped Crushed-Granite Ridge Turnout Pad (organic tapered embankment blending into hillside)
+  const bermGeo = mergeBatch(
     [
-      xformGeo(new THREE.IcosahedronGeometry(2.1, 0), -2.2, -0.95, 0.2, 0.2, 0.5, 0.1, 1.35, 0.72, 1.15),
-      xformGeo(new THREE.IcosahedronGeometry(2.2, 0), 1.9, -1.05, -0.3, -0.1, 1.1, 0.2, 1.4, 0.75, 1.1),
-      xformGeo(new THREE.IcosahedronGeometry(1.9, 0), 0.1, -1.1, 0.8, 0.3, 0.2, -0.2, 1.5, 0.68, 1.0),
+      // Tapered octagonal crushed-rock embankment seated deeply into Sierra ridge slope
+      xformGeo(new THREE.CylinderGeometry(3.85, 5.25, 2.65, 10), 0.1, padY - 1.38, 0, 0, Math.PI / 10, 0, 1.04, 1.0, 0.64),
+      // Natural angular granite talus boulders buttressing the downhill shoulder
+      xformGeo(new THREE.IcosahedronGeometry(1.45, 0), -2.55, padY - 0.95, 1.45, 0.2, 0.5, 0.1, 1.35, 0.62, 1.15),
+      xformGeo(new THREE.IcosahedronGeometry(1.55, 0), 2.55, padY - 1.02, 1.35, -0.1, 1.1, 0.2, 1.35, 0.65, 1.12),
+      xformGeo(new THREE.IcosahedronGeometry(1.42, 0), 0.15, padY - 0.98, 2.05, 0.2, 0.2, -0.1, 1.55, 0.58, 0.95),
+      xformGeo(new THREE.IcosahedronGeometry(1.50, 0), -2.4, padY - 1.05, -1.65, 0.1, 0.8, 0.2, 1.4, 0.68, 1.1),
+      xformGeo(new THREE.IcosahedronGeometry(1.45, 0), 2.35, padY - 1.05, -1.55, -0.2, 0.4, 0.1, 1.35, 0.65, 1.08),
     ],
     registry,
   );
-  const rockBase = new THREE.Mesh(rockGeo, graniteMat);
-  rockBase.receiveShadow = true;
-  postRoot.add(rockBase);
+  const bermMesh = new THREE.Mesh(bermGeo, granitePadMat);
+  bermMesh.receiveShadow = true;
+  rigRoot.add(bermMesh);
 
-  // Batched Steel Piers, Deck Frame, Guardrail Posts, Mid-Rail & Telemetry Mast (1 draw call!)
-  const steelParts: THREE.BufferGeometry[] = [
-    xformGeo(new THREE.BoxGeometry(7.05, 0.16, 5.05), 0, deckY - 0.28, 0),
-    xformGeo(new THREE.CylinderGeometry(0.048, 0.048, 6.8, 8), 0, deckY + 0.72, -2.32, 0, 0, Math.PI / 2),
-    xformGeo(new THREE.CylinderGeometry(0.065, 0.11, 5.3, 8), 2.85, deckY + 2.65, -1.85),
+  const padTopGeo = new THREE.CylinderGeometry(3.72, 3.88, 0.14, 10);
+  padTopGeo.rotateY(Math.PI / 10);
+  padTopGeo.scale(1.02, 1.0, 0.62);
+  const padTop = new THREE.Mesh(padTopGeo, gravelTopMat);
+  padTop.position.set(0.1, padY - 0.04, 0);
+  padTop.receiveShadow = true;
+  rigRoot.add(padTop);
+
+  // Sleek 0.90 scale truck sub-group seated cleanly on padY for authentic Sierra ridge proportions
+  const truckGroup = new THREE.Group();
+  truckGroup.position.set(0.05, padY, 0);
+  truckGroup.scale.setScalar(0.90);
+  rigRoot.add(truckGroup);
+
+  // 2. Batched Heavy 6x6 Steel Chassis, 6 Off-Road Tires, Bullbar, Outriggers & Telescopic Mast Pole (1 DC!)
+  const wheelR = 0.44;
+  const axleY = wheelR;
+  const chassisParts: THREE.BufferGeometry[] = [
+    // Longitudinal I-beam frame rails
+    xformGeo(new THREE.BoxGeometry(5.52, 0.24, 0.20), 0.0, 0.64, -0.56),
+    xformGeo(new THREE.BoxGeometry(5.52, 0.24, 0.20), 0.0, 0.64, 0.56),
+    // Underbody fuel tank & battery box between axles
+    xformGeo(new THREE.BoxGeometry(1.22, 0.42, 0.44), -0.42, 0.68, 0.94),
+    xformGeo(new THREE.BoxGeometry(1.22, 0.42, 0.44), -0.42, 0.68, -0.94),
+    // Front heavy steel bumper, winch drum & tubular bullbar brush guard
+    xformGeo(new THREE.BoxGeometry(0.28, 0.34, 2.26), -2.86, 0.74, 0),
+    xformGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.54, 10), -2.96, 0.80, 0, Math.PI / 2, 0, 0),
+    xformGeo(new THREE.CylinderGeometry(0.045, 0.045, 2.04, 8), -2.94, 1.24, 0, Math.PI / 2, 0, 0),
+    xformGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.56, 6), -2.92, 1.00, -0.58),
+    xformGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.56, 6), -2.92, 1.00, 0.58),
+    // Rear steel step bumper & mudflaps
+    xformGeo(new THREE.BoxGeometry(0.24, 0.26, 2.24), 2.82, 0.66, 0),
+    xformGeo(new THREE.BoxGeometry(0.05, 0.34, 0.42), 2.46, 0.46, 1.02),
+    xformGeo(new THREE.BoxGeometry(0.05, 0.34, 0.42), 2.46, 0.46, -1.02),
+    // Side cab mirrors, cab visor & vertical air-intake snorkel
+    xformGeo(new THREE.BoxGeometry(0.10, 0.38, 0.16), -1.62, 1.88, 1.22),
+    xformGeo(new THREE.BoxGeometry(0.10, 0.38, 0.16), -1.62, 1.88, -1.22),
+    xformGeo(new THREE.BoxGeometry(0.26, 0.08, 1.98), -1.78, 2.24, 0, 0, 0, 0.22),
+    xformGeo(new THREE.CylinderGeometry(0.06, 0.06, 1.38, 8), -0.68, 1.85, -1.12),
+    // Rear shelter access ladder
+    xformGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.92, 6), 2.80, 1.66, 0.36),
+    xformGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.92, 6), 2.80, 1.66, 0.76),
+    // Recessed exterior telemetry bay bezel housing on +Z shelter wall
+    xformGeo(new THREE.BoxGeometry(2.46, 1.44, 0.16), 1.15, 1.74, 1.16),
+    xformGeo(new THREE.BoxGeometry(2.50, 0.08, 0.42), 1.15, 2.46, 1.30, 0.14, 0, 0),
+    // Telescopic Rothermel Weather & Wind-Vector Mast Pole (rear shelter corner)
+    xformGeo(new THREE.CylinderGeometry(0.055, 0.095, 4.95, 8), 2.52, 2.75, -0.84),
+    // 4 Deployed Hydraulic Outrigger Stabilizer Jacks planted onto pad
+    xformGeo(new THREE.BoxGeometry(0.22, 0.22, 0.58), -0.32, 0.62, 1.26),
+    xformGeo(new THREE.BoxGeometry(0.22, 0.22, 0.58), -0.32, 0.62, -1.26),
+    xformGeo(new THREE.BoxGeometry(0.22, 0.22, 0.58), 2.48, 0.62, 1.26),
+    xformGeo(new THREE.BoxGeometry(0.22, 0.22, 0.58), 2.48, 0.62, -1.26),
+    xformGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.62, 8), -0.32, 0.34, 1.48),
+    xformGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.62, 8), -0.32, 0.34, -1.48),
+    xformGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.62, 8), 2.48, 0.34, 1.48),
+    xformGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.62, 8), 2.48, 0.34, -1.48),
+    // Roof emergency strobe lightbar frame & shelter equipment rack rails
+    xformGeo(new THREE.BoxGeometry(0.26, 0.10, 1.38), -1.10, 2.50, 0),
+    xformGeo(new THREE.BoxGeometry(2.96, 0.08, 0.08), 1.15, 2.74, 1.02),
+    xformGeo(new THREE.BoxGeometry(2.96, 0.08, 0.08), 1.15, 2.74, -1.02),
   ];
-  for (const [px, pz] of [[-3.0, -2.0], [3.0, -2.0], [3.0, 2.0], [-3.0, 2.0]] as const) {
-    steelParts.push(xformGeo(new THREE.CylinderGeometry(0.18, 0.22, 5.6, 8), px, deckY - 2.95, pz));
+  const axleXs = [-1.96, 0.84, 1.94];
+  for (const ax of axleXs) {
+    for (const side of [-1, 1]) {
+      chassisParts.push(
+        xformGeo(new THREE.CylinderGeometry(wheelR, wheelR, 0.38, 16), ax, axleY, side * 1.02, Math.PI / 2, 0, 0),
+      );
+    }
   }
-  for (const rx of [-3.2, -1.1, 1.1, 3.2]) {
-    steelParts.push(xformGeo(new THREE.CylinderGeometry(0.055, 0.055, 1.42, 6), rx, deckY + 0.70, -2.32));
-  }
-  postRoot.add(new THREE.Mesh(mergeBatch(steelParts, registry), steelMat));
+  const chassisMesh = new THREE.Mesh(mergeBatch(chassisParts, registry), chassisMat);
+  chassisMesh.castShadow = true;
+  truckGroup.add(chassisMesh);
 
-  // Cedar Observation Deck Planking (1 draw call)
-  const deckGeo = new THREE.BoxGeometry(6.9, 0.32, 4.9);
-  const deck = new THREE.Mesh(deckGeo, cedarDeckMat);
-  deck.position.set(0, deckY - 0.16, 0);
-  deck.receiveShadow = true;
-  deck.castShadow = true;
-  postRoot.add(deck);
+  // 3. Batched USFS Crimson Red Cab, Sloped Hood & Tactical Telemetry Shelter (1 DC!)
+  const crimsonParts: THREE.BufferGeometry[] = [
+    xformGeo(new THREE.BoxGeometry(1.14, 0.74, 1.94), -2.18, 1.16, 0, 0, 0, 0.06),
+    xformGeo(new THREE.BoxGeometry(0.32, 0.64, 1.88), -2.72, 1.10, 0, 0, 0, 0.18),
+    xformGeo(new THREE.BoxGeometry(1.22, 1.56, 2.12), -1.12, 1.58, 0),
+    xformGeo(new THREE.BoxGeometry(3.16, 1.86, 2.22), 1.15, 1.74, 0),
+    // Beveled shelter upper roofline fascia
+    xformGeo(new THREE.BoxGeometry(3.08, 0.14, 2.08), 1.15, 2.68, 0),
+    // Front wheel arch fenders
+    xformGeo(new THREE.BoxGeometry(1.06, 0.14, 0.34), -1.96, 0.98, 1.06),
+    xformGeo(new THREE.BoxGeometry(1.06, 0.14, 0.34), -1.96, 0.98, -1.06),
+  ];
+  const crimsonMesh = new THREE.Mesh(mergeBatch(crimsonParts, registry), usfsCrimsonMat);
+  crimsonMesh.castShadow = true;
+  crimsonMesh.receiveShadow = true;
+  truckGroup.add(crimsonMesh);
 
-  // Batched Hazard Yellow Trim, Top Guardrail & Telemetry Dish (1 draw call)
-  const yellowPostGeo = mergeBatch(
+  // 4. Batched High-Vis USFS White Trim, Roof Cap, HVAC Pod & Telemetry Collar (1 DC!)
+  const whiteParts: THREE.BufferGeometry[] = [
+    xformGeo(new THREE.BoxGeometry(3.20, 0.32, 2.26), 1.15, 2.38, 0),
+    xformGeo(new THREE.BoxGeometry(1.18, 0.14, 2.08), -1.12, 2.38, 0),
+    xformGeo(new THREE.BoxGeometry(0.84, 0.32, 1.28), 0.04, 2.82, 0),
+    xformGeo(new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), 2.18, 2.66, 0.42),
+  ];
+  const whiteMesh = new THREE.Mesh(mergeBatch(whiteParts, registry), usfsWhiteMat);
+  whiteMesh.castShadow = true;
+  truckGroup.add(whiteMesh);
+
+  // 5. Batched Safety Amber Chevron Stripes, Stabilizer Footpads & Mast Collars (1 DC!)
+  const amberParts: THREE.BufferGeometry[] = [
+    xformGeo(new THREE.BoxGeometry(3.22, 0.18, 2.26), 1.15, 1.04, 0),
+    xformGeo(new THREE.BoxGeometry(1.24, 0.16, 2.16), -1.12, 1.18, 0),
+    xformGeo(new THREE.BoxGeometry(0.10, 0.36, 2.10), 2.74, 1.14, 0),
+    // 4 Stabilizer Outrigger Footpads grounded solidly on turnout pad
+    xformGeo(new THREE.BoxGeometry(0.38, 0.08, 0.38), -0.32, 0.04, 1.48),
+    xformGeo(new THREE.BoxGeometry(0.38, 0.08, 0.38), -0.32, 0.04, -1.48),
+    xformGeo(new THREE.BoxGeometry(0.38, 0.08, 0.38), 2.48, 0.04, 1.48),
+    xformGeo(new THREE.BoxGeometry(0.38, 0.08, 0.38), 2.48, 0.04, -1.48),
+    // Telescopic mast collar bands
+    xformGeo(new THREE.CylinderGeometry(0.105, 0.105, 0.16, 8), 2.52, 3.22, -0.84),
+    xformGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 8), 2.52, 4.22, -0.84),
+  ];
+  truckGroup.add(new THREE.Mesh(mergeBatch(amberParts, registry), usfsAmberMat));
+
+  // Low-profile reflective safety markers on turnout shoulder
+  const bollardGeo = mergeBatch(
     [
-      xformGeo(new THREE.BoxGeometry(6.92, 0.08, 0.16), 0, deckY + 0.02, -2.38),
-      xformGeo(new THREE.CylinderGeometry(0.05, 0.05, 6.82, 8), 0, deckY + 1.38, -2.32, 0, 0, Math.PI / 2),
-      xformGeo(
-        new THREE.SphereGeometry(0.55, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
-        2.85,
-        deckY + 4.05,
-        -1.85,
-        1.05,
-        0,
-        0.45,
-      ),
+      xformGeo(new THREE.CylinderGeometry(0.06, 0.075, 0.56, 8), -2.85, padY + 0.28, 1.65),
+      xformGeo(new THREE.CylinderGeometry(0.06, 0.075, 0.56, 8), 3.05, padY + 0.28, 1.65),
+      xformGeo(new THREE.CylinderGeometry(0.06, 0.075, 0.56, 8), -2.85, padY + 0.28, -1.65),
+      xformGeo(new THREE.CylinderGeometry(0.06, 0.075, 0.56, 8), 3.05, padY + 0.28, -1.65),
     ],
     registry,
   );
-  postRoot.add(new THREE.Mesh(yellowPostGeo, hazardYellowMat));
+  rigRoot.add(new THREE.Mesh(bollardGeo, usfsAmberMat));
 
-  // 2. Illuminated Mobile Ridge Telemetry Console & Procedural CanvasTexture Rothermel Map
-  const consoleGroup = new THREE.Group();
-  consoleGroup.position.set(-1.55, deckY, 0.34);
-  consoleGroup.rotation.y = 0.14; // Open hero angle toward both Hero Camera & Commander!
+  // 6. Batched Brushed Steel Wheel Hubs, Front Grille, Shelter Cooling Louvers, Exhaust & Radar Pedestal (1 DC!)
+  const steelParts: THREE.BufferGeometry[] = [
+    xformGeo(new THREE.BoxGeometry(0.08, 0.50, 1.18), -2.86, 1.16, 0),
+    // Corrugated HVAC louver vents on rear shelter door
+    xformGeo(new THREE.BoxGeometry(0.08, 0.62, 0.72), 2.75, 1.92, -0.35),
+    xformGeo(new THREE.CylinderGeometry(0.06, 0.06, 1.65, 8), -0.48, 1.86, 1.12),
+    // Roof hydraulic radar pedestal cylinder & flange
+    xformGeo(new THREE.CylinderGeometry(0.28, 0.36, 0.24, 12), 1.15, 2.76, 0),
+    xformGeo(new THREE.CylinderGeometry(0.16, 0.20, 0.72, 10), 1.15, 3.20, 0),
+  ];
+  for (const ax of axleXs) {
+    for (const side of [-1, 1]) {
+      steelParts.push(
+        xformGeo(new THREE.CylinderGeometry(0.21, 0.21, 0.42, 10), ax, axleY, side * 1.02, Math.PI / 2, 0, 0),
+      );
+    }
+  }
+  truckGroup.add(new THREE.Mesh(mergeBatch(steelParts, registry), steelTrimMat));
 
-  const consoleBodyGeo = mergeBatch(
+  // 7. Batched Tinted Armored Cab Windshield & Side Windows (1 DC!)
+  const glassGeo = mergeBatch(
     [
-      xformGeo(new THREE.BoxGeometry(2.55, 1.44, 1.26), 0, 0.72, 0),
-      xformGeo(new THREE.BoxGeometry(3.04, 1.94, 0.18), 0, 2.28, -0.22, -0.16, 0, 0),
-      xformGeo(new THREE.BoxGeometry(2.25, 0.08, 0.65), 0, 1.48, 0.24, 0.15, 0, 0),
+      xformGeo(new THREE.BoxGeometry(0.10, 0.62, 1.84), -1.73, 1.88, 0, 0, 0, -0.18),
+      xformGeo(new THREE.BoxGeometry(0.84, 0.56, 2.16), -1.16, 1.90, 0),
+      xformGeo(new THREE.BoxGeometry(0.82, 0.46, 0.08), 1.15, 1.92, -1.13),
     ],
     registry,
   );
-  consoleGroup.add(new THREE.Mesh(consoleBodyGeo, consoleCaseMat));
+  truckGroup.add(new THREE.Mesh(glassGeo, cabGlassMat));
 
+  // 8. Emissive Headlights, Taillights & Alternating Roof Emergency Strobe Lightbar (0 PointLights!)
+  const headlightsGeo = mergeBatch(
+    [
+      xformGeo(new THREE.BoxGeometry(0.08, 0.16, 0.28), -2.86, 1.14, 0.72),
+      xformGeo(new THREE.BoxGeometry(0.08, 0.16, 0.28), -2.86, 1.14, -0.72),
+    ],
+    registry,
+  );
+  truckGroup.add(new THREE.Mesh(headlightsGeo, headlightMat));
+
+  const taillightsGeo = mergeBatch(
+    [
+      xformGeo(new THREE.BoxGeometry(0.08, 0.16, 0.24), 2.76, 1.06, 0.80),
+      xformGeo(new THREE.BoxGeometry(0.08, 0.16, 0.24), 2.76, 1.06, -0.80),
+    ],
+    registry,
+  );
+  truckGroup.add(new THREE.Mesh(taillightsGeo, taillightMat));
+
+  const strobeLensGeo = new THREE.BoxGeometry(0.24, 0.14, 0.58);
+  const leftStrobe = new THREE.Mesh(strobeLensGeo, lightbarLeftMat);
+  leftStrobe.position.set(-1.10, 2.58, 0.36);
+  const rightStrobe = new THREE.Mesh(strobeLensGeo, lightbarRightMat);
+  rightStrobe.position.set(-1.10, 2.58, -0.36);
+  truckGroup.add(leftStrobe, rightStrobe);
+
+  // 9. Illuminated Exterior Rothermel GIS Telemetry Bay Screen (facing +Z Hero & Tour Stop 1!)
   const screenTextures: Record<WildfireActivityPhaseId, THREE.CanvasTexture | null> = {
     recon: createRothermelTacticalScreenTexture('recon'),
     airtanker: createRothermelTacticalScreenTexture('airtanker'),
     wind_gust: createRothermelTacticalScreenTexture('wind_gust'),
     line_held: createRothermelTacticalScreenTexture('line_held'),
   };
-
-  const screenGeo = new THREE.PlaneGeometry(2.84, 1.76);
+  const screenGeo = new THREE.PlaneGeometry(2.30, 1.28);
   const screenMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
     map: screenTextures.recon,
     toneMapped: false,
   });
   const screenMesh = new THREE.Mesh(screenGeo, screenMat);
-  screenMesh.position.set(0, 2.29, -0.11);
-  screenMesh.rotation.x = -0.16;
-  consoleGroup.add(screenMesh);
-  postRoot.add(consoleGroup);
+  screenMesh.position.set(1.15, 1.74, 1.255);
+  truckGroup.add(screenMesh);
 
-  const gearCrateGeo = new THREE.BoxGeometry(1.15, 0.62, 0.78);
-  const gearCrate = new THREE.Mesh(gearCrateGeo, gearOrangeMat);
-  gearCrate.position.set(2.55, deckY + 0.31, -1.52);
-  gearCrate.rotation.y = -0.22;
-  postRoot.add(gearCrate);
+  // 10. Actively Rotating Doppler Fire-Weather Radar Dish Turret (azimuth + elevation yoke!)
+  const dishOriginLocal = new THREE.Vector3(0.05 + 1.15 * 0.90, padY + 3.68 * 0.90, 0);
+  const radarTurret = new THREE.Group();
+  radarTurret.name = 'doppler-radar-turret';
+  radarTurret.position.set(1.15, 3.68, 0);
+  truckGroup.add(radarTurret);
 
-  // Mast Status Beacon + Batched Spinning 3-Cup Wind Anemometer
-  const mastBeaconGeo = new THREE.SphereGeometry(0.22, 10, 8);
-  const mastBeaconMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
+  const yokeGeo = mergeBatch(
+    [
+      xformGeo(new THREE.BoxGeometry(0.46, 0.18, 0.42), 0, -0.06, 0),
+      xformGeo(new THREE.BoxGeometry(0.10, 0.44, 0.18), -0.22, 0.16, 0),
+      xformGeo(new THREE.BoxGeometry(0.10, 0.44, 0.18), 0.22, 0.16, 0),
+    ],
+    registry,
+  );
+  radarTurret.add(new THREE.Mesh(yokeGeo, steelTrimMat));
+
+  const radarDishPitch = new THREE.Group();
+  radarDishPitch.position.set(0, 0.28, 0);
+  radarTurret.add(radarDishPitch);
+
+  // Concave parabolic Doppler radar dish opening toward +Z
+  const dishShellGeo = new THREE.SphereGeometry(0.96, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.36);
+  dishShellGeo.rotateX(-Math.PI / 2);
+  dishShellGeo.translate(0, 0, 0.72);
+  const dishShell = new THREE.Mesh(dishShellGeo, dishSurfaceMat);
+  dishShell.castShadow = true;
+  radarDishPitch.add(dishShell);
+
+  // Amber dish outer rim bezel + inner metallic radial stiffening ribs + tripod feed-horn struts
+  const dishRimGeo = new THREE.TorusGeometry(0.86, 0.055, 8, 24);
+  dishRimGeo.translate(0, 0, 0.31);
+  radarDishPitch.add(new THREE.Mesh(dishRimGeo, usfsAmberMat));
+
+  const strutsGeo = mergeBatch(
+    [
+      xformGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.88, 6), 0, 0.36, 0.56, 0.95, 0, 0),
+      xformGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.88, 6), -0.32, -0.22, 0.56, -0.52, 0, 0.78),
+      xformGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.88, 6), 0.32, -0.22, 0.56, -0.52, 0, -0.78),
+      // Cross structural ribs across concave dish face
+      xformGeo(new THREE.BoxGeometry(1.56, 0.032, 0.032), 0, 0, 0.22),
+      xformGeo(new THREE.BoxGeometry(0.032, 1.56, 0.032), 0, 0, 0.22),
+      // Dish backing structural hub
+      xformGeo(new THREE.CylinderGeometry(0.24, 0.30, 0.26, 10), 0, 0, -0.26, Math.PI / 2, 0, 0),
+    ],
+    registry,
+  );
+  radarDishPitch.add(new THREE.Mesh(strutsGeo, chassisMat));
+
+  // Glowing central X-band Doppler emitter feed horn + crisp pulsing focal emission rings (no flat cartoon cone!)
+  const emitterGeo = new THREE.SphereGeometry(0.13, 10, 8);
+  const emitterMesh = new THREE.Mesh(emitterGeo, dishEmitterMat);
+  emitterMesh.position.set(0, 0, 0.78);
+  radarDishPitch.add(emitterMesh);
+
+  const sweepConeGeo = mergeBatch(
+    [
+      xformGeo(new THREE.TorusGeometry(0.32, 0.022, 6, 18), 0, 0, 1.05),
+      xformGeo(new THREE.TorusGeometry(0.56, 0.018, 6, 20), 0, 0, 1.48),
+      xformGeo(new THREE.TorusGeometry(0.82, 0.014, 6, 22), 0, 0, 1.98),
+    ],
+    registry,
+  );
+  const sweepCone = new THREE.Mesh(sweepConeGeo, dishSweepMat);
+  sweepCone.renderOrder = 6;
+  radarDishPitch.add(sweepCone);
+
+  // 11. Illuminated Live Rothermel Wind-Vector Arrow Vane + Spinning 3-Cup Anemometer + Mast Beacon
+  const mastBeaconGeo = new THREE.SphereGeometry(0.18, 10, 8);
   const mastBeacon = new THREE.Mesh(mastBeaconGeo, mastBeaconMat);
-  mastBeacon.position.set(2.85, deckY + 5.45, -1.85);
-  postRoot.add(mastBeacon);
+  mastBeacon.position.set(2.52, 5.28, -0.84);
+  truckGroup.add(mastBeacon);
 
   const anemometerRotor = new THREE.Group();
-  anemometerRotor.position.set(2.85, deckY + 4.82, -1.85);
+  anemometerRotor.position.set(2.52, 4.78, -0.84);
   const anemArmParts: THREE.BufferGeometry[] = [];
   const anemCupParts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 3; i++) {
@@ -774,461 +1018,336 @@ function buildCommandPostAndCommander(registry: DisposableRegistry): CommanderAs
     const ca = Math.cos(a);
     const sa = Math.sin(a);
     anemArmParts.push(
-      xformGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), ca * 0.36, 0, sa * 0.36, 0, -a, Math.PI / 2),
+      xformGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.64, 6), ca * 0.32, 0, sa * 0.32, 0, -a, Math.PI / 2),
     );
     anemCupParts.push(
-      xformGeo(new THREE.SphereGeometry(0.095, 8, 6), ca * 0.72, 0, sa * 0.72),
+      xformGeo(new THREE.SphereGeometry(0.088, 8, 6), ca * 0.64, 0, sa * 0.64),
     );
   }
   anemometerRotor.add(
-    new THREE.Mesh(mergeBatch(anemArmParts, registry), steelMat),
-    new THREE.Mesh(mergeBatch(anemCupParts, registry), gearOrangeMat),
+    new THREE.Mesh(mergeBatch(anemArmParts, registry), steelTrimMat),
+    new THREE.Mesh(mergeBatch(anemCupParts, registry), usfsAmberMat),
   );
-  postRoot.add(anemometerRotor);
+  truckGroup.add(anemometerRotor);
 
-  // -------------------------------------------------------------------------
-  // 3. Sculpted 3D Fire Incident Commander (Batched Sub-Parts, Ultra-Crisp Face!)
-  // -------------------------------------------------------------------------
-  const commanderRoot = new THREE.Group();
-  commanderRoot.name = 'fire-incident-commander';
-  commanderRoot.position.set(1.05, deckY, 0.36);
-  commanderRoot.rotation.y = -0.18;
-  postRoot.add(commanderRoot);
-
-  const nomexYellowMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    roughness: 0.62,
-    metalness: 0.06,
-    emissive: new THREE.Color('#6b4d05'),
-    emissiveIntensity: 0.16,
-  });
-  const nomexPantsMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    roughness: 0.78,
-    metalness: 0.08,
-  });
-  const bootMat = new THREE.MeshStandardMaterial({
-    color: '#111827',
-    roughness: 0.65,
-    metalness: 0.14,
-  });
-  const reflectiveLimeMat = new THREE.MeshStandardMaterial({
-    color: '#bef264',
-    roughness: 0.28,
-    metalness: 0.22,
-    emissive: new THREE.Color('#65a30d'),
-    emissiveIntensity: 0.38,
-  });
-  const reflectiveSilverMat = new THREE.MeshStandardMaterial({
-    color: '#f8fafc',
-    roughness: 0.20,
-    metalness: 0.72,
-    emissive: new THREE.Color('#94a3b8'),
-    emissiveIntensity: 0.28,
-  });
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: '#f3c19c',
-    roughness: 0.50,
-    metalness: 0.02,
-    emissive: new THREE.Color('#5c3318'),
-    emissiveIntensity: 0.20,
-  });
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: '#2c1e15',
-    roughness: 0.82,
-    metalness: 0.04,
-  });
-  const hardhatMat = new THREE.MeshStandardMaterial({
-    color: '#fde047',
-    roughness: 0.22,
-    metalness: 0.14,
-    emissive: new THREE.Color('#713f12'),
-    emissiveIntensity: 0.16,
-  });
-  const badgeRedMat = new THREE.MeshStandardMaterial({
-    color: '#dc2626',
-    roughness: 0.34,
-    metalness: 0.12,
-  });
-  const scleraMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.18,
-    metalness: 0.0,
-    emissive: new THREE.Color('#ffffff'),
-    emissiveIntensity: 0.28,
-  });
-  const irisMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    roughness: 0.14,
-    metalness: 0.12,
-  });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#05070b' });
-  const catchlightMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
-  const mouthMat = new THREE.MeshStandardMaterial({
-    color: '#b85449',
-    roughness: 0.45,
-    metalness: 0.02,
-  });
-  const gloveMat = new THREE.MeshStandardMaterial({
-    color: '#27272a',
-    roughness: 0.72,
-    metalness: 0.10,
-  });
-  const lensTealMat = new THREE.MeshStandardMaterial({
-    color: '#0ea5e9',
-    roughness: 0.12,
-    metalness: 0.75,
-    emissive: new THREE.Color('#0284c7'),
-    emissiveIntensity: 0.35,
-  });
-  const headsetLedMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
-  const headlampLensMat = new THREE.MeshBasicMaterial({ color: '#fef9c3', toneMapped: false });
-
-  // Batched Lower Body: Both Nomex Trousers (1 DC), Both Boots + Belt (1 DC), Ankle Lime Bands (1 DC)
-  const trousersGeo = mergeBatch(
+  const windVanePivot = new THREE.Group();
+  windVanePivot.position.set(2.52, 4.18, -0.84);
+  const vaneShaftGeo = mergeBatch(
     [
-      xformGeo(new THREE.CapsuleGeometry(0.21, 1.15, 6, 10), -0.29, 0.94, 0),
-      xformGeo(new THREE.CapsuleGeometry(0.21, 1.15, 6, 10), 0.29, 0.94, 0),
+      xformGeo(new THREE.CylinderGeometry(0.024, 0.024, 1.05, 6), 0, 0, 0, Math.PI / 2, 0, 0),
+      xformGeo(new THREE.BoxGeometry(0.04, 0.34, 0.36), 0, 0.04, -0.44),
     ],
     registry,
   );
-  commanderRoot.add(new THREE.Mesh(trousersGeo, nomexPantsMat));
-
-  const bootsAndBeltGeo = mergeBatch(
-    [
-      xformGeo(new THREE.BoxGeometry(0.32, 0.28, 0.52), -0.29, 0.14, 0.08),
-      xformGeo(new THREE.BoxGeometry(0.32, 0.28, 0.52), 0.29, 0.14, 0.08),
-      xformGeo(new THREE.CylinderGeometry(0.51, 0.49, 0.24, 12), 0, 1.66, 0, 0, 0, 0, 1.06, 1.0, 0.74),
-    ],
-    registry,
+  const vaneArrowGeo = new THREE.ConeGeometry(0.13, 0.38, 8);
+  vaneArrowGeo.rotateX(Math.PI / 2);
+  vaneArrowGeo.translate(0, 0, 0.62);
+  windVanePivot.add(
+    new THREE.Mesh(vaneShaftGeo, steelTrimMat),
+    new THREE.Mesh(vaneArrowGeo, windVaneGlowMat),
   );
-  commanderRoot.add(new THREE.Mesh(bootsAndBeltGeo, bootMat));
-
-  const ankleLimeGeo = mergeBatch(
-    [
-      xformGeo(new THREE.CylinderGeometry(0.225, 0.225, 0.16, 10), -0.29, 0.52, 0),
-      xformGeo(new THREE.CylinderGeometry(0.225, 0.225, 0.16, 10), 0.29, 0.52, 0),
-    ],
-    registry,
-  );
-  commanderRoot.add(new THREE.Mesh(ankleLimeGeo, reflectiveLimeMat));
-
-  // Articulated Torso Pivot
-  const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 1.72, 0);
-  commanderRoot.add(torsoPivot);
-
-  const torsoGeo = new THREE.CylinderGeometry(0.54, 0.50, 1.42, 14);
-  const torsoMesh = new THREE.Mesh(torsoGeo, nomexYellowMat);
-  torsoMesh.position.set(0, 0.72, 0);
-  torsoMesh.scale.set(1.08, 1.0, 0.72);
-  torsoPivot.add(torsoMesh);
-
-  // Batched Torso NFPA Reflective Stripes (1 lime DC + 1 silver DC!)
-  const torsoLimeGeo = mergeBatch(
-    [
-      xformGeo(new THREE.CylinderGeometry(0.562, 0.545, 0.22, 14), 0, 0.28, 0, 0, 0, 0, 1.08, 1.0, 0.72),
-      xformGeo(new THREE.CylinderGeometry(0.562, 0.545, 0.22, 14), 0, 0.96, 0, 0, 0, 0, 1.08, 1.0, 0.72),
-    ],
-    registry,
-  );
-  torsoPivot.add(new THREE.Mesh(torsoLimeGeo, reflectiveLimeMat));
-
-  const torsoSilverGeo = mergeBatch(
-    [
-      xformGeo(new THREE.CylinderGeometry(0.568, 0.552, 0.09, 14), 0, 0.28, 0, 0, 0, 0, 1.08, 1.0, 0.72),
-      xformGeo(new THREE.CylinderGeometry(0.568, 0.552, 0.09, 14), 0, 0.96, 0, 0, 0, 0, 1.08, 1.0, 0.72),
-    ],
-    registry,
-  );
-  torsoPivot.add(new THREE.Mesh(torsoSilverGeo, reflectiveSilverMat));
-
-  // Batched Collar + Chest Radio Strap + Shoulder Mic Pack (1 DC!)
-  const harnessGeo = mergeBatch(
-    [
-      xformGeo(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 12), 0, 1.45, 0),
-      xformGeo(new THREE.BoxGeometry(0.11, 1.24, 0.08), 0.05, 0.82, 0.38, 0, 0, -0.34),
-      xformGeo(new THREE.BoxGeometry(0.18, 0.24, 0.12), 0.30, 1.15, 0.40),
-    ],
-    registry,
-  );
-  torsoPivot.add(new THREE.Mesh(harnessGeo, bootMat));
-
-  const chestBinoculars = buildBinoculars(bootMat, lensTealMat, registry);
-  chestBinoculars.position.set(0.02, 0.78, 0.48);
-  chestBinoculars.rotation.set(0.55, 0.1, 0);
-  torsoPivot.add(chestBinoculars);
-
-  const neckGeo = new THREE.CylinderGeometry(0.17, 0.19, 0.26, 10);
-  const neck = new THREE.Mesh(neckGeo, skinMat);
-  neck.position.set(0, 1.62, 0);
-  torsoPivot.add(neck);
-
-  // Expressive Head Pivot (+Z Front Face)
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 2.08, 0.02);
-  torsoPivot.add(headPivot);
-
-  // Batched Head Cranium + Ears + Sculpted Nose (1 skin DC!)
-  const headSkinGeo = mergeBatch(
-    [
-      xformGeo(new THREE.SphereGeometry(0.46, 20, 16), 0, 0, 0, 0, 0, 0, 0.95, 1.05, 0.96),
-      xformGeo(new THREE.SphereGeometry(0.085, 8, 8), -0.43, -0.02, -0.03, 0, 0, 0, 0.55, 1.15, 0.8),
-      xformGeo(new THREE.SphereGeometry(0.085, 8, 8), 0.43, -0.02, -0.03, 0, 0, 0, 0.55, 1.15, 0.8),
-      xformGeo(new THREE.SphereGeometry(0.054, 10, 8), 0, -0.055, 0.445, 0, 0, 0, 0.76, 1.12, 0.96),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(headSkinGeo, skinMat));
-
-  // CRITICAL 3D FACE CRAFT: Hair cap tilted cleanly BACKWARD (NEVER covers forehead or eyes!)
-  const hairCapGeo = new THREE.SphereGeometry(0.475, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.46);
-  const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
-  hairCap.position.set(0, 0.05, -0.10);
-  hairCap.rotation.x = -0.74;
-  headPivot.add(hairCap);
-
-  // Arched expressive eyebrows cleanly above eyes (1 batched DC)
-  const browsGeo = mergeBatch(
-    [
-      xformGeo(new THREE.BoxGeometry(0.155, 0.034, 0.038), -0.158, 0.155, 0.405, 0, -0.18, 0.10),
-      xformGeo(new THREE.BoxGeometry(0.155, 0.034, 0.038), 0.158, 0.155, 0.405, 0, 0.18, -0.10),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(browsGeo, hairMat));
-
-  // Yellow Wildfire Hard-Hat tilted cleanly BACKWARD above forehead (100% open bright face!)
-  const hatDomeGeo = new THREE.SphereGeometry(0.525, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45);
-  const hatDome = new THREE.Mesh(hatDomeGeo, hardhatMat);
-  hatDome.position.set(0, 0.17, -0.08);
-  hatDome.rotation.x = -0.38;
-  headPivot.add(hatDome);
-
-  const hatTrimGeo = mergeBatch(
-    [
-      xformGeo(new THREE.BoxGeometry(0.14, 0.12, 0.72), 0, 0.64, -0.16, -0.34, 0, 0),
-      xformGeo(
-        new THREE.CylinderGeometry(0.52, 0.56, 0.055, 18, 1, false, -0.95, 1.9),
-        0,
-        0.34,
-        0.14,
-        -0.34,
-        0,
-        0,
-      ),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(hatTrimGeo, hardhatMat));
-
-  const shieldGeo = new THREE.BoxGeometry(0.22, 0.16, 0.06);
-  const helmetShield = new THREE.Mesh(shieldGeo, badgeRedMat);
-  helmetShield.position.set(0, 0.46, 0.41);
-  helmetShield.rotation.x = -0.35;
-  headPivot.add(helmetShield);
-
-  const lampLensGeo = new THREE.CircleGeometry(0.038, 10);
-  const lampLens = new THREE.Mesh(lampLensGeo, headlampLensMat);
-  lampLens.position.set(0, 0.56, 0.485);
-  lampLens.rotation.x = -0.25;
-  headPivot.add(lampLens);
-
-  // Distinct 3D Eyes batched by layer (sclera, iris, pupil, bright white catchlights = 4 DCs total!)
-  const sclerasGeo = mergeBatch(
-    [
-      xformGeo(new THREE.SphereGeometry(0.078, 12, 10), -0.155, 0.045, 0.395, 0, 0, 0, 1.08, 1.0, 0.68),
-      xformGeo(new THREE.SphereGeometry(0.078, 12, 10), 0.155, 0.045, 0.395, 0, 0, 0, 1.08, 1.0, 0.68),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(sclerasGeo, scleraMat));
-
-  const irisesGeo = mergeBatch(
-    [
-      xformGeo(new THREE.SphereGeometry(0.046, 10, 8), -0.155, 0.045, 0.431, 0, 0, 0, 1.0, 1.0, 0.55),
-      xformGeo(new THREE.SphereGeometry(0.046, 10, 8), 0.155, 0.045, 0.431, 0, 0, 0, 1.0, 1.0, 0.55),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(irisesGeo, irisMat));
-
-  const pupilsGeo = mergeBatch(
-    [
-      xformGeo(new THREE.SphereGeometry(0.025, 8, 8), -0.155, 0.045, 0.447, 0, 0, 0, 1.0, 1.0, 0.5),
-      xformGeo(new THREE.SphereGeometry(0.025, 8, 8), 0.155, 0.045, 0.447, 0, 0, 0, 1.0, 1.0, 0.5),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(pupilsGeo, pupilMat));
-
-  const catchesGeo = mergeBatch(
-    [
-      xformGeo(new THREE.SphereGeometry(0.016, 6, 6), -0.133, 0.067, 0.457),
-      xformGeo(new THREE.SphereGeometry(0.016, 6, 6), 0.177, 0.067, 0.457),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(catchesGeo, catchlightMat));
-
-  // Articulated Upper Eyelids for natural periodic blinking
-  const lidGeo = new THREE.SphereGeometry(0.083, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
-  const rightUpperLid = new THREE.Mesh(lidGeo, skinMat);
-  rightUpperLid.position.set(-0.155, 0.045, 0.395);
-  rightUpperLid.scale.set(1.12, 1.02, 0.78);
-  rightUpperLid.rotation.x = -0.85;
-  const leftUpperLid = new THREE.Mesh(lidGeo, skinMat);
-  leftUpperLid.position.set(0.155, 0.045, 0.395);
-  leftUpperLid.scale.set(1.12, 1.02, 0.78);
-  leftUpperLid.rotation.x = -0.85;
-  headPivot.add(rightUpperLid, leftUpperLid);
-
-  // Expressive smiling mouth arc + bright smile gleam
-  const mouthGeo = new THREE.TorusGeometry(0.095, 0.021, 6, 14, Math.PI * 0.78);
-  const mouth = new THREE.Mesh(mouthGeo, mouthMat);
-  mouth.position.set(0, -0.155, 0.398);
-  mouth.rotation.z = Math.PI + 0.34;
-  headPivot.add(mouth);
-
-  const smileHiGeo = new THREE.BoxGeometry(0.105, 0.022, 0.015);
-  const smileHighlight = new THREE.Mesh(smileHiGeo, catchlightMat);
-  smileHighlight.position.set(0, -0.185, 0.415);
-  headPivot.add(smileHighlight);
-
-  // Batched Headlamp Housing + Tactical Radio Headset + Cheek Boom Mic (1 DC!)
-  const boomCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.45, -0.04, 0.02),
-    new THREE.Vector3(0.40, -0.14, 0.25),
-    new THREE.Vector3(0.22, -0.19, 0.40),
-  ]);
-  const commsGeo = mergeBatch(
-    [
-      xformGeo(new THREE.BoxGeometry(0.16, 0.09, 0.10), 0, 0.56, 0.43, -0.25, 0, 0),
-      xformGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.08, 12), 0.46, -0.01, -0.02, 0, 0, Math.PI / 2),
-      xformGeo(new THREE.TubeGeometry(boomCurve, 10, 0.014, 6, false)),
-    ],
-    registry,
-  );
-  headPivot.add(new THREE.Mesh(commsGeo, bootMat));
-
-  const headsetLedGeo = new THREE.SphereGeometry(0.024, 6, 6);
-  const headsetLed = new THREE.Mesh(headsetLedGeo, headsetLedMat);
-  headsetLed.position.set(0.48, 0.04, 0.05);
-  headPivot.add(headsetLed);
-
-  // 4. Articulated Left & Right Arms
-  const upperArmGeo = new THREE.CapsuleGeometry(0.155, 0.56, 6, 10);
-  const forearmGeo = new THREE.CapsuleGeometry(0.135, 0.52, 6, 10);
-  const cuffBandGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.11, 10);
-  const handGeo = new THREE.SphereGeometry(0.145, 10, 8);
-
-  const buildArm = (xSign: number): { shoulder: THREE.Group; elbow: THREE.Group } => {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(xSign * 0.64, 1.24, 0);
-    torsoPivot.add(shoulder);
-
-    const upperArm = new THREE.Mesh(upperArmGeo, nomexYellowMat);
-    upperArm.position.set(0, -0.32, 0);
-    shoulder.add(upperArm);
-
-    const elbow = new THREE.Group();
-    elbow.position.set(0, -0.66, 0);
-    shoulder.add(elbow);
-
-    const forearm = new THREE.Mesh(forearmGeo, nomexYellowMat);
-    forearm.position.set(0, -0.30, 0);
-    elbow.add(forearm);
-
-    const cuff = new THREE.Mesh(cuffBandGeo, reflectiveLimeMat);
-    cuff.position.set(0, -0.46, 0);
-    elbow.add(cuff);
-
-    const hand = new THREE.Mesh(handGeo, gloveMat);
-    hand.position.set(0, -0.62, 0.03);
-    hand.scale.set(0.95, 1.05, 1.15);
-    elbow.add(hand);
-
-    return { shoulder, elbow };
-  };
-
-  const leftArm = buildArm(1);
-  const rightArm = buildArm(-1);
-
-  const handBinoculars = buildBinoculars(bootMat, lensTealMat, registry);
-  handBinoculars.position.set(0.10, -0.66, 0.20);
-  handBinoculars.rotation.set(0.18, -0.22, 0.08);
-  rightArm.elbow.add(handBinoculars);
+  truckGroup.add(windVanePivot);
 
   registry.trackMany([
-    graniteMat,
-    cedarDeckMat,
-    steelMat,
-    hazardYellowMat,
-    consoleCaseMat,
-    gearOrangeMat,
-    deckGeo,
+    granitePadMat,
+    gravelTopMat,
+    usfsCrimsonMat,
+    usfsWhiteMat,
+    usfsAmberMat,
+    chassisMat,
+    steelTrimMat,
+    cabGlassMat,
+    dishSurfaceMat,
+    headlightMat,
+    taillightMat,
+    lightbarLeftMat,
+    lightbarRightMat,
+    dishEmitterMat,
+    dishSweepMat,
+    mastBeaconMat,
+    windVaneGlowMat,
+    padTopGeo,
+    strobeLensGeo,
     screenGeo,
     screenMat,
-    gearCrateGeo,
+    dishShellGeo,
+    dishRimGeo,
+    emitterGeo,
     mastBeaconGeo,
-    mastBeaconMat,
-    nomexYellowMat,
-    nomexPantsMat,
-    bootMat,
-    reflectiveLimeMat,
-    reflectiveSilverMat,
-    skinMat,
-    hairMat,
-    hardhatMat,
-    badgeRedMat,
-    scleraMat,
-    irisMat,
-    pupilMat,
-    catchlightMat,
-    mouthMat,
-    gloveMat,
-    lensTealMat,
-    headsetLedMat,
-    headlampLensMat,
-    torsoGeo,
-    neckGeo,
-    hairCapGeo,
-    hatDomeGeo,
-    shieldGeo,
-    lampLensGeo,
-    lidGeo,
-    mouthGeo,
-    smileHiGeo,
-    headsetLedGeo,
-    upperArmGeo,
-    forearmGeo,
-    cuffBandGeo,
-    handGeo,
+    vaneArrowGeo,
   ]);
   for (const tex of Object.values(screenTextures)) {
     if (tex) registry.track(tex);
   }
 
   return {
-    postRoot,
-    commanderRoot,
-    torsoPivot,
-    headPivot,
-    leftUpperLid,
-    rightUpperLid,
-    smileHighlight,
-    leftShoulder: leftArm.shoulder,
-    leftElbow: leftArm.elbow,
-    rightShoulder: rightArm.shoulder,
-    rightElbow: rightArm.elbow,
-    handBinoculars,
-    chestBinoculars,
+    rigRoot,
+    radarTurret,
+    radarDishPitch,
+    dishEmitterMat,
+    dishSweepMat,
+    anemometerRotor,
+    windVanePivot,
+    windVaneGlowMat,
+    mastBeaconMat,
+    lightbarLeftMat,
+    lightbarRightMat,
     screenMat,
     screenTextures,
-    mastBeaconMat,
-    anemometerRotor,
-    headsetLedMat,
+    dishOriginLocal,
   };
+}
+
+/**
+ * Builds the Wave 21B Secondary Non-Human Actor:
+ * Autonomous Tracked Fire-Line Dozer (USFS Robotic Firebreak Crawler) actively grading a
+ * defensive mineral-earth containment line along the ridge flank in sync with all 4 phases.
+ */
+function buildAutonomousFirelineDozer(registry: DisposableRegistry): AutonomousFirelineDozer {
+  const root = new THREE.Group();
+  root.name = 'AutonomousFirelineDozer';
+
+  const dozerYellowMat = new THREE.MeshStandardMaterial({
+    color: '#eab308',
+    roughness: 0.38,
+    metalness: 0.24,
+    emissive: new THREE.Color('#614404'),
+    emissiveIntensity: 0.18,
+  });
+  const dozerDarkSteelMat = new THREE.MeshStandardMaterial({
+    color: '#1d242e',
+    roughness: 0.58,
+    metalness: 0.56,
+  });
+  const dozerBladeSteelMat = new THREE.MeshStandardMaterial({
+    color: '#64748b',
+    roughness: 0.34,
+    metalness: 0.72,
+  });
+  const sensorWhiteMat = new THREE.MeshStandardMaterial({
+    color: '#e2e8f0',
+    roughness: 0.30,
+    metalness: 0.25,
+  });
+  const workLampMat = new THREE.MeshBasicMaterial({ color: '#fef9c3', toneMapped: false });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false });
+
+  // 1. Batched Heavy Steel Caterpillar Tracks, Undercarriage, Exhaust & Rear Ripper (1 DC!)
+  const darkParts: THREE.BufferGeometry[] = [
+    // Lower armored belly pan
+    xformGeo(new THREE.BoxGeometry(1.18, 0.36, 2.02), 0, 0.42, -0.05),
+    // Twin heavy caterpillar track treads & roller frames
+    xformGeo(new THREE.BoxGeometry(0.52, 0.72, 2.46), -0.88, 0.38, -0.05),
+    xformGeo(new THREE.BoxGeometry(0.52, 0.72, 2.46), 0.88, 0.38, -0.05),
+    // Rounded front idler & rear tension ends on tracks
+    xformGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.54, 10), -0.88, 0.38, 1.15, 0, 0, Math.PI / 2),
+    xformGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.54, 10), 0.88, 0.38, 1.15, 0, 0, Math.PI / 2),
+    xformGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.54, 10), -0.88, 0.38, -1.25, 0, 0, Math.PI / 2),
+    xformGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.54, 10), 0.88, 0.38, -1.25, 0, 0, Math.PI / 2),
+    // Rear hydraulic 3-shank earth ripper bar & teeth
+    xformGeo(new THREE.BoxGeometry(1.42, 0.22, 0.24), 0, 0.62, -1.44),
+    xformGeo(new THREE.BoxGeometry(0.10, 0.52, 0.14), -0.46, 0.36, -1.56, 0.22, 0, 0),
+    xformGeo(new THREE.BoxGeometry(0.10, 0.52, 0.14), 0.0, 0.36, -1.56, 0.22, 0, 0),
+    xformGeo(new THREE.BoxGeometry(0.10, 0.52, 0.14), 0.46, 0.36, -1.56, 0.22, 0, 0),
+    // Sloped vertical exhaust stack & radiator grille
+    xformGeo(new THREE.CylinderGeometry(0.065, 0.08, 0.96, 8), 0.34, 1.48, 0.56),
+    xformGeo(new THREE.BoxGeometry(0.84, 0.64, 0.10), 0, 0.96, 1.04),
+    // Unmanned ROPS/FOPS Forestry Brush-Deflector Roll-Cage Struts
+    xformGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.86, 6), -0.52, 1.46, -0.88),
+    xformGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.86, 6), 0.52, 1.46, -0.88),
+    xformGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.96, 6), -0.52, 1.46, -0.02, -0.22, 0, 0),
+    xformGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.96, 6), 0.52, 1.46, -0.02, -0.22, 0, 0),
+    // Rear whip comms antenna mast
+    xformGeo(new THREE.CylinderGeometry(0.02, 0.03, 1.25, 6), -0.48, 2.30, -0.86),
+  ];
+  const darkMesh = new THREE.Mesh(mergeBatch(darkParts, registry), dozerDarkSteelMat);
+  darkMesh.castShadow = true;
+  root.add(darkMesh);
+
+  // 2. Batched USFS Safety Amber-Yellow Armored Hull, Engine Hood & Sensor Canopy Roof (1 DC!)
+  const yellowParts: THREE.BufferGeometry[] = [
+    // Heavy forward diesel-hybrid engine hood
+    xformGeo(new THREE.BoxGeometry(1.16, 0.88, 1.72), 0, 0.98, 0.16),
+    // Rear autonomous battery / hydraulic winch housing
+    xformGeo(new THREE.BoxGeometry(1.26, 0.78, 0.86), 0, 1.02, -0.92),
+    // Track top mud fenders
+    xformGeo(new THREE.BoxGeometry(0.58, 0.10, 1.72), -0.88, 0.80, -0.08),
+    xformGeo(new THREE.BoxGeometry(0.58, 0.10, 1.72), 0.88, 0.80, -0.08),
+    // Armored unmanned ROPS sensor canopy roof
+    xformGeo(new THREE.BoxGeometry(1.24, 0.16, 1.18), 0, 1.84, -0.46),
+  ];
+  const yellowMesh = new THREE.Mesh(mergeBatch(yellowParts, registry), dozerYellowMat);
+  yellowMesh.castShadow = true;
+  root.add(yellowMesh);
+
+  // 3. Spinning High-Drive Sprocket Hubs (left & right visual track-churn motion!)
+  const sprocketGeo = mergeBatch(
+    [
+      xformGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.58, 8), 0, 0, 0, 0, 0, Math.PI / 2),
+      xformGeo(new THREE.BoxGeometry(0.60, 0.64, 0.10), 0, 0, 0),
+      xformGeo(new THREE.BoxGeometry(0.60, 0.10, 0.64), 0, 0, 0),
+    ],
+    registry,
+  );
+  const leftSprocket = new THREE.Group();
+  leftSprocket.position.set(-0.88, 0.58, -0.92);
+  leftSprocket.add(new THREE.Mesh(sprocketGeo, dozerBladeSteelMat));
+  const rightSprocket = new THREE.Group();
+  rightSprocket.position.set(0.88, 0.58, -0.92);
+  rightSprocket.add(new THREE.Mesh(sprocketGeo, dozerBladeSteelMat));
+  root.add(leftSprocket, rightSprocket);
+
+  // 4. Dual RTK-GPS White Domes + Spinning 360-deg Solid-State Autonomy LiDAR Turret + Front LED Work Lamps
+  const gpsGeo = mergeBatch(
+    [
+      xformGeo(new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10), -0.46, 1.98, -0.22),
+      xformGeo(new THREE.CylinderGeometry(0.11, 0.12, 0.14, 10), 0.46, 1.98, -0.22),
+    ],
+    registry,
+  );
+  root.add(new THREE.Mesh(gpsGeo, sensorWhiteMat));
+
+  const lidarPuck = new THREE.Group();
+  lidarPuck.position.set(0, 2.02, -0.46);
+  const puckBodyGeo = mergeBatch(
+    [
+      xformGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.24, 12), 0, 0, 0),
+      xformGeo(new THREE.BoxGeometry(0.42, 0.06, 0.08), 0, 0.04, 0),
+    ],
+    registry,
+  );
+  const puckRingGeo = new THREE.TorusGeometry(0.20, 0.036, 8, 16);
+  puckRingGeo.rotateX(Math.PI / 2);
+  const puckRing = new THREE.Mesh(puckRingGeo, beaconMat);
+  puckRing.position.y = 0.04;
+  lidarPuck.add(new THREE.Mesh(puckBodyGeo, dozerDarkSteelMat), puckRing);
+  root.add(lidarPuck);
+
+  const workLampsGeo = mergeBatch(
+    [
+      xformGeo(new THREE.BoxGeometry(0.22, 0.12, 0.08), -0.42, 1.80, 0.14),
+      xformGeo(new THREE.BoxGeometry(0.22, 0.12, 0.08), 0.42, 1.80, 0.14),
+    ],
+    registry,
+  );
+  root.add(new THREE.Mesh(workLampsGeo, workLampMat));
+
+  // 5. Articulated Heavy Curved Steel Bulldozer Blade & Hydraulic Push-Arms
+  const bladePivot = new THREE.Group();
+  bladePivot.position.set(0, 0.48, 0.55);
+  root.add(bladePivot);
+
+  const pushArmsGeo = mergeBatch(
+    [
+      // Left & right massive hydraulic push arms
+      xformGeo(new THREE.BoxGeometry(0.16, 0.18, 1.18), -1.16, -0.02, 0.56),
+      xformGeo(new THREE.BoxGeometry(0.16, 0.18, 1.18), 1.16, -0.02, 0.56),
+      // Upper hydraulic lift struts
+      xformGeo(new THREE.CylinderGeometry(0.055, 0.065, 0.88, 8), -0.58, 0.36, 0.72, 0.65, 0, 0),
+      xformGeo(new THREE.CylinderGeometry(0.055, 0.065, 0.88, 8), 0.58, 0.36, 0.72, 0.65, 0, 0),
+    ],
+    registry,
+  );
+  bladePivot.add(new THREE.Mesh(pushArmsGeo, dozerYellowMat));
+
+  const moldboardGeo = mergeBatch(
+    [
+      // Main curved steel bulldozer moldboard (2.78 wide!)
+      xformGeo(new THREE.BoxGeometry(2.78, 0.62, 0.18), 0, 0.12, 1.18, -0.18, 0, 0),
+      // Lower cutting-edge lip
+      xformGeo(new THREE.BoxGeometry(2.82, 0.22, 0.22), 0, -0.22, 1.25, 0.22, 0, 0),
+      // Top earth spill-guard crest
+      xformGeo(new THREE.BoxGeometry(2.68, 0.22, 0.16), 0, 0.48, 1.10, 0.28, 0, 0),
+      // Left & right angled side cutting end-bits
+      xformGeo(new THREE.BoxGeometry(0.12, 0.78, 0.42), -1.40, 0.12, 1.24, 0, 0.18, 0),
+      xformGeo(new THREE.BoxGeometry(0.12, 0.78, 0.42), 1.40, 0.12, 1.24, 0, -0.18, 0),
+    ],
+    registry,
+  );
+  const moldboardMesh = new THREE.Mesh(moldboardGeo, dozerBladeSteelMat);
+  moldboardMesh.castShadow = true;
+  bladePivot.add(moldboardMesh);
+
+  // 6. Freshly Cut Terrain-Contoured Mineral-Earth Firebreak Strip
+  const firebreakGeo = new THREE.PlaneGeometry(1, 1, 20, 2);
+  const firebreakMat = new THREE.MeshStandardMaterial({
+    color: '#6b4c35',
+    roughness: 0.96,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const firebreakMesh = new THREE.Mesh(firebreakGeo, firebreakMat);
+  firebreakMesh.receiveShadow = true;
+  firebreakMesh.frustumCulled = false;
+
+  // 7. Churning Mineral-Soil Dust Berm Puffs at Blade Corners (1 InstancedMesh, 8 puffs!)
+  const dustGeo = new THREE.DodecahedronGeometry(0.32, 0);
+  const dustMat = new THREE.MeshBasicMaterial({
+    color: '#c2a07a',
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+  });
+  const dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, 8);
+  dustMesh.frustumCulled = false;
+
+  registry.trackMany([
+    dozerYellowMat,
+    dozerDarkSteelMat,
+    dozerBladeSteelMat,
+    sensorWhiteMat,
+    workLampMat,
+    beaconMat,
+    puckRingGeo,
+    firebreakGeo,
+    firebreakMat,
+    dustGeo,
+    dustMat,
+  ]);
+
+  return {
+    root,
+    bladePivot,
+    leftSprocket,
+    rightSprocket,
+    lidarPuck,
+    beaconMat,
+    firebreakGeo,
+    firebreakMesh,
+    dustMesh,
+    dustMat,
+  };
+}
+
+function buildTelemetryUplinkArc(
+  name: string,
+  initialColorHex: string,
+  registry: DisposableRegistry,
+): TelemetryUplinkArc {
+  const geo = new THREE.PlaneGeometry(1, 1, 20, 1);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: UPLINK_ARC_VERTEX_SHADER,
+    fragmentShader: UPLINK_ARC_FRAGMENT_SHADER,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(initialColorHex) },
+      uOpacity: { value: 0.72 },
+    },
+  });
+  mat.userData.tvtCustomShader = 'TelemetryUplinkArcGLSL';
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = name;
+  mesh.renderOrder = 6;
+  mesh.frustumCulled = false;
+
+  registry.trackMany([geo, mat]);
+  return { geo, mat, mesh };
 }
 
 function buildEmeraldContainmentPerimeter(registry: DisposableRegistry): EmeraldPerimeterAssembly {
@@ -1254,7 +1373,6 @@ function buildEmeraldContainmentPerimeter(registry: DisposableRegistry): Emerald
   crownMesh.frustumCulled = false;
   root.add(crownMesh);
 
-  // 7 Terrain-seated glowing emerald containment beacon pylons batched into 3 InstancedMeshes!
   const pylonBodyGeo = new THREE.CylinderGeometry(0.16, 0.24, 2.2, 8);
   pylonBodyGeo.translate(0, 1.0, 0);
   const pylonHeadGeo = new THREE.OctahedronGeometry(0.42, 0);
@@ -1294,7 +1412,6 @@ function buildEmeraldContainmentPerimeter(registry: DisposableRegistry): Emerald
     pylonCoords.push({ x: 0, y: 0, z: 0 });
   }
 
-  // Subtle wet crimson-orange Phos-Chek ridge sheen (NormalBlending, Phase 2 ONLY!)
   const ridgeCoatGeo = new THREE.PlaneGeometry(1, 1, 24, 2);
   const ridgeCoatMat = new THREE.MeshBasicMaterial({
     color: '#e11d48',
@@ -1337,20 +1454,27 @@ function buildEmeraldContainmentPerimeter(registry: DisposableRegistry): Emerald
 }
 
 /**
- * Complete Wave 18 Living World Actor Rig for Sierra Canyon:
+ * Complete Wave 21B Context-Authentic Non-Human Living World Actor Rig for Sierra Canyon:
  * - Incident Command Bell-412 Recon Helicopter + Glowing Thermal IR LiDAR Cone
- * - Grounded Mobile Ridge Telemetry Command Post + Illuminated Rothermel Map + Sculpted 3D Fire Incident Commander
+ * - Mobile Doppler Fire-Weather Radar Truck & Spinning Dish Mast + Live Rothermel Map Bay
+ * - Autonomous Tracked Fire-Line Dozer grading a real mineral-earth defensive flank line
+ * - Animated Pulsing Telemetry Uplink Arcs (TelemetryUplinkArcGLSL) linking Radar <-> Air/Ground Assets
  * - Emerald Containment Perimeter Crown (Phase 4) + Fresh Phos-Chek Ridge Coat Sheen (Phase 2)
  *
- * Strictly emissive-only accents, batched draw calls, zero per-frame allocations, complete GPU disposal.
+ * Strictly emissive-only accents (0 PointLights), batched draw calls, zero per-frame allocations,
+ * and complete GPU disposal.
  */
 export class LivingWildfireActors {
   private readonly heli: HelicopterAssembly;
-  private readonly commander: CommanderAssembly;
+  private readonly radarRig: MobileDopplerRadarRig;
+  private readonly dozer: AutonomousFirelineDozer;
+  private readonly uplinkHeli: TelemetryUplinkArc;
+  private readonly uplinkVlat: TelemetryUplinkArc;
+  private readonly uplinkDozer: TelemetryUplinkArc;
   private readonly perimeter: EmeraldPerimeterAssembly;
   private readonly scene: THREE.Scene;
 
-  // Pre-allocated zero-GC scratch vectors/matrices/colors
+  // Pre-allocated zero-GC scratch vectors/quaternions/colors
   private readonly scratchOrigin = new THREE.Vector3();
   private readonly scratchTarget = new THREE.Vector3();
   private readonly scratchDelta = new THREE.Vector3();
@@ -1358,38 +1482,132 @@ export class LivingWildfireActors {
   private readonly scratchDown = new THREE.Vector3(0, -1, 0);
   private readonly scratchUp = new THREE.Vector3(0, 1, 0);
   private readonly scratchNormal = new THREE.Vector3();
+  private readonly scratchQuatA = new THREE.Quaternion();
+  private readonly scratchQuatB = new THREE.Quaternion();
   private readonly scratchDummy = new THREE.Object3D();
+  private readonly scratchDishWorld = new THREE.Vector3();
   private readonly scratchCyan = new THREE.Color('#38bdf8');
   private readonly scratchAmber = new THREE.Color('#fbbf24');
   private readonly scratchEmerald = new THREE.Color('#34d399');
   private readonly scratchEmber = new THREE.Color('#f97316');
+  private readonly scratchRedBright = new THREE.Color('#ff3b30');
+  private readonly scratchRedDim = new THREE.Color('#4a1010');
+  private readonly scratchAmberDim = new THREE.Color('#573c08');
 
   private lastScreenMode: WildfireActivityPhaseId = 'recon';
   private lastRidgeSignature = '';
+  private lastTrenchSig = '';
   private disposed = false;
 
   public constructor(scene: THREE.Scene, registry: DisposableRegistry, initialSlopeDeg: number) {
     this.scene = scene;
     this.heli = buildBell412Helicopter(registry);
-    this.commander = buildCommandPostAndCommander(registry);
+    this.radarRig = buildMobileDopplerRadarRig(registry);
+    this.dozer = buildAutonomousFirelineDozer(registry);
+    this.uplinkHeli = buildTelemetryUplinkArc('telemetry-uplink-heli', '#38bdf8', registry);
+    this.uplinkVlat = buildTelemetryUplinkArc('telemetry-uplink-vlat', '#fbbf24', registry);
+    this.uplinkDozer = buildTelemetryUplinkArc('telemetry-uplink-dozer', '#f59e0b', registry);
     this.perimeter = buildEmeraldContainmentPerimeter(registry);
 
     this.scene.add(
       this.heli.root,
       this.heli.lidarConeMesh,
       this.heli.lidarRingMesh,
-      this.commander.postRoot,
+      this.radarRig.rigRoot,
+      this.dozer.root,
+      this.dozer.firebreakMesh,
+      this.dozer.dustMesh,
+      this.uplinkHeli.mesh,
+      this.uplinkVlat.mesh,
+      this.uplinkDozer.mesh,
       this.perimeter.root,
       this.perimeter.ridgeCoatMesh,
     );
 
     this.seatCommandPostOnTerrain(initialSlopeDeg);
+    this.rebuildFirebreakStripGeometry(initialSlopeDeg, 0.55);
   }
 
   public seatCommandPostOnTerrain(slopeDeg: number): void {
     const [cx, cz] = COMMAND_POST_XZ;
     const gy = sampleSierraElevation(cx, cz, slopeDeg);
-    this.commander.postRoot.position.set(cx, gy, cz);
+    this.radarRig.rigRoot.position.set(cx, gy, cz);
+    this.radarRig.rigRoot.updateMatrixWorld(true);
+    this.lastTrenchSig = '';
+  }
+
+  private rebuildFirebreakStripGeometry(slopeDeg: number, trenchFraction: number): void {
+    const sig = `${slopeDeg.toFixed(1)}|${trenchFraction.toFixed(2)}`;
+    if (sig === this.lastTrenchSig) return;
+    this.lastTrenchSig = sig;
+
+    const [sx, sz] = DOZER_CORRIDOR_START_XZ;
+    const [ex, ez] = DOZER_CORRIDOR_END_XZ;
+    const dx = ex - sx;
+    const dz = ez - sz;
+    const len = Math.hypot(dx, dz) || 1;
+    const px = -dz / len;
+    const pz = dx / len;
+
+    const pos = this.dozer.firebreakGeo.attributes.position as THREE.BufferAttribute;
+    const cols = 21;
+    const rows = 3;
+    const halfW = 1.52;
+    const activeEnd = Math.max(0.25, Math.min(1.0, trenchFraction));
+
+    for (let r = 0; r < rows; r++) {
+      const across = (r - 1) * halfW;
+      const bermLift = r === 1 ? 0.14 : 0.24; // Subtle raised mineral-earth edge berms
+      for (let c = 0; c < cols; c++) {
+        const t = (c / (cols - 1)) * activeEnd;
+        const wx = sx + dx * t + px * across;
+        const wz = sz + dz * t + pz * across;
+        const gy = sampleSierraElevation(wx, wz, slopeDeg);
+        pos.setXYZ(r * cols + c, wx, gy + bermLift, wz);
+      }
+    }
+    pos.needsUpdate = true;
+    this.dozer.firebreakGeo.computeVertexNormals();
+  }
+
+  private updateParabolicUplinkArc(
+    arc: TelemetryUplinkArc,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    archHeight: number,
+    ribbonHalfWidth: number,
+    animTime: number,
+    color: THREE.Color,
+    opacity: number,
+  ): void {
+    arc.mesh.visible = opacity > 0.04;
+    if (!arc.mesh.visible) return;
+
+    arc.mat.uniforms.uTime.value = animTime;
+    (arc.mat.uniforms.uColor.value as THREE.Color).copy(color);
+    arc.mat.uniforms.uOpacity.value = opacity;
+
+    const pos = arc.geo.attributes.position as THREE.BufferAttribute;
+    const cols = 21;
+    const mx = (ax + bx) * 0.5;
+    const my = (ay + by) * 0.5 + archHeight;
+    const mz = (az + bz) * 0.5;
+
+    for (let c = 0; c < cols; c++) {
+      const t = c / (cols - 1);
+      const omt = 1.0 - t;
+      const px = omt * omt * ax + 2 * omt * t * mx + t * t * bx;
+      const py = omt * omt * ay + 2 * omt * t * my + t * t * bz;
+      const pz = omt * omt * az + 2 * omt * t * mz + t * t * bz;
+
+      pos.setXYZ(c, px, py + ribbonHalfWidth, pz);
+      pos.setXYZ(cols + c, px, py - ribbonHalfWidth, pz);
+    }
+    pos.needsUpdate = true;
   }
 
   /**
@@ -1419,7 +1637,6 @@ export class LivingWildfireActors {
 
     const clampC = (v: number) => Math.max(-TERRAIN_HALF_SIZE + 2, Math.min(TERRAIN_HALF_SIZE - 2, v));
 
-    // 1. Emerald Containment Crown Arch (28 cols x 2 rows)
     const crownPos = this.perimeter.crownGeo.attributes.position as THREE.BufferAttribute;
     const cols = 29;
     const rows = 3;
@@ -1439,7 +1656,6 @@ export class LivingWildfireActors {
     }
     crownPos.needsUpdate = true;
 
-    // 2. 7 Instanced Containment Beacon Pylons along the ridge curve
     const pylonCount = this.perimeter.pylonCoords.length;
     for (let i = 0; i < pylonCount; i++) {
       const s = -0.92 + (i / Math.max(1, pylonCount - 1)) * 1.84;
@@ -1462,7 +1678,6 @@ export class LivingWildfireActors {
     this.perimeter.pylonPostMesh.instanceMatrix.needsUpdate = true;
     this.perimeter.pylonHeadMesh.instanceMatrix.needsUpdate = true;
 
-    // 3. Subtle wet crimson-orange Phos-Chek ridge coat swath (24 cols x 2 rows)
     const coatPos = this.perimeter.ridgeCoatGeo.attributes.position as THREE.BufferAttribute;
     const coatCols = 25;
     const coatRows = 3;
@@ -1484,8 +1699,8 @@ export class LivingWildfireActors {
   }
 
   /**
-   * Mutates all actor transforms, shader uniforms, blinking, rotor spin, and containment crown
-   * cleanly in-place (ZERO per-frame allocations).
+   * Mutates all non-human actor transforms, spinning Doppler dish, Autonomous Fire-Line Dozer,
+   * telemetry uplink arcs, shader uniforms, and containment crown cleanly in-place (ZERO GC allocs).
    */
   public update(
     frame: Readonly<WildfireChoreographyFrame>,
@@ -1545,41 +1760,10 @@ export class LivingWildfireActors {
       this.heli.lidarRingMat.opacity = 0.78 * hk.lidarIntensity;
     }
 
-    // 3. Update Sculpted 3D Fire Incident Commander (breathing, blinking, head, articulated arms, binoculars)
-    const ck = frame.commander;
-    this.commander.torsoPivot.position.y = 1.72 + ck.breathOffset;
-    this.commander.torsoPivot.rotation.set(ck.torsoLeanPitch, ck.torsoTwistYaw, 0);
-    this.commander.headPivot.rotation.set(ck.headPitch, ck.headYaw, 0);
-
-    const lidAngle = -0.85 + ck.blinkClose * 0.92;
-    this.commander.leftUpperLid.rotation.x = lidAngle;
-    this.commander.rightUpperLid.rotation.x = lidAngle;
-    this.commander.smileHighlight.visible = ck.smileIntensity >= 0.5;
-
-    this.commander.leftShoulder.rotation.set(ck.leftArmPitch, 0, ck.leftArmRoll);
-    this.commander.leftElbow.rotation.set(ck.leftForearmPitch, 0, 0);
-    this.commander.rightShoulder.rotation.set(ck.rightArmPitch, 0, ck.rightArmRoll);
-    this.commander.rightElbow.rotation.set(ck.rightForearmPitch, 0, 0);
-
-    const useHandBinoc = ck.binocularsRaised > 0.35;
-    this.commander.handBinoculars.visible = useHandBinoc;
-    this.commander.chestBinoculars.visible = !useHandBinoc;
-
-    // 4. Update Command Post Tactical Map Screen, Spinning Anemometer & Mast Beacon
+    // 3. Update Mobile Doppler Fire-Weather Radar Truck, Spinning Dish, Wind Vane & Roof Strobe
+    const rk = frame.radarRig;
     const env = frame.environment;
-    if (env.tacticalScreenMode !== this.lastScreenMode) {
-      this.lastScreenMode = env.tacticalScreenMode;
-      const nextTex = this.commander.screenTextures[env.tacticalScreenMode];
-      if (nextTex) {
-        this.commander.screenMat.map = nextTex;
-        this.commander.screenMat.needsUpdate = true;
-      }
-    }
-
-    this.commander.anemometerRotor.rotation.y =
-      (this.commander.anemometerRotor.rotation.y + dt * env.anemometerSpinSpeed) % (Math.PI * 2);
-
-    const mastColor =
+    const phaseAccentColor =
       frame.phase === 'recon'
         ? this.scratchCyan
         : frame.phase === 'airtanker'
@@ -1587,10 +1771,143 @@ export class LivingWildfireActors {
           : frame.phase === 'wind_gust'
             ? this.scratchAmber
             : this.scratchEmerald;
-    this.commander.mastBeaconMat.color.copy(mastColor);
-    this.commander.headsetLedMat.color.copy(mastColor);
 
-    // 5. Update Emerald Containment Perimeter Crown (Phase 4) & Subtle Phos-Chek Ridge Sheen (Phase 2)
+    this.radarRig.radarTurret.rotation.y = rk.dishAzimuth - RADAR_RIG_YAW;
+    this.radarRig.radarDishPitch.rotation.x = -rk.dishElevation;
+    this.radarRig.dishEmitterMat.color.copy(phaseAccentColor);
+    this.radarRig.dishSweepMat.color.copy(
+      frame.phase === 'line_held' ? this.scratchEmerald : this.scratchAmber,
+    );
+    this.radarRig.dishSweepMat.opacity = frame.phase === 'wind_gust' ? 0.34 : 0.22;
+
+    this.radarRig.anemometerRotor.rotation.y =
+      (this.radarRig.anemometerRotor.rotation.y + dt * env.anemometerSpinSpeed) % (Math.PI * 2);
+    this.radarRig.windVanePivot.rotation.y = rk.windVaneYaw - RADAR_RIG_YAW;
+    this.radarRig.windVaneGlowMat.color.copy(phaseAccentColor);
+    this.radarRig.mastBeaconMat.color.copy(phaseAccentColor);
+
+    // Alternating USFS red/amber emergency roof lightbar strobes
+    const leftPulse = rk.strobePhase > 0.5 ? 1.0 : 0.12;
+    const rightPulse = rk.strobePhase <= 0.5 ? 1.0 : 0.12;
+    this.radarRig.lightbarLeftMat.color
+      .copy(this.scratchRedDim)
+      .lerp(frame.phase === 'line_held' ? this.scratchEmerald : this.scratchRedBright, leftPulse);
+    this.radarRig.lightbarRightMat.color
+      .copy(this.scratchAmberDim)
+      .lerp(this.scratchAmber, rightPulse);
+
+    if (env.tacticalScreenMode !== this.lastScreenMode) {
+      this.lastScreenMode = env.tacticalScreenMode;
+      const nextTex = this.radarRig.screenTextures[env.tacticalScreenMode];
+      if (nextTex) {
+        this.radarRig.screenMat.map = nextTex;
+        this.radarRig.screenMat.needsUpdate = true;
+      }
+    }
+
+    // 4. Update Autonomous Tracked Fire-Line Dozer (slope-hugging treads, blade articulation, dust berm!)
+    const dk = frame.dozer;
+    const dozerSurf = sampleSierraNormalAndSlope(dk.x, dk.z, slopeDeg);
+    this.dozer.root.position.set(dk.x, dozerSurf.elevation + 0.04, dk.z);
+    this.scratchNormal.set(dozerSurf.normal[0], dozerSurf.normal[1], dozerSurf.normal[2]);
+    this.scratchQuatA.setFromUnitVectors(this.scratchUp, this.scratchNormal);
+    this.scratchQuatB.setFromAxisAngle(this.scratchUp, dk.yaw);
+    this.dozer.root.quaternion.multiplyQuaternions(this.scratchQuatA, this.scratchQuatB);
+
+    this.dozer.bladePivot.rotation.x = dk.bladePitch;
+    this.dozer.leftSprocket.rotation.x = dk.trackPhase;
+    this.dozer.rightSprocket.rotation.x = dk.trackPhase;
+    this.dozer.lidarPuck.rotation.y = dk.lidarSpinAngle;
+    this.dozer.beaconMat.color.copy(phaseAccentColor);
+
+    this.rebuildFirebreakStripGeometry(slopeDeg, dk.trenchFraction);
+
+    // Churning soil/dust berm puffs kicked up along the bulldozer blade cutting edge
+    const showDust = dk.dustIntensity > 0.05;
+    this.dozer.dustMesh.visible = showDust;
+    if (showDust) {
+      const fwdX = Math.sin(dk.yaw);
+      const fwdZ = Math.cos(dk.yaw);
+      const rightX = fwdZ;
+      const rightZ = -fwdX;
+      this.dozer.dustMat.opacity = 0.48 * dk.dustIntensity;
+
+      for (let i = 0; i < 8; i++) {
+        const life = (animTime * (1.2 + (i % 3) * 0.25) + i * 0.13) % 1.0;
+        const sideSpread = ((i % 4) - 1.5) * 0.78;
+        const px = dk.x + fwdX * (1.72 + life * 0.45) + rightX * sideSpread;
+        const pz = dk.z + fwdZ * (1.72 + life * 0.45) + rightZ * sideSpread;
+        const py = sampleSierraElevation(px, pz, slopeDeg) + 0.28 + life * 1.15;
+        const sc = (0.42 + life * 1.05) * (1.0 - life * 0.65) * dk.dustIntensity;
+
+        this.scratchDummy.position.set(px, py, pz);
+        this.scratchDummy.rotation.set(animTime + i, animTime * 0.8, i * 0.7);
+        this.scratchDummy.scale.set(sc, sc * 0.85, sc);
+        this.scratchDummy.updateMatrix();
+        this.dozer.dustMesh.setMatrixAt(i, this.scratchDummy.matrix);
+      }
+      this.dozer.dustMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 5. Update Pulsing Telemetry Uplink Arcs (Radar Dish -> Bell-412, DC-10 VLAT & Autonomous Dozer)
+    this.scratchDishWorld.copy(this.radarRig.dishOriginLocal).applyMatrix4(this.radarRig.rigRoot.matrixWorld);
+    const ox = this.scratchDishWorld.x;
+    const oy = this.scratchDishWorld.y + 0.30;
+    const oz = this.scratchDishWorld.z;
+
+    const ak = frame.airtanker;
+    this.updateParabolicUplinkArc(
+      this.uplinkHeli,
+      ox,
+      oy,
+      oz,
+      hk.x,
+      hk.y - 0.35,
+      hk.z,
+      4.8,
+      0.20,
+      animTime,
+      beamColor,
+      0.76 * rk.uplinkToHeliStrength,
+    );
+
+    const vlatLinkColor =
+      frame.phase === 'line_held'
+        ? this.scratchEmerald
+        : frame.phase === 'airtanker'
+          ? this.scratchEmber
+          : this.scratchAmber;
+    this.updateParabolicUplinkArc(
+      this.uplinkVlat,
+      ox,
+      oy,
+      oz,
+      ak.x,
+      ak.y - 0.45,
+      ak.z,
+      6.4,
+      frame.phase === 'airtanker' ? 0.24 : 0.18,
+      animTime * 1.15,
+      vlatLinkColor,
+      (frame.phase === 'airtanker' ? 0.86 : 0.62) * rk.uplinkToVlatStrength,
+    );
+
+    this.updateParabolicUplinkArc(
+      this.uplinkDozer,
+      ox,
+      oy,
+      oz,
+      dk.x,
+      dozerSurf.elevation + 2.15,
+      dk.z,
+      2.8,
+      0.16,
+      animTime * 0.9,
+      frame.phase === 'line_held' ? this.scratchEmerald : this.scratchAmber,
+      0.72 * rk.uplinkToDozerStrength,
+    );
+
+    // 6. Update Emerald Containment Perimeter Crown (Phase 4) & Subtle Phos-Chek Ridge Sheen (Phase 2)
     const emStrength = env.emeraldPerimeterStrength;
     this.perimeter.root.visible = emStrength > 0.02;
     if (this.perimeter.root.visible) {
@@ -1622,7 +1939,13 @@ export class LivingWildfireActors {
       this.heli.root,
       this.heli.lidarConeMesh,
       this.heli.lidarRingMesh,
-      this.commander.postRoot,
+      this.radarRig.rigRoot,
+      this.dozer.root,
+      this.dozer.firebreakMesh,
+      this.dozer.dustMesh,
+      this.uplinkHeli.mesh,
+      this.uplinkVlat.mesh,
+      this.uplinkDozer.mesh,
       this.perimeter.root,
       this.perimeter.ridgeCoatMesh,
     );

@@ -28,6 +28,7 @@ const OBS_DECK_Y = 1.48;
 const OBS_DECK_Z = 16.2;
 const VIADUCT_Z = 18.2;
 const VIADUCT_DECK_Y = 2.9;
+const SIGNAL_GANTRY_X = 8.8;
 
 function markIgnoreSightline(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -41,31 +42,31 @@ export class LivingSeismicActors {
   private readonly leadCollarMat: THREE.MeshStandardMaterial;
   private readonly isSwiftShader: boolean;
 
-  // Chief Seismologist articulated rig
-  private readonly operatorRoot = new THREE.Group();
-  private readonly operatorTorsoPivot = new THREE.Group();
-  private readonly operatorHeadGroup = new THREE.Group();
-  private readonly leftEyelidMesh: THREE.Mesh;
-  private readonly rightEyelidMesh: THREE.Mesh;
-  private readonly leftBrowMesh: THREE.Mesh;
-  private readonly rightBrowMesh: THREE.Mesh;
-  private readonly rightShoulderPivot = new THREE.Group();
-  private readonly rightElbowPivot = new THREE.Group();
-  private readonly leftShoulderPivot = new THREE.Group();
-  private readonly leftElbowPivot = new THREE.Group();
+  // Automated JMA Borehole Seismometer Observatory Tower & Phased-Array EEW Broadcast Beacon
+  private readonly eewDishGroup = new THREE.Group();
+  private readonly eewDishTiltGroup = new THREE.Group();
+  private readonly eewPulseRings: THREE.Mesh[] = [];
+  private readonly eewPulseMats: THREE.MeshBasicMaterial[] = [];
+  private readonly eewBeamMesh: THREE.Mesh;
+  private readonly eewBeamMat: THREE.MeshBasicMaterial;
+  private readonly seismicLockBeaconMat: THREE.MeshStandardMaterial;
+  private readonly seismicLockHaloMat: THREE.MeshBasicMaterial;
+  private readonly seismicLockHaloMesh: THREE.Mesh;
+  private readonly boreholeRingMat: THREE.MeshStandardMaterial;
+  private readonly phasedArrayPanelMat: THREE.MeshStandardMaterial;
+  private readonly fiberBarMat: THREE.MeshStandardMaterial;
+  private readonly monolithAccentMat: THREE.MeshStandardMaterial;
+  private readonly triaxialBarZ: THREE.Mesh;
+  private readonly triaxialBarN: THREE.Mesh;
+  private readonly triaxialBarE: THREE.Mesh;
 
-  // Illuminated procedural CanvasTexture P/S-wave seismogram console
+  // Illuminated procedural CanvasTexture 3-axis tri-waveform telemetry monolith
   private readonly consoleCtx: CanvasRenderingContext2D | null;
   private readonly consoleTexture: THREE.CanvasTexture | null;
-  private readonly eewButtonMat: THREE.MeshStandardMaterial;
-  private readonly eewDishGroup = new THREE.Group();
-  private readonly eewMastBeaconMat: THREE.MeshStandardMaterial;
-  private readonly eewPulseRings: THREE.Mesh[] = [];
-  private readonly eewPulseMat: THREE.MeshBasicMaterial;
   private lastConsoleDrawSec = -10;
   private lastConsolePhase = '';
 
-  // Elevated Shinkansen Bullet Train & Commuter Shuttle
+  // Elevated Shinkansen Bullet Train, Commuter Shuttle & Automated Emergency-Brake Signal Gantry
   private readonly shinkansenGroup = new THREE.Group();
   private readonly shuttleGroup = new THREE.Group();
   private readonly brakeGlowMat: THREE.MeshStandardMaterial;
@@ -73,6 +74,16 @@ export class LivingSeismicActors {
   private readonly shinkansenBrakeHalo: THREE.Mesh;
   private readonly shuttleBrakeHalo: THREE.Mesh;
   private readonly viaductBeaconMat: THREE.MeshStandardMaterial;
+  private readonly gantryMatrixMat: THREE.MeshStandardMaterial;
+  private readonly gantryGreenLensMat: THREE.MeshStandardMaterial;
+  private readonly gantryAmberLensMat: THREE.MeshStandardMaterial;
+  private readonly gantryRedLensMat: THREE.MeshStandardMaterial;
+  private readonly brakeArcGroup = new THREE.Group();
+  private readonly brakeArcMeshes: THREE.Mesh[] = [];
+  private readonly brakeArcMats: THREE.MeshStandardMaterial[] = [];
+  private readonly brakeRailStripMat: THREE.MeshStandardMaterial;
+  private readonly brakeCarpetMat: THREE.MeshBasicMaterial;
+  private readonly brakeArcOffsets = [0.35, 1.05, 1.75, 2.45] as const;
 
   // Skyscraper Base-Isolation Gold Dampers & Rooftop TMD Actuators
   private readonly lrbMoatHaloMesh: THREE.Mesh;
@@ -83,12 +94,14 @@ export class LivingSeismicActors {
   private readonly fixedAlertHaloMesh: THREE.Mesh;
   private readonly fixedAlertHaloMat: THREE.MeshStandardMaterial;
 
-  // Post-Quake Structural Inspection Recon Drone
+  // Autonomous Structural-Inspection Quadcopter Drone w/ S-Wave & Post-Quake LiDAR Cone
   private readonly droneGroup = new THREE.Group();
   private readonly droneRotors: THREE.Mesh[] = [];
   private readonly droneBeaconMat: THREE.MeshStandardMaterial;
   private readonly droneScanCone: THREE.Mesh;
   private readonly droneScanMat: THREE.MeshBasicMaterial;
+  private readonly droneScanSweepRing: THREE.Mesh;
+  private readonly droneScanSweepMat: THREE.MeshBasicMaterial;
   private readonly droneRingMesh: THREE.Mesh;
   private readonly droneRingMat: THREE.MeshBasicMaterial;
 
@@ -98,8 +111,10 @@ export class LivingSeismicActors {
   private readonly colorGold = new THREE.Color('#fbbf24');
   private readonly colorGoldEmissive = new THREE.Color('#f59e0b');
   private readonly colorCyan = new THREE.Color('#06b6d4');
+  private readonly colorSkyCyan = new THREE.Color('#38bdf8');
   private readonly colorAmber = new THREE.Color('#f59e0b');
   private readonly colorCrimson = new THREE.Color('#f43f5e');
+  private readonly colorDarkOff = new THREE.Color('#1e293b');
   private readonly colorSlateDim = new THREE.Color('#334155');
   private readonly tmpColorA = new THREE.Color();
   private readonly tmpColorB = new THREE.Color();
@@ -116,12 +131,21 @@ export class LivingSeismicActors {
     this.leadCollarMat = mats.leadCollarMat;
     this.rootGroup.name = 'LivingSeismicWorld';
 
-    // Shared sculptural materials (scene Hemisphere/Directional + emissive PBR only)
+    // Shared sculptural PBR materials (scene Hemisphere/Directional + emissive only)
     const darkSlateMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#182232', roughness: 0.58, metalness: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: '#182232', roughness: 0.56, metalness: 0.38 }),
     );
     const consoleChassisMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.42, metalness: 0.52 }),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.56 }),
+    );
+    const jmaAmberPaintMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#d97706',
+        emissive: '#92400e',
+        emissiveIntensity: 0.22,
+        roughness: 0.34,
+        metalness: 0.48,
+      }),
     );
     const glassRailMat = registry.track(
       new THREE.MeshStandardMaterial({
@@ -133,31 +157,67 @@ export class LivingSeismicActors {
       }),
     );
 
-    this.eewButtonMat = registry.track(
+    this.seismicLockBeaconMat = registry.track(
       new THREE.MeshStandardMaterial({
-        color: '#0ea5e9',
-        emissive: '#0284c7',
-        emissiveIntensity: 0.65,
-        roughness: 0.25,
-        metalness: 0.2,
+        color: '#10b981',
+        emissive: '#059669',
+        emissiveIntensity: 1.05,
+        roughness: 0.18,
+        metalness: 0.22,
       }),
     );
-    this.eewMastBeaconMat = registry.track(
+    this.seismicLockHaloMat = registry.track(
+      new THREE.MeshBasicMaterial({
+        color: '#34d399',
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.boreholeRingMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.72,
+        roughness: 0.24,
+        metalness: 0.45,
+      }),
+    );
+    this.phasedArrayPanelMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#f8fafc',
+        emissive: '#0ea5e9',
+        emissiveIntensity: 0.35,
+        roughness: 0.28,
+        metalness: 0.32,
+      }),
+    );
+    this.fiberBarMat = registry.track(
       new THREE.MeshStandardMaterial({
         color: '#38bdf8',
         emissive: '#0ea5e9',
-        emissiveIntensity: 0.75,
+        emissiveIntensity: 0.65,
         roughness: 0.22,
+        metalness: 0.25,
+      }),
+    );
+    this.monolithAccentMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.75,
+        roughness: 0.24,
         metalness: 0.3,
       }),
     );
-    this.eewPulseMat = registry.track(
+    this.eewBeamMat = registry.track(
       new THREE.MeshBasicMaterial({
-        color: '#38bdf8',
+        color: '#06b6d4',
         transparent: true,
         opacity: 0,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
       }),
     );
@@ -190,8 +250,60 @@ export class LivingSeismicActors {
         metalness: 0.4,
       }),
     );
+    this.gantryMatrixMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#10b981',
+        emissive: '#059669',
+        emissiveIntensity: 0.68,
+        roughness: 0.24,
+        metalness: 0.3,
+      }),
+    );
+    this.gantryGreenLensMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#10b981',
+        emissive: '#10b981',
+        emissiveIntensity: 1.15,
+        roughness: 0.18,
+      }),
+    );
+    this.gantryAmberLensMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#1e293b',
+        emissive: '#f59e0b',
+        emissiveIntensity: 0.04,
+        roughness: 0.18,
+      }),
+    );
+    this.gantryRedLensMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#1e293b',
+        emissive: '#f43f5e',
+        emissiveIntensity: 0.04,
+        roughness: 0.18,
+      }),
+    );
+    this.brakeRailStripMat = registry.track(
+      new THREE.MeshStandardMaterial({
+        color: '#f59e0b',
+        emissive: '#f43f5e',
+        emissiveIntensity: 0.0,
+        roughness: 0.22,
+        metalness: 0.3,
+      }),
+    );
+    this.brakeCarpetMat = registry.track(
+      new THREE.MeshBasicMaterial({
+        color: '#f43f5e',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
 
-    // 1. Procedural CanvasTexture for live 3-axis P/S-wave seismogram command console
+    // 1. Procedural CanvasTexture for live 3-axis BHZ/BHN/BHE tri-waveform telemetry monolith
     if (typeof document !== 'undefined') {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
@@ -208,26 +320,29 @@ export class LivingSeismicActors {
       this.consoleTexture = null;
     }
 
-    // Build JMA/USGS Waterfront Seismic Observatory Deck & Console
-    const obsDeck = this.buildObservatoryDeck(
+    // Build Waterfront Observatory Pad + Automated JMA Borehole Observatory Tower + 3-Axis Telemetry Monolith
+    const deckRefs = this.buildObservatoryDeck(
       registry,
       mats,
       darkSlateMat,
       consoleChassisMat,
+      jmaAmberPaintMat,
       glassRailMat,
     );
-    this.rootGroup.add(obsDeck);
+    this.eewBeamMesh = deckRefs.eewBeamMesh;
+    this.seismicLockHaloMesh = deckRefs.seismicLockHaloMesh;
+    this.triaxialBarZ = deckRefs.triaxialBarZ;
+    this.triaxialBarN = deckRefs.triaxialBarN;
+    this.triaxialBarE = deckRefs.triaxialBarE;
+    this.rootGroup.add(deckRefs.deck);
 
-    // Build Sculpted 3D Chief Seismologist & EEW Operator standing cleanly on deck
-    const faceRig = this.buildChiefSeismologist(registry, mats.titaniumMat);
-    this.leftEyelidMesh = faceRig.leftEyelid;
-    this.rightEyelidMesh = faceRig.rightEyelid;
-    this.leftBrowMesh = faceRig.leftBrow;
-    this.rightBrowMesh = faceRig.rightBrow;
-    obsDeck.add(this.operatorRoot);
-
-    // Build Elevated Shinkansen Bullet Train Viaduct, 3-Car Shinkansen & Commuter Shuttle
-    const trainRefs = this.buildViaductAndTrains(registry, mats, darkSlateMat);
+    // Build Elevated Shinkansen Bullet Train Viaduct, Automated Emergency-Brake Signal Gantry & Trains
+    const trainRefs = this.buildViaductAndTrains(
+      registry,
+      mats,
+      darkSlateMat,
+      jmaAmberPaintMat,
+    );
     this.shinkansenBrakeHalo = trainRefs.shinkansenBrakeHalo;
     this.shuttleBrakeHalo = trainRefs.shuttleBrakeHalo;
 
@@ -290,7 +405,7 @@ export class LivingSeismicActors {
     this.fixedAlertHaloMesh.userData.ignoreSightline = true;
     this.rootGroup.add(this.fixedAlertHaloMesh);
 
-    // Build Post-Quake Structural Inspection Recon Drone
+    // Build Autonomous Structural-Inspection Quadcopter Drone with Upgraded LiDAR Cone
     this.droneBeaconMat = registry.track(
       new THREE.MeshStandardMaterial({
         color: '#10b981',
@@ -302,7 +417,17 @@ export class LivingSeismicActors {
     );
     this.droneScanMat = registry.track(
       new THREE.MeshBasicMaterial({
-        color: '#10b981',
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.droneScanSweepMat = registry.track(
+      new THREE.MeshBasicMaterial({
+        color: '#7dd3fc',
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -322,6 +447,7 @@ export class LivingSeismicActors {
     );
     const droneRefs = this.buildInspectionDrone(registry, mats.titaniumMat, darkSlateMat);
     this.droneScanCone = droneRefs.scanCone;
+    this.droneScanSweepRing = droneRefs.sweepRing;
     this.droneRingMesh = droneRefs.ringMesh;
     this.rootGroup.add(this.droneGroup);
 
@@ -335,12 +461,20 @@ export class LivingSeismicActors {
     mats: LivingSeismicActorsMaterials,
     darkSlateMat: THREE.Material,
     consoleChassisMat: THREE.Material,
+    jmaAmberPaintMat: THREE.Material,
     glassRailMat: THREE.Material,
-  ): THREE.Group {
+  ): {
+    readonly deck: THREE.Group;
+    readonly eewBeamMesh: THREE.Mesh;
+    readonly seismicLockHaloMesh: THREE.Mesh;
+    readonly triaxialBarZ: THREE.Mesh;
+    readonly triaxialBarN: THREE.Mesh;
+    readonly triaxialBarE: THREE.Mesh;
+  } {
     const deck = new THREE.Group();
     deck.position.set(OBS_DECK_X, OBS_DECK_Y, OBS_DECK_Z);
 
-    // Main architectural cantilevered pier deck slab
+    // Main architectural cantilevered marine pier deck slab
     const mainSlab = new THREE.Mesh(
       registry.track(new THREE.BoxGeometry(5.8, 0.34, 5.0)),
       mats.travertineMat,
@@ -350,7 +484,7 @@ export class LivingSeismicActors {
     mainSlab.castShadow = !this.isSwiftShader;
     deck.add(mainSlab);
 
-    // Titanium fascia rim trim
+    // Brushed titanium fascia rim trim
     const rimTrim = new THREE.Mesh(
       registry.track(new THREE.BoxGeometry(5.96, 0.12, 5.16)),
       mats.titaniumMat,
@@ -358,7 +492,7 @@ export class LivingSeismicActors {
     rimTrim.position.set(0, 0.12, 0);
     deck.add(rimTrim);
 
-    // Anti-slip dark observatory floor pad
+    // Anti-slip dark observatory equipment pad
     const floorPad = new THREE.Mesh(
       registry.track(new THREE.BoxGeometry(5.2, 0.04, 4.4)),
       darkSlateMat,
@@ -376,7 +510,7 @@ export class LivingSeismicActors {
     walkway.receiveShadow = true;
     deck.add(walkway);
 
-    // 4 concrete marine pilings + 2 walkway shore abutment piers planted firmly into seabed/seawall
+    // 6 concrete marine pilings planted firmly into seabed/seawall
     const pilingGeo = registry.track(new THREE.CylinderGeometry(0.28, 0.36, 4.4, 10));
     for (const [px, pz] of [
       [-2.2, -1.9],
@@ -391,44 +525,44 @@ export class LivingSeismicActors {
       deck.add(piling);
     }
 
-    // Perimeter low safety parapet along bay edges (keeps Chief Seismologist 100% open)
-    const railPostGeo = registry.track(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 8));
+    // Perimeter safety balustrade along North & East bay edges
+    const railPostGeo = registry.track(new THREE.CylinderGeometry(0.035, 0.035, 0.82, 8));
     for (const px of [-2.65, -0.9, 0.9, 2.65]) {
       const postN = new THREE.Mesh(railPostGeo, mats.titaniumMat);
-      postN.position.set(px, 0.56, -2.35);
+      postN.position.set(px, 0.54, -2.35);
       deck.add(postN);
     }
     for (const pz of [-2.35, -0.8, 0.8, 2.35]) {
       const postE = new THREE.Mesh(railPostGeo, mats.titaniumMat);
-      postE.position.set(2.75, 0.56, pz);
+      postE.position.set(2.75, 0.54, pz);
       deck.add(postE);
     }
     const topBarN = new THREE.Mesh(
       registry.track(new THREE.BoxGeometry(5.5, 0.05, 0.05)),
       mats.titaniumMat,
     );
-    topBarN.position.set(0, 0.98, -2.35);
+    topBarN.position.set(0, 0.95, -2.35);
     deck.add(topBarN);
     const topBarE = new THREE.Mesh(
       registry.track(new THREE.BoxGeometry(0.05, 0.05, 4.75)),
       mats.titaniumMat,
     );
-    topBarE.position.set(2.75, 0.98, 0);
+    topBarE.position.set(2.75, 0.95, 0);
     deck.add(topBarE);
     const glassPanelN = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(5.35, 0.68, 0.03)),
+      registry.track(new THREE.BoxGeometry(5.35, 0.65, 0.03)),
       glassRailMat,
     );
-    glassPanelN.position.set(0, 0.56, -2.35);
+    glassPanelN.position.set(0, 0.54, -2.35);
     deck.add(glassPanelN);
     const glassPanelE = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.03, 0.68, 4.6)),
+      registry.track(new THREE.BoxGeometry(0.03, 0.65, 4.6)),
       glassRailMat,
     );
-    glassPanelE.position.set(2.75, 0.56, 0);
+    glassPanelE.position.set(2.75, 0.54, 0);
     deck.add(glassPanelE);
 
-    // Drone Helipad marking on bright clear NE deck corner (local x=+1.85, z=-1.35 -> world 21.45, 14.85)
+    // Autonomous Drone Helipad marking on NE deck corner (local x=+1.85, z=-1.35 -> world 21.45, 14.85)
     const heliRingGeo = registry.track(new THREE.RingGeometry(0.68, 0.82, 24));
     heliRingGeo.rotateX(-Math.PI / 2);
     const heliRingMat = registry.track(
@@ -447,65 +581,417 @@ export class LivingSeismicActors {
     hCross.position.set(1.85, 0.19, -1.35);
     deck.add(hLeft, hRight, hCross);
 
-    // Illuminated Curved 3-Screen JMA/USGS Seismic Command Console (placed deck-left/front-left so
-    // Chief Seismologist standing at deck-right is 100% unobstructed and both read heroically!)
-    const consoleGroup = new THREE.Group();
-    consoleGroup.position.set(-0.78, 0.17, 0.88);
-    consoleGroup.rotation.y = 0.52;
-
-    const pedestal = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(2.15, 0.92, 0.72)),
+    // Primary Non-Human Hero Actor: Automated JMA Borehole Seismometer Observatory Tower & Phased-Array EEW Beacon
+    const towerRefs = this.buildBoreholeObservatoryTower(
+      registry,
+      mats,
+      darkSlateMat,
       consoleChassisMat,
+      jmaAmberPaintMat,
     );
-    pedestal.position.set(0, 0.46, 0);
-    pedestal.castShadow = !this.isSwiftShader;
-    consoleGroup.add(pedestal);
+    deck.add(towerRefs.towerGroup);
 
-    const deskTop = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(2.38, 0.1, 0.94)),
+    // Illuminated 3-Axis Tri-Waveform Telemetry Monolith (angled SE toward viewer!)
+    const monolithRefs = this.buildTelemetryMonolith(
+      registry,
+      mats,
+      darkSlateMat,
+      consoleChassisMat,
+      jmaAmberPaintMat,
+    );
+    deck.add(monolithRefs.monolithGroup);
+
+    // Compact GEONET GNSS Geodetic Crustal-Deformation Reference Pillar (NW corner, zero obstruction)
+    const gnssGroup = new THREE.Group();
+    gnssGroup.position.set(-2.22, 0.17, -1.38);
+    const gnssBase = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.22, 0.28, 1.38, 12)),
+      mats.concreteMat,
+    );
+    gnssBase.position.y = 0.69;
+    gnssGroup.add(gnssBase);
+    const gnssChokeRing = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.32, 0.3, 0.09, 16)),
+      mats.bronzeMat,
+    );
+    gnssChokeRing.position.y = 1.42;
+    gnssGroup.add(gnssChokeRing);
+    const gnssDome = new THREE.Mesh(
+      registry.track(new THREE.SphereGeometry(0.25, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)),
+      mats.travertineMat,
+    );
+    gnssDome.position.y = 1.46;
+    gnssGroup.add(gnssDome);
+    const gnssLed = new THREE.Mesh(
+      registry.track(new THREE.TorusGeometry(0.24, 0.025, 8, 20)),
+      this.fiberBarMat,
+    );
+    gnssLed.rotation.x = Math.PI * 0.5;
+    gnssLed.position.y = 1.35;
+    gnssGroup.add(gnssLed);
+    deck.add(gnssGroup);
+
+    return {
+      deck,
+      eewBeamMesh: towerRefs.eewBeamMesh,
+      seismicLockHaloMesh: towerRefs.seismicLockHaloMesh,
+      triaxialBarZ: monolithRefs.barZ,
+      triaxialBarN: monolithRefs.barN,
+      triaxialBarE: monolithRefs.barE,
+    };
+  }
+
+  private buildBoreholeObservatoryTower(
+    registry: DisposableRegistry,
+    mats: LivingSeismicActorsMaterials,
+    darkSlateMat: THREE.Material,
+    consoleChassisMat: THREE.Material,
+    jmaAmberPaintMat: THREE.Material,
+  ): {
+    readonly towerGroup: THREE.Group;
+    readonly eewBeamMesh: THREE.Mesh;
+    readonly seismicLockHaloMesh: THREE.Mesh;
+  } {
+    const towerGroup = new THREE.Group();
+    towerGroup.position.set(0.88, 0.17, 0.48);
+
+    // 1. Sub-Deck Deep Borehole Steel Casing plunging cleanly into bay bedrock
+    const subCasing = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.24, 0.24, 4.4, 12)),
       mats.titaniumMat,
     );
-    deskTop.position.set(0, 0.96, 0.06);
-    consoleGroup.add(deskTop);
+    subCasing.position.y = -2.35;
+    towerGroup.add(subCasing);
 
-    // Glowing console strip trim
-    const deskAccent = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(2.26, 0.05, 0.06)),
-      registry.track(
-        new THREE.MeshStandardMaterial({
-          color: '#38bdf8',
-          emissive: '#0284c7',
-          emissiveIntensity: 0.75,
-          roughness: 0.25,
-        }),
-      ),
+    // Bolted Borehole Wellhead Collar & Illuminated Sensor Status Ring
+    const wellheadPlinth = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.76, 0.86, 0.24, 16)),
+      mats.titaniumMat,
     );
-    deskAccent.position.set(0, 0.96, 0.52);
-    consoleGroup.add(deskAccent);
+    wellheadPlinth.position.y = 0.12;
+    wellheadPlinth.castShadow = !this.isSwiftShader;
+    wellheadPlinth.receiveShadow = true;
+    towerGroup.add(wellheadPlinth);
 
-    // Oversized physical EEW Emergency Broadcast Button on right edge of console deck
-    const btnHousing = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.17, 0.2, 0.08, 16)),
-      darkSlateMat,
+    const boreholeRingGeo = registry.track(new THREE.TorusGeometry(0.8, 0.048, 8, 28));
+    boreholeRingGeo.rotateX(Math.PI * 0.5);
+    const boreholeRing = new THREE.Mesh(boreholeRingGeo, this.boreholeRingMat);
+    boreholeRing.position.y = 0.24;
+    towerGroup.add(boreholeRing);
+
+    // 8 structural anchor bolt caps around wellhead flange
+    const boltGeo = registry.track(new THREE.CylinderGeometry(0.042, 0.042, 0.07, 6));
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bolt = new THREE.Mesh(boltGeo, darkSlateMat);
+      bolt.position.set(Math.cos(a) * 0.68, 0.26, Math.sin(a) * 0.68);
+      towerGroup.add(bolt);
+    }
+
+    // 2. Lower Armored Brushed-Steel & JMA Amber Seismic Equipment Vault (y = 0.24..1.44)
+    const lowerCore = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.58, 0.68, 1.12, 8)),
+      mats.titaniumMat,
     );
-    btnHousing.position.set(0.76, 1.05, 0.22);
-    consoleGroup.add(btnHousing);
+    lowerCore.position.y = 0.8;
+    lowerCore.rotation.y = Math.PI * 0.125;
+    lowerCore.castShadow = !this.isSwiftShader;
+    towerGroup.add(lowerCore);
 
-    const eewButton = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.13, 0.14, 0.09, 16)),
-      this.eewButtonMat,
-    );
-    eewButton.position.set(0.76, 1.11, 0.22);
-    consoleGroup.add(eewButton);
-
-    // Main Wide Illuminated Real-Time P/S-Wave Seismogram Display Screen (facing SE viewer!)
-    const monitorFrame = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(2.18, 1.12, 0.1)),
+    // Dark recessed heat-sink louver band + high-visibility JMA amber telemetry collar
+    const louverBand = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.615, 0.64, 0.34, 8)),
       consoleChassisMat,
     );
-    monitorFrame.position.set(-0.08, 1.62, -0.18);
-    monitorFrame.rotation.x = -0.14;
-    consoleGroup.add(monitorFrame);
+    louverBand.position.y = 0.66;
+    louverBand.rotation.y = Math.PI * 0.125;
+    towerGroup.add(louverBand);
+
+    const amberCollar = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.605, 0.618, 0.22, 8)),
+      jmaAmberPaintMat,
+    );
+    amberCollar.position.y = 1.06;
+    amberCollar.rotation.y = Math.PI * 0.125;
+    towerGroup.add(amberCollar);
+
+    // 4 vertical glowing fiber-optic telemetry strips along equipment vault corners
+    const fiberGeo = registry.track(new THREE.BoxGeometry(0.055, 0.88, 0.055));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const bar = new THREE.Mesh(fiberGeo, this.fiberBarMat);
+      bar.position.set(Math.cos(a) * 0.62, 0.82, Math.sin(a) * 0.62);
+      towerGroup.add(bar);
+    }
+
+    // Mid-level flanged equipment collar plate
+    const midPlate = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.68, 0.62, 0.12, 12)),
+      darkSlateMat,
+    );
+    midPlate.position.y = 1.4;
+    towerGroup.add(midPlate);
+
+    // 3. Open-Truss Lattice Section & 4-Sided Phased-Array Microwave Collar (y = 1.46..2.46)
+    const strutGeo = registry.track(new THREE.CylinderGeometry(0.045, 0.058, 1.05, 8));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const strut = new THREE.Mesh(strutGeo, mats.titaniumMat);
+      strut.position.set(Math.cos(a) * 0.44, 1.94, Math.sin(a) * 0.44);
+      strut.rotation.z = Math.cos(a) * 0.1;
+      strut.rotation.x = -Math.sin(a) * 0.1;
+      towerGroup.add(strut);
+    }
+
+    const waveguideCore = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.16, 0.2, 1.08, 12)),
+      mats.bronzeMat,
+    );
+    waveguideCore.position.y = 1.94;
+    towerGroup.add(waveguideCore);
+
+    // 4 Phased-Array EEW Radome Panels around upper lattice
+    const arrayFrameGeo = registry.track(new THREE.BoxGeometry(0.46, 0.56, 0.08));
+    const arrayFaceGeo = registry.track(new THREE.BoxGeometry(0.36, 0.46, 0.04));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const panelHolder = new THREE.Group();
+      panelHolder.position.set(Math.cos(a) * 0.44, 1.92, Math.sin(a) * 0.44);
+      panelHolder.rotation.y = -a + Math.PI * 0.5;
+      const frame = new THREE.Mesh(arrayFrameGeo, consoleChassisMat);
+      const face = new THREE.Mesh(arrayFaceGeo, this.phasedArrayPanelMat);
+      face.position.z = 0.042;
+      panelHolder.add(frame, face);
+      towerGroup.add(panelHolder);
+    }
+
+    // Upper Azimuth Turret Platform
+    const topDeckPlate = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.56, 0.5, 0.14, 14)),
+      mats.titaniumMat,
+    );
+    topDeckPlate.position.y = 2.48;
+    towerGroup.add(topDeckPlate);
+
+    const upperAmberTrim = new THREE.Mesh(
+      registry.track(new THREE.TorusGeometry(0.54, 0.036, 8, 24)),
+      jmaAmberPaintMat,
+    );
+    upperAmberTrim.rotation.x = Math.PI * 0.5;
+    upperAmberTrim.position.y = 2.52;
+    towerGroup.add(upperAmberTrim);
+
+    // 4. Rotating VHF/Microwave EEW Broadcast Dish Assembly (y = 2.86, aims directly toward Shinkansen viaduct!)
+    this.eewDishGroup.position.set(0, 2.86, 0);
+    towerGroup.add(this.eewDishGroup);
+
+    const azimuthDrum = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.24, 0.28, 0.26, 12)),
+      consoleChassisMat,
+    );
+    azimuthDrum.position.y = -0.22;
+    this.eewDishGroup.add(azimuthDrum);
+
+    // Side elevation yoke brackets
+    const yokeArmGeo = registry.track(new THREE.BoxGeometry(0.08, 0.42, 0.14));
+    for (const side of [-1, 1]) {
+      const yoke = new THREE.Mesh(yokeArmGeo, mats.titaniumMat);
+      yoke.position.set(side * 0.26, -0.02, 0);
+      this.eewDishGroup.add(yoke);
+    }
+
+    this.eewDishTiltGroup.position.set(0, 0.08, 0.14);
+    this.eewDishGroup.add(this.eewDishTiltGroup);
+
+    // Deep sculpted parabolic EEW dish opening along +Z
+    const dishBowl = new THREE.Mesh(
+      registry.track(new THREE.SphereGeometry(0.72, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.36)),
+      mats.travertineMat,
+    );
+    dishBowl.rotation.x = Math.PI * 0.5;
+    dishBowl.position.z = -0.34;
+    this.eewDishTiltGroup.add(dishBowl);
+
+    const dishBackPod = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.22, 0.28, 0.28, 12)),
+      jmaAmberPaintMat,
+    );
+    dishBackPod.rotation.x = Math.PI * 0.5;
+    dishBackPod.position.z = -0.38;
+    this.eewDishTiltGroup.add(dishBackPod);
+
+    const dishRim = new THREE.Mesh(
+      registry.track(new THREE.TorusGeometry(0.65, 0.036, 8, 28)),
+      mats.bronzeMat,
+    );
+    dishRim.position.z = 0.04;
+    this.eewDishTiltGroup.add(dishRim);
+
+    // Central microwave feedhorn + glowing cyan/amber waveguide tip
+    const dishFeed = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.036, 0.055, 0.62, 10)),
+      mats.titaniumMat,
+    );
+    dishFeed.rotation.x = Math.PI * 0.5;
+    dishFeed.position.z = 0.28;
+    this.eewDishTiltGroup.add(dishFeed);
+
+    const emitterTip = new THREE.Mesh(
+      registry.track(new THREE.SphereGeometry(0.09, 10, 8)),
+      this.boreholeRingMat,
+    );
+    emitterTip.position.z = 0.6;
+    this.eewDishTiltGroup.add(emitterTip);
+
+    // 4 Concentric Pulsing Cyan P-Wave Early-Warning Broadcast Rings radiating toward Shinkansen Viaduct!
+    const pulseGeo = registry.track(new THREE.TorusGeometry(0.46, 0.04, 8, 28));
+    for (let i = 0; i < 4; i++) {
+      const ringMat = registry.track(
+        new THREE.MeshBasicMaterial({
+          color: '#06b6d4',
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+        }),
+      );
+      const ring = new THREE.Mesh(pulseGeo, ringMat);
+      ring.position.z = 0.65 + i * 2.4;
+      ring.visible = false;
+      this.eewDishTiltGroup.add(ring);
+      this.eewPulseRings.push(ring);
+      this.eewPulseMats.push(ringMat);
+    }
+
+    // Subtle translucent cyan directional microwave telemetry beam cone projecting toward Signal Gantry RX dish
+    const beamGeo = registry.track(new THREE.ConeGeometry(0.95, 11.0, 18, 1, true));
+    beamGeo.translate(0, -5.5, 0);
+    beamGeo.rotateX(-Math.PI * 0.5);
+    const eewBeamMesh = new THREE.Mesh(beamGeo, this.eewBeamMat);
+    eewBeamMesh.position.z = 0.62;
+    eewBeamMesh.visible = false;
+    this.eewDishTiltGroup.add(eewBeamMesh);
+
+    // 5. Crown Glowing Green/Red Seismic-Lock Status Beacon inside Titanium Fresnel Cage (y = 3.5..4.15)
+    const crownMast = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.065, 0.09, 0.92, 10)),
+      mats.titaniumMat,
+    );
+    crownMast.position.set(0, 3.02, -0.34);
+    towerGroup.add(crownMast);
+
+    const lanternBase = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.28, 0.24, 0.14, 12)),
+      consoleChassisMat,
+    );
+    lanternBase.position.set(0, 3.52, -0.34);
+    towerGroup.add(lanternBase);
+
+    const lanternCore = new THREE.Mesh(
+      registry.track(new THREE.SphereGeometry(0.25, 16, 12)),
+      this.seismicLockBeaconMat,
+    );
+    lanternCore.position.set(0, 3.78, -0.34);
+    towerGroup.add(lanternCore);
+
+    const cageRodGeo = registry.track(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 6));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const rod = new THREE.Mesh(cageRodGeo, mats.titaniumMat);
+      rod.position.set(Math.cos(a) * 0.28, 3.78, -0.34 + Math.sin(a) * 0.28);
+      towerGroup.add(rod);
+    }
+
+    const lanternCap = new THREE.Mesh(
+      registry.track(new THREE.ConeGeometry(0.3, 0.2, 12)),
+      consoleChassisMat,
+    );
+    lanternCap.position.set(0, 4.12, -0.34);
+    towerGroup.add(lanternCap);
+
+    const lightningRod = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.014, 0.024, 0.45, 6)),
+      mats.titaniumMat,
+    );
+    lightningRod.position.set(0, 4.42, -0.34);
+    towerGroup.add(lightningRod);
+
+    const lockHaloGeo = registry.track(new THREE.TorusGeometry(0.42, 0.048, 8, 28));
+    lockHaloGeo.rotateX(Math.PI * 0.5);
+    const seismicLockHaloMesh = new THREE.Mesh(lockHaloGeo, this.seismicLockHaloMat);
+    seismicLockHaloMesh.position.set(0, 3.78, -0.34);
+    towerGroup.add(seismicLockHaloMesh);
+
+    return { towerGroup, eewBeamMesh, seismicLockHaloMesh };
+  }
+
+  private buildTelemetryMonolith(
+    registry: DisposableRegistry,
+    mats: LivingSeismicActorsMaterials,
+    darkSlateMat: THREE.Material,
+    consoleChassisMat: THREE.Material,
+    jmaAmberPaintMat: THREE.Material,
+  ): {
+    readonly monolithGroup: THREE.Group;
+    readonly barZ: THREE.Mesh;
+    readonly barN: THREE.Mesh;
+    readonly barE: THREE.Mesh;
+  } {
+    const monolithGroup = new THREE.Group();
+    monolithGroup.position.set(-1.12, 0.17, 0.78);
+    monolithGroup.rotation.y = 0.44;
+
+    // Armored stepped outdoor telemetry plinth
+    const baseFoot = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(2.58, 0.18, 0.76)),
+      mats.titaniumMat,
+    );
+    baseFoot.position.set(0, 0.09, 0);
+    baseFoot.receiveShadow = true;
+    monolithGroup.add(baseFoot);
+
+    const pedestal = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(2.38, 0.72, 0.56)),
+      consoleChassisMat,
+    );
+    pedestal.position.set(0, 0.54, 0);
+    pedestal.castShadow = !this.isSwiftShader;
+    monolithGroup.add(pedestal);
+
+    // High-visibility JMA amber equipment band & glowing status accent bar
+    const plinthBand = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(2.42, 0.12, 0.6)),
+      jmaAmberPaintMat,
+    );
+    plinthBand.position.set(0, 0.86, 0);
+    monolithGroup.add(plinthBand);
+
+    const statusStrip = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(2.32, 0.055, 0.055)),
+      this.monolithAccentMat,
+    );
+    statusStrip.position.set(0, 0.64, 0.295);
+    monolithGroup.add(statusStrip);
+
+    // Main Wide Illuminated 3-Axis Tri-Waveform Monolith Housing (angled cleanly toward SE camera)
+    const bezel = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(2.52, 1.24, 0.22)),
+      consoleChassisMat,
+    );
+    bezel.position.set(0, 1.56, -0.02);
+    bezel.rotation.x = -0.1;
+    bezel.castShadow = !this.isSwiftShader;
+    monolithGroup.add(bezel);
+
+    // Protective architectural titanium sun-visor hood over monolith top
+    const hood = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(2.6, 0.08, 0.42)),
+      mats.titaniumMat,
+    );
+    hood.position.set(0, 2.21, 0.03);
+    hood.rotation.x = -0.05;
+    monolithGroup.add(hood);
 
     const screenMat = registry.track(
       new THREE.MeshStandardMaterial({
@@ -513,493 +999,60 @@ export class LivingSeismicActors {
         map: this.consoleTexture,
         emissive: '#ffffff',
         emissiveMap: this.consoleTexture,
-        emissiveIntensity: 0.95,
-        roughness: 0.22,
+        emissiveIntensity: 0.96,
+        roughness: 0.2,
         metalness: 0.08,
       }),
     );
     const screenPlane = new THREE.Mesh(
-      registry.track(new THREE.PlaneGeometry(2.04, 0.98)),
+      registry.track(new THREE.PlaneGeometry(2.04, 1.02)),
       screenMat,
     );
-    screenPlane.position.set(-0.08, 1.62, -0.122);
-    screenPlane.rotation.x = -0.14;
-    consoleGroup.add(screenPlane);
+    screenPlane.position.set(-0.14, 1.56, 0.095);
+    screenPlane.rotation.x = -0.1;
+    monolithGroup.add(screenPlane);
 
-    // Back-side display glow housing so console looks finished from 360-degree orbit
-    const monitorStand = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.08, 0.12, 0.58, 10)),
-      mats.titaniumMat,
+    // Physical 3-Axis Borehole Seismometer Vertical Level Bars (Z / N / E) on right bezel edge
+    const meterBack = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(0.28, 1.02, 0.04)),
+      darkSlateMat,
     );
-    monitorStand.position.set(-0.08, 1.18, -0.2);
-    consoleGroup.add(monitorStand);
-    deck.add(consoleGroup);
+    meterBack.position.set(1.06, 1.56, 0.082);
+    meterBack.rotation.x = -0.1;
+    monolithGroup.add(meterBack);
 
-    // EEW Microwave Telemetry Broadcast Mast & Parabolic Dish on SW deck corner
-    const mastPole = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.075, 0.12, 3.65, 10)),
-      mats.titaniumMat,
-    );
-    mastPole.position.set(-2.35, 1.98, 1.75);
-    deck.add(mastPole);
+    const barGeo = registry.track(new THREE.BoxGeometry(0.052, 0.86, 0.035));
+    barGeo.translate(0, 0.43, 0);
 
-    const mastBeacon = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.2, 14, 10)),
-      this.eewMastBeaconMat,
-    );
-    mastBeacon.position.set(-2.35, 3.88, 1.75);
-    deck.add(mastBeacon);
-
-    this.eewDishGroup.position.set(-2.35, 3.2, 1.75);
-    this.eewDishGroup.rotation.y = -Math.PI * 0.62;
-    const dishBowl = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.36)),
-      mats.travertineMat,
-    );
-    dishBowl.rotation.x = Math.PI * 0.5;
-    this.eewDishGroup.add(dishBowl);
-    const dishFeed = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.03, 0.04, 0.52, 8)),
-      mats.bronzeMat,
-    );
-    dishFeed.rotation.x = Math.PI * 0.5;
-    dishFeed.position.z = 0.25;
-    this.eewDishGroup.add(dishFeed);
-
-    // Concentric EEW Radio Broadcast Pulse Rings radiating from parabolic dish in Phase 2
-    const pulseGeo = registry.track(new THREE.TorusGeometry(0.62, 0.045, 8, 28));
-    for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(pulseGeo, this.eewPulseMat);
-      ring.position.z = 0.55 + i * 0.7;
-      this.eewDishGroup.add(ring);
-      this.eewPulseRings.push(ring);
-    }
-    deck.add(this.eewDishGroup);
-
-    return deck;
-  }
-
-  private buildChiefSeismologist(
-    registry: DisposableRegistry,
-    titaniumMat: THREE.Material,
-  ): {
-    readonly leftEyelid: THREE.Mesh;
-    readonly rightEyelid: THREE.Mesh;
-    readonly leftBrow: THREE.Mesh;
-    readonly rightBrow: THREE.Mesh;
-  } {
-    // Positioned in clear front-right spotlight on the Observatory Deck, 3/4 facing SE camera
-    this.operatorRoot.position.set(1.05, 0.17, 0.42);
-    this.operatorRoot.rotation.y = 0.22;
-    this.operatorRoot.scale.setScalar(1.48);
-
-    const skinMat = registry.track(
-      new THREE.MeshStandardMaterial({
-        color: '#f2c7a4',
-        emissive: '#3d2212',
-        emissiveIntensity: 0.14,
-        roughness: 0.52,
-        metalness: 0.02,
-      }),
-    );
-    const blushMat = registry.track(
-      new THREE.MeshStandardMaterial({
-        color: '#e59a8d',
-        roughness: 0.65,
-        metalness: 0.0,
-        transparent: true,
-        opacity: 0.45,
-      }),
-    );
-    const hairMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#241c1a', roughness: 0.62, metalness: 0.06 }),
-    );
-    const scleraMat = registry.track(
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        emissive: '#f1f5f9',
-        emissiveIntensity: 0.22,
-        roughness: 0.18,
-      }),
-    );
-    const irisMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.22, metalness: 0.1 }),
-    );
-    const pupilMat = registry.track(new THREE.MeshBasicMaterial({ color: '#090d16' }));
-    const catchlightMat = registry.track(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-    const mouthMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#c86460', roughness: 0.44 }),
-    );
-    const lensMat = registry.track(
-      new THREE.MeshStandardMaterial({
-        color: '#e0f2fe',
-        emissive: '#7dd3fc',
-        emissiveIntensity: 0.14,
-        roughness: 0.08,
-        metalness: 0.2,
-        transparent: true,
-        opacity: 0.36,
-      }),
-    );
-    const ivoryShirtMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.62, metalness: 0.02 }),
-    );
-    const navyVestMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#0f2942', roughness: 0.56, metalness: 0.08 }),
-    );
-    const amberStripeMat = registry.track(
-      new THREE.MeshStandardMaterial({
-        color: '#f59e0b',
-        emissive: '#d97706',
-        emissiveIntensity: 0.34,
-        roughness: 0.32,
-        metalness: 0.28,
-      }),
-    );
-    const trouserMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.72, metalness: 0.04 }),
-    );
-    const bootMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.45, metalness: 0.15 }),
-    );
-    const lanyardMat = registry.track(
-      new THREE.MeshStandardMaterial({
-        color: '#14b8a6',
-        emissive: '#0d9488',
-        emissiveIntensity: 0.25,
-        roughness: 0.35,
-      }),
-    );
-
-    // Legs & boots firmly planted at local y = 0
-    const legGeo = registry.track(new THREE.CylinderGeometry(0.082, 0.072, 0.78, 12));
-    const bootGeo = registry.track(new THREE.BoxGeometry(0.13, 0.11, 0.23));
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(legGeo, trouserMat);
-      leg.position.set(side * 0.115, 0.45, 0);
-      leg.castShadow = !this.isSwiftShader;
-      this.operatorRoot.add(leg);
-
-      const boot = new THREE.Mesh(bootGeo, bootMat);
-      boot.position.set(side * 0.115, 0.055, 0.04);
-      this.operatorRoot.add(boot);
-    }
-
-    // Pelvis / hip joint
-    const pelvis = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.36, 0.16, 0.22)),
-      trouserMat,
-    );
-    pelvis.position.set(0, 0.85, 0);
-    this.operatorRoot.add(pelvis);
-
-    // Articulated upper torso pivot
-    this.operatorTorsoPivot.position.set(0, 0.92, 0);
-    this.operatorRoot.add(this.operatorTorsoPivot);
-
-    // Crisp ivory collared shirt torso core
-    const shirtCore = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.18, 0.155, 0.56, 14)),
-      ivoryShirtMat,
-    );
-    shirtCore.position.set(0, 0.29, 0);
-    shirtCore.scale.set(1.18, 1.0, 0.78);
-    shirtCore.castShadow = !this.isSwiftShader;
-    this.operatorTorsoPivot.add(shirtCore);
-
-    // Crisp upturned shirt collar
-    const collar = new THREE.Mesh(
-      registry.track(new THREE.TorusGeometry(0.095, 0.025, 8, 16)),
-      ivoryShirtMat,
-    );
-    collar.rotation.x = Math.PI * 0.5;
-    collar.position.set(0, 0.57, 0.01);
-    this.operatorTorsoPivot.add(collar);
-
-    // Tailored Navy-Slate JMA/USGS Seismic Operations Vest (open V-front panels showing ivory shirt!)
-    const vestBack = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.41, 0.5, 0.14)),
-      navyVestMat,
-    );
-    vestBack.position.set(0, 0.28, -0.075);
-    this.operatorTorsoPivot.add(vestBack);
-
-    for (const side of [-1, 1]) {
-      const vestFrontPanel = new THREE.Mesh(
-        registry.track(new THREE.BoxGeometry(0.155, 0.48, 0.16)),
-        navyVestMat,
+    const makeTriaxialBar = (hex: string, localX: number) => {
+      const mat = registry.track(
+        new THREE.MeshStandardMaterial({
+          color: hex,
+          emissive: hex,
+          emissiveIntensity: 1.15,
+          roughness: 0.2,
+        }),
       );
-      vestFrontPanel.position.set(side * 0.132, 0.27, 0.055);
-      this.operatorTorsoPivot.add(vestFrontPanel);
-
-      // High-visibility amber shoulder stripe
-      const shoulderReflector = new THREE.Mesh(
-        registry.track(new THREE.BoxGeometry(0.11, 0.04, 0.28)),
-        amberStripeMat,
-      );
-      shoulderReflector.position.set(side * 0.145, 0.535, 0);
-      this.operatorTorsoPivot.add(shoulderReflector);
-
-      // High-visibility amber waist reflector band
-      const waistReflector = new THREE.Mesh(
-        registry.track(new THREE.BoxGeometry(0.165, 0.055, 0.175)),
-        amberStripeMat,
-      );
-      waistReflector.position.set(side * 0.132, 0.12, 0.055);
-      this.operatorTorsoPivot.add(waistReflector);
-    }
-
-    // Back horizontal amber safety band
-    const backAmberBand = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.42, 0.055, 0.03)),
-      amberStripeMat,
-    );
-    backAmberBand.position.set(0, 0.12, -0.14);
-    this.operatorTorsoPivot.add(backAmberBand);
-
-    // Observatory ID Badge on teal lanyard
-    const badgeCard = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.08, 0.11, 0.015)),
-      ivoryShirtMat,
-    );
-    badgeCard.position.set(0.0, 0.31, 0.145);
-    this.operatorTorsoPivot.add(badgeCard);
-    const badgeHeader = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.082, 0.03, 0.018)),
-      lanyardMat,
-    );
-    badgeHeader.position.set(0.0, 0.355, 0.146);
-    this.operatorTorsoPivot.add(badgeHeader);
-
-    // Shoulder EEW tactical field radio clip on left chest
-    const radioBox = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.055, 0.1, 0.045)),
-      bootMat,
-    );
-    radioBox.position.set(-0.145, 0.41, 0.145);
-    this.operatorTorsoPivot.add(radioBox);
-    const radioLed = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.013, 8, 6)),
-      lanyardMat,
-    );
-    radioLed.position.set(-0.145, 0.445, 0.168);
-    this.operatorTorsoPivot.add(radioLed);
-
-    // Neck
-    const neck = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.068, 0.078, 0.12, 12)),
-      skinMat,
-    );
-    neck.position.set(0, 0.61, 0);
-    this.operatorTorsoPivot.add(neck);
-
-    // Expressive Sculpted 3D Head Group (open bright +Z face, ZERO hair over forehead/eyes!)
-    this.operatorHeadGroup.position.set(0, 0.78, 0.01);
-    this.operatorTorsoPivot.add(this.operatorHeadGroup);
-
-    const headSphere = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.215, 22, 16)),
-      skinMat,
-    );
-    headSphere.scale.set(0.95, 1.06, 0.98);
-    headSphere.castShadow = !this.isSwiftShader;
-    this.operatorHeadGroup.add(headSphere);
-
-    // Sculpted ears
-    const earGeo = registry.track(new THREE.SphereGeometry(0.042, 10, 8));
-    for (const side of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, skinMat);
-      ear.scale.set(0.55, 1.15, 0.78);
-      ear.position.set(side * 0.198, -0.01, -0.02);
-      this.operatorHeadGroup.add(ear);
-    }
-
-    // STRICTLY BACK-TILTED HAIR CAP (thetaLength=0.46*PI, rotation.x=-0.62, z=-0.065 -> 100% open face!)
-    const hairCap = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.232, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.46)),
-      hairMat,
-    );
-    hairCap.position.set(0, 0.045, -0.065);
-    hairCap.rotation.x = -0.62;
-    this.operatorHeadGroup.add(hairCap);
-
-    // Rear hair nape & neat low bun strictly behind the head (z <= -0.09)
-    const hairBackCrown = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.205, 16, 12)),
-      hairMat,
-    );
-    hairBackCrown.position.set(0, -0.01, -0.095);
-    hairBackCrown.scale.set(0.96, 0.95, 0.72);
-    this.operatorHeadGroup.add(hairBackCrown);
-
-    const hairBun = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.095, 14, 10)),
-      hairMat,
-    );
-    hairBun.position.set(0, -0.03, -0.245);
-    this.operatorHeadGroup.add(hairBun);
-
-    // Distinct 3D Eyes: white sclera + dark iris + jet pupil + bright white catchlight + blinking eyelid
-    const scleraGeo = registry.track(new THREE.SphereGeometry(0.034, 12, 10));
-    const irisGeo = registry.track(new THREE.SphereGeometry(0.022, 10, 8));
-    const pupilGeo = registry.track(new THREE.SphereGeometry(0.012, 8, 8));
-    const catchGeo = registry.track(new THREE.SphereGeometry(0.0068, 6, 6));
-    const eyelidGeo = registry.track(new THREE.BoxGeometry(0.072, 0.045, 0.026));
-    const browGeo = registry.track(new THREE.BoxGeometry(0.074, 0.014, 0.016));
-
-    const buildEye = (side: -1 | 1) => {
-      const ex = side * 0.072;
-      const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-      sclera.scale.set(1.0, 0.88, 0.52);
-      sclera.position.set(ex, 0.024, 0.194);
-      this.operatorHeadGroup.add(sclera);
-
-      const iris = new THREE.Mesh(irisGeo, irisMat);
-      iris.scale.set(1.0, 1.0, 0.42);
-      iris.position.set(ex, 0.024, 0.208);
-      this.operatorHeadGroup.add(iris);
-
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.scale.set(1.0, 1.0, 0.4);
-      pupil.position.set(ex, 0.024, 0.214);
-      this.operatorHeadGroup.add(pupil);
-
-      const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-      catchlight.position.set(ex + 0.008, 0.032, 0.219);
-      this.operatorHeadGroup.add(catchlight);
-
-      const eyelid = new THREE.Mesh(eyelidGeo, skinMat);
-      eyelid.position.set(ex, 0.048, 0.206);
-      eyelid.scale.y = 0.05;
-      this.operatorHeadGroup.add(eyelid);
-
-      const brow = new THREE.Mesh(browGeo, hairMat);
-      brow.position.set(ex, 0.078, 0.198);
-      brow.rotation.z = side * -0.1;
-      this.operatorHeadGroup.add(brow);
-
-      // Subtle warm blush cheek
-      const cheek = new THREE.Mesh(
-        registry.track(new THREE.SphereGeometry(0.036, 8, 8)),
-        blushMat,
-      );
-      cheek.scale.set(1.2, 0.7, 0.35);
-      cheek.position.set(side * 0.105, -0.036, 0.178);
-      this.operatorHeadGroup.add(cheek);
-
-      return { eyelid, brow };
+      const bar = new THREE.Mesh(barGeo, mat);
+      bar.position.set(localX, 1.12, 0.142);
+      bar.rotation.x = -0.1;
+      bar.scale.y = 0.25;
+      monolithGroup.add(bar);
+      return bar;
     };
 
-    const leftEye = buildEye(-1);
-    const rightEye = buildEye(1);
+    const barZ = makeTriaxialBar('#38bdf8', 0.985);
+    const barN = makeTriaxialBar('#f59e0b', 1.06);
+    const barE = makeTriaxialBar('#10b981', 1.135);
 
-    // Sculpted Nose
-    const nose = new THREE.Mesh(
-      registry.track(new THREE.ConeGeometry(0.024, 0.068, 10)),
-      skinMat,
-    );
-    nose.rotation.x = Math.PI * 0.38;
-    nose.position.set(0, -0.016, 0.216);
-    this.operatorHeadGroup.add(nose);
-
-    // Expressive Warm Smiling Mouth
-    const smile = new THREE.Mesh(
-      registry.track(new THREE.TorusGeometry(0.044, 0.0105, 8, 14, Math.PI * 0.72)),
-      mouthMat,
-    );
-    smile.position.set(0, -0.062, 0.195);
-    smile.rotation.z = Math.PI * 1.14;
-    this.operatorHeadGroup.add(smile);
-
-    // Rimless Observatory Glasses (thin titanium bridge + sleek translucent lenses + temples)
-    const lensGeo = registry.track(new THREE.BoxGeometry(0.088, 0.052, 0.008));
-    const topRimGeo = registry.track(new THREE.BoxGeometry(0.09, 0.007, 0.012));
-    const templeGeo = registry.track(new THREE.BoxGeometry(0.008, 0.008, 0.23));
-    for (const side of [-1, 1]) {
-      const lens = new THREE.Mesh(lensGeo, lensMat);
-      lens.position.set(side * 0.072, 0.024, 0.23);
-      this.operatorHeadGroup.add(lens);
-
-      const topRim = new THREE.Mesh(topRimGeo, titaniumMat);
-      topRim.position.set(side * 0.072, 0.051, 0.23);
-      this.operatorHeadGroup.add(topRim);
-
-      const temple = new THREE.Mesh(templeGeo, titaniumMat);
-      temple.position.set(side * 0.125, 0.036, 0.115);
-      temple.rotation.y = side * -0.18;
-      this.operatorHeadGroup.add(temple);
-    }
-    const bridge = new THREE.Mesh(
-      registry.track(new THREE.BoxGeometry(0.054, 0.008, 0.012)),
-      titaniumMat,
-    );
-    bridge.position.set(0, 0.036, 0.232);
-    this.operatorHeadGroup.add(bridge);
-
-    // Single-ear EEW Observatory Communications Headset on left ear (clear of face/mouth)
-    const earCup = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.046, 0.046, 0.028, 12)),
-      bootMat,
-    );
-    earCup.rotation.z = Math.PI * 0.5;
-    earCup.position.set(-0.218, -0.005, -0.015);
-    this.operatorHeadGroup.add(earCup);
-    const micBoom = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.005, 0.005, 0.18, 6)),
-      titaniumMat,
-    );
-    micBoom.rotation.x = Math.PI * 0.42;
-    micBoom.rotation.z = -0.32;
-    micBoom.position.set(-0.168, -0.055, 0.075);
-    this.operatorHeadGroup.add(micBoom);
-
-    // Articulated Arms (Right Arm reaches to console EEW button / directs drone; Left Arm cues radio)
-    const upperArmGeo = registry.track(new THREE.CylinderGeometry(0.058, 0.052, 0.3, 10));
-    const forearmGeo = registry.track(new THREE.CylinderGeometry(0.046, 0.038, 0.27, 10));
-    const handGeo = registry.track(new THREE.SphereGeometry(0.044, 10, 8));
-
-    const buildArm = (
-      side: -1 | 1,
-      shoulderPivot: THREE.Group,
-      elbowPivot: THREE.Group,
-    ) => {
-      shoulderPivot.position.set(side * 0.255, 0.49, 0.01);
-      this.operatorTorsoPivot.add(shoulderPivot);
-
-      const upperArm = new THREE.Mesh(upperArmGeo, ivoryShirtMat);
-      upperArm.position.set(0, -0.14, 0);
-      shoulderPivot.add(upperArm);
-
-      elbowPivot.position.set(0, -0.28, 0);
-      shoulderPivot.add(elbowPivot);
-
-      const forearm = new THREE.Mesh(forearmGeo, skinMat);
-      forearm.position.set(0, -0.13, 0);
-      elbowPivot.add(forearm);
-
-      const hand = new THREE.Mesh(handGeo, skinMat);
-      hand.scale.set(0.85, 1.1, 0.72);
-      hand.position.set(0, -0.28, 0.01);
-      elbowPivot.add(hand);
-    };
-
-    // Facing +Z: character's anatomical Right arm is at local -X (right beside the console!),
-    // and character's anatomical Left arm is at local +X.
-    buildArm(-1, this.rightShoulderPivot, this.rightElbowPivot);
-    buildArm(1, this.leftShoulderPivot, this.leftElbowPivot);
-
-    return {
-      leftEyelid: leftEye.eyelid,
-      rightEyelid: rightEye.eyelid,
-      leftBrow: leftEye.brow,
-      rightBrow: rightEye.brow,
-    };
+    return { monolithGroup, barZ, barN, barE };
   }
 
   private buildViaductAndTrains(
     registry: DisposableRegistry,
     mats: LivingSeismicActorsMaterials,
     darkSlateMat: THREE.Material,
+    jmaAmberPaintMat: THREE.Material,
   ): {
     readonly shinkansenBrakeHalo: THREE.Mesh;
     readonly shuttleBrakeHalo: THREE.Mesh;
@@ -1076,7 +1129,7 @@ export class LivingSeismicActors {
     portalOpening.position.set(-15.35, VIADUCT_DECK_Y + 0.72, 0);
     viaductGroup.add(portalOpening);
 
-    // Eastern Waterfront Open Architectural Station Canopy (X=+14.3, sleek non-blocking silhouette!)
+    // Eastern Waterfront Open Architectural Station Canopy (X=+14.0)
     const canopyRoof = new THREE.Mesh(
       registry.track(new THREE.BoxGeometry(2.8, 0.16, 3.05)),
       mats.travertineMat,
@@ -1108,11 +1161,11 @@ export class LivingSeismicActors {
       viaductGroup.add(buf);
     }
 
-    // 7 Overhead Catenary Gantry Portals + Dual EEW Warning Beacons
+    // 6 Standard Overhead Catenary Gantry Portals + Dual EEW Warning Beacons (leaving X=+8.8 for Hero Signal Gantry)
     const gantryPostGeo = registry.track(new THREE.CylinderGeometry(0.055, 0.068, 2.15, 8));
     const gantryCrossGeo = registry.track(new THREE.BoxGeometry(0.1, 0.1, 2.65));
     const beaconGeo = registry.track(new THREE.SphereGeometry(0.155, 10, 8));
-    for (const gx of [-11.5, -7.7, -3.8, 0.0, 3.8, 7.7, 11.5]) {
+    for (const gx of [-11.5, -7.7, -3.8, 0.0, 4.0, 11.6]) {
       for (const side of [-1, 1]) {
         const post = new THREE.Mesh(gantryPostGeo, mats.titaniumMat);
         post.position.set(gx, VIADUCT_DECK_Y + 1.05, side * 1.22);
@@ -1128,6 +1181,18 @@ export class LivingSeismicActors {
         viaductGroup.add(beacon);
       }
     }
+
+    // Secondary Non-Human Actor: Sculpted Automated Shinkansen Emergency-Brake Signal Gantry (X = +7.4)
+    this.buildEmergencyBrakeSignalGantry(
+      viaductGroup,
+      registry,
+      mats,
+      darkSlateMat,
+      jmaAmberPaintMat,
+    );
+
+    // Dynamic Flashing Amber/Crimson Track-Side Braking Arcs right ahead of the decelerating Shinkansen train!
+    this.buildShinkansenBrakingArcs(viaductGroup, registry);
 
     // Flagship 3-Car Shinkansen Urban Bullet Train (South Track Z = +0.53 local)
     const pearlBodyMat = registry.track(
@@ -1167,7 +1232,7 @@ export class LivingSeismicActors {
       new THREE.MeshBasicMaterial({ color: '#fef9c3' }),
     );
 
-    this.shinkansenGroup.position.set(0.8, VIADUCT_DECK_Y + 0.11, 0.53);
+    this.shinkansenGroup.position.set(-1.2, VIADUCT_DECK_Y + 0.11, 0.53);
     viaductGroup.add(this.shinkansenGroup);
 
     const carOffsets = [-2.85, 0, 2.85];
@@ -1317,18 +1382,169 @@ export class LivingSeismicActors {
     return { shinkansenBrakeHalo, shuttleBrakeHalo };
   }
 
+  private buildEmergencyBrakeSignalGantry(
+    viaductGroup: THREE.Group,
+    registry: DisposableRegistry,
+    mats: LivingSeismicActorsMaterials,
+    darkSlateMat: THREE.Material,
+    jmaAmberPaintMat: THREE.Material,
+  ): void {
+    const gantry = new THREE.Group();
+    gantry.position.set(SIGNAL_GANTRY_X, VIADUCT_DECK_Y, 0);
+    viaductGroup.add(gantry);
+
+    // Heavy twin A-frame brushed-steel truss towers flanking both tracks
+    const mainLegGeo = registry.track(new THREE.BoxGeometry(0.18, 2.75, 0.18));
+    const braceGeo = registry.track(new THREE.BoxGeometry(0.12, 2.65, 0.12));
+    for (const side of [-1, 1]) {
+      const zLeg = side * 1.28;
+      for (const ox of [-0.26, 0.26]) {
+        const leg = new THREE.Mesh(mainLegGeo, mats.titaniumMat);
+        leg.position.set(ox, 1.38, zLeg);
+        leg.rotation.z = ox > 0 ? 0.06 : -0.06;
+        gantry.add(leg);
+      }
+      const brace = new THREE.Mesh(braceGeo, jmaAmberPaintMat);
+      brace.position.set(0, 1.38, zLeg);
+      brace.rotation.z = 0.22 * side;
+      gantry.add(brace);
+    }
+
+    // Overhead signal truss box bridge
+    const bridgeBox = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(0.68, 0.54, 2.86)),
+      darkSlateMat,
+    );
+    bridgeBox.position.set(0, 2.52, 0);
+    bridgeBox.castShadow = !this.isSwiftShader;
+    gantry.add(bridgeBox);
+
+    const bridgeTopTrim = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(0.74, 0.09, 2.92)),
+      jmaAmberPaintMat,
+    );
+    bridgeTopTrim.position.set(0, 2.82, 0);
+    gantry.add(bridgeTopTrim);
+
+    // Illuminated LED Matrix Emergency Brake Strip on BOTH East (+X) and West (-X) faces
+    const matrixGeo = registry.track(new THREE.BoxGeometry(0.05, 0.28, 1.75));
+    for (const side of [-1, 1]) {
+      const matrix = new THREE.Mesh(matrixGeo, this.gantryMatrixMat);
+      matrix.position.set(side * 0.355, 2.52, 0);
+      gantry.add(matrix);
+    }
+
+    // Dual 3-Aspect Vertical Railway Signal Heads (Emerald / Amber / Crimson) on East & West gantry faces
+    const housingGeo = registry.track(new THREE.BoxGeometry(0.2, 0.66, 0.26));
+    const lensGeo = registry.track(new THREE.CylinderGeometry(0.072, 0.072, 0.05, 10));
+    lensGeo.rotateZ(Math.PI * 0.5);
+
+    for (const faceDir of [-1, 1]) {
+      for (const trackZ of [-0.55, 0.55]) {
+        const housing = new THREE.Mesh(housingGeo, darkSlateMat);
+        housing.position.set(faceDir * 0.42, 2.18, trackZ);
+        gantry.add(housing);
+
+        const greenLens = new THREE.Mesh(lensGeo, this.gantryGreenLensMat);
+        greenLens.position.set(faceDir * 0.52, 2.38, trackZ);
+        gantry.add(greenLens);
+
+        const amberLens = new THREE.Mesh(lensGeo, this.gantryAmberLensMat);
+        amberLens.position.set(faceDir * 0.52, 2.18, trackZ);
+        gantry.add(amberLens);
+
+        const redLens = new THREE.Mesh(lensGeo, this.gantryRedLensMat);
+        redLens.position.set(faceDir * 0.52, 1.98, trackZ);
+        gantry.add(redLens);
+      }
+    }
+
+    // Overhead Microwave EEW Receiver Dish aimed directly East (+X) toward JMA Borehole Observatory Tower
+    const rxMast = new THREE.Mesh(
+      registry.track(new THREE.CylinderGeometry(0.045, 0.06, 0.46, 8)),
+      mats.titaniumMat,
+    );
+    rxMast.position.set(0.18, 3.08, 0.45);
+    gantry.add(rxMast);
+
+    const rxDish = new THREE.Mesh(
+      registry.track(new THREE.SphereGeometry(0.32, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.38)),
+      mats.travertineMat,
+    );
+    rxDish.rotation.z = -Math.PI * 0.5;
+    rxDish.position.set(0.12, 3.3, 0.45);
+    gantry.add(rxDish);
+
+    // Twin overhead strobe beacons
+    const topBeaconGeo = registry.track(new THREE.SphereGeometry(0.17, 12, 10));
+    for (const bz of [-1.05, 1.05]) {
+      const b = new THREE.Mesh(topBeaconGeo, this.viaductBeaconMat);
+      b.position.set(0, 3.04, bz);
+      gantry.add(b);
+    }
+  }
+
+  private buildShinkansenBrakingArcs(
+    viaductGroup: THREE.Group,
+    registry: DisposableRegistry,
+  ): void {
+    this.brakeArcGroup.position.set(4.1, VIADUCT_DECK_Y + 0.08, 0.53);
+    this.brakeArcGroup.visible = false;
+    viaductGroup.add(this.brakeArcGroup);
+
+    // 4 curved overhead track-side braking arches projecting directly ahead of the decelerating Shinkansen nose
+    const arcGeo = registry.track(new THREE.TorusGeometry(0.72, 0.064, 8, 24, Math.PI));
+    arcGeo.rotateY(Math.PI * 0.5);
+
+    for (let i = 0; i < this.brakeArcOffsets.length; i++) {
+      const mat = registry.track(
+        new THREE.MeshStandardMaterial({
+          color: i % 2 === 0 ? '#f59e0b' : '#e11d48',
+          emissive: i % 2 === 0 ? '#d97706' : '#e11d48',
+          emissiveIntensity: 1.5,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.94,
+        }),
+      );
+      const arch = new THREE.Mesh(arcGeo, mat);
+      arch.position.set(this.brakeArcOffsets[i], 0.06, 0);
+      this.brakeArcGroup.add(arch);
+      this.brakeArcMeshes.push(arch);
+      this.brakeArcMats.push(mat);
+    }
+
+    // Twin parallel track-side glowing braking warning strips flanking the South Shinkansen rails
+    const stripGeo = registry.track(new THREE.BoxGeometry(2.65, 0.07, 0.1));
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(stripGeo, this.brakeRailStripMat);
+      strip.position.set(1.4, 0.04, side * 0.44);
+      this.brakeArcGroup.add(strip);
+    }
+
+    // Additive braking corridor glow carpet on track ballast directly ahead of nose
+    const carpet = new THREE.Mesh(
+      registry.track(new THREE.PlaneGeometry(2.85, 1.15)),
+      this.brakeCarpetMat,
+    );
+    carpet.rotation.x = -Math.PI * 0.5;
+    carpet.position.set(1.4, 0.025, 0);
+    this.brakeArcGroup.add(carpet);
+  }
+
   private buildInspectionDrone(
     registry: DisposableRegistry,
     titaniumMat: THREE.Material,
     darkSlateMat: THREE.Material,
   ): {
     readonly scanCone: THREE.Mesh;
+    readonly sweepRing: THREE.Mesh;
     readonly ringMesh: THREE.Mesh;
   } {
-    this.droneGroup.scale.setScalar(1.48);
+    this.droneGroup.scale.setScalar(1.3);
 
     const shellMat = registry.track(
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28, metalness: 0.32 }),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.28, metalness: 0.34 }),
     );
     const rotorDiscMat = registry.track(
       new THREE.MeshBasicMaterial({
@@ -1340,12 +1556,12 @@ export class LivingSeismicActors {
       }),
     );
 
-    // Central aerodynamic carbon-ceramic drone fuselage
+    // Central aerodynamic carbon-ceramic quadcopter fuselage
     const hull = new THREE.Mesh(
       registry.track(new THREE.OctahedronGeometry(0.34, 1)),
       shellMat,
     );
-    hull.scale.set(1.25, 0.52, 1.05);
+    hull.scale.set(1.25, 0.5, 1.08);
     this.droneGroup.add(hull);
 
     // Glowing telemetry status canopy dome
@@ -1356,20 +1572,36 @@ export class LivingSeismicActors {
     topDome.position.set(0, 0.16, 0);
     this.droneGroup.add(topDome);
 
-    // Forward optical / LiDAR structural inspection gimbal pod
+    // Twin carbon landing skids so drone rests cleanly on observatory helipad
+    const skidBarGeo = registry.track(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 6));
+    skidBarGeo.rotateX(Math.PI * 0.5);
+    const skidStrutGeo = registry.track(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6));
+    for (const side of [-1, 1]) {
+      const skid = new THREE.Mesh(skidBarGeo, darkSlateMat);
+      skid.position.set(side * 0.34, -0.25, 0);
+      this.droneGroup.add(skid);
+      for (const sz of [-0.2, 0.2]) {
+        const strut = new THREE.Mesh(skidStrutGeo, titaniumMat);
+        strut.position.set(side * 0.28, -0.15, sz);
+        strut.rotation.z = side * -0.28;
+        this.droneGroup.add(strut);
+      }
+    }
+
+    // Articulated forward optical / LiDAR structural inspection turret pod
     const gimbal = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.13, 12, 10)),
+      registry.track(new THREE.SphereGeometry(0.14, 12, 10)),
       darkSlateMat,
     );
-    gimbal.position.set(0, -0.15, 0.24);
+    gimbal.position.set(0, -0.14, 0.25);
     this.droneGroup.add(gimbal);
 
     const lens = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10)),
+      registry.track(new THREE.CylinderGeometry(0.068, 0.068, 0.07, 10)),
       this.droneBeaconMat,
     );
     lens.rotation.x = Math.PI * 0.5;
-    lens.position.set(0, -0.15, 0.34);
+    lens.position.set(0, -0.14, 0.36);
     this.droneGroup.add(lens);
 
     // 4 diagonal carbon booms + motor pods + spinning rotor discs
@@ -1401,22 +1633,29 @@ export class LivingSeismicActors {
       this.droneRotors.push(rotorDisc);
     }
 
-    // Volumetric translucent emerald LiDAR facade scan cone projecting forward-downward
-    const coneGeo = registry.track(new THREE.ConeGeometry(1.25, 4.2, 18, 1, true));
-    coneGeo.translate(0, -2.1, 0);
+    // Upgraded Volumetric Scanning LiDAR Cone projecting forward-downward toward LRB Skyscrapers
+    const coneGeo = registry.track(new THREE.ConeGeometry(1.42, 4.9, 20, 1, true));
+    coneGeo.translate(0, -2.45, 0);
     const scanCone = new THREE.Mesh(coneGeo, this.droneScanMat);
-    scanCone.position.set(0, -0.15, 0.32);
-    scanCone.rotation.x = -Math.PI * 0.38;
+    scanCone.position.set(0, -0.14, 0.34);
+    scanCone.rotation.x = -Math.PI * 0.36;
     this.droneGroup.add(scanCone);
+
+    // Animated horizontal LiDAR laser scan ring gliding continuously down the volumetric cone
+    const sweepRingGeo = registry.track(new THREE.TorusGeometry(1.0, 0.045, 8, 28));
+    sweepRingGeo.rotateX(Math.PI * 0.5);
+    const sweepRing = new THREE.Mesh(sweepRingGeo, this.droneScanSweepMat);
+    sweepRing.position.set(0, -2.2, 0);
+    scanCone.add(sweepRing);
 
     // Subtle glowing aerial telemetry locator ring beneath drone
     const ringGeo = registry.track(new THREE.TorusGeometry(0.72, 0.032, 8, 28));
     ringGeo.rotateX(Math.PI / 2);
     const ringMesh = new THREE.Mesh(ringGeo, this.droneRingMat);
-    ringMesh.position.set(0, -0.26, 0);
+    ringMesh.position.set(0, -0.28, 0);
     this.droneGroup.add(ringMesh);
 
-    return { scanCone, ringMesh };
+    return { scanCone, sweepRing, ringMesh };
   }
 
   private redrawSeismogramConsole(
@@ -1434,7 +1673,7 @@ export class LivingSeismicActors {
     ctx.fillStyle = '#07111f';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle technical grid
+    // Technical waveform oscilloscope grid
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.lineWidth = 1;
     for (let x = 24; x < w; x += 32) {
@@ -1463,18 +1702,18 @@ export class LivingSeismicActors {
     ctx.fillRect(0, 0, w, 34);
 
     ctx.fillStyle = '#06101c';
-    ctx.font = 'bold 16px monospace';
+    ctx.font = 'bold 15px monospace';
     const headerTitle =
       phase === 'eew_brake'
-        ? 'JMA / USGS EEW :: P-WAVE RAIL E-BRAKE SENT'
+        ? 'JMA BOREHOLE TK-09 :: EEW PHASED-ARRAY TX'
         : phase === 'swave_dampen'
-          ? 'JMA / USGS EEW :: S-WAVE LRB DAMPERS ACTIVE'
+          ? 'JMA BOREHOLE TK-09 :: SEISMIC LOCK + LIDAR'
           : phase === 'drone_inspect'
-            ? 'JMA / USGS EEW :: DRONE ALL-CLEAR VERIFIED'
-            : 'JMA / USGS SEISMIC OBSERVATORY :: LIVE Z/N/E';
+            ? 'JMA BOREHOLE TK-09 :: ALL-CLEAR VERIFIED'
+            : 'JMA BOREHOLE TK-09 :: 3-AXIS BHZ/BHN/BHE';
     ctx.fillText(headerTitle, 14, 23);
 
-    // 3-axis real-time Z / N / E seismogram waveforms
+    // 3-axis real-time Z / N / E borehole seismogram waveforms
     const amp =
       phase === 'swave_dampen'
         ? 26
@@ -1496,13 +1735,13 @@ export class LivingSeismicActors {
       ctx.fillText(label, 14, cy + 4);
 
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       for (let x = 58; x <= w - 18; x += 4) {
         const u = (x - 58) / (w - 76);
         const envelope =
           phase === 'eew_brake'
-            ? u > 0.45
+            ? u > 0.42
               ? 1.0
               : 0.22
             : phase === 'swave_dampen'
@@ -1518,7 +1757,7 @@ export class LivingSeismicActors {
       ctx.stroke();
     }
 
-    // Bottom status strip: Shinkansen speed & EEW brake status
+    // Bottom status strip: Shinkansen speed & Signal Gantry / LiDAR state
     ctx.fillStyle = '#0f1d33';
     ctx.fillRect(14, h - 38, w - 28, 28);
     ctx.strokeStyle = bannerColor;
@@ -1533,18 +1772,18 @@ export class LivingSeismicActors {
         : eewSent
           ? `SHINKANSEN: ${speedKmh} KM/H [E-BRAKE]`
           : `SHINKANSEN: ${speedKmh} KM/H [CRUISE]`;
-    ctx.fillText(railText, 24, h - 19);
+    ctx.fillText(railText, 22, h - 19);
 
     ctx.fillStyle = bannerColor;
     ctx.fillText(
       phase === 'drone_inspect'
         ? 'DRONE: LIDAR OK'
         : phase === 'swave_dampen'
-          ? 'LRB: GOLD SHEAR'
+          ? 'LIDAR: LRB SCAN'
           : phase === 'eew_brake'
-            ? 'EEW: BROADCAST'
-            : 'STATUS: NOMINAL',
-      336,
+            ? 'GANTRY: E-BRAKE'
+            : 'BEACON: NOMINAL',
+      334,
       h - 19,
     );
 
@@ -1558,84 +1797,128 @@ export class LivingSeismicActors {
   ): void {
     if (this.isDisposed) return;
 
-    const { train, drone, operator, dampers, phase } = snapshot;
-
-    // 1. Chief Seismologist natural breathing, blinking, head tracking & console arm choreography
-    const breath = Math.sin(operator.breathPhase);
-    this.operatorTorsoPivot.position.y = 0.92 + breath * 0.008;
-    this.operatorTorsoPivot.rotation.x = operator.torsoLean;
-    this.operatorHeadGroup.rotation.y = operator.headYaw;
-    this.operatorHeadGroup.rotation.x = operator.headPitch;
-
-    const lidScale = 0.05 + operator.blinkClosed * 0.92;
-    this.leftEyelidMesh.scale.y = lidScale;
-    this.rightEyelidMesh.scale.y = lidScale;
-
-    const browAlertLift =
-      phase === 'eew_brake' ? 0.008 : phase === 'swave_dampen' ? 0.005 : 0.0;
-    this.leftBrowMesh.position.y = 0.078 + browAlertLift;
-    this.rightBrowMesh.position.y = 0.078 + browAlertLift;
-
-    // Right arm (-X side, closest to console) reaches smoothly toward the glowing EEW button / monitor
-    this.rightShoulderPivot.rotation.x = -0.38 - operator.rightArmRaise * 0.95;
-    this.rightShoulderPivot.rotation.z = -0.18 - operator.rightArmReach * 0.36;
-    this.rightElbowPivot.rotation.x = -0.35 - operator.rightArmReach * 0.52;
-
-    // Left arm (+X side) holds natural field-ops posture / raises toward headset in Phase 2
-    this.leftShoulderPivot.rotation.x = -0.22 - operator.leftArmRaise * 0.85;
-    this.leftShoulderPivot.rotation.z = 0.08 + operator.leftArmRaise * 0.12;
-    this.leftElbowPivot.rotation.x = -0.32 - operator.leftArmRaise * 0.95;
-
-    // 2. Illuminated EEW Console Button, Mast Beacon & Radio Pulse Rings
+    const { train, drone, station, dampers, phase } = snapshot;
     const pulseFast = 0.5 + 0.5 * Math.sin(elapsedSec * 9.5);
-    if (phase === 'eew_brake') {
-      this.eewButtonMat.color.copy(this.colorAmber);
-      this.eewButtonMat.emissive.copy(this.colorCrimson);
-      this.eewButtonMat.emissiveIntensity = 0.9 + pulseFast * 0.9;
 
-      this.eewMastBeaconMat.color.copy(pulseFast > 0.5 ? this.colorCyan : this.colorAmber);
-      this.eewMastBeaconMat.emissive.copy(this.eewMastBeaconMat.color);
-      this.eewMastBeaconMat.emissiveIntensity = 1.45;
+    // 1. Automated JMA Borehole Seismometer Observatory Tower & Phased-Array EEW Broadcast Beacon
+    this.eewDishGroup.rotation.y = station.dishAzimuthRad;
+    this.eewDishTiltGroup.rotation.x = station.dishElevationRad;
 
-      this.eewPulseMat.color.copy(pulseFast > 0.5 ? this.colorCyan : this.colorAmber);
-      this.eewPulseMat.opacity = 0.68;
+    // Physical 3-axis triaxial borehole telemetry bar meters beside the monolith screen
+    this.triaxialBarZ.scale.y = Math.max(0.12, Math.min(1.0, station.boreholeTelemetryLevelZ));
+    this.triaxialBarN.scale.y = Math.max(0.12, Math.min(1.0, station.boreholeTelemetryLevelN));
+    this.triaxialBarE.scale.y = Math.max(0.12, Math.min(1.0, station.boreholeTelemetryLevelE));
+
+    const beaconScale = 1.0 + 0.14 * Math.sin(elapsedSec * 5.2);
+    this.seismicLockHaloMesh.scale.set(beaconScale, beaconScale, 1);
+
+    if (station.seismicLockState === 'eew_broadcast') {
+      // Vivid glowing RED seismic-lock beacon + crisp saturated CYAN P-Wave EEW rings toward Shinkansen viaduct!
+      this.seismicLockBeaconMat.color.copy(this.colorCrimson);
+      this.seismicLockBeaconMat.emissive.copy(this.colorCrimson);
+      this.seismicLockBeaconMat.emissiveIntensity = 1.45 + pulseFast * 0.65;
+      this.seismicLockHaloMat.color.copy(this.colorCrimson);
+      this.seismicLockHaloMat.opacity = 0.68 + pulseFast * 0.24;
+
+      this.boreholeRingMat.color.copy(this.colorSkyCyan);
+      this.boreholeRingMat.emissive.copy(this.colorCyan);
+      this.boreholeRingMat.emissiveIntensity = 1.15 + pulseFast * 0.5;
+
+      this.phasedArrayPanelMat.emissive.copy(this.colorSkyCyan);
+      this.phasedArrayPanelMat.emissiveIntensity = 0.7 + pulseFast * 0.75;
+      this.fiberBarMat.color.copy(this.colorAmber);
+      this.fiberBarMat.emissive.copy(this.colorAmber);
+      this.fiberBarMat.emissiveIntensity = 1.05 + pulseFast * 0.55;
+      this.monolithAccentMat.color.copy(this.colorAmber);
+      this.monolithAccentMat.emissive.copy(this.colorAmber);
+      this.monolithAccentMat.emissiveIntensity = 1.15;
+
+      // Crisp cyan P-Wave Early-Warning rings flying directly from JMA dish to Shinkansen Signal Gantry RX dish!
+      this.eewBeamMesh.visible = true;
+      this.eewBeamMat.color.copy(this.colorCyan);
+      this.eewBeamMat.opacity = 0.14 + pulseFast * 0.06;
       for (let i = 0; i < this.eewPulseRings.length; i++) {
-        const u = ((elapsedSec * 1.35 + i * 0.33) % 1.0);
+        const u = (elapsedSec * 0.95 + i * 0.25) % 1.0;
         const ring = this.eewPulseRings[i];
+        const ringMat = this.eewPulseMats[i];
         ring.visible = true;
-        ring.position.z = 0.45 + u * 4.4;
-        ring.scale.setScalar(0.6 + u * 2.4);
+        ring.position.z = 0.68 + u * 10.6;
+        ring.scale.setScalar(0.5 + u * 1.45);
+        ringMat.color.copy(i % 2 === 0 ? this.colorCyan : this.colorSkyCyan);
+        ringMat.opacity = Math.max(0.18, (1 - u * 0.62) * 0.94);
       }
-    } else if (phase === 'swave_dampen') {
-      this.eewButtonMat.color.copy(this.colorCrimson);
-      this.eewButtonMat.emissive.copy(this.colorCrimson);
-      this.eewButtonMat.emissiveIntensity = 0.75 + pulseFast * 0.5;
-      this.eewMastBeaconMat.color.copy(this.colorCrimson);
-      this.eewMastBeaconMat.emissive.copy(this.colorCrimson);
-      this.eewMastBeaconMat.emissiveIntensity = 1.15;
-      this.eewPulseMat.opacity = 0;
+    } else if (station.seismicLockState === 'seismic_lock') {
+      // S-Wave active seismic lock: glowing crimson beacon & pulsing amber borehole ring
+      this.seismicLockBeaconMat.color.copy(this.colorCrimson);
+      this.seismicLockBeaconMat.emissive.copy(this.colorCrimson);
+      this.seismicLockBeaconMat.emissiveIntensity = 1.35 + pulseFast * 0.5;
+      this.seismicLockHaloMat.color.copy(this.colorCrimson);
+      this.seismicLockHaloMat.opacity = 0.58 + pulseFast * 0.22;
+
+      this.boreholeRingMat.color.copy(this.colorCrimson);
+      this.boreholeRingMat.emissive.copy(this.colorCrimson);
+      this.boreholeRingMat.emissiveIntensity = 1.25;
+
+      this.phasedArrayPanelMat.emissive.copy(this.colorAmber);
+      this.phasedArrayPanelMat.emissiveIntensity = 0.65;
+      this.fiberBarMat.color.copy(this.colorCrimson);
+      this.fiberBarMat.emissive.copy(this.colorCrimson);
+      this.fiberBarMat.emissiveIntensity = 1.05;
+      this.monolithAccentMat.color.copy(this.colorCrimson);
+      this.monolithAccentMat.emissive.copy(this.colorCrimson);
+      this.monolithAccentMat.emissiveIntensity = 1.1;
+
+      this.eewBeamMesh.visible = false;
       for (let i = 0; i < this.eewPulseRings.length; i++) this.eewPulseRings[i].visible = false;
-    } else if (phase === 'drone_inspect') {
-      this.eewButtonMat.color.copy(this.colorEmerald);
-      this.eewButtonMat.emissive.copy(this.colorEmeraldEmissive);
-      this.eewButtonMat.emissiveIntensity = 0.95;
-      this.eewMastBeaconMat.color.copy(this.colorEmerald);
-      this.eewMastBeaconMat.emissive.copy(this.colorEmerald);
-      this.eewMastBeaconMat.emissiveIntensity = 1.1;
-      this.eewPulseMat.opacity = 0;
+    } else if (station.seismicLockState === 'all_clear') {
+      // Steady bright emerald green seismic-lock cleared beacon
+      this.seismicLockBeaconMat.color.copy(this.colorEmerald);
+      this.seismicLockBeaconMat.emissive.copy(this.colorEmerald);
+      this.seismicLockBeaconMat.emissiveIntensity = 1.25;
+      this.seismicLockHaloMat.color.copy(this.colorEmerald);
+      this.seismicLockHaloMat.opacity = 0.55;
+
+      this.boreholeRingMat.color.copy(this.colorEmerald);
+      this.boreholeRingMat.emissive.copy(this.colorEmeraldEmissive);
+      this.boreholeRingMat.emissiveIntensity = 0.95;
+
+      this.phasedArrayPanelMat.emissive.copy(this.colorEmerald);
+      this.phasedArrayPanelMat.emissiveIntensity = 0.45;
+      this.fiberBarMat.color.copy(this.colorEmerald);
+      this.fiberBarMat.emissive.copy(this.colorEmerald);
+      this.fiberBarMat.emissiveIntensity = 0.9;
+      this.monolithAccentMat.color.copy(this.colorEmerald);
+      this.monolithAccentMat.emissive.copy(this.colorEmeraldEmissive);
+      this.monolithAccentMat.emissiveIntensity = 0.95;
+
+      this.eewBeamMesh.visible = false;
       for (let i = 0; i < this.eewPulseRings.length; i++) this.eewPulseRings[i].visible = false;
     } else {
-      this.eewButtonMat.color.copy(this.colorCyan);
-      this.eewButtonMat.emissive.copy(this.colorCyan);
-      this.eewButtonMat.emissiveIntensity = 0.52;
-      this.eewMastBeaconMat.color.copy(this.colorCyan);
-      this.eewMastBeaconMat.emissive.copy(this.colorCyan);
-      this.eewMastBeaconMat.emissiveIntensity = 0.62;
-      this.eewPulseMat.opacity = 0;
+      // Nominal standby: bright green seismic-lock beacon + subtle cyan borehole telemetry glow
+      this.seismicLockBeaconMat.color.copy(this.colorEmerald);
+      this.seismicLockBeaconMat.emissive.copy(this.colorEmeraldEmissive);
+      this.seismicLockBeaconMat.emissiveIntensity = 1.05;
+      this.seismicLockHaloMat.color.copy(this.colorEmerald);
+      this.seismicLockHaloMat.opacity = 0.36;
+
+      this.boreholeRingMat.color.copy(this.colorSkyCyan);
+      this.boreholeRingMat.emissive.copy(this.colorCyan);
+      this.boreholeRingMat.emissiveIntensity = 0.68;
+
+      this.phasedArrayPanelMat.emissive.copy(this.colorCyan);
+      this.phasedArrayPanelMat.emissiveIntensity = 0.32;
+      this.fiberBarMat.color.copy(this.colorSkyCyan);
+      this.fiberBarMat.emissive.copy(this.colorCyan);
+      this.fiberBarMat.emissiveIntensity = 0.68;
+      this.monolithAccentMat.color.copy(this.colorSkyCyan);
+      this.monolithAccentMat.emissive.copy(this.colorCyan);
+      this.monolithAccentMat.emissiveIntensity = 0.72;
+
+      this.eewBeamMesh.visible = false;
       for (let i = 0; i < this.eewPulseRings.length; i++) this.eewPulseRings[i].visible = false;
     }
 
-    // Throttle CanvasTexture seismogram console redraws (~6.5 Hz or on phase change) for 0 lag
+    // Throttle CanvasTexture seismogram monolith redraws (~6.5 Hz or on phase change) for 0 lag
     if (
       phase !== this.lastConsolePhase ||
       elapsedSec - this.lastConsoleDrawSec >= 0.15
@@ -1650,35 +1933,109 @@ export class LivingSeismicActors {
       );
     }
 
-    // 3. Elevated Shinkansen Bullet Train, Commuter Shuttle & Viaduct EEW Strobe Beacons
+    // 2. Elevated Shinkansen Bullet Train, Automated Emergency-Brake Signal Gantry & Flashing Braking Arcs
     this.shinkansenGroup.position.x = train.shinkansenX;
     this.shuttleGroup.position.x = train.shuttleX;
 
     const brakeGlow = train.brakeIntensity;
     this.brakeGlowMat.emissiveIntensity = brakeGlow * 1.9;
     this.brakeGlowMat.color.copy(
-      brakeGlow > 0.15 ? this.tmpColorA.copy(this.colorSlateDim).lerp(this.colorCrimson, brakeGlow) : this.colorSlateDim,
+      brakeGlow > 0.15
+        ? this.tmpColorA.copy(this.colorSlateDim).lerp(this.colorCrimson, brakeGlow)
+        : this.colorSlateDim,
     );
     this.brakeHaloMat.opacity = brakeGlow * (0.48 + 0.18 * pulseFast);
     this.shinkansenBrakeHalo.visible = brakeGlow > 0.05;
     this.shuttleBrakeHalo.visible = brakeGlow > 0.05;
 
-    if (train.eewBeaconsActive) {
-      const flashAmber = Math.sin(elapsedSec * 10.0) > 0;
-      this.viaductBeaconMat.color.copy(flashAmber ? this.colorAmber : this.colorCyan);
+    // Automated Shinkansen Emergency-Brake Signal Gantry Aspect Heads & LED Matrix
+    if (train.signalGantryAlertActive) {
+      const flashAmber = Math.sin(elapsedSec * 10.5) > 0;
+      this.viaductBeaconMat.color.copy(flashAmber ? this.colorAmber : this.colorCrimson);
       this.viaductBeaconMat.emissive.copy(this.viaductBeaconMat.color);
-      this.viaductBeaconMat.emissiveIntensity = 1.45;
+      this.viaductBeaconMat.emissiveIntensity = 1.5;
+
+      this.gantryMatrixMat.color.copy(flashAmber ? this.colorAmber : this.colorCrimson);
+      this.gantryMatrixMat.emissive.copy(this.gantryMatrixMat.color);
+      this.gantryMatrixMat.emissiveIntensity = 1.45 + pulseFast * 0.45;
+
+      this.gantryGreenLensMat.color.copy(this.colorDarkOff);
+      this.gantryGreenLensMat.emissiveIntensity = 0.02;
+
+      const amberOn = phase === 'eew_brake' && flashAmber;
+      this.gantryAmberLensMat.color.copy(amberOn ? this.colorAmber : this.colorDarkOff);
+      this.gantryAmberLensMat.emissiveIntensity = amberOn ? 1.7 : 0.1;
+
+      const redOn = phase === 'swave_dampen' || !flashAmber;
+      this.gantryRedLensMat.color.copy(redOn ? this.colorCrimson : this.colorDarkOff);
+      this.gantryRedLensMat.emissiveIntensity = redOn ? 1.85 : 0.18;
     } else if (phase === 'drone_inspect') {
       this.viaductBeaconMat.color.copy(this.colorEmerald);
       this.viaductBeaconMat.emissive.copy(this.colorEmerald);
       this.viaductBeaconMat.emissiveIntensity = 0.95;
+
+      this.gantryMatrixMat.color.copy(this.colorEmerald);
+      this.gantryMatrixMat.emissive.copy(this.colorEmerald);
+      this.gantryMatrixMat.emissiveIntensity = 1.05;
+
+      this.gantryGreenLensMat.color.copy(this.colorEmerald);
+      this.gantryGreenLensMat.emissiveIntensity = 1.45;
+      this.gantryAmberLensMat.color.copy(this.colorDarkOff);
+      this.gantryAmberLensMat.emissiveIntensity = 0.02;
+      this.gantryRedLensMat.color.copy(this.colorDarkOff);
+      this.gantryRedLensMat.emissiveIntensity = 0.02;
     } else {
       this.viaductBeaconMat.color.copy(this.colorSlateDim);
       this.viaductBeaconMat.emissive.copy(this.colorCyan);
-      this.viaductBeaconMat.emissiveIntensity = 0.16;
+      this.viaductBeaconMat.emissiveIntensity = 0.18;
+
+      this.gantryMatrixMat.color.copy(this.colorEmerald);
+      this.gantryMatrixMat.emissive.copy(this.colorEmeraldEmissive);
+      this.gantryMatrixMat.emissiveIntensity = 0.68;
+
+      this.gantryGreenLensMat.color.copy(this.colorEmerald);
+      this.gantryGreenLensMat.emissiveIntensity = 1.15;
+      this.gantryAmberLensMat.color.copy(this.colorDarkOff);
+      this.gantryAmberLensMat.emissiveIntensity = 0.02;
+      this.gantryRedLensMat.color.copy(this.colorDarkOff);
+      this.gantryRedLensMat.emissiveIntensity = 0.02;
     }
 
-    // 4. Skyscraper LRB Gold Damper Glow & Rooftop TMD Kinetic Counter-Mass
+    // Dynamic Flashing Amber/Crimson Track-Side Braking Arcs right ahead of decelerating Shinkansen nose
+    const arcsIntensity = train.brakingArcsIntensity;
+    if (arcsIntensity > 0.05) {
+      const noseAnchorX = Math.max(-6.2, Math.min(10.6, train.shinkansenX + 5.25));
+      this.brakeArcGroup.visible = true;
+      this.brakeArcGroup.position.x = noseAnchorX;
+
+      for (let i = 0; i < this.brakeArcMeshes.length; i++) {
+        const arch = this.brakeArcMeshes[i];
+        const worldArchX = noseAnchorX + this.brakeArcOffsets[i];
+        arch.visible = worldArchX <= 14.3;
+        if (!arch.visible) continue;
+
+        // Cascade strobe wave running forward from train nose toward the Signal Gantry
+        const wave = 0.5 + 0.5 * Math.sin(elapsedSec * 12.0 - i * 1.15);
+        const isAmber = (i + Math.floor(elapsedSec * 4.5)) % 2 === 0;
+        const mat = this.brakeArcMats[i];
+        mat.color.copy(isAmber ? this.colorAmber : this.colorCrimson);
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = arcsIntensity * (1.1 + wave * 1.15);
+        mat.opacity = arcsIntensity * (0.58 + wave * 0.36);
+        const archScale = 0.94 + wave * 0.1;
+        arch.scale.set(1, archScale, archScale);
+      }
+
+      this.brakeRailStripMat.color.copy(pulseFast > 0.5 ? this.colorAmber : this.colorCrimson);
+      this.brakeRailStripMat.emissive.copy(this.brakeRailStripMat.color);
+      this.brakeRailStripMat.emissiveIntensity = arcsIntensity * (1.35 + pulseFast * 0.65);
+      this.brakeCarpetMat.color.copy(pulseFast > 0.5 ? this.colorAmber : this.colorCrimson);
+      this.brakeCarpetMat.opacity = arcsIntensity * (0.34 + pulseFast * 0.16);
+    } else {
+      this.brakeArcGroup.visible = false;
+    }
+
+    // 3. Skyscraper LRB Gold Damper Glow & Rooftop TMD Kinetic Counter-Mass
     const goldBlend = dampers.lrbGoldGlow;
     this.tmpColorA.copy(this.colorEmerald).lerp(this.colorGold, goldBlend);
     this.tmpColorB.copy(this.colorEmeraldEmissive).lerp(this.colorGoldEmissive, goldBlend);
@@ -1732,7 +2089,7 @@ export class LivingSeismicActors {
       0.12 + dampers.fixedAlertPulse * 0.76 + dampers.allClearEmeraldGlow * 0.52,
     );
 
-    // 5. Post-Quake Structural Inspection Recon Drone & Emerald LiDAR Facade Scan Fan
+    // 4. Autonomous Structural-Inspection Quadcopter Drone & Sweeping LiDAR Scan Cone (S-Wave + Post-Quake!)
     this.droneGroup.position.set(drone.x, drone.y, drone.z);
     this.droneGroup.rotation.set(drone.pitch, drone.yaw, drone.roll);
 
@@ -1745,8 +2102,20 @@ export class LivingSeismicActors {
     this.droneBeaconMat.emissive.set(drone.beaconColorHex);
     this.droneBeaconMat.emissiveIntensity = 1.05 + 0.35 * Math.sin(elapsedSec * 7.0);
 
-    this.droneScanCone.visible = drone.scanBeamActive && drone.scanBeamOpacity > 0.03;
-    this.droneScanMat.opacity = drone.scanBeamOpacity * 0.42;
+    const showLidar = drone.scanBeamActive && drone.scanBeamOpacity > 0.03;
+    this.droneScanCone.visible = showLidar;
+    if (showLidar) {
+      this.droneScanMat.color.set(drone.scanBeamColorHex);
+      this.droneScanMat.opacity = drone.scanBeamOpacity * 0.4;
+
+      // Glide horizontal LiDAR scan ring down the volumetric cone length
+      const sweepU = drone.lidarSweepPhase;
+      this.droneScanSweepRing.position.y = -0.35 - sweepU * 4.45;
+      const ringRadius = 0.16 + sweepU * 1.24;
+      this.droneScanSweepRing.scale.set(ringRadius, ringRadius, 1);
+      this.droneScanSweepMat.color.set(drone.scanBeamColorHex);
+      this.droneScanSweepMat.opacity = drone.scanBeamOpacity * (0.85 - sweepU * 0.25);
+    }
 
     this.droneRingMat.color.set(drone.beaconColorHex);
     this.droneRingMat.opacity = phase === 'transit' ? 0.28 : 0.62;

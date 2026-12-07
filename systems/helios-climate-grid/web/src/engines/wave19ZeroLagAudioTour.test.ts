@@ -188,7 +188,7 @@ describe('Wave 19E Zero-Lag Bundle, Preload & Concurrent Transition Hygiene', ()
 describe('Wave 19E 4-Stop Guided Cinematic Camera Tour Kinematics', () => {
   it('defines all 4 ordered stops with bilingual EN/VI captions and valid coordinates', () => {
     expect(CLIMATE_TOUR_STOPS.map((s) => s.id)).toEqual([
-      'hvdc_engineer',
+      'hvdc_crane_sov',
       'helipad_touchdown',
       'wind_corridor',
       'panoramic_grid',
@@ -196,6 +196,8 @@ describe('Wave 19E 4-Stop Guided Cinematic Camera Tour Kinematics', () => {
     for (const stop of CLIMATE_TOUR_STOPS) {
       expect(COPY.en.director.tourStops[stop.id].length).toBeGreaterThan(3);
       expect(COPY.vi.director.tourStops[stop.id].length).toBeGreaterThan(3);
+      expect(COPY.en.director.tourStops[stop.id].toLowerCase()).not.toContain('engineer');
+      expect(COPY.vi.director.tourStops[stop.id].toLowerCase()).not.toContain('kỹ sư');
       expect(stop.pos[1]).toBeGreaterThan(5.0);
       expect(stop.dwellSec).toBeGreaterThan(3.0);
       expect(stop.transitionSec).toBeGreaterThan(0.5);
@@ -220,18 +222,18 @@ describe('Wave 19E 4-Stop Guided Cinematic Camera Tour Kinematics', () => {
     const tour = new ClimateTourDirector(false);
     expect(tour.isActive()).toBe(false);
 
-    tour.start(0, [-34.5, 10.6, 56.5], [-18.5, 5.4, 37.8]);
+    tour.start(0, [-35.2, 11.0, 58.6], [-16.8, 5.0, 38.6]);
     expect(tour.isActive()).toBe(true);
-    expect(tour.getSnapshot().stopId).toBe('hvdc_engineer');
+    expect(tour.getSnapshot().stopId).toBe('hvdc_crane_sov');
 
     // Step mid-transition to verify smooth vertical glide & interpolation
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 10; i++) {
       tour.step(0.05);
     }
     const mid = tour.getSnapshot();
     expect(mid.isTransitioning).toBe(true);
-    expect(mid.camPosX).toBeGreaterThan(-34.5);
-    expect(mid.camPosX).toBeLessThan(-27.0);
+    expect(mid.camPosX).toBeGreaterThan(-35.2);
+    expect(mid.camPosX).toBeLessThan(-22.0);
 
     // Advance through a full 4-stop revolution
     const visited = new Set<string>([tour.getSnapshot().stopId]);

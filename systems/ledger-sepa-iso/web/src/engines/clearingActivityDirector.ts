@@ -57,21 +57,24 @@ export const CLEARING_PHASE_META: Readonly<Record<ClearingActivityPhase, Clearin
   },
 };
 
-export interface OfficerPoseKinematics {
-  breathOffset: number;
-  torsoYaw: number;
-  torsoPitch: number;
-  headYaw: number;
-  headPitch: number;
-  headTilt: number;
-  blinkClose: number;
-  leftShoulderX: number;
-  leftShoulderZ: number;
-  leftElbowX: number;
-  rightShoulderX: number;
-  rightShoulderZ: number;
-  rightElbowX: number;
+export interface OpticalPrismKinematics {
+  azimuthSpinRad: number;
+  gimbalPitchRad: number;
+  gimbalRollRad: number;
+  vernierCounterSpinRad: number;
+  prismCorePulse: number;
+  laserSweepAngle: number;
+  interlockFlare: number;
   consoleScreenMode: ConsoleDisplayMode;
+}
+
+export interface NettingPressKinematics {
+  platenDrop: number;
+  jawClosure: number;
+  gearSpinRad: number;
+  escapementTiltRad: number;
+  compressionRingScale: number;
+  ringGlowIntensity: number;
 }
 
 export interface ClearingChoreographySnapshot {
@@ -85,6 +88,7 @@ export interface ClearingChoreographySnapshot {
   nettingWeight: number;
   amlHoldWeight: number;
   finalityWeight: number;
+  railShuttleSpeed: number;
   shuttleSpeed: number;
   shuttleGoldMix: number;
   shuttleEmeraldMix: number;
@@ -96,7 +100,8 @@ export interface ClearingChoreographySnapshot {
   finalityCrownIntensity: number;
   finalityCrownSpinRad: number;
   finalityPulsePhase: number;
-  officer: OfficerPoseKinematics;
+  prism: OpticalPrismKinematics;
+  nettingPress: NettingPressKinematics;
 }
 
 function clampDirectorDt(rawDt: number, maxDt = 0.05): number {
@@ -107,14 +112,6 @@ function clampDirectorDt(rawDt: number, maxDt = 0.05): number {
 function expDamp(current: number, target: number, speed: number, dt: number): number {
   if (dt <= 0) return current;
   return current + (target - current) * (1 - Math.exp(-speed * dt));
-}
-
-function evaluateBlinkClose(elapsedSec: number): number {
-  // Natural executive blink every 3.9s lasting ~0.15s (stays wide open 96% of frames)
-  const period = 3.9;
-  const local = ((elapsedSec % period) + period) % period;
-  if (local > 0.15) return 0;
-  return Math.sin((local / 0.15) * Math.PI);
 }
 
 export class ClearingActivityDirector {
@@ -131,6 +128,9 @@ export class ClearingActivityDirector {
   private flaggedCapsuleT = 0;
   private amlRingSpinRad = 0;
   private finalityCrownSpinRad = 0;
+  private prismAzimuthSpinRad = 0;
+  private vernierCounterSpinRad = 0;
+  private pressGearSpinRad = 0;
 
   private readonly snapshot: ClearingChoreographySnapshot;
 
@@ -154,6 +154,7 @@ export class ClearingActivityDirector {
       nettingWeight: this.nettingWeight,
       amlHoldWeight: this.amlHoldWeight,
       finalityWeight: this.finalityWeight,
+      railShuttleSpeed: 1.0,
       shuttleSpeed: 1.0,
       shuttleGoldMix: this.nettingWeight,
       shuttleEmeraldMix: this.finalityWeight,
@@ -165,21 +166,23 @@ export class ClearingActivityDirector {
       finalityCrownIntensity: this.finalityWeight,
       finalityCrownSpinRad: 0,
       finalityPulsePhase: 0,
-      officer: {
-        breathOffset: 0,
-        torsoYaw: 0,
-        torsoPitch: 0,
-        headYaw: 0,
-        headPitch: 0,
-        headTilt: 0,
-        blinkClose: 0,
-        leftShoulderX: -0.35,
-        leftShoulderZ: 0.16,
-        leftElbowX: -0.62,
-        rightShoulderX: -0.58,
-        rightShoulderZ: -0.14,
-        rightElbowX: -0.74,
+      prism: {
+        azimuthSpinRad: 0,
+        gimbalPitchRad: 0.14,
+        gimbalRollRad: 0,
+        vernierCounterSpinRad: 0,
+        prismCorePulse: 0.65,
+        laserSweepAngle: 0,
+        interlockFlare: this.amlHoldWeight,
         consoleScreenMode: CLEARING_PHASE_META[this.phase].consoleMode,
+      },
+      nettingPress: {
+        platenDrop: this.nettingWeight,
+        jawClosure: this.nettingWeight,
+        gearSpinRad: 0,
+        escapementTiltRad: 0,
+        compressionRingScale: 1.0 - this.nettingWeight * 0.44,
+        ringGlowIntensity: 0.42 + this.nettingWeight * 0.58,
       },
     };
     this.writeSnapshotInPlace();
@@ -264,11 +267,21 @@ export class ClearingActivityDirector {
       const targetFlaggedT = tAml > 0.5 ? 1 : 0;
       this.flaggedCapsuleT = expDamp(this.flaggedCapsuleT, targetFlaggedT, tAml > 0.5 ? 4.4 : 5.5, dt);
 
-      // Ring rotates gently in standby and briskly during Sanctions Hold
+      // AML Shield rings accelerate briskly during Optical AML Interlock
       const ringAngularVel = 0.55 + this.amlHoldWeight * 2.85;
       this.amlRingSpinRad = (this.amlRingSpinRad + dt * ringAngularVel) % (Math.PI * 2);
 
-      // Emerald Finality Crown rotates serenely and intensifies on TIPS Finality lock
+      // Optical AML Prism turret + counter-rotating brass vernier rings
+      const prismAngularVel = 0.68 + this.ingestWeight * 0.42 + this.amlHoldWeight * 2.45;
+      this.prismAzimuthSpinRad = (this.prismAzimuthSpinRad + dt * prismAngularVel) % (Math.PI * 2);
+      const vernierAngularVel = 0.92 + this.nettingWeight * 0.55 + this.amlHoldWeight * 3.15;
+      this.vernierCounterSpinRad = (this.vernierCounterSpinRad + dt * vernierAngularVel) % (Math.PI * 2);
+
+      // Mechanical Netting Press reduction gears accelerate during bilateral-to-multilateral compression
+      const gearAngularVel = 0.48 + this.nettingWeight * 2.65 + this.finalityWeight * 0.85;
+      this.pressGearSpinRad = (this.pressGearSpinRad + dt * gearAngularVel) % (Math.PI * 2);
+
+      // Emerald Finality Crown rotates serenely and intensifies on TARGET2/TIPS Finality lock
       const crownAngularVel = 0.32 + this.finalityWeight * 1.15;
       this.finalityCrownSpinRad = (this.finalityCrownSpinRad + dt * crownAngularVel) % (Math.PI * 2);
     }
@@ -302,9 +315,10 @@ export class ClearingActivityDirector {
     this.snapshot.amlHoldWeight = wA;
     this.snapshot.finalityWeight = wF;
 
-    // Clean transfers accelerate smoothly during AML Screen (<1.4s bypass) and TIPS Finality
+    // Automated high-speed brass & porcelain clearing rail-shuttles + interbank arcs
+    this.snapshot.railShuttleSpeed = 1.18 * wI + 0.96 * wN + 1.38 * wA + 1.46 * wF;
     this.snapshot.shuttleSpeed = 1.05 * wI + 0.92 * wN + 1.48 * wA + 1.32 * wF;
-    this.snapshot.shuttleGoldMix = wN * 0.96 + wF * 0.25;
+    this.snapshot.shuttleGoldMix = wN * 0.96 + wF * 0.28;
     this.snapshot.shuttleEmeraldMix = wF * 0.95;
 
     this.snapshot.flaggedCapsuleT = this.flaggedCapsuleT;
@@ -317,75 +331,33 @@ export class ClearingActivityDirector {
     this.snapshot.finalityCrownSpinRad = this.finalityCrownSpinRad;
     this.snapshot.finalityPulsePhase = (t * (0.45 + wF * 0.65)) % 1;
 
-    // Expressive Senior ECB Treasury Officer kinematics (blended smoothly across all 4 phases)
-    const off = this.snapshot.officer;
-    const breath = Math.sin(t * 2.15);
-    const gentleWave = Math.sin(t * 1.65);
-    const tapWave = Math.sin(t * 4.2);
+    // 1. Rotating Optical AML Graph-Scanner Prism & Dual-Axis Gimbal Kinematics
+    const prism = this.snapshot.prism;
+    prism.azimuthSpinRad = this.prismAzimuthSpinRad;
+    prism.vernierCounterSpinRad = this.vernierCounterSpinRad;
+    prism.gimbalPitchRad =
+      wI * (0.14 + Math.sin(t * 1.45) * 0.14) +
+      wN * (0.08 + Math.sin(t * 1.15) * 0.08) +
+      wA * (-0.10 + Math.sin(t * 3.6) * 0.18) +
+      wF * (0.18 + Math.sin(t * 1.0) * 0.06);
+    prism.gimbalRollRad = Math.cos(t * (1.2 + wA * 2.2)) * (0.12 + wA * 0.16);
+    prism.prismCorePulse =
+      0.58 + 0.22 * Math.sin(t * (2.6 + wA * 4.4)) + wA * 0.35 + wF * 0.25;
+    prism.laserSweepAngle = Math.sin(t * (1.7 + wI * 0.8 + wA * 2.4)) * (0.42 - wA * 0.18);
+    prism.interlockFlare = wA;
+    prism.consoleScreenMode = meta.consoleMode;
 
-    off.breathOffset = breath * 0.012;
-    off.blinkClose = evaluateBlinkClose(t);
-    off.consoleScreenMode = meta.consoleMode;
-
-    // Torso & head subtly orient toward the active domain focal point while keeping face bright & open to viewer
-    off.torsoYaw =
-      wI * (0.04 + gentleWave * 0.04) +
-      wN * (0.12 + gentleWave * 0.05) +
-      wA * (0.24 + Math.sin(t * 2.4) * 0.04) +
-      wF * (-0.02 + gentleWave * 0.03);
-
-    off.torsoPitch = wI * 0.04 + wN * 0.02 + wA * 0.03 + wF * -0.02;
-
-    off.headYaw =
-      wI * (0.06 + Math.sin(t * 1.1) * 0.08) +
-      wN * (0.14 + Math.sin(t * 0.95) * 0.09) +
-      wA * (0.26 + Math.sin(t * 1.8) * 0.06) +
-      wF * (0.02 + Math.sin(t * 1.05) * 0.07);
-
-    off.headPitch =
-      wI * (-0.04 + Math.sin(t * 1.9) * 0.035) +
-      wN * (-0.01 + Math.sin(t * 1.5) * 0.03) +
-      wA * (0.02 + Math.sin(t * 2.2) * 0.025) +
-      wF * (0.07 + Math.sin(t * 1.6) * 0.03);
-
-    off.headTilt = Math.sin(t * 0.85) * 0.035 + wF * 0.03;
-
-    // Right arm: console approval taps (Ingest/Netting), decisive AML hold gesture (AML), executive sign-off (Finality)
-    off.rightShoulderX =
-      wI * (-0.64 + tapWave * 0.07) +
-      wN * (-0.56 + tapWave * 0.06) +
-      wA * (-1.34 + Math.sin(t * 2.8) * 0.08) +
-      wF * (-1.04 + Math.sin(t * 2.1) * 0.07);
-
-    off.rightShoulderZ =
-      wI * (-0.18 + gentleWave * 0.04) +
-      wN * (-0.24 + gentleWave * 0.05) +
-      wA * (-0.52 + Math.sin(t * 2.4) * 0.05) +
-      wF * (-0.34 + gentleWave * 0.06);
-
-    off.rightElbowX =
-      wI * (-0.72 + tapWave * 0.10) +
-      wN * (-0.68 + tapWave * 0.08) +
-      wA * (-0.36 + Math.sin(t * 2.8) * 0.06) +
-      wF * (-0.52 + Math.sin(t * 2.1) * 0.07);
-
-    // Left arm: corridor presentation (Ingest/Netting), console RR04 lock (AML), poised executive stance (Finality)
-    off.leftShoulderX =
-      wI * (-0.36 + gentleWave * 0.08) +
-      wN * (-0.82 + Math.sin(t * 1.9) * 0.11) +
-      wA * (-0.62 + tapWave * 0.06) +
-      wF * (-0.32 + gentleWave * 0.06);
-
-    off.leftShoulderZ =
-      wI * (0.16 + gentleWave * 0.05) +
-      wN * (0.36 + gentleWave * 0.06) +
-      wA * (0.14 + Math.sin(t * 2.0) * 0.04) +
-      wF * (0.18 + gentleWave * 0.04);
-
-    off.leftElbowX =
-      wI * (-0.52 + gentleWave * 0.08) +
-      wN * (-0.46 + Math.sin(t * 1.9) * 0.08) +
-      wA * (-0.76 + tapWave * 0.08) +
-      wF * (-0.48 + gentleWave * 0.06);
+    // 2. Mechanical Bilateral-to-Multilateral Netting Press & Liquidity Balance Escapement
+    const press = this.snapshot.nettingPress;
+    const netCyclePulse = 0.84 + 0.16 * Math.sin(t * 2.4);
+    const compressionTarget = wN * netCyclePulse + wF * 0.62 + wI * 0.12 + wA * 0.18;
+    press.platenDrop = Math.max(0, Math.min(1, compressionTarget));
+    press.jawClosure = Math.max(0, Math.min(1, wN * 0.96 + wF * 0.68 + wI * 0.10 + wA * 0.15));
+    press.gearSpinRad = this.pressGearSpinRad;
+    // Escapement rocks under gross bilateral load, damps to 0.00 EUR zero-sum equilibrium under Netting/Finality
+    const balanceAmp = 0.22 * wI + 0.018 * wN + 0.14 * wA + 0.008 * wF;
+    press.escapementTiltRad = Math.sin(t * 2.15) * balanceAmp;
+    press.compressionRingScale = 1.0 - press.jawClosure * 0.44;
+    press.ringGlowIntensity = 0.36 + wN * 0.78 + wF * 0.92;
   }
 }

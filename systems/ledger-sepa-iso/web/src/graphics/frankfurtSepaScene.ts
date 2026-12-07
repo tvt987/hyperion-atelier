@@ -871,8 +871,8 @@ export class FrankfurtSepaStageScene {
     this.amlBayHitProxy.position.set(AML_BAY_POS.x, 1.8, AML_BAY_POS.z);
     this.scene.add(this.amlBayHitProxy);
 
-    // 6. Wave 18 Living World: Sculpted ECB Clearing Officer, TARGET2 Console,
-    //    Euro Liquidity Shuttles, Sanctions Shield Gate & Emerald Finality Seal Crown
+    // 6. Wave 21D Living World: Rotating Optical AML Graph-Scanner Prism & TARGET2 Console,
+    //    Elevated Euro Clearing Rail-Shuttles, Mechanical Netting Press & Emerald Finality Crown
     this.livingActors = new LivingClearingActors(registry);
     this.scene.add(this.livingActors.root);
 
@@ -1159,6 +1159,8 @@ export class FrankfurtSepaStageScene {
     | { kind: 'pavilion'; hit: PavilionHitInfo }
     | { kind: 'vault' }
     | { kind: 'aml_cage' }
+    | { kind: 'aml_prism' }
+    | { kind: 'netting_press' }
     | null {
     scratch.vec2A.set(ndcX, ndcY);
     scratch.raycaster.setFromCamera(scratch.vec2A, this.camera);
@@ -1188,6 +1190,12 @@ export class FrankfurtSepaStageScene {
       }
     }
 
+    if (scratch.raycaster.intersectObject(this.livingActors.prismHitProxy, false).length > 0) {
+      return { kind: 'aml_prism' };
+    }
+    if (scratch.raycaster.intersectObject(this.livingActors.nettingPressHitProxy, false).length > 0) {
+      return { kind: 'netting_press' };
+    }
     if (scratch.raycaster.intersectObject(this.amlBayHitProxy, false).length > 0) {
       return { kind: 'aml_cage' };
     }

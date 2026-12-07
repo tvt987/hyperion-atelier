@@ -18,7 +18,7 @@ import { TRANSLATIONS } from '../i18n/translations';
 const WEB_ROOT = resolve(__dirname, '../..');
 const readWeb = (rel: string) => readFileSync(resolve(WEB_ROOT, rel), 'utf-8');
 
-describe('Wave 18 Living Robotics World Activity Director & Kinematics', () => {
+describe('Wave 21C Lights-Out Cleanroom Robotics Activity Director & Kinematics', () => {
   it('defines exactly 4 choreography phases with distinct EN/VI bilingual labels', () => {
     expect(ROBOTICS_ACTIVITY_PHASES).toHaveLength(4);
     expect(ROBOTICS_ACTIVITY_PHASES.map((p) => p.id)).toEqual([
@@ -87,7 +87,7 @@ describe('Wave 18 Living Robotics World Activity Director & Kinematics', () => {
     expect(paused.autoCycle).toBe(false);
   });
 
-  it('advances precision conveyor workpieces and activates metrology lift/link in Phase 2 (6-DOF Pick)', () => {
+  it('docks Autonomous AMR Shuttle with elevated scissor lift in Phase 1 and engages Vision Gantry + 6-DOF Pick in Phase 2', () => {
     const state = createInitialActivityState('conveyor_feed', false);
     expect(state.workpieceSlots).toHaveLength(WORKPIECE_SLOT_COUNT);
     const initialOffset = state.conveyorBeltOffset;
@@ -96,23 +96,28 @@ describe('Wave 18 Living Robotics World Activity Director & Kinematics', () => {
       stepRoboticsActivityInPlace(state, 0.05, true);
     }
     expect(state.conveyorBeltOffset).not.toBeCloseTo(initialOffset, 3);
+    expect(state.amrShuttle.mode).toBe('feed_dock');
+    expect(state.amrShuttle.dockProgress).toBeGreaterThan(0.95);
+    expect(state.amrShuttle.scissorLiftHeight).toBeGreaterThan(0.84);
+    expect(state.amrShuttle.handoffBeamStrength).toBeGreaterThan(0.85);
     for (const slot of state.workpieceSlots) {
       expect(slot.zPos).toBeLessThanOrEqual(CONVEYOR_START_Z + 1e-6);
       expect(slot.zPos).toBeGreaterThanOrEqual(CONVEYOR_END_Z - 1e-6);
     }
 
-    // Switch to Phase 2: 6-DOF Pick
+    // Switch to Phase 2: 6-DOF Vision Pick
     const pickState = selectActivityPhase(state, 'six_dof_pick', true);
     for (let i = 0; i < 40; i++) {
       stepRoboticsActivityInPlace(pickState, 0.05, true);
     }
     expect(pickState.metrologyRing.activeIntensity).toBeGreaterThan(0.92);
     expect(pickState.metrologyRing.laserLinkStrength).toBeGreaterThan(0.92);
+    expect(pickState.visionGantry.crosshairIntensity).toBeGreaterThan(0.90);
     expect(pickState.cobotSpeedScale).toBeGreaterThan(1.1);
     expect(pickState.workpieceSlots.some((s) => s.liftY > 0.01)).toBe(true);
   });
 
-  it('triggers ISO-15066 safety laser curtain, engineer lean, and safe speed/force throttle in Phase 3', () => {
+  it('triggers Twin ISO-15066 Laser Curtain Pillars, AMR safe standoff hold, and cobot throttle in Phase 3', () => {
     const state = selectActivityPhase(
       createInitialActivityState('conveyor_feed', false),
       'iso_safe_guard',
@@ -123,13 +128,15 @@ describe('Wave 18 Living Robotics World Activity Director & Kinematics', () => {
     }
     expect(state.safetyCurtain.alertMix).toBeGreaterThan(0.95);
     expect(state.safetyCurtain.opacity).toBeGreaterThan(0.92);
-    expect(state.engineer.leanForwardZ).toBeGreaterThan(0.13);
+    expect(state.amrShuttle.mode).toBe('iso_hold');
+    expect(state.amrShuttle.posZ).toBeLessThan(-1.10);
+    expect(state.amrShuttle.scissorLiftHeight).toBeLessThan(0.30);
     expect(state.cobotSpeedScale).toBeLessThan(0.30);
     expect(state.isoForceLimitN).toBeLessThan(70);
     expect(state.safeSpeedMmS).toBeLessThan(270);
   });
 
-  it('raises the Emerald Sub-0.02mm Repeatability Verified Crown and stamps all workpieces in Phase 4', () => {
+  it('locks Vision Gantry emerald crosshair, raises 0.02mm QC Crown, and elevates AMR lift to receive wafer pallet in Phase 4', () => {
     const state = selectActivityPhase(
       createInitialActivityState('conveyor_feed', false),
       'qc_pass',
@@ -140,6 +147,11 @@ describe('Wave 18 Living Robotics World Activity Director & Kinematics', () => {
     }
     expect(state.qcCrown.visibility).toBeGreaterThan(0.92);
     expect(state.qcCrown.repeatabilityMm).toBeLessThanOrEqual(0.02);
+    expect(state.visionGantry.carriageX).toBeCloseTo(0.44, 1);
+    expect(state.visionGantry.crosshairIntensity).toBeGreaterThan(0.95);
+    expect(state.amrShuttle.mode).toBe('qc_receive');
+    expect(state.amrShuttle.scissorLiftHeight).toBeGreaterThan(0.92);
+    expect(state.amrShuttle.handoffBeamStrength).toBeGreaterThan(0.95);
     expect(state.workpieceSlots.every((s) => s.qcStamped && s.qcRingGlow > 0.65)).toBe(true);
   });
 
@@ -151,18 +163,33 @@ describe('Wave 18 Living Robotics World Activity Director & Kinematics', () => {
     expect(state.conveyorBeltOffset).toBe(snapOffset);
   });
 
-  it('enforces Wave 18 craft invariants: zero PointLight, back-tilted hair, zero backdrop-filter', () => {
+  it('enforces Wave 21C non-human lights-out robotics & craft invariants: zero cartoon humans, zero PointLight, zero backdrop-filter', () => {
     const actorsSrc = readWeb('src/graphics/livingRoboticsActors.ts');
     const engineSrc = readWeb('src/graphics/cleanroomWorkcellEngine.ts');
+    const tourSrc = readWeb('src/engines/roboticsGuidedTour.ts');
     const cssSrc = readWeb('src/styles/robotics.css');
 
     expect(actorsSrc).not.toContain('PointLight');
     expect(engineSrc).not.toContain('PointLight');
     expect(cssSrc).not.toContain('backdrop-filter');
 
-    // Back-tilted hair dome invariant (never covering front face +Z)
-    expect(actorsSrc).toContain('Math.PI * 0.45');
-    expect(actorsSrc).toContain('hairDome.rotation.x = -0.62');
+    // Wave 21C: Zero cartoon human geometry or human engineer actors anywhere in the cleanroom workcell
+    for (const forbidden of [
+      'engineerRoot',
+      'hairDome',
+      'scleraMat',
+      'smockMat',
+      'pendantGroup',
+      'engineer_pendant',
+    ]) {
+      expect(actorsSrc).not.toContain(forbidden);
+      expect(tourSrc).not.toContain(forbidden);
+    }
+
+    // Authentic Lights-Out ISO-5 Cleanroom Robotics actors present
+    expect(actorsSrc).toContain('autonomous-amr-wafer-shuttle');
+    expect(actorsSrc).toContain('overhead-vision-inspection-gantry');
     expect(actorsSrc).toContain('IsoSafetyCurtainGLSL');
+    expect(tourSrc).toContain('amr_vision_gantry');
   });
 });

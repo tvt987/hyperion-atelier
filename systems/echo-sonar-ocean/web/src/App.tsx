@@ -69,7 +69,7 @@ export default function App() {
   const [activityPhase, setActivityPhase] = useState<AbyssalActivityPhase>("SUB_DIVE");
   const [autoCycleActivity, setAutoCycleActivity] = useState(true);
   const [tourActive, setTourActive] = useState(false);
-  const [tourStopId, setTourStopId] = useState<GuidedTourStopId>("BATHYSPHERE");
+  const [tourStopId, setTourStopId] = useState<GuidedTourStopId>("BENTHIC_LANDER");
   const [tourStopIndex, setTourStopIndex] = useState(0);
   const [audioEnabled, setAudioEnabled] = useState(false); // Strictly muted by default
   const [overlays, setOverlays] = useState<StageOverlaysState>({
@@ -211,7 +211,7 @@ export default function App() {
       setTourActive((prev) => {
         const next = !prev;
         if (next) {
-          setTourStopId("BATHYSPHERE");
+          setTourStopId("BENTHIC_LANDER");
           setTourStopIndex(0);
           setAutoCycleActivity(false);
         }
@@ -483,8 +483,8 @@ export default function App() {
   );
 
   const activeTourCaption =
-    tourStopId === "BATHYSPHERE"
-      ? t.cinema.stopBathysphere
+    tourStopId === "BENTHIC_LANDER"
+      ? t.cinema.stopBenthicLander
       : tourStopId === "AUV_SWATH"
       ? t.cinema.stopAuvSwath
       : tourStopId === "MANTA_BIO"
@@ -752,6 +752,13 @@ export default function App() {
                     key={key}
                     type="button"
                     data-testid={`ov-${key}`}
+                    aria-label={
+                      key === "contours"
+                        ? lang === "vi"
+                          ? "Đường Đẳng Sâu Đáy Biển"
+                          : "Bathymetric Isobaths"
+                        : undefined
+                    }
                     className={`rail-pill ${overlays[key] ? "active-teal" : ""}`}
                     onClick={() => toggleOverlay(key)}
                   >

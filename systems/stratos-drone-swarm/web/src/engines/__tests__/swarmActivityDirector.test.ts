@@ -145,40 +145,62 @@ describe('Wave 18 SwarmActivityDirector — 4-Phase Choreography, dt Clamping & 
     expect(Math.abs(finalFrame.heroDrones[0].rollRad)).toBeGreaterThan(0.2);
   });
 
-  it('activates Emerald SAR Target Lock & Safe RTB Crown in Phase 04 and animates Commander blink/breathing', () => {
-    const director = new SwarmActivityDirector('target_rtb', false, {
+  it('activates Emerald SAR Target Lock, opens Hive clam-shell doors, locks Anti-Jam AESA & patrols UGV Rover', () => {
+    const director = new SwarmActivityDirector('swarm_launch', false, {
       padDeckY: 30.8,
       sarTargetGroundY: 10.6,
     });
-    let sawBlink = false;
-    let minBreath = 999;
-    let maxBreath = -999;
+    let minRoverAngle = 999;
+    let maxRoverAngle = -999;
 
     for (let i = 0; i < 95; i++) {
       const f = director.step(0.05);
-      if (f.commander.blinkClosed > 0.35) sawBlink = true;
-      if (f.commander.breathingY < minBreath) minBreath = f.commander.breathingY;
-      if (f.commander.breathingY > maxBreath) maxBreath = f.commander.breathingY;
+      if (f.relayRover.patrolAngleRad < minRoverAngle) minRoverAngle = f.relayRover.patrolAngleRad;
+      if (f.relayRover.patrolAngleRad > maxRoverAngle) maxRoverAngle = f.relayRover.patrolAngleRad;
     }
 
+    const launchFrame = director.getCurrentFrame();
+    expect(launchFrame.hivePod.bayMode).toBe('LAUNCH_OPEN');
+    expect(launchFrame.hivePod.doorOpenRad).toBeGreaterThan(1.1);
+    expect(launchFrame.hivePod.bayLiftRatio).toBeGreaterThan(0.45);
+    expect(maxRoverAngle - minRoverAngle).toBeGreaterThan(0.2);
+
+    // Phase 03: Clam-shell shutters tighten & Anti-Jam Phased-Array Radar locks dead-on to RF Jammer/CBF threat
+    director.setPhase('cbf_evade', true);
+    for (let i = 0; i < 60; i++) {
+      director.step(0.05);
+    }
+    const evadeFrame = director.getCurrentFrame();
+    expect(evadeFrame.hivePod.bayMode).toBe('ARMOR_SHUTTER');
+    expect(evadeFrame.hivePod.doorOpenRad).toBeLessThan(0.55);
+    expect(evadeFrame.antiJamRadar.jammerLockBlend).toBeGreaterThan(0.92);
+
+    // Phase 04: Wide-open RTB recovery bays + Emerald SAR Target Lock + Safe RTB Crown
+    director.setPhase('target_rtb', true);
+    for (let i = 0; i < 65; i++) {
+      director.step(0.05);
+    }
     const rtbFrame = director.getCurrentFrame();
     expect(rtbFrame.sarTarget.locked).toBe(true);
     expect(rtbFrame.sarTarget.lockStrength).toBeGreaterThan(0.9);
     expect(rtbFrame.sarTarget.rtbCrownStrength).toBeGreaterThan(0.9);
     expect(rtbFrame.padBeaconMode).toBe('emerald_rtb');
     expect(rtbFrame.heroDrones[2].navLedMode).toBe('rtb_emerald_lock');
-    expect(sawBlink).toBe(true);
-    expect(maxBreath - minBreath).toBeGreaterThan(0.03);
+    expect(rtbFrame.hivePod.bayMode).toBe('RTB_RECOVERY');
+    expect(rtbFrame.hivePod.doorOpenRad).toBeGreaterThan(1.2);
+    expect(rtbFrame.relayRover.laserIntensity).toBeGreaterThan(0.85);
   });
 
-  it('verifies livingSwarmActors.ts has zero PointLights and back-tilted face-safe hair geometry', () => {
+  it('verifies livingSwarmActors.ts uses authentic autonomous UAV hardware with zero PointLights and zero human figures', () => {
     const actorsSrc = readFileSync(
       resolve(CURRENT_DIR, '..', '..', 'graphics', 'livingSwarmActors.ts'),
       'utf-8',
     );
     expect(actorsSrc).not.toContain('PointLight');
-    expect(actorsSrc).toContain('Math.PI * 0.45');
-    expect(actorsSrc).toContain('hairCrown.rotation.x = -0.62');
+    expect(actorsSrc).not.toMatch(/buildSwarmCommanderRig|commanderGroup|hairCrown|scleraMat/);
+    expect(actorsSrc).toContain('buildSwarmCarrierHivePodRig');
+    expect(actorsSrc).toContain('buildAntiJamPhasedArrayRadarRig');
+    expect(actorsSrc).toContain('buildAlpineRelayRoverRig');
     expect(actorsSrc).toContain('CanvasTexture');
   });
 });

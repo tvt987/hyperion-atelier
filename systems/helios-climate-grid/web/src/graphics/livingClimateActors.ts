@@ -4,8 +4,12 @@ import {
   HELIPAD_CENTER_X,
   HELIPAD_CENTER_Z,
   HELIPAD_DECK_TOP_Y,
+  HVDC_W2W_LANDING_X,
+  HVDC_W2W_LANDING_Y,
+  HVDC_W2W_LANDING_Z,
   type ClimateActivityPhase,
   type ClimateChoreographySnapshot,
+  type HapiGuidanceMode,
   type HelipadRingColorMode,
 } from '../engines/climateActivityDirector';
 
@@ -20,6 +24,17 @@ interface CollectorPathEntry {
   curve: THREE.CatmullRomCurve3;
   mesh: THREE.Mesh;
 }
+
+const CRANE_BASE_X = 0.28;
+const CRANE_BASE_Y = 3.96;
+const CRANE_BASE_Z = 2.72;
+const CRANE_MAIN_BOOM_LEN = 2.65;
+const CRANE_KNUCKLE_JIB_LEN = 2.05;
+
+const SOV_GANGWAY_PIVOT_LOCAL_X = 0.0;
+const SOV_GANGWAY_PIVOT_LOCAL_Y = 2.42;
+const SOV_GANGWAY_PIVOT_LOCAL_Z = -0.52;
+const SOV_GANGWAY_BASE_LEN = 2.25;
 
 /** Normalize ExtrudeGeometry UVs cleanly to eliminate stretching. */
 function normalizeBoxUVs(geo: THREE.BufferGeometry, scale = 0.35): void {
@@ -129,7 +144,54 @@ function createWindStreakTexture(reg: DisposableRegistry): THREE.CanvasTexture {
   return tex;
 }
 
-/** Renders the procedural illuminated SCADA Grid Inertia & Wind Forecast screen onto a 512x320 Canvas. */
+/** Creates a feathered whitewater foam texture for the Autonomous SOV twin stern wake ribbons. */
+function createWakeFoamTexture(reg: DisposableRegistry): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 64);
+
+    // Longitudinal wake taper (bright turbulent wash near azimuth thrusters -> soft seafoam fade astern)
+    const lenGrad = ctx.createLinearGradient(0, 0, 256, 0);
+    lenGrad.addColorStop(0.0, 'rgba(224, 247, 250, 0.92)');
+    lenGrad.addColorStop(0.24, 'rgba(186, 230, 253, 0.72)');
+    lenGrad.addColorStop(0.65, 'rgba(125, 211, 252, 0.34)');
+    lenGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+
+    // Transverse feathered crest mask
+    for (let y = 0; y < 64; y++) {
+      const ny = (y / 63) * 2 - 1;
+      const edgeFade = Math.max(0, 1 - ny * ny);
+      ctx.globalAlpha = Math.pow(edgeFade, 1.35);
+      ctx.fillStyle = lenGrad;
+      ctx.fillRect(0, y, 256, 1);
+    }
+
+    // Crisp aerated whitewater foam eddies along centerline
+    ctx.globalAlpha = 0.85;
+    for (let i = 0; i < 24; i++) {
+      const fx = 10 + i * 9.5;
+      const fy = 32 + Math.sin(i * 1.9) * 11;
+      const rw = 10 + (i % 4) * 4;
+      const rh = 3.5 + (i % 3) * 1.5;
+      const alpha = Math.max(0.08, 0.72 * (1 - fx / 256));
+      ctx.fillStyle = `rgba(248, 250, 252, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, rw, rh, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  reg.track(tex);
+  return tex;
+}
+
+/** Renders the procedural illuminated SCADA Grid Inertia & Offshore Hardware Telemetry screen (512x320). */
 function paintScadaConsoleCanvas(
   ctx: CanvasRenderingContext2D,
   phase: ClimateActivityPhase,
@@ -168,12 +230,36 @@ function paintScadaConsoleCanvas(
 
   const badgeCfg: Record<
     ClimateActivityPhase,
-    { label: string; bg: string; fg: string; freq: string }
+    { label: string; bg: string; fg: string; freq: string; deckStatus: string }
   > = {
-    approach: { label: 'HELI APPROACH', bg: '#065f46', fg: '#6ee7b7', freq: '50.01 Hz' },
-    touchdown: { label: 'PAD TOUCHDOWN', bg: '#047857', fg: '#a7f3d0', freq: '50.00 Hz' },
-    gale_feather: { label: 'GALE 11 FEATHER', bg: '#92400e', fg: '#fde68a', freq: '49.94 Hz' },
-    clean_dispatch: { label: '100% CLEAN HVDC', bg: '#059669', fg: '#ecfdf5', freq: '50.00 Hz' },
+    approach: {
+      label: 'HAPI GLIDE ON',
+      bg: '#065f46',
+      fg: '#6ee7b7',
+      freq: '50.01 Hz',
+      deckStatus: 'CRANE: CLEAR  |  SOV: DP2 INBOUND',
+    },
+    touchdown: {
+      label: 'W2W + PAD LOCK',
+      bg: '#047857',
+      fg: '#a7f3d0',
+      freq: '50.00 Hz',
+      deckStatus: 'CRANE: STOWED  |  SOV W2W: LOCKED',
+    },
+    gale_feather: {
+      label: 'GALE 11 FEATHER',
+      bg: '#92400e',
+      fg: '#fde68a',
+      freq: '49.94 Hz',
+      deckStatus: 'CRANE: CRADLE  |  SOV: STAND-OFF',
+    },
+    clean_dispatch: {
+      label: '100% CLEAN HVDC',
+      bg: '#059669',
+      fg: '#ecfdf5',
+      freq: '50.00 Hz',
+      deckStatus: 'CRANE: HOISTING  |  SOV W2W: LIVE',
+    },
   };
   const cfg = badgeCfg[phase];
   ctx.fillStyle = cfg.bg;
@@ -188,7 +274,7 @@ function paintScadaConsoleCanvas(
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 13px "JetBrains Mono", monospace';
   ctx.fillText('GRID INERTIA', 18, 72);
-  ctx.fillText('WIND CORRIDOR', 176, 72);
+  ctx.fillText('LIDAR INFLOW', 176, 72);
   ctx.fillText('HVDC EXPORT', 346, 72);
 
   ctx.fillStyle = phase === 'gale_feather' ? '#fbbf24' : '#34d399';
@@ -199,7 +285,12 @@ function paintScadaConsoleCanvas(
   ctx.fillStyle = phase === 'gale_feather' ? '#f97316' : '#7dd3fc';
   ctx.fillText(`${shownWind.toFixed(1)} m/s`, 176, 102);
 
-  const shownMw = phase === 'gale_feather' ? parkMw * 0.14 : phase === 'clean_dispatch' ? parkMw * 1.18 : parkMw;
+  const shownMw =
+    phase === 'gale_feather'
+      ? parkMw * 0.14
+      : phase === 'clean_dispatch'
+        ? parkMw * 1.18
+        : parkMw;
   ctx.fillStyle = '#5eead4';
   ctx.fillText(`${shownMw.toFixed(0)} MW`, 346, 102);
 
@@ -242,10 +333,10 @@ function paintScadaConsoleCanvas(
     }
   }
 
-  // Bottom BESS SoC progress ribbon
+  // Bottom BESS SoC & Offshore Hardware Interlock ribbon
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '700 14px "JetBrains Mono", monospace';
-  ctx.fillText(`LFP BESS RESERVES: ${socPct.toFixed(1)}%   |   HELIPAD: ${phase === 'touchdown' || phase === 'gale_feather' ? 'OCCUPIED' : 'CLEAR'}`, 18, 272);
+  ctx.font = '700 13px "JetBrains Mono", monospace';
+  ctx.fillText(`BESS ${socPct.toFixed(0)}%  |  ${cfg.deckStatus}`, 18, 272);
 
   ctx.fillStyle = '#0f2942';
   ctx.fillRect(18, 284, 476, 18);
@@ -254,17 +345,18 @@ function paintScadaConsoleCanvas(
 }
 
 /**
- * Manages ALL Wave 18 Living World 3D actors inside the North Sea Offshore scene:
- *  - Upgraded glowing green-ringed 'H' Helipad with 12 perimeter landing strobes
- *  - Illuminated SCADA Operations Catwalk Deck & dynamic CanvasTexture Grid Inertia console
- *  - Sculpted 3D Offshore Grid Operations Engineer (expressive smiling face, 3D sclera/iris/pupil/catchlights,
- *    natural blinking, tilted-back safety hard hat, hi-vis yellow/navy parka, articulated marshaling arms & wands)
- *  - Airbus H145-style Twin-Rotor Offshore Maintenance Helicopter (high-vis orange-white coast livery,
- *    dark glass canopy with pilot silhouette, twin spinning main & fenestron tail rotors, flush skids)
- *  - Luminous Cyan-Emerald HVDC Power Pulses surging from turbines to substation
- *  - Amber Gale-Warning Wind Streaks (Phase 3) & Emerald Net-Zero Balanced Grid Halo (Phase 4)
+ * Manages ALL Wave 21B Context-Authentic Non-Human Interactive Actors in the North Sea Offshore scene:
+ *  - Upgraded glowing emerald-amber 'H' Helipad with Automated HAPI Optical Glide-Slope Beacon & HSL Masts
+ *  - Illuminated SCADA Telemetry Mezzanine & Spinning Doppler LiDAR / 3-Cup Anemometer Weather Mast + Windsock
+ *  - Primary Non-Human Actor: Articulated Offshore Knuckle-Boom Pedestal Crane (high-vis amber & slate,
+ *    hydraulic luffing cylinders, knuckle jib, aviation beacon, gravity-stabilized hoist & HVDC spares pod)
+ *  - Secondary Non-Human Actor: Autonomous DP2 Offshore Service Operation Vessel (SOV) with Ulstein X-BOW hull,
+ *    panoramic bridge, spinning X-band radar, twin animated water wake ribbons & Active Motion-Compensated
+ *    Walk-to-Work Gangway latching cleanly onto the HVDC starboard boat-landing reception frame!
+ *  - Airbus H145 Twin-Rotor Offshore Maintenance Helicopter (coast-orange livery, flush skids, Fenestron tail)
+ *  - 36 Luminous Cyan-Emerald HVDC Power Pulses, Amber Gale Wind Streaks & Emerald Net-Zero Grid Halo
  *
- * Strictly ZERO THREE.PointLight, ZERO per-frame allocations, complete dispose().
+ * Strictly ZERO cartoon human figures, ZERO THREE.PointLight, ZERO per-frame allocations, complete dispose().
  */
 export class LivingClimateActorsRig {
   private readonly hvdcGroup: THREE.Group;
@@ -272,27 +364,64 @@ export class LivingClimateActorsRig {
   private readonly hvdcWorldPos: THREE.Vector3;
   private readonly reg: DisposableRegistry;
 
-  // Helipad & perimeter lights
+  // Helipad, perimeter lights & Automated HAPI Optical Glide-Slope Beacon
   private readonly helipadGroup = new THREE.Group();
   private readonly helipadGlowRingMat: THREE.MeshBasicMaterial;
   private readonly helipadStrobeMat: THREE.MeshStandardMaterial;
+  private readonly hapiLensEmeraldMat: THREE.MeshStandardMaterial;
+  private readonly hapiLensAmberMat: THREE.MeshStandardMaterial;
+  private readonly hapiGlideBeamEmeraldMat: THREE.MeshBasicMaterial;
+  private readonly hapiGlideBeamAmberMat: THREE.MeshBasicMaterial;
+  private readonly hapiBeamGroup = new THREE.Group();
+  private readonly windsockPivot = new THREE.Group();
 
-  // SCADA console screen
+  // SCADA console screen + Spinning Doppler LiDAR / 3-Cup Anemometer Weather Mast
   private readonly scadaCanvas: HTMLCanvasElement;
   private readonly scadaCtx: CanvasRenderingContext2D | null;
   private readonly scadaTexture: THREE.CanvasTexture;
   private lastScadaSig = '';
+  private readonly anemometerPivot = new THREE.Group();
+  private readonly windVanePivot = new THREE.Group();
+  private readonly lidarHeadPivot = new THREE.Group();
+  private readonly lidarBeamMat: THREE.MeshBasicMaterial;
+  private readonly lidarLensMat: THREE.MeshStandardMaterial;
+  private anemometerAngle = 0;
+  private lidarAngle = 0;
 
-  // Sculpted Offshore Grid Operations Engineer hierarchy
-  private readonly engineerRoot = new THREE.Group();
-  private readonly engineerTorso = new THREE.Group();
-  private readonly engineerHead = new THREE.Group();
-  private readonly engineerEyesGroup = new THREE.Group();
-  private readonly engineerLeftArm = new THREE.Group();
-  private readonly engineerRightArm = new THREE.Group();
-  private readonly engineerLeftForearm = new THREE.Group();
-  private readonly engineerRightForearm = new THREE.Group();
-  private readonly wandMat: THREE.MeshStandardMaterial;
+  // Primary Non-Human Actor: Articulated Offshore Knuckle-Boom Pedestal Crane
+  private readonly craneRoot = new THREE.Group();
+  private readonly craneTurretPivot = new THREE.Group();
+  private readonly craneMainBoomPivot = new THREE.Group();
+  private readonly craneKnucklePivot = new THREE.Group();
+  private readonly craneHoistPivot = new THREE.Group();
+  private readonly craneHoistCableMesh: THREE.Mesh;
+  private readonly craneHookAssembly = new THREE.Group();
+  private readonly craneCargoPodGroup = new THREE.Group();
+  private readonly cranePistonLeftPivot = new THREE.Group();
+  private readonly cranePistonRightPivot = new THREE.Group();
+  private readonly cranePistonLeftRod: THREE.Mesh;
+  private readonly cranePistonRightRod: THREE.Mesh;
+  private readonly craneTipBeaconMat: THREE.MeshStandardMaterial;
+
+  // Starboard HVDC Walk-to-Work Boat-Landing Reception Beacon
+  private readonly w2wTargetBeaconMat: THREE.MeshStandardMaterial;
+
+  // Secondary Non-Human Actor: Autonomous DP2 Offshore Service Operation Vessel (SOV)
+  private readonly sovRoot = new THREE.Group();
+  private readonly sovRadarPivot = new THREE.Group();
+  private readonly sovGangwayTurret = new THREE.Group();
+  private readonly sovGangwayLuff = new THREE.Group();
+  private readonly sovGangwayTelescope = new THREE.Group();
+  private readonly sovGangwayLedMat: THREE.MeshStandardMaterial;
+  private readonly sovDp2BeaconMat: THREE.MeshStandardMaterial;
+  private readonly sovWakeMat: THREE.MeshBasicMaterial;
+  private readonly sovWakeLeftMesh: THREE.Mesh;
+  private readonly sovWakeRightMesh: THREE.Mesh;
+  private sovRadarAngle = 0;
+  private lastSovPosX = 9.0;
+  private lastSovPosZ = 4.5;
+  private lastSovHeadingYaw = -2.58;
+  private lastSovWakeStrength = 0.85;
 
   // Airbus H145 Offshore Maintenance Helicopter hierarchy
   private readonly helicopterRoot = new THREE.Group();
@@ -334,6 +463,8 @@ export class LivingClimateActorsRig {
   private readonly tmpObj = new THREE.Object3D();
   private readonly tmpVecA = new THREE.Vector3();
   private readonly tmpVecB = new THREE.Vector3();
+  private readonly tmpVecC = new THREE.Vector3();
+  private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpColor = new THREE.Color();
 
   public constructor(options: LivingClimateActorsOptions) {
@@ -342,7 +473,7 @@ export class LivingClimateActorsRig {
     this.hvdcWorldPos = options.hvdcWorldPos.clone();
     this.reg = options.registry;
 
-    // 1. Upgraded Glowing Green-Ringed 'H' Helipad Platform
+    // 1. Upgraded Glowing Green-Ringed 'H' Helipad + Automated HAPI Optical Glide-Slope Beacon & Windsock
     this.helipadGlowRingMat = new THREE.MeshBasicMaterial({
       color: '#22c55e',
       side: THREE.DoubleSide,
@@ -357,10 +488,47 @@ export class LivingClimateActorsRig {
       roughness: 0.2,
       metalness: 0.1,
     });
-    this.reg.trackMany([this.helipadGlowRingMat, this.helipadStrobeMat]);
-    this.buildHelipadAssembly();
+    this.hapiLensEmeraldMat = new THREE.MeshStandardMaterial({
+      color: '#34d399',
+      emissive: '#10b981',
+      emissiveIntensity: 2.6,
+      roughness: 0.15,
+      metalness: 0.15,
+    });
+    this.hapiLensAmberMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#f59e0b',
+      emissiveIntensity: 2.2,
+      roughness: 0.15,
+      metalness: 0.15,
+    });
+    this.hapiGlideBeamEmeraldMat = new THREE.MeshBasicMaterial({
+      color: '#34d399',
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.hapiGlideBeamAmberMat = new THREE.MeshBasicMaterial({
+      color: '#fbbf24',
+      transparent: true,
+      opacity: 0.12,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.reg.trackMany([
+      this.helipadGlowRingMat,
+      this.helipadStrobeMat,
+      this.hapiLensEmeraldMat,
+      this.hapiLensAmberMat,
+      this.hapiGlideBeamEmeraldMat,
+      this.hapiGlideBeamAmberMat,
+    ]);
+    this.buildHelipadAndHapiBeacon();
 
-    // 2. Illuminated SCADA Operations Catwalk Deck + Procedural CanvasTexture Console
+    // 2. Illuminated SCADA Operations Deck + Spinning Doppler LiDAR & 3-Cup Anemometer Weather Mast
     this.scadaCanvas = document.createElement('canvas');
     this.scadaCanvas.width = 512;
     this.scadaCanvas.height = 320;
@@ -371,21 +539,79 @@ export class LivingClimateActorsRig {
     this.scadaTexture = new THREE.CanvasTexture(this.scadaCanvas);
     this.scadaTexture.colorSpace = THREE.SRGBColorSpace;
     this.scadaTexture.needsUpdate = true;
-    this.reg.track(this.scadaTexture);
-    this.buildScadaCatwalkAndConsole();
-
-    // 3. Sculpted 3D Offshore Grid Operations Engineer
-    this.wandMat = new THREE.MeshStandardMaterial({
-      color: '#fb923c',
-      emissive: '#ff6b00',
+    this.lidarBeamMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.lidarLensMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0ea5e9',
       emissiveIntensity: 2.4,
+      roughness: 0.12,
+      metalness: 0.4,
+    });
+    this.reg.trackMany([this.scadaTexture, this.lidarBeamMat, this.lidarLensMat]);
+    this.buildScadaDeckAndWeatherMast();
+
+    // 3. Primary Non-Human Actor: Articulated Offshore Knuckle-Boom Pedestal Crane
+    this.craneTipBeaconMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#f59e0b',
+      emissiveIntensity: 2.3,
       roughness: 0.2,
       metalness: 0.1,
     });
-    this.reg.track(this.wandMat);
-    this.buildOffshoreEngineer();
+    this.reg.track(this.craneTipBeaconMat);
+    const craneParts = this.buildOffshorePedestalCrane();
+    this.craneHoistCableMesh = craneParts.hoistCableMesh;
+    this.cranePistonLeftRod = craneParts.pistonLeftRod;
+    this.cranePistonRightRod = craneParts.pistonRightRod;
 
-    // 4. Airbus H145-Style Twin-Rotor Offshore Maintenance Helicopter
+    // 4. Starboard HVDC Walk-to-Work Boat-Landing Reception Balcony
+    this.w2wTargetBeaconMat = new THREE.MeshStandardMaterial({
+      color: '#2dd4bf',
+      emissive: '#14b8a6',
+      emissiveIntensity: 2.1,
+      roughness: 0.2,
+      metalness: 0.2,
+    });
+    this.reg.track(this.w2wTargetBeaconMat);
+    this.buildStarboardW2wLandingFrame();
+
+    // 5. Secondary Non-Human Actor: Autonomous DP2 Offshore Service Operation Vessel (SOV) + W2W Gangway
+    this.sovGangwayLedMat = new THREE.MeshStandardMaterial({
+      color: '#34d399',
+      emissive: '#10b981',
+      emissiveIntensity: 2.0,
+      roughness: 0.22,
+      metalness: 0.15,
+    });
+    this.sovDp2BeaconMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0ea5e9',
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+      metalness: 0.2,
+    });
+    const wakeFoamTex = createWakeFoamTexture(this.reg);
+    this.sovWakeMat = new THREE.MeshBasicMaterial({
+      map: wakeFoamTex,
+      color: '#e0f2fe',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.reg.trackMany([this.sovGangwayLedMat, this.sovDp2BeaconMat, this.sovWakeMat]);
+    const sovParts = this.buildAutonomousSovVessel();
+    this.sovWakeLeftMesh = sovParts.wakeLeftMesh;
+    this.sovWakeRightMesh = sovParts.wakeRightMesh;
+
+    // 6. Airbus H145-Style Twin-Rotor Offshore Maintenance Helicopter
     this.rotorBlurMat = new THREE.MeshBasicMaterial({
       color: '#cbd5e1',
       transparent: true,
@@ -411,7 +637,7 @@ export class LivingClimateActorsRig {
     this.reg.trackMany([this.rotorBlurMat, this.landingBeamMat, this.strobeWhiteMat]);
     this.buildAirbusH145Helicopter();
 
-    // 5. Dynamic HVDC Collector Cables & Luminous Power Pulses
+    // 7. Dynamic HVDC Collector Cables & Luminous Power Pulses
     this.collectorCableMat = new THREE.MeshStandardMaterial({
       color: '#0e7490',
       emissive: '#06b6d4',
@@ -435,7 +661,7 @@ export class LivingClimateActorsRig {
       this.pulsePathIndex[i] = i % 6;
     }
 
-    // 6. Amber Gale-Warning Wind Streaks (Phase 3)
+    // 8. Amber Gale-Warning Wind Streaks (Phase 3)
     const streakTex = createWindStreakTexture(this.reg);
     this.galeStreakMat = new THREE.MeshBasicMaterial({
       map: streakTex,
@@ -452,7 +678,7 @@ export class LivingClimateActorsRig {
     this.galeSpeeds = new Float32Array(streakCount);
     this.buildGaleWindStreaks(streakCount);
 
-    // 7. Emerald Net-Zero Balanced Grid Halo (Phase 4)
+    // 9. Emerald Net-Zero Balanced Grid Halo (Phase 4)
     this.cleanHaloInnerMat = new THREE.MeshBasicMaterial({
       color: '#10b981',
       side: THREE.DoubleSide,
@@ -481,7 +707,19 @@ export class LivingClimateActorsRig {
     this.cleanRingOuterMesh = outerMesh;
   }
 
-  private buildHelipadAssembly(): void {
+  /** Returns pre-allocated world-space (x, z, waterHeadingRad, wakeStrength) for North Sea Kelvin wake shader. */
+  public getSovWorldWakeTuple(out: THREE.Vector4): THREE.Vector4 {
+    const sternShift = 2.0;
+    const bowDirX = Math.sin(this.lastSovHeadingYaw);
+    const bowDirZ = Math.cos(this.lastSovHeadingYaw);
+    const worldX = this.hvdcWorldPos.x + this.lastSovPosX - bowDirX * sternShift;
+    const worldZ = this.hvdcWorldPos.z + this.lastSovPosZ - bowDirZ * sternShift;
+    const waterShaderHeading = Math.atan2(bowDirZ, bowDirX);
+    out.set(worldX, worldZ, waterShaderHeading, this.lastSovWakeStrength);
+    return out;
+  }
+
+  private buildHelipadAndHapiBeacon(): void {
     this.helipadGroup.position.set(HELIPAD_CENTER_X, HELIPAD_DECK_TOP_Y - 0.14, HELIPAD_CENTER_Z);
     this.hvdcGroup.add(this.helipadGroup);
 
@@ -508,7 +746,26 @@ export class LivingClimateActorsRig {
       roughness: 0.5,
       metalness: 0.65,
     });
-    this.reg.trackMany([sideMat, topMat, yellowStrutMat, safetyNetMat]);
+    const orangeSockMat = new THREE.MeshStandardMaterial({
+      color: '#f97316',
+      emissive: '#9a3412',
+      emissiveIntensity: 0.22,
+      roughness: 0.48,
+      metalness: 0.05,
+    });
+    const whiteSockMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc',
+      roughness: 0.42,
+      metalness: 0.05,
+    });
+    this.reg.trackMany([
+      sideMat,
+      topMat,
+      yellowStrutMat,
+      safetyNetMat,
+      orangeSockMat,
+      whiteSockMat,
+    ]);
 
     // Circular helideck plate (height = 0.28 -> top at local +0.14 == HELIPAD_DECK_TOP_Y!)
     const padGeo = new THREE.CylinderGeometry(2.55, 2.48, 0.28, 32);
@@ -517,7 +774,7 @@ export class LivingClimateActorsRig {
     padMesh.receiveShadow = true;
     this.helipadGroup.add(padMesh);
 
-    // Glowing Green Perimeter Halo Ring sitting flush at top rim (+0.148)
+    // Glowing Perimeter Halo Ring sitting flush at top rim (+0.15)
     const glowRingGeo = new THREE.RingGeometry(2.38, 2.58, 48);
     glowRingGeo.rotateX(-Math.PI / 2);
     const glowRing = new THREE.Mesh(glowRingGeo, this.helipadGlowRingMat);
@@ -531,13 +788,96 @@ export class LivingClimateActorsRig {
     netRing.position.y = 0.08;
     this.helipadGroup.add(netRing);
 
-    // 12 Emissive Green Perimeter Touchdown Strobe Lights
+    // 12 Emissive Perimeter Touchdown Strobe Lights
     const strobeGeo = new THREE.SphereGeometry(0.085, 8, 6);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const strobe = new THREE.Mesh(strobeGeo, this.helipadStrobeMat);
       strobe.position.set(Math.cos(a) * 2.48, 0.18, Math.sin(a) * 2.48);
       this.helipadGroup.add(strobe);
+    }
+
+    // 4 Corner Helideck Status Light (HSL) Vertical Repeater Masts
+    const hslPoleGeo = new THREE.CylinderGeometry(0.036, 0.042, 0.62, 8);
+    const hslLensGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.14, 10);
+    const hslAngles = [0.65, 2.35, 3.85, 5.45];
+    for (const ang of hslAngles) {
+      const hx = Math.cos(ang) * 2.68;
+      const hz = Math.sin(ang) * 2.68;
+      const pole = new THREE.Mesh(hslPoleGeo, yellowStrutMat);
+      pole.position.set(hx, 0.36, hz);
+      const lens = new THREE.Mesh(hslLensGeo, this.helipadStrobeMat);
+      lens.position.set(hx, 0.70, hz);
+      this.helipadGroup.add(pole, lens);
+    }
+
+    // Automated HAPI (Helicopter Approach Path Indicator) Optical Glide-Slope Beacon Array
+    const hapiGroup = new THREE.Group();
+    hapiGroup.position.set(-2.12, 0.14, 1.18);
+    // Aim directly across the 'H' helideck toward the approaching Airbus H145 (+X, +Y, -Z)
+    hapiGroup.rotation.y = 1.98;
+    this.helipadGroup.add(hapiGroup);
+
+    const hapiPostGeo = new THREE.CylinderGeometry(0.075, 0.10, 0.56, 10);
+    const hapiPost = new THREE.Mesh(hapiPostGeo, yellowStrutMat);
+    hapiPost.position.set(0, 0.28, 0);
+
+    const hapiHousingGeo = new THREE.BoxGeometry(0.86, 0.32, 0.42);
+    const hapiHousing = new THREE.Mesh(hapiHousingGeo, sideMat);
+    hapiHousing.position.set(0, 0.64, 0);
+    hapiHousing.castShadow = true;
+
+    const hapiVisorGeo = new THREE.BoxGeometry(0.92, 0.05, 0.56);
+    const hapiVisor = new THREE.Mesh(hapiVisorGeo, yellowStrutMat);
+    hapiVisor.position.set(0, 0.82, 0.05);
+
+    const hapiLensGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.06, 12);
+    hapiLensGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const lx = -0.27 + i * 0.18;
+      const mat = i % 2 === 0 ? this.hapiLensEmeraldMat : this.hapiLensAmberMat;
+      const lens = new THREE.Mesh(hapiLensGeo, mat);
+      lens.position.set(lx, 0.64, 0.22);
+      hapiGroup.add(lens);
+    }
+
+    // Sleek Dual-Zone Emerald + Amber Precision Optical Glide-Slope Guidance Beams (ZERO PointLights!)
+    this.hapiBeamGroup.position.set(0, 0.65, 0.24);
+    this.hapiBeamGroup.rotation.x = -0.34; // Tilted cleanly upward along +20 deg helicopter approach glide slope!
+    hapiGroup.add(this.hapiBeamGroup);
+
+    const emeraldBeamGeo = new THREE.ConeGeometry(0.36, 4.6, 12, 1, true);
+    emeraldBeamGeo.rotateX(-Math.PI / 2);
+    emeraldBeamGeo.translate(0, 0, 2.3);
+    const emeraldBeam = new THREE.Mesh(emeraldBeamGeo, this.hapiGlideBeamEmeraldMat);
+    emeraldBeam.position.set(-0.14, 0.04, 0);
+
+    const amberBeamGeo = new THREE.ConeGeometry(0.24, 3.9, 10, 1, true);
+    amberBeamGeo.rotateX(-Math.PI / 2);
+    amberBeamGeo.translate(0, 0, 1.95);
+    const amberBeam = new THREE.Mesh(amberBeamGeo, this.hapiGlideBeamAmberMat);
+    amberBeam.position.set(0.18, -0.04, 0);
+
+    this.hapiBeamGroup.add(emeraldBeam, amberBeam);
+    hapiGroup.add(hapiPost, hapiHousing, hapiVisor);
+
+    // Illuminated High-Vis Helideck Windsock on Starboard-Back Rim
+    const sockPoleGeo = new THREE.CylinderGeometry(0.032, 0.044, 1.55, 8);
+    const sockPole = new THREE.Mesh(sockPoleGeo, yellowStrutMat);
+    sockPole.position.set(-1.35, 0.88, -2.18);
+    this.helipadGroup.add(sockPole);
+
+    this.windsockPivot.position.set(-1.35, 1.62, -2.18);
+    this.helipadGroup.add(this.windsockPivot);
+
+    const sockBandGeo = new THREE.CylinderGeometry(0.075, 0.115, 0.24, 12, 1, true);
+    sockBandGeo.rotateZ(-Math.PI / 2);
+    for (let s = 0; s < 5; s++) {
+      const scale = 1.0 - s * 0.13;
+      const band = new THREE.Mesh(sockBandGeo, s % 2 === 0 ? orangeSockMat : whiteSockMat);
+      band.position.set(0.16 + s * 0.22, 0, 0);
+      band.scale.set(1.0, scale, scale);
+      this.windsockPivot.add(band);
     }
 
     // Yellow Structural Support Trusses bracing helideck down to substation deck
@@ -555,12 +895,28 @@ export class LivingClimateActorsRig {
       this.helipadGroup.add(strut);
     }
 
-    this.reg.trackMany([padGeo, glowRingGeo, netGeo, strobeGeo, strutGeo]);
+    this.reg.trackMany([
+      padGeo,
+      glowRingGeo,
+      netGeo,
+      strobeGeo,
+      hslPoleGeo,
+      hslLensGeo,
+      hapiPostGeo,
+      hapiHousingGeo,
+      hapiVisorGeo,
+      hapiLensGeo,
+      emeraldBeamGeo,
+      amberBeamGeo,
+      sockPoleGeo,
+      sockBandGeo,
+      strutGeo,
+    ]);
   }
 
-  private buildScadaCatwalkAndConsole(): void {
+  private buildScadaDeckAndWeatherMast(): void {
     const deckGroup = new THREE.Group();
-    deckGroup.position.set(-1.55, 6.45, 2.35);
+    deckGroup.position.set(-1.65, 6.45, 2.35);
     this.hvdcGroup.add(deckGroup);
 
     const gratingMat = new THREE.MeshStandardMaterial({
@@ -578,6 +934,11 @@ export class LivingClimateActorsRig {
       roughness: 0.38,
       metalness: 0.72,
     });
+    const brushedSilverMat = new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      roughness: 0.28,
+      metalness: 0.78,
+    });
     const consoleGlowTrimMat = new THREE.MeshStandardMaterial({
       color: '#2dd4bf',
       emissive: '#14b8a6',
@@ -592,11 +953,12 @@ export class LivingClimateActorsRig {
       gratingMat,
       yellowRailMat,
       consoleMetalMat,
+      brushedSilverMat,
       consoleGlowTrimMat,
       screenMat,
     ]);
 
-    // Catwalk Steel Mezzanine Deck (top at local +0.09 == world y = 6.54!)
+    // Catwalk Steel Mezzanine Deck (top at local +0.09 == hvdc y = 6.54!)
     const catwalkGeo = new THREE.BoxGeometry(5.1, 0.18, 2.75);
     const catwalk = new THREE.Mesh(catwalkGeo, gratingMat);
     catwalk.receiveShadow = true;
@@ -611,30 +973,45 @@ export class LivingClimateActorsRig {
       deckGroup.add(beam);
     }
 
-    // Safety guardrails along back-left & right edges (front kept open-low at knee height so Engineer is 100% unobstructed!)
+    // Authentic Marine Offshore Handrails along sides & front deck rim
     const postGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.88, 6);
     const railSideGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.65, 6);
     railSideGeo.rotateX(Math.PI / 2);
+    const railFrontGeo = new THREE.CylinderGeometry(0.032, 0.032, 4.96, 6);
+    railFrontGeo.rotateZ(Math.PI / 2);
+
     for (const sideX of [-2.48, 2.48]) {
       const topRail = new THREE.Mesh(railSideGeo, yellowRailMat);
       topRail.position.set(sideX, 0.94, 0);
-      deckGroup.add(topRail);
+      const midRail = new THREE.Mesh(railSideGeo, yellowRailMat);
+      midRail.position.set(sideX, 0.52, 0);
+      deckGroup.add(topRail, midRail);
       for (const pz of [-1.25, 0, 1.25]) {
         const post = new THREE.Mesh(postGeo, yellowRailMat);
         post.position.set(sideX, 0.52, pz);
         deckGroup.add(post);
       }
     }
-    // Low front toe-kick rail (y = 0.26) — keeps safety look while NEVER crossing Engineer's torso or face
+    const frontTopRail = new THREE.Mesh(railFrontGeo, yellowRailMat);
+    frontTopRail.position.set(0, 0.94, 1.32);
+    const frontMidRail = new THREE.Mesh(railFrontGeo, yellowRailMat);
+    frontMidRail.position.set(0, 0.52, 1.32);
+    deckGroup.add(frontTopRail, frontMidRail);
+    for (const fx of [-1.25, 0.0, 1.25]) {
+      const post = new THREE.Mesh(postGeo, yellowRailMat);
+      post.position.set(fx, 0.52, 1.32);
+      deckGroup.add(post);
+    }
     const frontToeGeo = new THREE.BoxGeometry(5.04, 0.12, 0.06);
     const frontToe = new THREE.Mesh(frontToeGeo, yellowRailMat);
     frontToe.position.set(0, 0.16, 1.34);
     deckGroup.add(frontToe);
 
-    // Illuminated SCADA Grid Inertia & Wind Forecast Console on left side of catwalk
+    // Illuminated Outdoor Weatherproof SCADA Telemetry Cabinet (Left-Center of Mezzanine, clear of crane!)
     const consoleGroup = new THREE.Group();
-    consoleGroup.position.set(-1.15, 0.09, -0.22);
-    consoleGroup.rotation.y = -0.32; // Angled smoothly toward both camera (-X,+Z) and Engineer!
+    consoleGroup.position.set(-0.98, 0.09, -0.34);
+    consoleGroup.rotation.y = -0.34;
+    consoleGroup.scale.setScalar(0.84);
     deckGroup.add(consoleGroup);
 
     const pedestalGeo = new THREE.BoxGeometry(1.38, 0.92, 0.68);
@@ -651,7 +1028,6 @@ export class LivingClimateActorsRig {
     const statusBar = new THREE.Mesh(statusBarGeo, consoleGlowTrimMat);
     statusBar.position.set(0, 0.98, 0.44);
 
-    // Armored Widescreen SCADA Display Housing + Glowing Screen facing 3/4 camera (+Z)
     const hoodGeo = new THREE.BoxGeometry(1.66, 1.06, 0.16);
     const hood = new THREE.Mesh(hoodGeo, consoleMetalMat);
     hood.position.set(0, 1.48, -0.06);
@@ -665,415 +1041,840 @@ export class LivingClimateActorsRig {
 
     consoleGroup.add(pedestal, deskLip, statusBar, hood, screen);
 
+    // Spinning Anemometer & Doppler LiDAR Offshore Weather Mast (Front-Left Corner of Mezzanine)
+    const mastGroup = new THREE.Group();
+    mastGroup.position.set(-2.08, 0.09, 0.78);
+    deckGroup.add(mastGroup);
+
+    const mastBaseGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.16, 12);
+    const mastBase = new THREE.Mesh(mastBaseGeo, consoleMetalMat);
+    mastBase.position.y = 0.08;
+
+    const mastLowerGeo = new THREE.CylinderGeometry(0.11, 0.15, 1.45, 10);
+    const mastLower = new THREE.Mesh(mastLowerGeo, yellowRailMat);
+    mastLower.position.y = 0.84;
+    mastLower.castShadow = true;
+
+    const mastUpperGeo = new THREE.CylinderGeometry(0.075, 0.105, 1.45, 10);
+    const mastUpper = new THREE.Mesh(mastUpperGeo, brushedSilverMat);
+    mastUpper.position.y = 2.18;
+    mastUpper.castShadow = true;
+
+    // Horizontal met-ocean sensor cross-arm
+    const crossArmGeo = new THREE.CylinderGeometry(0.034, 0.034, 1.18, 8);
+    crossArmGeo.rotateZ(Math.PI / 2);
+    const crossArm = new THREE.Mesh(crossArmGeo, consoleMetalMat);
+    crossArm.position.y = 2.08;
+
+    // Spinning 3-Cup Marine Anemometer on Left Cross-Arm Tip
+    this.anemometerPivot.position.set(-0.56, 2.20, 0);
+    mastGroup.add(this.anemometerPivot);
+    const anemHubGeo = new THREE.CylinderGeometry(0.048, 0.052, 0.18, 8);
+    const anemHub = new THREE.Mesh(anemHubGeo, consoleMetalMat);
+    this.anemometerPivot.add(anemHub);
+
+    const anemArmGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.32, 6);
+    anemArmGeo.rotateZ(Math.PI / 2);
+    const anemCupGeo = new THREE.SphereGeometry(0.068, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58);
+    for (let c = 0; c < 3; c++) {
+      const spoke = new THREE.Group();
+      spoke.rotation.y = (c * Math.PI * 2) / 3;
+      const arm = new THREE.Mesh(anemArmGeo, brushedSilverMat);
+      arm.position.set(0.16, 0.04, 0);
+      const cup = new THREE.Mesh(anemCupGeo, yellowRailMat);
+      cup.position.set(0.32, 0.04, 0);
+      cup.rotation.z = -Math.PI / 2;
+      spoke.add(arm, cup);
+      this.anemometerPivot.add(spoke);
+    }
+
+    // Wind-Vane Arrow on Right Cross-Arm Tip
+    this.windVanePivot.position.set(0.56, 2.20, 0);
+    mastGroup.add(this.windVanePivot);
+    const vaneRodGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.52, 6);
+    vaneRodGeo.rotateX(Math.PI / 2);
+    const vaneFinGeo = new THREE.BoxGeometry(0.024, 0.18, 0.22);
+    const vaneTipGeo = new THREE.ConeGeometry(0.045, 0.14, 8);
+    vaneTipGeo.rotateX(Math.PI / 2);
+    const vaneRod = new THREE.Mesh(vaneRodGeo, brushedSilverMat);
+    const vaneFin = new THREE.Mesh(vaneFinGeo, yellowRailMat);
+    vaneFin.position.set(0, 0.02, -0.22);
+    const vaneTip = new THREE.Mesh(vaneTipGeo, consoleGlowTrimMat);
+    vaneTip.position.set(0, 0, 0.28);
+    this.windVanePivot.add(vaneRod, vaneFin, vaneTip);
+
+    // Rotating Doppler LiDAR Atmospheric Wind Profiler Turret atop Mast
+    this.lidarHeadPivot.position.set(0, 2.94, 0);
+    mastGroup.add(this.lidarHeadPivot);
+
+    const lidarBaseGeo = new THREE.CylinderGeometry(0.18, 0.21, 0.24, 14);
+    const lidarBase = new THREE.Mesh(lidarBaseGeo, consoleMetalMat);
+    const lidarDomeGeo = new THREE.SphereGeometry(0.18, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const lidarDome = new THREE.Mesh(lidarDomeGeo, brushedSilverMat);
+    lidarDome.position.y = 0.12;
+    const lidarCollarGeo = new THREE.TorusGeometry(0.185, 0.024, 8, 20);
+    lidarCollarGeo.rotateX(Math.PI / 2);
+    const lidarCollar = new THREE.Mesh(lidarCollarGeo, this.lidarLensMat);
+    lidarCollar.position.y = 0.08;
+    const lidarApertureGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.06, 12);
+    lidarApertureGeo.rotateX(Math.PI / 2);
+    const lidarAperture = new THREE.Mesh(lidarApertureGeo, this.lidarLensMat);
+    lidarAperture.position.set(0, 0.04, 0.18);
+
+    // Sleek Precision Doppler LiDAR Laser Scan Fan + Centerline Optical Ray (ZERO PointLights!)
+    const lidarConeGeo = new THREE.ConeGeometry(0.24, 3.2, 12, 1, true);
+    lidarConeGeo.rotateX(-Math.PI / 2);
+    lidarConeGeo.translate(0, 0, 1.6);
+    const lidarCone = new THREE.Mesh(lidarConeGeo, this.lidarBeamMat);
+    lidarCone.position.set(0, 0.04, 0.20);
+    lidarCone.rotation.x = -0.12;
+
+    const lidarRayGeo = new THREE.CylinderGeometry(0.014, 0.014, 3.1, 6);
+    lidarRayGeo.rotateX(Math.PI / 2);
+    lidarRayGeo.translate(0, 0, 1.55);
+    const lidarRay = new THREE.Mesh(lidarRayGeo, this.lidarLensMat);
+    lidarRay.position.set(0, 0.04, 0.20);
+    lidarRay.rotation.x = -0.12;
+
+    this.lidarHeadPivot.add(lidarBase, lidarDome, lidarCollar, lidarAperture, lidarCone, lidarRay);
+    mastGroup.add(mastBase, mastLower, mastUpper, crossArm);
+
     this.reg.trackMany([
       catwalkGeo,
       beamGeo,
       postGeo,
       railSideGeo,
+      railFrontGeo,
       frontToeGeo,
       pedestalGeo,
       deskLipGeo,
       statusBarGeo,
       hoodGeo,
       screenGeo,
+      mastBaseGeo,
+      mastLowerGeo,
+      mastUpperGeo,
+      crossArmGeo,
+      anemHubGeo,
+      anemArmGeo,
+      anemCupGeo,
+      vaneRodGeo,
+      vaneFinGeo,
+      vaneTipGeo,
+      lidarBaseGeo,
+      lidarDomeGeo,
+      lidarCollarGeo,
+      lidarApertureGeo,
+      lidarConeGeo,
+      lidarRayGeo,
     ]);
   }
 
   /**
-   * Builds the Sculpted 3D Offshore Grid Operations Engineer standing cleanly on the SCADA catwalk.
-   * CRITICAL FACE CRAFT: Hair cap & safety hard-hat are tilted cleanly BACKWARD (rotation.x = -0.68 / -0.48)
-   * so forehead, arched eyebrows, 3D eyes (sclera + iris + pupil + bright white catchlight), nose,
-   * and upward-curved warm smiling mouth are 100% open, bright, and expressive!
+   * Builds the Primary Non-Human Interactive Actor on the HVDC Platform:
+   * Sculpted High-Vis Amber & Marine-Slate Articulated Offshore Knuckle-Boom Pedestal Crane.
    */
-  private buildOffshoreEngineer(): void {
-    this.engineerRoot.position.set(-0.92, 6.54, 2.48);
-    this.hvdcGroup.add(this.engineerRoot);
+  private buildOffshorePedestalCrane(): {
+    hoistCableMesh: THREE.Mesh;
+    pistonLeftRod: THREE.Mesh;
+    pistonRightRod: THREE.Mesh;
+  } {
+    this.craneRoot.position.set(CRANE_BASE_X, CRANE_BASE_Y, CRANE_BASE_Z);
+    this.hvdcGroup.add(this.craneRoot);
 
-    const bootMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.72,
-      metalness: 0.15,
-    });
-    const navyPantMat = new THREE.MeshStandardMaterial({
-      color: '#172e4f',
-      roughness: 0.68,
-      metalness: 0.08,
-    });
-    const hiVisYellowMat = new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      emissive: '#713f12',
-      emissiveIntensity: 0.16,
-      roughness: 0.48,
-      metalness: 0.06,
-    });
-    const reflectiveBandMat = new THREE.MeshStandardMaterial({
-      color: '#f1f5f9',
-      emissive: '#cbd5e1',
-      emissiveIntensity: 0.35,
-      roughness: 0.24,
-      metalness: 0.65,
-    });
-    const collarOrangeMat = new THREE.MeshStandardMaterial({
-      color: '#f97316',
-      roughness: 0.5,
-      metalness: 0.06,
-    });
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: '#f4c6a0',
-      emissive: '#522f18',
-      emissiveIntensity: 0.18,
-      roughness: 0.56,
-      metalness: 0.02,
-    });
-    const cheekMat = new THREE.MeshStandardMaterial({
-      color: '#f09c86',
-      emissive: '#59231a',
-      emissiveIntensity: 0.12,
-      roughness: 0.65,
-      metalness: 0.0,
-    });
-    const hairMat = new THREE.MeshStandardMaterial({
-      color: '#2b1d14',
-      roughness: 0.75,
-      metalness: 0.05,
-    });
-    const hardHatMat = new THREE.MeshStandardMaterial({
-      color: '#f8fafc',
-      emissive: '#334155',
+    const craneAmberMat = new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#78350f',
       emissiveIntensity: 0.14,
-      roughness: 0.26,
-      metalness: 0.15,
+      roughness: 0.34,
+      metalness: 0.28,
     });
-    const hatStripeMat = new THREE.MeshStandardMaterial({
-      color: '#0ea5e9',
-      emissive: '#0284c7',
-      emissiveIntensity: 0.45,
-      roughness: 0.3,
-      metalness: 0.2,
+    const craneYellowMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      roughness: 0.38,
+      metalness: 0.24,
     });
-    const scleraMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: '#e2e8f0',
-      emissiveIntensity: 0.25,
-      roughness: 0.2,
-      metalness: 0.0,
+    const craneSlateMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.44,
+      metalness: 0.68,
     });
-    const irisMat = new THREE.MeshStandardMaterial({
-      color: '#1e3a5f',
-      roughness: 0.18,
-      metalness: 0.1,
-    });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: '#020617' });
-    const catchlightMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    const smileMat = new THREE.MeshStandardMaterial({
-      color: '#b4534a',
-      emissive: '#5c2320',
-      emissiveIntensity: 0.15,
-      roughness: 0.45,
-    });
-    const gloveMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.65,
-      metalness: 0.12,
-    });
-    const handleMat = new THREE.MeshStandardMaterial({
+    const craneDarkMetalMat = new THREE.MeshStandardMaterial({
       color: '#0f172a',
-      roughness: 0.55,
-      metalness: 0.35,
+      roughness: 0.38,
+      metalness: 0.78,
     });
-
+    const chromeRodMat = new THREE.MeshStandardMaterial({
+      color: '#e2e8f0',
+      roughness: 0.14,
+      metalness: 0.92,
+    });
+    const cabGlassMat = new THREE.MeshStandardMaterial({
+      color: '#0c2742',
+      emissive: '#0ea5e9',
+      emissiveIntensity: 0.22,
+      roughness: 0.08,
+      metalness: 0.88,
+    });
+    const cargoTealMat = new THREE.MeshStandardMaterial({
+      color: '#0d9488',
+      emissive: '#14b8a6',
+      emissiveIntensity: 0.28,
+      roughness: 0.36,
+      metalness: 0.42,
+    });
     this.reg.trackMany([
-      bootMat,
-      navyPantMat,
-      hiVisYellowMat,
-      reflectiveBandMat,
-      collarOrangeMat,
-      skinMat,
-      cheekMat,
-      hairMat,
-      hardHatMat,
-      hatStripeMat,
-      scleraMat,
-      irisMat,
-      pupilMat,
-      catchlightMat,
-      smileMat,
-      gloveMat,
-      handleMat,
+      craneAmberMat,
+      craneYellowMat,
+      craneSlateMat,
+      craneDarkMetalMat,
+      chromeRodMat,
+      cabGlassMat,
+      cargoTealMat,
     ]);
 
-    // 1. Boots & Marine Work Trousers (y = 0.0 .. 0.88)
-    const bootGeo = new THREE.BoxGeometry(0.16, 0.15, 0.27);
-    const legGeo = new THREE.CylinderGeometry(0.095, 0.082, 0.74, 12);
-    const shinBandGeo = new THREE.CylinderGeometry(0.091, 0.088, 0.06, 12);
-    for (const sx of [-0.125, 0.125]) {
-      const boot = new THREE.Mesh(bootGeo, bootMat);
-      boot.position.set(sx, 0.075, 0.035);
-      boot.castShadow = true;
-      const leg = new THREE.Mesh(legGeo, navyPantMat);
-      leg.position.set(sx, 0.51, 0);
-      leg.castShadow = true;
-      const band = new THREE.Mesh(shinBandGeo, reflectiveBandMat);
-      band.position.set(sx, 0.31, 0);
-      this.engineerRoot.add(boot, leg, band);
+    // 1. Heavy Marine Steel Crane Pedestal Column (rises from main deck 3.96 through mezzanine 6.54 to 6.94)
+    const baseFlangeGeo = new THREE.CylinderGeometry(0.68, 0.78, 0.24, 16);
+    const baseFlange = new THREE.Mesh(baseFlangeGeo, craneDarkMetalMat);
+    baseFlange.position.y = 0.12;
+
+    const pedestalGeo = new THREE.CylinderGeometry(0.46, 0.56, 2.86, 18);
+    const pedestal = new THREE.Mesh(pedestalGeo, craneSlateMat);
+    pedestal.position.y = 1.54;
+    pedestal.castShadow = true;
+    pedestal.receiveShadow = true;
+
+    const deckCollarGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.16, 18);
+    const deckCollar = new THREE.Mesh(deckCollarGeo, craneAmberMat);
+    deckCollar.position.y = 2.60;
+
+    const slewRingGeo = new THREE.CylinderGeometry(0.54, 0.54, 0.16, 18);
+    const slewRing = new THREE.Mesh(slewRingGeo, craneDarkMetalMat);
+    slewRing.position.y = 2.94;
+
+    this.craneRoot.add(baseFlange, pedestal, deckCollar, slewRing);
+
+    // 2. Slewing Turret Machinery House, Remote-Ops Glass Cab & Winch Drum
+    this.craneTurretPivot.position.set(0, 3.02, 0);
+    this.craneRoot.add(this.craneTurretPivot);
+
+    const turretDeckGeo = new THREE.BoxGeometry(1.18, 0.22, 1.48);
+    const turretDeck = new THREE.Mesh(turretDeckGeo, craneSlateMat);
+    turretDeck.position.set(0, 0.11, -0.10);
+    turretDeck.castShadow = true;
+
+    const machineryHouseGeo = new THREE.BoxGeometry(1.04, 0.72, 1.02);
+    const machineryHouse = new THREE.Mesh(machineryHouseGeo, craneAmberMat);
+    machineryHouse.position.set(0, 0.56, -0.42);
+    machineryHouse.castShadow = true;
+
+    const counterweightBandGeo = new THREE.BoxGeometry(1.08, 0.16, 0.36);
+    const counterweightBand = new THREE.Mesh(counterweightBandGeo, craneDarkMetalMat);
+    counterweightBand.position.set(0, 0.42, -0.82);
+
+    // Twin Heavy A-Frame Main Boom Hinge Cheek Plates
+    const cheekGeo = new THREE.BoxGeometry(0.14, 0.78, 0.58);
+    for (const cx of [-0.28, 0.28]) {
+      const cheek = new THREE.Mesh(cheekGeo, craneAmberMat);
+      cheek.position.set(cx, 0.58, -0.02);
+      cheek.castShadow = true;
+      this.craneTurretPivot.add(cheek);
     }
 
-    // 2. Torso Group (subtle breathing motion attached here!)
-    this.engineerTorso.position.set(0, 0.88, 0);
-    this.engineerRoot.add(this.engineerTorso);
+    // Hydraulic Cable Winch Drum behind cheek plates
+    const winchGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.46, 14);
+    winchGeo.rotateZ(Math.PI / 2);
+    const winch = new THREE.Mesh(winchGeo, craneDarkMetalMat);
+    winch.position.set(0, 0.56, -0.58);
 
-    // Lower navy offshore coat skirt + upper high-vis yellow safety parka
-    const pelvisGeo = new THREE.BoxGeometry(0.42, 0.22, 0.24);
-    const pelvis = new THREE.Mesh(pelvisGeo, navyPantMat);
-    pelvis.position.set(0, 0.08, 0);
-    pelvis.castShadow = true;
+    // Compact Panoramic Remote-Ops Operator Cab mounted on Turret Flank
+    const cabFrameGeo = new THREE.BoxGeometry(0.46, 0.72, 0.78);
+    const cabFrame = new THREE.Mesh(cabFrameGeo, craneSlateMat);
+    cabFrame.position.set(0.68, 0.54, 0.12);
+    cabFrame.castShadow = true;
 
-    const chestGeo = new THREE.BoxGeometry(0.46, 0.44, 0.26);
-    const chest = new THREE.Mesh(chestGeo, hiVisYellowMat);
-    chest.position.set(0, 0.36, 0);
-    chest.castShadow = true;
+    const cabGlassGeo = new THREE.BoxGeometry(0.48, 0.44, 0.62);
+    const cabGlass = new THREE.Mesh(cabGlassGeo, cabGlassMat);
+    cabGlass.position.set(0.68, 0.62, 0.22);
 
-    // 3M Silver Reflective Safety Cross-Bands (horizontal + twin vertical harness stripes)
-    const waistReflectGeo = new THREE.BoxGeometry(0.475, 0.055, 0.275);
-    const waistReflect = new THREE.Mesh(waistReflectGeo, reflectiveBandMat);
-    waistReflect.position.set(0, 0.25, 0);
+    const cabRoofGeo = new THREE.BoxGeometry(0.52, 0.08, 0.84);
+    const cabRoof = new THREE.Mesh(cabRoofGeo, craneAmberMat);
+    cabRoof.position.set(0.68, 0.92, 0.12);
 
-    const chestReflectGeo = new THREE.BoxGeometry(0.475, 0.055, 0.275);
-    const chestReflect = new THREE.Mesh(chestReflectGeo, reflectiveBandMat);
-    chestReflect.position.set(0, 0.44, 0);
-
-    const strapGeo = new THREE.BoxGeometry(0.055, 0.42, 0.275);
-    const strapL = new THREE.Mesh(strapGeo, reflectiveBandMat);
-    strapL.position.set(-0.13, 0.37, 0);
-    const strapR = new THREE.Mesh(strapGeo, reflectiveBandMat);
-    strapR.position.set(0.13, 0.37, 0);
-
-    // Offshore Safety Collar & VHF Radio Handset
-    const collarGeo = new THREE.TorusGeometry(0.14, 0.042, 8, 16);
-    collarGeo.rotateX(Math.PI / 2);
-    const collar = new THREE.Mesh(collarGeo, collarOrangeMat);
-    collar.position.set(0, 0.58, 0.01);
-
-    const radioGeo = new THREE.BoxGeometry(0.065, 0.11, 0.04);
-    const radio = new THREE.Mesh(radioGeo, handleMat);
-    radio.position.set(-0.15, 0.46, 0.145);
-
-    const neckGeo = new THREE.CylinderGeometry(0.072, 0.082, 0.13, 12);
-    const neck = new THREE.Mesh(neckGeo, skinMat);
-    neck.position.set(0, 0.64, 0);
-
-    this.engineerTorso.add(
-      pelvis,
-      chest,
-      waistReflect,
-      chestReflect,
-      strapL,
-      strapR,
-      collar,
-      radio,
-      neck,
+    this.craneTurretPivot.add(
+      turretDeck,
+      machineryHouse,
+      counterweightBand,
+      winch,
+      cabFrame,
+      cabGlass,
+      cabRoof,
     );
 
-    // 3. Sculpted Expressive 3D Head (open, bright, smiling, ZERO hair/hat covering front +Z face!)
-    this.engineerHead.position.set(0, 0.84, 0.01);
-    this.engineerTorso.add(this.engineerHead);
+    // Twin Chrome Hydraulic Luffing Cylinders anchored cleanly at turret front lugs
+    const barrelGeo = new THREE.CylinderGeometry(0.072, 0.078, 1.05, 10);
+    barrelGeo.rotateX(Math.PI / 2);
+    barrelGeo.translate(0, 0, 0.52);
+    const rodGeo = new THREE.CylinderGeometry(0.042, 0.042, 1.0, 10);
+    rodGeo.rotateX(Math.PI / 2);
+    rodGeo.translate(0, 0, 0.5);
 
-    const headGeo = new THREE.SphereGeometry(0.195, 22, 16);
-    const headMesh = new THREE.Mesh(headGeo, skinMat);
-    headMesh.scale.set(0.95, 1.07, 0.96);
-    headMesh.castShadow = true;
-    this.engineerHead.add(headMesh);
-
-    // Back-tilted dark brown hair cap (strictly behind forehead — NEVER touches +Z face!)
-    const hairGeo = new THREE.SphereGeometry(0.202, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44);
-    const hairMesh = new THREE.Mesh(hairGeo, hairMat);
-    hairMesh.position.set(0, 0.025, -0.058);
-    hairMesh.rotation.x = -0.68;
-    this.engineerHead.add(hairMesh);
-
-    // Offshore White Safety Hard Hat tilted cleanly BACKWARD (thetaLength = 0.45*PI, rotation.x = -0.48)
-    const hardHatGeo = new THREE.SphereGeometry(0.218, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.45);
-    const hardHat = new THREE.Mesh(hardHatGeo, hardHatMat);
-    hardHat.position.set(0, 0.068, -0.028);
-    hardHat.rotation.x = -0.48;
-    hardHat.castShadow = true;
-    this.engineerHead.add(hardHat);
-
-    // Subtle top ridge + cyan Helios stripe on hard hat crown
-    const hatRidgeGeo = new THREE.BoxGeometry(0.052, 0.04, 0.25);
-    const hatRidge = new THREE.Mesh(hatRidgeGeo, hatStripeMat);
-    hatRidge.position.set(0, 0.255, -0.095);
-    hatRidge.rotation.x = -0.44;
-    this.engineerHead.add(hatRidge);
-
-    // High angled visor brim sitting well ABOVE the eyebrows (y = +0.165)
-    const visorGeo = new THREE.CylinderGeometry(0.20, 0.215, 0.022, 16, 1, false, -0.95, 1.9);
-    const visor = new THREE.Mesh(visorGeo, hardHatMat);
-    visor.position.set(0, 0.162, 0.048);
-    visor.rotation.x = -0.36;
-    this.engineerHead.add(visor);
-
-    // Expressive 3D Eyes Group (sclera + dark iris + deep pupil + crisp white catchlight + blinking!)
-    this.engineerEyesGroup.position.set(0, 0.024, 0.168);
-    this.engineerHead.add(this.engineerEyesGroup);
-
-    const scleraGeo = new THREE.SphereGeometry(0.031, 12, 10);
-    const irisGeo = new THREE.SphereGeometry(0.018, 10, 8);
-    const pupilGeo = new THREE.SphereGeometry(0.010, 8, 8);
-    const catchGeo = new THREE.SphereGeometry(0.006, 6, 6);
-    for (const ex of [-0.064, 0.064]) {
-      const eyeSocket = new THREE.Group();
-      eyeSocket.position.set(ex, 0, 0);
-
-      const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-      sclera.scale.set(1.06, 0.92, 0.52);
-
-      const iris = new THREE.Mesh(irisGeo, irisMat);
-      iris.position.set(0, 0, 0.014);
-      iris.scale.set(1.0, 1.0, 0.55);
-
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.position.set(0, 0, 0.021);
-      pupil.scale.set(1.0, 1.0, 0.45);
-
-      const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-      catchlight.position.set(0.008, 0.008, 0.026);
-
-      eyeSocket.add(sclera, iris, pupil, catchlight);
-      this.engineerEyesGroup.add(eyeSocket);
-    }
-
-    // Arched Expressive Eyebrows
-    const browGeo = new THREE.BoxGeometry(0.058, 0.013, 0.014);
-    const browL = new THREE.Mesh(browGeo, hairMat);
-    browL.position.set(-0.064, 0.068, 0.172);
-    browL.rotation.z = 0.14;
-    const browR = new THREE.Mesh(browGeo, hairMat);
-    browR.position.set(0.064, 0.068, 0.172);
-    browR.rotation.z = -0.14;
-    this.engineerHead.add(browL, browR);
-
-    // Sculpted Nose + Warm Rosy Cheeks
-    const noseGeo = new THREE.SphereGeometry(0.024, 10, 8);
-    const nose = new THREE.Mesh(noseGeo, skinMat);
-    nose.position.set(0, -0.014, 0.188);
-    nose.scale.set(0.85, 1.15, 0.95);
-    this.engineerHead.add(nose);
-
-    const cheekGeo = new THREE.SphereGeometry(0.028, 10, 8);
-    for (const cx of [-0.092, 0.092]) {
-      const cheek = new THREE.Mesh(cheekGeo, cheekMat);
-      cheek.position.set(cx, -0.024, 0.148);
-      cheek.scale.set(1.1, 0.72, 0.4);
-      this.engineerHead.add(cheek);
-    }
-
-    // Upward-Curved Warm Smiling 3D Mouth + Subtle Bright Smile Accent
-    const smileGeo = new THREE.TorusGeometry(0.044, 0.0095, 8, 16, Math.PI * 0.80);
-    const smile = new THREE.Mesh(smileGeo, smileMat);
-    smile.position.set(0, -0.056, 0.168);
-    smile.rotation.z = Math.PI * 1.10; // Midpoint at bottom (-Y), corners curving UP into a warm smile!
-    this.engineerHead.add(smile);
-
-    const teethGeo = new THREE.BoxGeometry(0.044, 0.012, 0.01);
-    const teeth = new THREE.Mesh(teethGeo, scleraMat);
-    teeth.position.set(0, -0.078, 0.169);
-    this.engineerHead.add(teeth);
-
-    // Ears + Offshore Aviation Comms Headset Earcups
-    const earCupGeo = new THREE.CylinderGeometry(0.046, 0.046, 0.042, 12);
-    earCupGeo.rotateZ(Math.PI / 2);
-    for (const ex of [-0.192, 0.192]) {
-      const cup = new THREE.Mesh(earCupGeo, handleMat);
-      cup.position.set(ex, 0.004, -0.012);
-      this.engineerHead.add(cup);
-    }
-
-    // 4. Articulated Left & Right Arms + Forearms + Luminous Marshaling Wands
-    const upperArmGeo = new THREE.CylinderGeometry(0.068, 0.062, 0.32, 10);
-    upperArmGeo.translate(0, -0.15, 0);
-    const cuffReflectGeo = new THREE.CylinderGeometry(0.066, 0.066, 0.045, 10);
-    const forearmGeo = new THREE.CylinderGeometry(0.058, 0.052, 0.28, 10);
-    forearmGeo.translate(0, -0.13, 0);
-    const handGeo = new THREE.SphereGeometry(0.054, 10, 8);
-    const wandHandleGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.12, 8);
-    const wandTipGeo = new THREE.CylinderGeometry(0.028, 0.026, 0.34, 10);
-
-    const buildArm = (
-      side: -1 | 1,
-      shoulderPivot: THREE.Group,
-      forearmPivot: THREE.Group,
-    ): void => {
-      shoulderPivot.position.set(side * 0.285, 0.52, 0);
-      this.engineerTorso.add(shoulderPivot);
-
-      const upperArm = new THREE.Mesh(upperArmGeo, hiVisYellowMat);
-      upperArm.castShadow = true;
-      const band = new THREE.Mesh(cuffReflectGeo, reflectiveBandMat);
-      band.position.set(0, -0.22, 0);
-      shoulderPivot.add(upperArm, band);
-
-      forearmPivot.position.set(0, -0.30, 0);
-      shoulderPivot.add(forearmPivot);
-
-      const forearm = new THREE.Mesh(forearmGeo, navyPantMat);
-      forearm.castShadow = true;
-      const hand = new THREE.Mesh(handGeo, gloveMat);
-      hand.position.set(0, -0.28, 0);
-
-      // Luminous Marshaling Wand extending cleanly outward along forearm (never crosses face!)
-      const wandGroup = new THREE.Group();
-      wandGroup.position.set(0, -0.31, 0.02);
-      wandGroup.rotation.x = Math.PI; // points straight outward along the extended forearm axis
-      const wHandle = new THREE.Mesh(wandHandleGeo, handleMat);
-      wHandle.position.set(0, 0.05, 0);
-      const wTip = new THREE.Mesh(wandTipGeo, this.wandMat);
-      wTip.position.set(0, 0.28, 0);
-      wandGroup.add(wHandle, wTip);
-
-      forearmPivot.add(forearm, hand, wandGroup);
+    const buildPiston = (sideX: number, pivot: THREE.Group): THREE.Mesh => {
+      pivot.position.set(sideX, 0.22, 0.44);
+      const barrel = new THREE.Mesh(barrelGeo, craneDarkMetalMat);
+      const rod = new THREE.Mesh(rodGeo, chromeRodMat);
+      rod.position.set(0, 0, 0.65);
+      pivot.add(barrel, rod);
+      this.craneTurretPivot.add(pivot);
+      return rod;
     };
+    const pistonLeftRod = buildPiston(-0.26, this.cranePistonLeftPivot);
+    const pistonRightRod = buildPiston(0.26, this.cranePistonRightPivot);
 
-    buildArm(-1, this.engineerLeftArm, this.engineerLeftForearm);
-    buildArm(1, this.engineerRightArm, this.engineerRightForearm);
+    // 3. Primary Luffing Box-Girder Boom (+Z = length CRANE_MAIN_BOOM_LEN)
+    this.craneMainBoomPivot.position.set(0, 0.86, -0.02);
+    this.craneTurretPivot.add(this.craneMainBoomPivot);
 
-    // Slight heroic architectural scale (height ~2.05u) for super crisp facial & wand readability
-    this.engineerRoot.scale.setScalar(1.12);
+    const hingePinGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.72, 12);
+    hingePinGeo.rotateZ(Math.PI / 2);
+    const mainHingePin = new THREE.Mesh(hingePinGeo, chromeRodMat);
+
+    const mainBoomGeo = new THREE.BoxGeometry(0.42, 0.36, CRANE_MAIN_BOOM_LEN);
+    mainBoomGeo.translate(0, 0, CRANE_MAIN_BOOM_LEN * 0.5);
+    const mainBoom = new THREE.Mesh(mainBoomGeo, craneAmberMat);
+    mainBoom.castShadow = true;
+
+    const mainBoomStripeGeo = new THREE.BoxGeometry(0.45, 0.11, CRANE_MAIN_BOOM_LEN * 0.78);
+    mainBoomStripeGeo.translate(0, 0, CRANE_MAIN_BOOM_LEN * 0.5);
+    const mainBoomStripe = new THREE.Mesh(mainBoomStripeGeo, craneSlateMat);
+
+    // Knuckle Apex Aviation Obstruction Beacon (Amber/Red Strobe)
+    const beaconPoleGeo = new THREE.CylinderGeometry(0.026, 0.03, 0.30, 6);
+    const beaconPole = new THREE.Mesh(beaconPoleGeo, craneDarkMetalMat);
+    beaconPole.position.set(0, 0.28, CRANE_MAIN_BOOM_LEN - 0.08);
+    const tipBeaconGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    const tipBeacon = new THREE.Mesh(tipBeaconGeo, this.craneTipBeaconMat);
+    tipBeacon.position.set(0, 0.44, CRANE_MAIN_BOOM_LEN - 0.08);
+
+    this.craneMainBoomPivot.add(mainHingePin, mainBoom, mainBoomStripe, beaconPole, tipBeacon);
+
+    // 4. Secondary Articulated Knuckle Jib (+Z = length CRANE_KNUCKLE_JIB_LEN)
+    this.craneKnucklePivot.position.set(0, 0, CRANE_MAIN_BOOM_LEN);
+    this.craneMainBoomPivot.add(this.craneKnucklePivot);
+
+    const knuckleJointGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.52, 14);
+    knuckleJointGeo.rotateZ(Math.PI / 2);
+    const knuckleJoint = new THREE.Mesh(knuckleJointGeo, craneDarkMetalMat);
+
+    const jibGeo = new THREE.BoxGeometry(0.30, 0.26, CRANE_KNUCKLE_JIB_LEN);
+    jibGeo.translate(0, 0, CRANE_KNUCKLE_JIB_LEN * 0.5);
+    const jibMesh = new THREE.Mesh(jibGeo, craneYellowMat);
+    jibMesh.castShadow = true;
+
+    const jibTipGeo = new THREE.BoxGeometry(0.34, 0.30, 0.34);
+    const jibTip = new THREE.Mesh(jibTipGeo, craneSlateMat);
+    jibTip.position.set(0, 0, CRANE_KNUCKLE_JIB_LEN);
+
+    const sheaveGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.09, 14);
+    sheaveGeo.rotateZ(Math.PI / 2);
+    const sheave = new THREE.Mesh(sheaveGeo, craneAmberMat);
+    sheave.position.set(0, -0.06, CRANE_KNUCKLE_JIB_LEN + 0.08);
+
+    this.craneKnucklePivot.add(knuckleJoint, jibMesh, jibTip, sheave);
+
+    // 5. Gravity-Stabilized Wire-Rope Hoist, Offshore Hook Block & HVDC Spares Telemetry Pod
+    this.craneHoistPivot.position.set(0, -0.08, CRANE_KNUCKLE_JIB_LEN + 0.08);
+    this.craneKnucklePivot.add(this.craneHoistPivot);
+
+    const cableGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.0, 6);
+    cableGeo.translate(0, -0.5, 0);
+    const hoistCableMesh = new THREE.Mesh(cableGeo, chromeRodMat);
+    this.craneHoistPivot.add(hoistCableMesh);
+
+    this.craneHoistPivot.add(this.craneHookAssembly);
+    const hookBlockGeo = new THREE.BoxGeometry(0.22, 0.28, 0.16);
+    const hookBlock = new THREE.Mesh(hookBlockGeo, craneYellowMat);
+    hookBlock.position.y = -0.12;
+    const hookStripeGeo = new THREE.BoxGeometry(0.23, 0.08, 0.17);
+    const hookStripe = new THREE.Mesh(hookStripeGeo, craneDarkMetalMat);
+    hookStripe.position.y = -0.12;
+    const hookCurveGeo = new THREE.TorusGeometry(0.09, 0.028, 8, 14, Math.PI * 1.35);
+    const hookCurve = new THREE.Mesh(hookCurveGeo, craneDarkMetalMat);
+    hookCurve.position.set(0, -0.32, 0);
+    hookCurve.rotation.z = Math.PI * 0.85;
+    this.craneHookAssembly.add(hookBlock, hookStripe, hookCurve);
+
+    // Compact Offshore HVDC Telemetry Spares Module suspended smoothly during Phase 4 cargo_transfer!
+    this.craneCargoPodGroup.position.set(0, -0.68, 0);
+    const podBoxGeo = new THREE.BoxGeometry(0.68, 0.46, 0.56);
+    const podBox = new THREE.Mesh(podBoxGeo, cargoTealMat);
+    podBox.castShadow = true;
+    const podFrameGeo = new THREE.BoxGeometry(0.72, 0.08, 0.60);
+    const podFrameTop = new THREE.Mesh(podFrameGeo, craneAmberMat);
+    podFrameTop.position.y = 0.22;
+    const podFrameBot = new THREE.Mesh(podFrameGeo, craneDarkMetalMat);
+    podFrameBot.position.y = -0.22;
+    this.craneCargoPodGroup.add(podBox, podFrameTop, podFrameBot);
+    this.craneHookAssembly.add(this.craneCargoPodGroup);
 
     this.reg.trackMany([
-      bootGeo,
-      legGeo,
-      shinBandGeo,
-      pelvisGeo,
-      chestGeo,
-      waistReflectGeo,
-      chestReflectGeo,
-      strapGeo,
-      collarGeo,
-      radioGeo,
-      neckGeo,
-      headGeo,
-      hairGeo,
-      hardHatGeo,
-      hatRidgeGeo,
-      visorGeo,
-      scleraGeo,
-      irisGeo,
-      pupilGeo,
-      catchGeo,
-      browGeo,
-      noseGeo,
+      baseFlangeGeo,
+      pedestalGeo,
+      deckCollarGeo,
+      slewRingGeo,
+      turretDeckGeo,
+      machineryHouseGeo,
+      counterweightBandGeo,
       cheekGeo,
-      smileGeo,
-      teethGeo,
-      earCupGeo,
-      upperArmGeo,
-      cuffReflectGeo,
-      forearmGeo,
-      handGeo,
-      wandHandleGeo,
-      wandTipGeo,
+      winchGeo,
+      cabFrameGeo,
+      cabGlassGeo,
+      cabRoofGeo,
+      barrelGeo,
+      rodGeo,
+      hingePinGeo,
+      mainBoomGeo,
+      mainBoomStripeGeo,
+      beaconPoleGeo,
+      tipBeaconGeo,
+      knuckleJointGeo,
+      jibGeo,
+      jibTipGeo,
+      sheaveGeo,
+      cableGeo,
+      hookBlockGeo,
+      hookStripeGeo,
+      hookCurveGeo,
+      podBoxGeo,
+      podFrameGeo,
     ]);
+
+    return { hoistCableMesh, pistonLeftRod, pistonRightRod };
+  }
+
+  /** Builds the HVDC Starboard Boat-Landing & Walk-to-Work Gangway Reception Frame. */
+  private buildStarboardW2wLandingFrame(): void {
+    const landingGroup = new THREE.Group();
+    landingGroup.position.set(HVDC_W2W_LANDING_X, 0, HVDC_W2W_LANDING_Z);
+    this.hvdcGroup.add(landingGroup);
+
+    const yellowFenderMat = new THREE.MeshStandardMaterial({
+      color: '#eab308',
+      roughness: 0.42,
+      metalness: 0.34,
+    });
+    const steelDeckMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
+      roughness: 0.56,
+      metalness: 0.58,
+    });
+    const rubberBumperMat = new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.78,
+      metalness: 0.12,
+    });
+    this.reg.trackMany([yellowFenderMat, steelDeckMat, rubberBumperMat]);
+
+    // Twin vertical offshore boat-landing bumper tubes from waterline to sub-deck
+    const fenderTubeGeo = new THREE.CylinderGeometry(0.14, 0.16, 4.45, 10);
+    for (const fz of [-0.52, 0.52]) {
+      const tube = new THREE.Mesh(fenderTubeGeo, yellowFenderMat);
+      tube.position.set(0.14, 1.85, fz);
+      tube.castShadow = true;
+      landingGroup.add(tube);
+    }
+
+    // Horizontal steel boarding ladder rungs between fender tubes
+    const rungGeo = new THREE.CylinderGeometry(0.036, 0.036, 1.04, 6);
+    rungGeo.rotateX(Math.PI / 2);
+    for (let r = 0; r < 6; r++) {
+      const rung = new THREE.Mesh(rungGeo, rubberBumperMat);
+      rung.position.set(0.14, 0.55 + r * 0.55, 0);
+      landingGroup.add(rung);
+    }
+
+    // Cantilevered Walk-to-Work Reception Balcony at exact HVDC_W2W_LANDING_Y
+    const balconyGeo = new THREE.BoxGeometry(0.86, 0.18, 1.56);
+    const balcony = new THREE.Mesh(balconyGeo, steelDeckMat);
+    balcony.position.set(0.12, HVDC_W2W_LANDING_Y - 0.09, 0);
+    balcony.receiveShadow = true;
+
+    // Yellow Gate Archway & Illuminated W2W Gangway Lock Target Beacon
+    const gatePostGeo = new THREE.CylinderGeometry(0.042, 0.042, 1.12, 8);
+    for (const gz of [-0.66, 0.66]) {
+      const post = new THREE.Mesh(gatePostGeo, yellowFenderMat);
+      post.position.set(0.46, HVDC_W2W_LANDING_Y + 0.54, gz);
+      landingGroup.add(post);
+    }
+    const targetPadGeo = new THREE.BoxGeometry(0.14, 0.52, 0.96);
+    const targetPad = new THREE.Mesh(targetPadGeo, rubberBumperMat);
+    targetPad.position.set(0.52, HVDC_W2W_LANDING_Y + 0.14, 0);
+
+    const beaconGeo = new THREE.BoxGeometry(0.12, 0.14, 1.18);
+    const beacon = new THREE.Mesh(beaconGeo, this.w2wTargetBeaconMat);
+    beacon.position.set(0.46, HVDC_W2W_LANDING_Y + 1.10, 0);
+
+    landingGroup.add(balcony, targetPad, beacon);
+
+    this.reg.trackMany([fenderTubeGeo, rungGeo, balconyGeo, gatePostGeo, targetPadGeo, beaconGeo]);
+  }
+
+  /**
+   * Builds the Secondary Non-Human Interactive Actor:
+   * Autonomous DP2 Offshore Service Operation Vessel (SOV) with Ulstein X-BOW hull,
+   * panoramic white-and-orange superstructure, spinning X-band marine radar, twin water wake ribbons,
+   * and Active Motion-Compensated Walk-to-Work (Ampelmann-style) Telescopic Gangway!
+   */
+  private buildAutonomousSovVessel(): {
+    wakeLeftMesh: THREE.Mesh;
+    wakeRightMesh: THREE.Mesh;
+  } {
+    this.hvdcGroup.add(this.sovRoot);
+
+    const sovOrangeMat = new THREE.MeshStandardMaterial({
+      color: '#f97316',
+      emissive: '#7c2d12',
+      emissiveIntensity: 0.15,
+      roughness: 0.28,
+      metalness: 0.22,
+    });
+    const sovWhiteMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc',
+      roughness: 0.26,
+      metalness: 0.16,
+    });
+    const sovNavyMat = new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.42,
+      metalness: 0.52,
+    });
+    const sovDeckMat = new THREE.MeshStandardMaterial({
+      color: '#475569',
+      roughness: 0.62,
+      metalness: 0.32,
+    });
+    const sovBridgeGlassMat = new THREE.MeshStandardMaterial({
+      color: '#0c2742',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.26,
+      roughness: 0.08,
+      metalness: 0.90,
+    });
+    const sovYellowMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      roughness: 0.4,
+      metalness: 0.25,
+    });
+    const sovTealMat = new THREE.MeshStandardMaterial({
+      color: '#0d9488',
+      roughness: 0.36,
+      metalness: 0.35,
+    });
+    const navRedMat = new THREE.MeshStandardMaterial({
+      color: '#ef4444',
+      emissive: '#ef4444',
+      emissiveIntensity: 2.3,
+      roughness: 0.2,
+    });
+    const navGreenMat = new THREE.MeshStandardMaterial({
+      color: '#22c55e',
+      emissive: '#22c55e',
+      emissiveIntensity: 2.3,
+      roughness: 0.2,
+    });
+    this.reg.trackMany([
+      sovOrangeMat,
+      sovWhiteMat,
+      sovNavyMat,
+      sovDeckMat,
+      sovBridgeGlassMat,
+      sovYellowMat,
+      sovTealMat,
+      navRedMat,
+      navGreenMat,
+    ]);
+
+    // 1. Sleek Wave-Piercing Ulstein X-BOW Maritime Hull Planform
+    // Note: rotateX(-PI/2) maps 2D (x, y) -> 3D (x, +depth, -y), so y = -3.48 maps to +Z (BOW) and y = +3.05 maps to -Z (STERN)!
+    const planShape = new THREE.Shape();
+    planShape.moveTo(-1.04, 3.05);
+    planShape.lineTo(1.04, 3.05);
+    planShape.lineTo(1.12, -1.35);
+    planShape.quadraticCurveTo(1.06, -2.58, 0.0, -3.52); // Sharp Ulstein X-BOW waterline prow (+Z!)
+    planShape.quadraticCurveTo(-1.06, -2.58, -1.12, -1.35);
+    planShape.closePath();
+
+    // Lower marine navy boot-top hull (y = -0.32 .. +0.36)
+    const lowerHullGeo = new THREE.ExtrudeGeometry(planShape, {
+      depth: 0.68,
+      bevelEnabled: true,
+      bevelSize: 0.05,
+      bevelThickness: 0.05,
+      bevelSegments: 1,
+    });
+    lowerHullGeo.rotateX(-Math.PI / 2);
+    normalizeBoxUVs(lowerHullGeo, 0.28);
+    const lowerHull = new THREE.Mesh(lowerHullGeo, sovNavyMat);
+    lowerHull.position.y = -0.32;
+    lowerHull.receiveShadow = true;
+
+    // High-Vis Offshore Rescue Orange Main Freeboard Hull (y = 0.36 .. 1.24)
+    const upperHullGeo = new THREE.ExtrudeGeometry(planShape, {
+      depth: 0.86,
+      bevelEnabled: true,
+      bevelSize: 0.045,
+      bevelThickness: 0.045,
+      bevelSegments: 1,
+    });
+    upperHullGeo.rotateX(-Math.PI / 2);
+    normalizeBoxUVs(upperHullGeo, 0.28);
+    const upperHull = new THREE.Mesh(upperHullGeo, sovOrangeMat);
+    upperHull.position.y = 0.36;
+    upperHull.castShadow = true;
+    upperHull.receiveShadow = true;
+
+    // Crisp Arctic-White Waterline Plimsoll Trim Band along Hull Flanks
+    const stripeGeo = new THREE.BoxGeometry(2.32, 0.12, 4.35);
+    const hullStripe = new THREE.Mesh(stripeGeo, sovWhiteMat);
+    hullStripe.position.set(0, 0.56, -0.78);
+
+    // Sculpted Raised Inverted X-BOW Forecastle Sheer Block (seamless contour over +Z bow!)
+    const bowCapShape = new THREE.Shape();
+    bowCapShape.moveTo(-1.02, -0.92);
+    bowCapShape.lineTo(1.02, -0.92);
+    bowCapShape.quadraticCurveTo(0.96, -2.35, 0.0, -3.26);
+    bowCapShape.quadraticCurveTo(-0.96, -2.35, -1.02, -0.92);
+    bowCapShape.closePath();
+    const xBowGeo = new THREE.ExtrudeGeometry(bowCapShape, {
+      depth: 0.54,
+      bevelEnabled: true,
+      bevelSize: 0.06,
+      bevelThickness: 0.06,
+      bevelSegments: 1,
+    });
+    xBowGeo.rotateX(-Math.PI / 2);
+    normalizeBoxUVs(xBowGeo, 0.32);
+    const xBow = new THREE.Mesh(xBowGeo, sovOrangeMat);
+    xBow.position.y = 1.22;
+
+    // Aft Working Cargo Deck & Safety Bulwarks
+    const cargoDeckGeo = new THREE.BoxGeometry(1.96, 0.10, 3.42);
+    const cargoDeck = new THREE.Mesh(cargoDeckGeo, sovDeckMat);
+    cargoDeck.position.set(0, 1.27, -1.28);
+    cargoDeck.receiveShadow = true;
+
+    const bulwarkSideGeo = new THREE.BoxGeometry(0.10, 0.32, 3.35);
+    for (const bx of [-0.98, 0.98]) {
+      const bulwark = new THREE.Mesh(bulwarkSideGeo, sovWhiteMat);
+      bulwark.position.set(bx, 1.44, -1.32);
+      this.sovRoot.add(bulwark);
+    }
+
+    // Two Offshore HVDC Spares Equipment Containers lashed on Aft Deck
+    const containerGeo = new THREE.BoxGeometry(0.66, 0.56, 1.18);
+    const containerA = new THREE.Mesh(containerGeo, sovTealMat);
+    containerA.position.set(-0.46, 1.60, -2.18);
+    const containerB = new THREE.Mesh(containerGeo, sovYellowMat);
+    containerB.position.set(0.46, 1.60, -2.18);
+
+    // 2. Terraced Arctic-White Multi-Deck Accommodation Block & 360-Degree DP2 Bridge
+    const tier1Geo = new THREE.BoxGeometry(1.88, 0.84, 1.88);
+    const tier1 = new THREE.Mesh(tier1Geo, sovWhiteMat);
+    tier1.position.set(0, 1.68, 1.32);
+
+    const tier1WinGeo = new THREE.BoxGeometry(1.94, 0.22, 1.44);
+    const tier1Win = new THREE.Mesh(tier1WinGeo, sovBridgeGlassMat);
+    tier1Win.position.set(0, 1.78, 1.38);
+
+    const bridgeBlockGeo = new THREE.BoxGeometry(1.76, 0.68, 1.36);
+    const bridgeBlock = new THREE.Mesh(bridgeBlockGeo, sovWhiteMat);
+    bridgeBlock.position.set(0, 2.42, 1.48);
+    bridgeBlock.castShadow = true;
+
+    // Cantilevered Panoramic DP2 Bridge Wings + Wraparound Dark Sapphire Glass
+    const bridgeWingGeo = new THREE.BoxGeometry(2.44, 0.24, 0.64);
+    const bridgeWing = new THREE.Mesh(bridgeWingGeo, sovWhiteMat);
+    bridgeWing.position.set(0, 2.26, 1.68);
+    const bridgeGlassGeo = new THREE.BoxGeometry(2.38, 0.34, 1.16);
+    const bridgeGlass = new THREE.Mesh(bridgeGlassGeo, sovBridgeGlassMat);
+    bridgeGlass.position.set(0, 2.48, 1.60);
+    const bridgeCapGeo = new THREE.BoxGeometry(1.86, 0.10, 1.48);
+    const bridgeCap = new THREE.Mesh(bridgeCapGeo, sovOrangeMat);
+    bridgeCap.position.set(0, 2.78, 1.48);
+
+    // Bridge Roof Integrated Radar & VSAT Telemetry Mast
+    const radarMastGeo = new THREE.CylinderGeometry(0.06, 0.11, 0.96, 8);
+    const radarMast = new THREE.Mesh(radarMastGeo, sovWhiteMat);
+    radarMast.position.set(0, 3.26, 1.42);
+
+    this.sovRadarPivot.position.set(0, 3.74, 1.42);
+    const radarBarGeo = new THREE.BoxGeometry(0.92, 0.08, 0.12);
+    const radarBar = new THREE.Mesh(radarBarGeo, sovOrangeMat);
+    this.sovRadarPivot.add(radarBar);
+
+    const radomeGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    for (const rx of [-0.54, 0.54]) {
+      const dome = new THREE.Mesh(radomeGeo, sovWhiteMat);
+      dome.position.set(rx, 2.98, 1.24);
+      this.sovRoot.add(dome);
+    }
+
+    // Marine Navigation Beacons (Port Red, Starboard Green, DP2 Cyan Telemetry Strip)
+    const navGeo = new THREE.SphereGeometry(0.065, 8, 6);
+    const portNav = new THREE.Mesh(navGeo, navRedMat);
+    portNav.position.set(1.22, 2.38, 1.72);
+    const stbdNav = new THREE.Mesh(navGeo, navGreenMat);
+    stbdNav.position.set(-1.22, 2.38, 1.72);
+    const dp2StripGeo = new THREE.BoxGeometry(1.68, 0.06, 0.08);
+    const dp2Strip = new THREE.Mesh(dp2StripGeo, this.sovDp2BeaconMat);
+    dp2Strip.position.set(0, 2.86, 2.22);
+
+    this.sovRoot.add(
+      lowerHull,
+      upperHull,
+      hullStripe,
+      xBow,
+      cargoDeck,
+      containerA,
+      containerB,
+      tier1,
+      tier1Win,
+      bridgeBlock,
+      bridgeWing,
+      bridgeGlass,
+      bridgeCap,
+      radarMast,
+      this.sovRadarPivot,
+      portNav,
+      stbdNav,
+      dp2Strip,
+    );
+
+    // 3. Motion-Compensated Walk-to-Work (Ampelmann-Style) Pedestal Tower & Telescopic Gangway Bridge
+    const w2wPedestalGeo = new THREE.CylinderGeometry(0.42, 0.52, 1.16, 10);
+    const w2wPedestal = new THREE.Mesh(w2wPedestalGeo, sovOrangeMat);
+    w2wPedestal.position.set(
+      SOV_GANGWAY_PIVOT_LOCAL_X,
+      1.84,
+      SOV_GANGWAY_PIVOT_LOCAL_Z,
+    );
+    w2wPedestal.castShadow = true;
+    const w2wCollarGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.14, 12);
+    const w2wCollar = new THREE.Mesh(w2wCollarGeo, sovNavyMat);
+    w2wCollar.position.set(
+      SOV_GANGWAY_PIVOT_LOCAL_X,
+      2.36,
+      SOV_GANGWAY_PIVOT_LOCAL_Z,
+    );
+    this.sovRoot.add(w2wPedestal, w2wCollar);
+
+    this.sovGangwayTurret.position.set(
+      SOV_GANGWAY_PIVOT_LOCAL_X,
+      SOV_GANGWAY_PIVOT_LOCAL_Y,
+      SOV_GANGWAY_PIVOT_LOCAL_Z,
+    );
+    this.sovRoot.add(this.sovGangwayTurret);
+
+    const turretHouseGeo = new THREE.BoxGeometry(0.76, 0.58, 0.84);
+    const turretHouse = new THREE.Mesh(turretHouseGeo, sovWhiteMat);
+    turretHouse.position.y = 0.22;
+    this.sovGangwayTurret.add(turretHouse);
+
+    // Luffing Outer Gangway Truss Bridge (+Z = outreach axis)
+    this.sovGangwayLuff.position.set(0, 0.24, 0);
+    this.sovGangwayTurret.add(this.sovGangwayLuff);
+
+    const outerDeckGeo = new THREE.BoxGeometry(0.56, 0.10, SOV_GANGWAY_BASE_LEN);
+    outerDeckGeo.translate(0, 0, SOV_GANGWAY_BASE_LEN * 0.5);
+    const outerDeck = new THREE.Mesh(outerDeckGeo, sovNavyMat);
+
+    const outerRailGeo = new THREE.BoxGeometry(0.06, 0.34, SOV_GANGWAY_BASE_LEN);
+    outerRailGeo.translate(0, 0.18, SOV_GANGWAY_BASE_LEN * 0.5);
+    for (const rx of [-0.26, 0.26]) {
+      const rail = new THREE.Mesh(outerRailGeo, sovWhiteMat);
+      rail.position.x = rx;
+      this.sovGangwayLuff.add(rail);
+    }
+    const outerTopBarGeo = new THREE.BoxGeometry(0.58, 0.055, SOV_GANGWAY_BASE_LEN);
+    outerTopBarGeo.translate(0, 0.35, SOV_GANGWAY_BASE_LEN * 0.5);
+    const outerTopBar = new THREE.Mesh(outerTopBarGeo, sovOrangeMat);
+    this.sovGangwayLuff.add(outerDeck, outerTopBar);
+
+    // Inner Telescoping Stabilized Walkway Boom + Glowing Emerald/Amber Alignment Strip & Docking Bumper Claw
+    this.sovGangwayLuff.add(this.sovGangwayTelescope);
+    const innerLen = 2.2;
+    const innerDeckGeo = new THREE.BoxGeometry(0.44, 0.09, innerLen);
+    innerDeckGeo.translate(0, 0.02, innerLen * 0.5);
+    const innerDeck = new THREE.Mesh(innerDeckGeo, sovDeckMat);
+
+    const innerRailGeo = new THREE.BoxGeometry(0.05, 0.28, innerLen);
+    innerRailGeo.translate(0, 0.16, innerLen * 0.5);
+    for (const rx of [-0.20, 0.20]) {
+      const rail = new THREE.Mesh(innerRailGeo, sovYellowMat);
+      rail.position.x = rx;
+      this.sovGangwayTelescope.add(rail);
+    }
+
+    const innerLedGeo = new THREE.BoxGeometry(0.48, 0.048, innerLen * 0.94);
+    innerLedGeo.translate(0, 0.30, innerLen * 0.5);
+    const innerLed = new THREE.Mesh(innerLedGeo, this.sovGangwayLedMat);
+
+    const bumperGeo = new THREE.BoxGeometry(0.62, 0.36, 0.16);
+    const bumper = new THREE.Mesh(bumperGeo, sovNavyMat);
+    bumper.position.set(0, 0.12, innerLen);
+
+    this.sovGangwayTelescope.add(innerDeck, innerLed, bumper);
+
+    // 4. Twin Animated Seafoam Water Wake Ribbons trailing astern (-Z) from twin azimuth thrusters!
+    const wakeGeo = new THREE.PlaneGeometry(5.6, 0.95);
+    wakeGeo.rotateX(-Math.PI / 2);
+    // Align texture UV +X along stern trail (-Z) so foam starts bright at transom and fades smoothly astern!
+    wakeGeo.rotateY(Math.PI / 2);
+    wakeGeo.translate(0, 0, -2.8);
+
+    const wakeLeftMesh = new THREE.Mesh(wakeGeo, this.sovWakeMat);
+    wakeLeftMesh.position.set(0.58, 0.16, -2.95);
+    wakeLeftMesh.rotation.y = -0.19;
+
+    const wakeRightMesh = new THREE.Mesh(wakeGeo, this.sovWakeMat);
+    wakeRightMesh.position.set(-0.58, 0.16, -2.95);
+    wakeRightMesh.rotation.y = 0.19;
+
+    this.sovRoot.add(wakeLeftMesh, wakeRightMesh);
+
+    this.reg.trackMany([
+      lowerHullGeo,
+      upperHullGeo,
+      stripeGeo,
+      xBowGeo,
+      cargoDeckGeo,
+      bulwarkSideGeo,
+      containerGeo,
+      tier1Geo,
+      tier1WinGeo,
+      bridgeBlockGeo,
+      bridgeWingGeo,
+      bridgeGlassGeo,
+      bridgeCapGeo,
+      radarMastGeo,
+      radarBarGeo,
+      radomeGeo,
+      navGeo,
+      dp2StripGeo,
+      w2wPedestalGeo,
+      w2wCollarGeo,
+      turretHouseGeo,
+      outerDeckGeo,
+      outerRailGeo,
+      outerTopBarGeo,
+      innerDeckGeo,
+      innerRailGeo,
+      innerLedGeo,
+      bumperGeo,
+      wakeGeo,
+    ]);
+
+    return { wakeLeftMesh, wakeRightMesh };
   }
 
   /**
@@ -1175,14 +1976,14 @@ export class LivingClimateActorsRig {
       this.helicopterRoot.add(skid, tip);
     }
 
-    // 2. Sculpted Aerodynamic Fuselage Silhouette (ExtrudeGeometry side profile -> centered X!)
+    // 2. Sculpted Aerodynamic Fuselage Silhouette
     const hullShape = new THREE.Shape();
-    hullShape.moveTo(-1.28, 0.56); // Rear cabin underside
-    hullShape.lineTo(1.22, 0.52); // Front cabin floor
-    hullShape.quadraticCurveTo(1.88, 0.58, 1.94, 0.82); // Rounded radar nose cone
-    hullShape.quadraticCurveTo(1.85, 1.18, 1.05, 1.44); // Swept windshield rake
-    hullShape.lineTo(-0.98, 1.44); // Upper deck roofline
-    hullShape.quadraticCurveTo(-1.42, 1.34, -1.52, 0.92); // Rear clamshell doors
+    hullShape.moveTo(-1.28, 0.56);
+    hullShape.lineTo(1.22, 0.52);
+    hullShape.quadraticCurveTo(1.88, 0.58, 1.94, 0.82);
+    hullShape.quadraticCurveTo(1.85, 1.18, 1.05, 1.44);
+    hullShape.lineTo(-0.98, 1.44);
+    hullShape.quadraticCurveTo(-1.42, 1.34, -1.52, 0.92);
     hullShape.quadraticCurveTo(-1.48, 0.64, -1.28, 0.56);
 
     const fuselageGeo = new THREE.ExtrudeGeometry(hullShape, {
@@ -1193,7 +1994,6 @@ export class LivingClimateActorsRig {
       bevelSize: 0.14,
       bevelThickness: 0.14,
     });
-    // ExtrudeGeometry builds shape in XY and extrudes along Z -> rotateY(-PI/2) puts shape X -> +Z (Nose!), depth -> X!
     fuselageGeo.translate(0, 0, -0.54);
     fuselageGeo.rotateY(-Math.PI / 2);
     normalizeBoxUVs(fuselageGeo, 0.32);
@@ -1218,7 +2018,6 @@ export class LivingClimateActorsRig {
     const belly = new THREE.Mesh(bellyGeo, darkSlateMat);
     belly.position.set(0, 0.52, 0.15);
 
-    // Diagonal High-Vis Orange & Cyan Offshore Livery Stripes along Cabin Flanks
     const sideBandGeo = new THREE.BoxGeometry(1.38, 0.18, 1.92);
     const sideBandOrange = new THREE.Mesh(sideBandGeo, coastOrangeMat);
     sideBandOrange.position.set(0, 0.74, -0.05);
@@ -1227,7 +2026,7 @@ export class LivingClimateActorsRig {
     const sideBandCyan = new THREE.Mesh(sideBandCyanGeo, stripeCyanMat);
     sideBandCyan.position.set(0, 0.86, -0.04);
 
-    // Wraparound Dark Sapphire Glass Cockpit Canopy + Side Cabin Windows + Pilot Helmet Silhouette
+    // Wraparound Dark Sapphire Glass Cockpit Canopy + Side Cabin Windows
     const canopyGeo = new THREE.SphereGeometry(0.70, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.64);
     const canopy = new THREE.Mesh(canopyGeo, canopyGlassMat);
     canopy.scale.set(1.04, 0.78, 1.38);
@@ -1241,10 +2040,6 @@ export class LivingClimateActorsRig {
     const cockpitSideDoorGeo = new THREE.BoxGeometry(1.42, 0.36, 0.66);
     const cockpitSideDoor = new THREE.Mesh(cockpitSideDoorGeo, canopyGlassMat);
     cockpitSideDoor.position.set(0, 1.08, 0.86);
-
-    const pilotHelmetGeo = new THREE.SphereGeometry(0.15, 10, 8);
-    const pilotHelmet = new THREE.Mesh(pilotHelmetGeo, arcticWhiteMat);
-    pilotHelmet.position.set(0.22, 1.12, 0.92);
 
     // Twin Upper Turboshaft Engine Nacelles + Exhaust Pipes (Signature H145 profile)
     const turbinePodGeo = new THREE.CylinderGeometry(0.20, 0.22, 1.12, 12);
@@ -1274,7 +2069,6 @@ export class LivingClimateActorsRig {
       canopy,
       sideWin,
       cockpitSideDoor,
-      pilotHelmet,
       hoist,
     );
 
@@ -1290,7 +2084,6 @@ export class LivingClimateActorsRig {
     const tailWhiteBand = new THREE.Mesh(tailWhiteBandGeo, arcticWhiteMat);
     tailWhiteBand.position.set(0, 1.14, -2.02);
 
-    // Horizontal stabilizer wing + endplates
     const hStabGeo = new THREE.BoxGeometry(1.18, 0.055, 0.28);
     const hStab = new THREE.Mesh(hStabGeo, coastOrangeMat);
     hStab.position.set(0, 1.14, -2.68);
@@ -1301,7 +2094,6 @@ export class LivingClimateActorsRig {
       this.helicopterRoot.add(ep);
     }
 
-    // Swept vertical tail fin + Fenestron circular shrouded duct
     const finGeo = new THREE.BoxGeometry(0.13, 0.86, 0.52);
     const fin = new THREE.Mesh(finGeo, coastOrangeMat);
     fin.position.set(0, 1.68, -3.52);
@@ -1313,7 +2105,6 @@ export class LivingClimateActorsRig {
     const fenestronShroud = new THREE.Mesh(fenestronShroudGeo, arcticWhiteMat);
     fenestronShroud.position.set(0, 1.24, -3.48);
 
-    // Spinning 4-blade Fenestron Tail Rotor inside shroud
     this.tailRotorPivot.position.set(0, 1.24, -3.48);
     const tailBladeGeo = new THREE.BoxGeometry(0.035, 0.48, 0.065);
     const tailBladeA = new THREE.Mesh(tailBladeGeo, carbonBladeMat);
@@ -1382,7 +2173,7 @@ export class LivingClimateActorsRig {
 
     this.helicopterRoot.add(portLight, stbdLight, tailStrobe, noseLens, landingBeam);
 
-    // Scale nicely to harmonize with the 2.55-radius helideck & 2.0u engineer
+    // Harmonious maritime scale matching the 2.55-radius helideck & offshore crane
     this.helicopterRoot.scale.setScalar(0.96);
 
     this.reg.trackMany([
@@ -1398,7 +2189,6 @@ export class LivingClimateActorsRig {
       canopyGeo,
       sideWinGeo,
       cockpitSideDoorGeo,
-      pilotHelmetGeo,
       turbinePodGeo,
       exhaustGeo,
       hoistGeo,
@@ -1440,7 +2230,6 @@ export class LivingClimateActorsRig {
 
       const mesh = new THREE.Mesh(streakGeo, this.galeStreakMat);
       mesh.position.set(bx, by, bz);
-      // Tilt slightly so ribbon catches camera cleanly from oblique elevation
       mesh.rotation.x = -0.35 + (rand() - 0.5) * 0.25;
       mesh.scale.set(0.75 + rand() * 0.75, 0.8 + rand() * 0.5, 1.0);
       this.galeMeshes.push(mesh);
@@ -1491,7 +2280,6 @@ export class LivingClimateActorsRig {
 
     if (count <= 0) return;
 
-    // Pick the 6 turbines closest to the HVDC Substation so luminous power pulses stream cleanly across view
     const ranked: Array<{ idx: number; distSq: number }> = [];
     for (let i = 0; i < count; i++) {
       const dx = turbineX[i] - this.hvdcWorldPos.x;
@@ -1568,34 +2356,166 @@ export class LivingClimateActorsRig {
     const strobePulse = Math.sin(simTime * 8.5) > 0.55 ? 3.2 : 0.7;
     this.strobeWhiteMat.emissiveIntensity = strobePulse;
 
-    // 2. Update Sculpted Offshore Grid Operations Engineer pose, breathing, blinking & open-V marshaling arms
-    this.engineerRoot.rotation.y = snapshot.engineerBodyYawRad;
-    this.engineerTorso.position.y = 0.88 + snapshot.engineerBreathOffset;
-    this.engineerHead.rotation.set(snapshot.engineerHeadPitchRad, snapshot.engineerHeadYawRad, 0, 'YXZ');
-    this.engineerEyesGroup.scale.y = snapshot.engineerBlinkScaleY;
+    // 2. Primary Non-Human Actor: Articulated Offshore Knuckle-Boom Pedestal Crane kinematics
+    this.craneTurretPivot.rotation.y = snapshot.craneSlewYawRad;
+    this.craneMainBoomPivot.rotation.x = -snapshot.craneMainBoomPitchRad;
+    this.craneKnucklePivot.rotation.x = -snapshot.craneKnucklePitchRad;
+    // Counter-rotate hoist pivot so wire rope & cargo pod ALWAYS hang vertically under gravity!
+    this.craneHoistPivot.rotation.x =
+      snapshot.craneMainBoomPitchRad + snapshot.craneKnucklePitchRad;
+    const hoistDrop = Math.max(0.18, snapshot.craneHoistDropM);
+    this.craneHoistCableMesh.scale.y = hoistDrop;
+    this.craneHookAssembly.position.y = -hoistDrop;
+    this.craneCargoPodGroup.visible = snapshot.craneMode === 'cargo_transfer';
 
-    // Abduct outward first around Z ('ZYX') so arms spread cleanly in an open V — NEVER blocking face!
-    this.engineerLeftArm.rotation.set(snapshot.engineerLeftArmPitch, 0, snapshot.engineerLeftArmRoll, 'ZYX');
-    this.engineerRightArm.rotation.set(snapshot.engineerRightArmPitch, 0, snapshot.engineerRightArmRoll, 'ZYX');
-    this.engineerLeftForearm.rotation.set(-0.18, 0, snapshot.engineerLeftForearmBend, 'ZYX');
-    this.engineerRightForearm.rotation.set(-0.18, 0, snapshot.engineerRightForearmBend, 'ZYX');
+    // Exact analytic hydraulic piston pitch & rod extension between turret lug (0,0.22,0.44) & mid-boom lug!
+    const midAttachDist = 1.28;
+    const targetY = 0.86 + Math.sin(snapshot.craneMainBoomPitchRad) * midAttachDist - 0.14;
+    const targetZ = -0.02 + Math.cos(snapshot.craneMainBoomPitchRad) * midAttachDist;
+    const pistonDy = targetY - 0.22;
+    const pistonDz = targetZ - 0.44;
+    const pistonPitch = Math.atan2(pistonDy, Math.max(0.05, pistonDz));
+    const pistonLen = Math.hypot(pistonDy, pistonDz);
+    const rodLen = Math.max(0.25, pistonLen - 0.65);
+    this.cranePistonLeftPivot.rotation.x = -pistonPitch;
+    this.cranePistonRightPivot.rotation.x = -pistonPitch;
+    this.cranePistonLeftRod.scale.z = rodLen;
+    this.cranePistonRightRod.scale.z = rodLen;
 
-    if (snapshot.engineerWandMode === 'dispatch') {
-      this.wandMat.color.set('#34d399');
-      this.wandMat.emissive.set('#10b981');
-    } else if (snapshot.engineerWandMode === 'alert') {
-      this.wandMat.color.set('#fbbf24');
-      this.wandMat.emissive.set('#f59e0b');
+    if (snapshot.craneBeaconAlert) {
+      this.craneTipBeaconMat.color.set('#f59e0b');
+      this.craneTipBeaconMat.emissive.set('#f97316');
+      this.craneTipBeaconMat.emissiveIntensity = 1.6 + Math.sin(simTime * 9.5) * 1.4;
+    } else if (snapshot.craneMode === 'cargo_transfer') {
+      this.craneTipBeaconMat.color.set('#34d399');
+      this.craneTipBeaconMat.emissive.set('#10b981');
+      this.craneTipBeaconMat.emissiveIntensity = 2.0 + Math.sin(simTime * 4.0) * 0.6;
     } else {
-      this.wandMat.color.set('#fb923c');
-      this.wandMat.emissive.set('#ff6b00');
+      this.craneTipBeaconMat.color.set('#fbbf24');
+      this.craneTipBeaconMat.emissive.set('#f59e0b');
+      this.craneTipBeaconMat.emissiveIntensity = 1.5 + Math.sin(simTime * 3.5) * 0.5;
     }
-    this.wandMat.emissiveIntensity = 0.6 + snapshot.engineerWandGlow * 2.1;
 
-    // 3. Update Glowing Helipad Perimeter Ring & Strobe Color Mode
+    // 3. Automated HAPI Optical Glide-Slope Beacon, Helipad Perimeter, Doppler LiDAR & Windsock
     this.applyHelipadColorMode(snapshot.helipadRingColorMode, simTime);
+    this.applyHapiGuidanceMode(snapshot.hapiMode, snapshot.hapiGlideBeamOpacity, simTime);
 
-    // 4. Update Luminous Cyan-Emerald HVDC Power Pulses gliding along collector cables
+    if (dt > 0) {
+      this.anemometerAngle =
+        (this.anemometerAngle + dt * (2.8 + snapshot.anemometerSpinNorm * 7.6)) % (Math.PI * 2);
+      this.lidarAngle =
+        (this.lidarAngle + dt * (1.1 + snapshot.lidarScanSpinNorm * 2.2)) % (Math.PI * 2);
+    }
+    this.anemometerPivot.rotation.y = this.anemometerAngle;
+    this.windVanePivot.rotation.y = 0.25 + Math.sin(simTime * 1.9) * 0.08 * snapshot.galeWindSpeedFactor;
+    this.lidarHeadPivot.rotation.y = this.lidarAngle;
+
+    if (snapshot.phase === 'gale_feather') {
+      this.lidarBeamMat.color.set('#fbbf24');
+      this.lidarLensMat.color.set('#fbbf24');
+      this.lidarLensMat.emissive.set('#f59e0b');
+      this.lidarBeamMat.opacity = 0.14;
+    } else if (snapshot.phase === 'clean_dispatch') {
+      this.lidarBeamMat.color.set('#34d399');
+      this.lidarLensMat.color.set('#34d399');
+      this.lidarLensMat.emissive.set('#10b981');
+      this.lidarBeamMat.opacity = 0.13;
+    } else {
+      this.lidarBeamMat.color.set('#38bdf8');
+      this.lidarLensMat.color.set('#38bdf8');
+      this.lidarLensMat.emissive.set('#0ea5e9');
+      this.lidarBeamMat.opacity = 0.11;
+    }
+    this.windsockPivot.rotation.y = 0.48 + Math.sin(simTime * 4.5) * 0.08;
+    this.windsockPivot.rotation.z = -snapshot.windsockDroopRad;
+
+    // 4. Secondary Non-Human Actor: Autonomous DP2 Offshore SOV + Active Motion-Compensated W2W Gangway
+    this.lastSovPosX = snapshot.sovPosX;
+    this.lastSovPosZ = snapshot.sovPosZ;
+    this.lastSovHeadingYaw = snapshot.sovHeadingYawRad;
+    this.lastSovWakeStrength = snapshot.sovWakeIntensity;
+
+    this.sovRoot.position.set(snapshot.sovPosX, snapshot.sovHeaveY, snapshot.sovPosZ);
+    this.sovRoot.rotation.set(
+      snapshot.sovPitchRad,
+      snapshot.sovHeadingYawRad,
+      snapshot.sovRollRad,
+      'YXZ',
+    );
+    this.sovRoot.updateMatrix();
+
+    if (dt > 0) {
+      this.sovRadarAngle = (this.sovRadarAngle + dt * 3.4) % (Math.PI * 2);
+    }
+    this.sovRadarPivot.rotation.y = this.sovRadarAngle;
+
+    // Active Motion-Compensated Walk-to-Work Gangway: locks flush onto HVDC starboard reception deck!
+    this.tmpVecA
+      .set(SOV_GANGWAY_PIVOT_LOCAL_X, SOV_GANGWAY_PIVOT_LOCAL_Y, SOV_GANGWAY_PIVOT_LOCAL_Z)
+      .applyMatrix4(this.sovRoot.matrix);
+    this.tmpVecB.set(HVDC_W2W_LANDING_X + 0.42, HVDC_W2W_LANDING_Y + 0.16, HVDC_W2W_LANDING_Z);
+    this.tmpVecC.copy(this.tmpVecB).sub(this.tmpVecA);
+    this.tmpQuat.copy(this.sovRoot.quaternion).invert();
+    this.tmpVecC.applyQuaternion(this.tmpQuat);
+
+    const dockYaw = Math.atan2(this.tmpVecC.x, this.tmpVecC.z);
+    const horizDist = Math.hypot(this.tmpVecC.x, this.tmpVecC.z);
+    const dockPitch = Math.atan2(this.tmpVecC.y, Math.max(0.1, horizDist));
+    const dockSpan = Math.hypot(horizDist, this.tmpVecC.y);
+
+    // Smoothly slew turret first (0..0.45), then telescope bridge out to kiss HVDC reception pad (0.25..1.0)!
+    const ext = snapshot.sovGangwayExtend;
+    const slewU = Math.min(1, ext / 0.45);
+    const slewEase = slewU * slewU * (3 - 2 * slewU);
+    const teleU = Math.max(0, Math.min(1, (ext - 0.20) / 0.80));
+    const teleEase = teleU * teleU * (3 - 2 * teleU);
+
+    // Shortest-angle blend from aft transit stow (Math.PI) to live HVDC reception bearing (dockYaw)
+    let yawDelta = ((dockYaw - Math.PI + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    this.sovGangwayTurret.rotation.y = Math.PI + yawDelta * slewEase;
+    this.sovGangwayLuff.rotation.x = -(0.08 + (dockPitch - 0.08) * slewEase);
+
+    const desiredTelescopeOut = Math.max(0.0, Math.min(2.15, dockSpan - SOV_GANGWAY_BASE_LEN - 0.12));
+    this.sovGangwayTelescope.position.z = 0.06 + desiredTelescopeOut * teleEase;
+
+    if (snapshot.sovGangwayLocked) {
+      this.sovGangwayLedMat.color.set('#34d399');
+      this.sovGangwayLedMat.emissive.set('#10b981');
+      this.sovGangwayLedMat.emissiveIntensity = 2.5;
+      this.w2wTargetBeaconMat.color.set('#34d399');
+      this.w2wTargetBeaconMat.emissive.set('#10b981');
+      this.w2wTargetBeaconMat.emissiveIntensity = 2.8;
+      this.sovDp2BeaconMat.color.set('#34d399');
+      this.sovDp2BeaconMat.emissive.set('#10b981');
+    } else if (snapshot.phase === 'gale_feather') {
+      this.sovGangwayLedMat.color.set('#fbbf24');
+      this.sovGangwayLedMat.emissive.set('#f59e0b');
+      this.sovGangwayLedMat.emissiveIntensity = 1.6 + Math.sin(simTime * 8.0) * 1.0;
+      this.w2wTargetBeaconMat.color.set('#fbbf24');
+      this.w2wTargetBeaconMat.emissive.set('#f59e0b');
+      this.w2wTargetBeaconMat.emissiveIntensity = 1.5 + Math.sin(simTime * 8.0) * 1.1;
+      this.sovDp2BeaconMat.color.set('#fbbf24');
+      this.sovDp2BeaconMat.emissive.set('#f59e0b');
+    } else {
+      this.sovGangwayLedMat.color.set('#38bdf8');
+      this.sovGangwayLedMat.emissive.set('#0ea5e9');
+      this.sovGangwayLedMat.emissiveIntensity = 1.8;
+      this.w2wTargetBeaconMat.color.set('#2dd4bf');
+      this.w2wTargetBeaconMat.emissive.set('#14b8a6');
+      this.w2wTargetBeaconMat.emissiveIntensity = 1.9 + Math.sin(simTime * 4.0) * 0.5;
+      this.sovDp2BeaconMat.color.set('#38bdf8');
+      this.sovDp2BeaconMat.emissive.set('#0ea5e9');
+    }
+
+    // Twin Animated Seafoam Water Wake Ribbons behind SOV stern
+    const wakeScaleZ = 0.58 + snapshot.sovWakeIntensity * 0.72 + Math.sin(simTime * 4.4) * 0.05;
+    const wakeScaleX = 0.85 + snapshot.sovWakeIntensity * 0.35;
+    this.sovWakeLeftMesh.scale.set(wakeScaleX, 1.0, wakeScaleZ);
+    this.sovWakeRightMesh.scale.set(wakeScaleX, 1.0, wakeScaleZ);
+    this.sovWakeMat.opacity = 0.28 + snapshot.sovWakeIntensity * 0.58;
+
+    // 5. Update Luminous Cyan-Emerald HVDC Power Pulses gliding along collector cables
     const pathCount = this.collectorPaths.length;
     if (pathCount > 0) {
       if (dt > 0) {
@@ -1630,7 +2550,7 @@ export class LivingClimateActorsRig {
       this.hvdcPulseInst.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. Update Amber Gale-Warning Wind Streaks (Phase 3)
+    // 6. Update Amber Gale-Warning Wind Streaks (Phase 3)
     const galeVisible = snapshot.galeStreakOpacity > 0.02;
     this.galeGroup.visible = galeVisible;
     if (galeVisible) {
@@ -1646,7 +2566,7 @@ export class LivingClimateActorsRig {
       }
     }
 
-    // 6. Update Emerald Net-Zero Balanced Grid Halo (Phase 4)
+    // 7. Update Emerald Net-Zero Balanced Grid Halo (Phase 4)
     const haloOp = snapshot.cleanHaloOpacity;
     this.cleanHaloGroup.visible = haloOp > 0.02;
     if (this.cleanHaloGroup.visible) {
@@ -1657,6 +2577,48 @@ export class LivingClimateActorsRig {
       this.cleanHaloInnerMat.opacity = haloOp * 0.72;
       this.cleanHaloOuterMat.opacity = haloOp * 0.52;
       this.cleanBessAuraMat.opacity = haloOp * 0.44;
+    }
+  }
+
+  private applyHapiGuidanceMode(
+    mode: HapiGuidanceMode,
+    beamOpacity: number,
+    simTime: number,
+  ): void {
+    const beamVisible = beamOpacity > 0.02;
+    this.hapiBeamGroup.visible = beamVisible;
+    const sweep = 0.85 + Math.sin(simTime * 5.2) * 0.15;
+
+    if (mode === 'deck_closed_amber') {
+      const flash = Math.sin(simTime * 8.5) > 0 ? 3.1 : 0.6;
+      this.hapiLensEmeraldMat.color.set('#fbbf24');
+      this.hapiLensEmeraldMat.emissive.set('#f59e0b');
+      this.hapiLensEmeraldMat.emissiveIntensity = flash;
+      this.hapiLensAmberMat.emissiveIntensity = flash;
+      this.hapiGlideBeamEmeraldMat.opacity = 0;
+      this.hapiGlideBeamAmberMat.opacity = 0;
+    } else if (mode === 'deck_locked') {
+      this.hapiLensEmeraldMat.color.set('#34d399');
+      this.hapiLensEmeraldMat.emissive.set('#10b981');
+      this.hapiLensEmeraldMat.emissiveIntensity = 2.9;
+      this.hapiLensAmberMat.emissiveIntensity = 0.8;
+      this.hapiGlideBeamEmeraldMat.opacity = beamOpacity * 0.12;
+      this.hapiGlideBeamAmberMat.opacity = beamOpacity * 0.04;
+    } else if (mode === 'departure_clear') {
+      this.hapiLensEmeraldMat.color.set('#34d399');
+      this.hapiLensEmeraldMat.emissive.set('#10b981');
+      this.hapiLensEmeraldMat.emissiveIntensity = 2.6 * sweep;
+      this.hapiLensAmberMat.emissiveIntensity = 1.4;
+      this.hapiGlideBeamEmeraldMat.opacity = beamOpacity * 0.14 * sweep;
+      this.hapiGlideBeamAmberMat.opacity = beamOpacity * 0.05;
+    } else {
+      // 'glide_active'
+      this.hapiLensEmeraldMat.color.set('#34d399');
+      this.hapiLensEmeraldMat.emissive.set('#10b981');
+      this.hapiLensEmeraldMat.emissiveIntensity = 2.8 * sweep;
+      this.hapiLensAmberMat.emissiveIntensity = 2.2 * sweep;
+      this.hapiGlideBeamEmeraldMat.opacity = beamOpacity * 0.15 * sweep;
+      this.hapiGlideBeamAmberMat.opacity = beamOpacity * 0.09 * sweep;
     }
   }
 

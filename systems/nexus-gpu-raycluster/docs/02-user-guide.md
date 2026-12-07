@@ -58,10 +58,10 @@ Thanh công cụ `LIVE STAGE` ngay bên dưới khung 3D cho phép theo dõi t�
 
 | Pha | Nút Chọn (EN / VI) | Diễn Biến 3D & Đồng Bộ Hệ Thống |
 | :--- | :--- | :--- |
-| **Pha 1** | `01 Tensor Train` / `01 Huấn Luyện NVLink 5` | Kỹ sư tuần tra hành lang kiểm tra xe đo lường; `NVLink 5.0` chạy ở `1.8 TB/s`, nhiệt độ 4 tủ ổn định `44-48 C`; thuật toán 3D đặt ở `RING`, Auto-Failover tắt để giữ trạng thái cơ sở. |
-| **Pha 2** | `02 Ring AllReduce` / `02 Đồng Bộ Gradient AllReduce` | 16 tàu con thoi quang trên trần tăng tốc `2.35x` kèm ánh sáng đồng-lam cường độ cao; kỹ sư đưa tay chỉ lên thanh bus quang; drone bay quét dọc trục quang phía trên 4 tủ rack. |
-| **Pha 3** | `03 Hot-Spare Swap` / `03 Chuyển Mạch Rack Dự Phòng` | Tủ `RACK-02` kích hoạt đèn cảnh báo đỏ-cam (`R2-B11` `89.4 C`); drone áp sát `RACK-02` chiếu nón quét nhiệt lục lam và tia laser; 6 tàu con thoi cùng luồng dự phòng giữa tủ rẽ nhánh màu ngọc lục bảo sang tủ dự phòng nóng `RACK-03` (`R3-B03`); công tắc `Auto-Failover` tự động bật. |
-| **Pha 4** | `04 99.4% Goodput` / `04 Khóa Hiệu Suất 99.4%` | Chuyển thuật toán sang `HIERARCHICAL_NVLS`; vương miện hào quang ngọc lục bảo-vàng `99.4% GOODPUT LOCK` và 4 cột ánh sáng hội tụ xuất hiện trên đỉnh SuperPOD; kỹ sư thực hiện cử chỉ xác nhận hoàn tất. |
+| **Pha 1** | `01 Tensor Train` / `01 Huấn Luyện NVLink 5` | Robot thay blade gắn ray tuần tra cùng trạm đo telemetry mang sẵn blade dự phòng lạnh lục bảo; drone IR quét nhiệt dọc `RACK-00..03`; đồng hồ lưu lượng CDU chạy ổn định `24.5 C`; thuật toán 3D đặt ở `RING`. |
+| **Pha 2** | `02 Ring AllReduce` / `02 Đồng Bộ Gradient AllReduce` | 16 tàu con thoi quang trên trần tăng tốc `2.35x` kèm ánh sáng đồng-lam cường độ cao; cột gantry nâng tầm căn chỉnh quang học; bơm lưu lượng CDU tăng áp và drone bay quét toàn dải 4 tủ rack. |
+| **Pha 3** | `03 Hot-Spare Swap` / `03 Robot Thay Blade Dự Phòng` | Tủ `RACK-02` mở cửa kính & bật cảnh báo `R2-B11` `89.4 C`; robot chạy ray khóa chốt trước `RACK-02`, nâng cột lồng ống lên tầng `B11`, vươn 2 càng thủy lực rút blade quá nhiệt và nạp blade lạnh lục bảo dự phòng; drone IR khóa chùm quét hổ phách-lam xuống `RACK-02` và 6 tàu con thoi chuyển nhánh sang `RACK-03`. |
+| **Pha 4** | `04 99.4% Goodput` / `04 Khóa Hiệu Suất 99.4%` | Chuyển thuật toán sang `HIERARCHICAL_NVLS`; vương miện hào quang ngọc lục bảo-vàng `99.4% GOODPUT LOCK` và 4 cột ánh sáng hội tụ xuất hiện trên đỉnh SuperPOD; robot và cột kính CDU chuyển sang trạng thái xác nhận lục bảo ổn định. |
 
 ---
 

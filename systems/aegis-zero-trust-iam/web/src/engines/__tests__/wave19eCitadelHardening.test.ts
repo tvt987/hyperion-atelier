@@ -230,8 +230,10 @@ describe("Wave 19E Zero-Lag Hardening, Audio Foley & Guided Tour (aegis-zero-tru
       expect(src).toContain("startTransition");
     }
 
-    // Bilingual EN/VI parity for new Tour & Sound controls
+    // Bilingual EN/VI parity for Tour Stop 01 (Twin Hex-Laser Turrets) & Sound controls
     expect(TRANSLATIONS.en.scene.tourBtn).toBe("Tour");
+    expect(TRANSLATIONS.en.scene.tourStop01).toContain("Twin Hex-Laser Turrets");
+    expect(TRANSLATIONS.vi.scene.tourStop01).toContain("Tháp Laser Lục Giác");
     expect(TRANSLATIONS.en.scene.soundOff).toBe("Sound: OFF");
     expect(TRANSLATIONS.en.scene.soundOn).toBe("Sound: ON");
     expect(TRANSLATIONS.vi.scene.soundOff).toBe("Âm Thanh: TẮT");
@@ -290,7 +292,7 @@ describe("Wave 19E Zero-Lag Hardening, Audio Foley & Guided Tour (aegis-zero-tru
 
     tour.start(camPos, camTarget, 0);
     expect(tour.isActive()).toBe(true);
-    expect(enteredStops).toEqual(["soc-console"]);
+    expect(enteredStops).toEqual(["gatekeeper-turrets"]);
 
     // Glide to Stop 01 arrival
     for (let i = 0; i < 30; i += 1) {
@@ -374,6 +376,10 @@ describe("Wave 19E Zero-Lag Hardening, Audio Foley & Guided Tour (aegis-zero-tru
     foley.playPhaseCue("citadel-lock");
     const afterLock = fake.getCounts().oscCount;
     expect(afterLock).toBeGreaterThan(afterRogue);
+
+    foley.playTurretLaserLockCue();
+    const afterTurret = fake.getCounts().oscCount;
+    expect(afterTurret).toBeGreaterThan(afterLock);
 
     // 4. Auto-silences immediately when Docs drawer / external pause activates
     foley.setExternalPaused(true);

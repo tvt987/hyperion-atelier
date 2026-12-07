@@ -12,6 +12,7 @@ export interface NeuroPhaseKinematicsTarget {
   readonly sphereLiftOffset: number;
   readonly sphereGlowIntensity: number;
   readonly tactileContactLevel: number;
+  readonly hapticRingExpansion: number;
   readonly spikeFlowSpeed: number;
   readonly spikeBurstDensity: number;
   readonly kalmanRingSpinSpeed: number;
@@ -21,10 +22,11 @@ export interface NeuroPhaseKinematicsTarget {
   readonly somatosensoryReturnLevel: number;
   readonly decoderLatencyMs: number;
   readonly decodedFiringHz: number;
-  readonly scientistHeadYaw: number;
-  readonly scientistHeadPitch: number;
-  readonly scientistLeftArmActivity: number;
-  readonly scientistRightArmLift: number;
+  readonly robotInsertionDepth: number;
+  readonly robotSweepAzimuth: number;
+  readonly robotOpticalRingPulse: number;
+  readonly robotPiezoFeedHz: number;
+  readonly consoleTelemetryLoad: number;
 }
 
 export interface NeuroActivityPhaseConfig {
@@ -46,26 +48,28 @@ export const NEURO_ACTIVITY_PHASES: readonly NeuroActivityPhaseConfig[] = [
     accentHex: '#0284c7',
     durationSec: 7.0,
     target: {
-      fingerCurls: [0.16, 0.14, 0.16, 0.2, 0.22],
-      thumbOpposition: 0.18,
+      fingerCurls: [0.14, 0.12, 0.14, 0.18, 0.2],
+      thumbOpposition: 0.16,
       wristPitchRad: -0.04,
       wristYawRad: -0.06,
       sphereLiftOffset: 0.0,
-      sphereGlowIntensity: 0.36,
+      sphereGlowIntensity: 0.4,
       tactileContactLevel: 0.08,
-      spikeFlowSpeed: 0.85,
-      spikeBurstDensity: 0.56,
-      kalmanRingSpinSpeed: 0.65,
-      kalmanFocusGain: 0.34,
+      hapticRingExpansion: 0.14,
+      spikeFlowSpeed: 0.9,
+      spikeBurstDensity: 0.58,
+      kalmanRingSpinSpeed: 0.7,
+      kalmanFocusGain: 0.36,
       emgArtifactLevel: 0.78,
       closedLoopLockLevel: 0.12,
       somatosensoryReturnLevel: 0.05,
       decoderLatencyMs: 26.5,
       decodedFiringHz: 42.0,
-      scientistHeadYaw: -0.22,
-      scientistHeadPitch: -0.07,
-      scientistLeftArmActivity: 0.85,
-      scientistRightArmLift: 0.22,
+      robotInsertionDepth: 0.94,
+      robotSweepAzimuth: -0.35,
+      robotOpticalRingPulse: 0.96,
+      robotPiezoFeedHz: 18.0,
+      consoleTelemetryLoad: 0.9,
     },
   },
   {
@@ -76,25 +80,27 @@ export const NEURO_ACTIVITY_PHASES: readonly NeuroActivityPhaseConfig[] = [
     durationSec: 7.0,
     target: {
       fingerCurls: [0.42, 0.48, 0.44, 0.4, 0.38],
-      thumbOpposition: 0.52,
+      thumbOpposition: 0.54,
       wristPitchRad: 0.08,
       wristYawRad: 0.1,
       sphereLiftOffset: 0.045,
-      sphereGlowIntensity: 0.62,
-      tactileContactLevel: 0.32,
+      sphereGlowIntensity: 0.66,
+      tactileContactLevel: 0.34,
+      hapticRingExpansion: 0.4,
       spikeFlowSpeed: 1.55,
       spikeBurstDensity: 0.82,
       kalmanRingSpinSpeed: 1.95,
       kalmanFocusGain: 0.88,
-      emgArtifactLevel: 0.46,
+      emgArtifactLevel: 0.44,
       closedLoopLockLevel: 0.42,
       somatosensoryReturnLevel: 0.18,
       decoderLatencyMs: 17.8,
       decodedFiringHz: 68.0,
-      scientistHeadYaw: 0.08,
-      scientistHeadPitch: 0.02,
-      scientistLeftArmActivity: 0.68,
-      scientistRightArmLift: 0.58,
+      robotInsertionDepth: 0.76,
+      robotSweepAzimuth: 0.28,
+      robotOpticalRingPulse: 0.88,
+      robotPiezoFeedHz: 12.0,
+      consoleTelemetryLoad: 0.78,
     },
   },
   {
@@ -104,26 +110,28 @@ export const NEURO_ACTIVITY_PHASES: readonly NeuroActivityPhaseConfig[] = [
     accentHex: '#0f766e',
     durationSec: 7.0,
     target: {
-      fingerCurls: [0.84, 0.9, 0.92, 0.88, 0.85],
-      thumbOpposition: 0.92,
+      fingerCurls: [0.85, 0.91, 0.93, 0.89, 0.86],
+      thumbOpposition: 0.94,
       wristPitchRad: 0.16,
       wristYawRad: -0.08,
-      sphereLiftOffset: 0.135,
+      sphereLiftOffset: 0.14,
       sphereGlowIntensity: 0.98,
-      tactileContactLevel: 0.94,
+      tactileContactLevel: 0.95,
+      hapticRingExpansion: 0.92,
       spikeFlowSpeed: 2.15,
       spikeBurstDensity: 1.0,
       kalmanRingSpinSpeed: 2.35,
       kalmanFocusGain: 0.96,
       emgArtifactLevel: 0.14,
-      closedLoopLockLevel: 0.72,
-      somatosensoryReturnLevel: 0.45,
+      closedLoopLockLevel: 0.74,
+      somatosensoryReturnLevel: 0.48,
       decoderLatencyMs: 13.6,
       decodedFiringHz: 94.0,
-      scientistHeadYaw: 0.32,
-      scientistHeadPitch: 0.04,
-      scientistLeftArmActivity: 0.44,
-      scientistRightArmLift: 0.92,
+      robotInsertionDepth: 0.28,
+      robotSweepAzimuth: 0.52,
+      robotOpticalRingPulse: 0.48,
+      robotPiezoFeedHz: 3.5,
+      consoleTelemetryLoad: 0.62,
     },
   },
   {
@@ -133,13 +141,14 @@ export const NEURO_ACTIVITY_PHASES: readonly NeuroActivityPhaseConfig[] = [
     accentHex: '#059669',
     durationSec: 7.0,
     target: {
-      fingerCurls: [0.74, 0.78, 0.76, 0.72, 0.7],
-      thumbOpposition: 0.86,
+      fingerCurls: [0.75, 0.79, 0.77, 0.73, 0.71],
+      thumbOpposition: 0.88,
       wristPitchRad: 0.11,
       wristYawRad: 0.05,
-      sphereLiftOffset: 0.105,
-      sphereGlowIntensity: 0.9,
+      sphereLiftOffset: 0.11,
+      sphereGlowIntensity: 0.94,
       tactileContactLevel: 1.0,
+      hapticRingExpansion: 1.0,
       spikeFlowSpeed: 1.85,
       spikeBurstDensity: 0.92,
       kalmanRingSpinSpeed: 1.45,
@@ -149,10 +158,11 @@ export const NEURO_ACTIVITY_PHASES: readonly NeuroActivityPhaseConfig[] = [
       somatosensoryReturnLevel: 1.0,
       decoderLatencyMs: 11.8,
       decodedFiringHz: 82.0,
-      scientistHeadYaw: 0.18,
-      scientistHeadPitch: 0.01,
-      scientistLeftArmActivity: 0.56,
-      scientistRightArmLift: 0.74,
+      robotInsertionDepth: 0.36,
+      robotSweepAzimuth: 0.15,
+      robotOpticalRingPulse: 0.62,
+      robotPiezoFeedHz: 4.5,
+      consoleTelemetryLoad: 0.7,
     },
   },
 ] as const;
@@ -176,6 +186,7 @@ export interface NeuroLivingKinematics {
   readonly sphereLiftOffset: number;
   readonly sphereGlowIntensity: number;
   readonly tactileContactLevel: number;
+  readonly hapticRingExpansion: number;
   readonly spikeFlowSpeed: number;
   readonly spikeBurstDensity: number;
   readonly kalmanRingSpinSpeed: number;
@@ -185,12 +196,13 @@ export interface NeuroLivingKinematics {
   readonly somatosensoryReturnLevel: number;
   readonly decoderLatencyMs: number;
   readonly decodedFiringHz: number;
-  readonly scientistHeadYaw: number;
-  readonly scientistHeadPitch: number;
-  readonly scientistLeftArmActivity: number;
-  readonly scientistRightArmLift: number;
-  readonly blinkCloseAmount: number;
-  readonly breathCycle: number;
+  readonly robotInsertionDepth: number;
+  readonly robotSweepAzimuth: number;
+  readonly robotOpticalRingPulse: number;
+  readonly robotPiezoFeedHz: number;
+  readonly consoleTelemetryLoad: number;
+  readonly opticalPulseEnvelope: number;
+  readonly servoHarmonicCycle: number;
 }
 
 export interface NeuroDirectorSnapshot {
@@ -224,25 +236,25 @@ export function getNextNeuroPhaseId(phaseId: NeuroActivityPhaseId): NeuroActivit
 }
 
 /**
- * Natural periodic human eye-blink envelope in [0, 1].
- * Keeps eyelids fully open ~95% of the cycle with a quick realistic blink every 3.6 seconds.
+ * Bounded micron-scale coaxial optical shutter / piezo strobe pulse in [0, 1].
+ * Fires crisp optical autofocus verification pulses every 2.4 seconds on the surgical robot head.
  */
-export function evaluateBlinkFactor(totalElapsedSec: number): number {
+export function evaluateOpticalPulseEnvelope(totalElapsedSec: number): number {
   if (!Number.isFinite(totalElapsedSec) || totalElapsedSec < 0) return 0;
-  const period = 3.6;
+  const period = 2.4;
   const phase = totalElapsedSec % period;
-  const blinkStart = 2.85;
-  const blinkCloseDur = 0.065;
-  const blinkOpenDur = 0.115;
+  const pulseStart = 1.85;
+  const riseDur = 0.08;
+  const fallDur = 0.16;
 
-  if (phase < blinkStart || phase > blinkStart + blinkCloseDur + blinkOpenDur) {
+  if (phase < pulseStart || phase > pulseStart + riseDur + fallDur) {
     return 0;
   }
-  const localT = phase - blinkStart;
-  if (localT <= blinkCloseDur) {
-    return localT / blinkCloseDur;
+  const localT = phase - pulseStart;
+  if (localT <= riseDur) {
+    return localT / riseDur;
   }
-  return Math.max(0, 1 - (localT - blinkCloseDur) / blinkOpenDur);
+  return Math.max(0, 1 - (localT - riseDur) / fallDur);
 }
 
 function damp(current: number, target: number, speed: number, dt: number): number {
@@ -265,6 +277,7 @@ export class NeuroActivityDirector {
   private sphereLiftOffset: number;
   private sphereGlowIntensity: number;
   private tactileContactLevel: number;
+  private hapticRingExpansion: number;
   private spikeFlowSpeed: number;
   private spikeBurstDensity: number;
   private kalmanRingSpinSpeed: number;
@@ -274,10 +287,11 @@ export class NeuroActivityDirector {
   private somatosensoryReturnLevel: number;
   private decoderLatencyMs: number;
   private decodedFiringHz: number;
-  private scientistHeadYaw: number;
-  private scientistHeadPitch: number;
-  private scientistLeftArmActivity: number;
-  private scientistRightArmLift: number;
+  private robotInsertionDepth: number;
+  private robotSweepAzimuth: number;
+  private robotOpticalRingPulse: number;
+  private robotPiezoFeedHz: number;
+  private consoleTelemetryLoad: number;
 
   public constructor(
     initialPhase: NeuroActivityPhaseId = 'spike_listen',
@@ -299,6 +313,7 @@ export class NeuroActivityDirector {
     this.sphereLiftOffset = t.sphereLiftOffset;
     this.sphereGlowIntensity = t.sphereGlowIntensity;
     this.tactileContactLevel = t.tactileContactLevel;
+    this.hapticRingExpansion = t.hapticRingExpansion;
     this.spikeFlowSpeed = t.spikeFlowSpeed;
     this.spikeBurstDensity = t.spikeBurstDensity;
     this.kalmanRingSpinSpeed = t.kalmanRingSpinSpeed;
@@ -308,10 +323,11 @@ export class NeuroActivityDirector {
     this.somatosensoryReturnLevel = t.somatosensoryReturnLevel;
     this.decoderLatencyMs = t.decoderLatencyMs;
     this.decodedFiringHz = t.decodedFiringHz;
-    this.scientistHeadYaw = t.scientistHeadYaw;
-    this.scientistHeadPitch = t.scientistHeadPitch;
-    this.scientistLeftArmActivity = t.scientistLeftArmActivity;
-    this.scientistRightArmLift = t.scientistRightArmLift;
+    this.robotInsertionDepth = t.robotInsertionDepth;
+    this.robotSweepAzimuth = t.robotSweepAzimuth;
+    this.robotOpticalRingPulse = t.robotOpticalRingPulse;
+    this.robotPiezoFeedHz = t.robotPiezoFeedHz;
+    this.consoleTelemetryLoad = t.consoleTelemetryLoad;
   }
 
   public getPhaseId(): NeuroActivityPhaseId {
@@ -360,6 +376,7 @@ export class NeuroActivityDirector {
     this.sphereLiftOffset = t.sphereLiftOffset;
     this.sphereGlowIntensity = t.sphereGlowIntensity;
     this.tactileContactLevel = t.tactileContactLevel;
+    this.hapticRingExpansion = t.hapticRingExpansion;
     this.spikeFlowSpeed = t.spikeFlowSpeed;
     this.spikeBurstDensity = t.spikeBurstDensity;
     this.kalmanRingSpinSpeed = t.kalmanRingSpinSpeed;
@@ -369,10 +386,11 @@ export class NeuroActivityDirector {
     this.somatosensoryReturnLevel = t.somatosensoryReturnLevel;
     this.decoderLatencyMs = t.decoderLatencyMs;
     this.decodedFiringHz = t.decodedFiringHz;
-    this.scientistHeadYaw = t.scientistHeadYaw;
-    this.scientistHeadPitch = t.scientistHeadPitch;
-    this.scientistLeftArmActivity = t.scientistLeftArmActivity;
-    this.scientistRightArmLift = t.scientistRightArmLift;
+    this.robotInsertionDepth = t.robotInsertionDepth;
+    this.robotSweepAzimuth = t.robotSweepAzimuth;
+    this.robotOpticalRingPulse = t.robotOpticalRingPulse;
+    this.robotPiezoFeedHz = t.robotPiezoFeedHz;
+    this.consoleTelemetryLoad = t.consoleTelemetryLoad;
   }
 
   public step(rawDtSec: number, options: NeuroDirectorStepOptions = {}): NeuroDirectorSnapshot {
@@ -396,14 +414,14 @@ export class NeuroActivityDirector {
     const fastRate = 8.2;
     const medRate = 6.4;
 
-    // Gentle living micro-oscillation layered on top of damped phase targets
+    // Living electromechanical micro-oscillation layered on top of damped phase targets
     const tSec = this.totalElapsedSec;
     const graspPulse =
       this.phaseId === 'closed_loop'
-        ? 0.055 * Math.sin(tSec * 2.6)
+        ? 0.052 * Math.sin(tSec * 2.6)
         : this.phaseId === 'bionic_grasp'
           ? 0.025 * Math.sin(tSec * 3.4)
-          : 0.03 * Math.sin(tSec * 2.1);
+          : 0.028 * Math.sin(tSec * 2.1);
 
     for (let i = 0; i < 5; i += 1) {
       const micro = graspPulse * (i === 0 ? 0.7 : 1.0) + 0.015 * Math.sin(tSec * 2.8 + i * 0.65);
@@ -440,6 +458,12 @@ export class NeuroActivityDirector {
       fastRate,
       kinDt,
     );
+    this.hapticRingExpansion = damp(
+      this.hapticRingExpansion,
+      target.hapticRingExpansion,
+      fastRate,
+      kinDt,
+    );
     this.spikeFlowSpeed = damp(this.spikeFlowSpeed, target.spikeFlowSpeed, medRate, kinDt);
     this.spikeBurstDensity = damp(this.spikeBurstDensity, target.spikeBurstDensity, medRate, kinDt);
     this.kalmanRingSpinSpeed = damp(
@@ -464,27 +488,35 @@ export class NeuroActivityDirector {
     );
     this.decoderLatencyMs = damp(this.decoderLatencyMs, target.decoderLatencyMs, medRate, kinDt);
     this.decodedFiringHz = damp(this.decodedFiringHz, target.decodedFiringHz, medRate, kinDt);
-    this.scientistHeadYaw = damp(
-      this.scientistHeadYaw,
-      target.scientistHeadYaw + 0.04 * Math.sin(tSec * 0.85),
+
+    // 6-DOF Micro-Thread Surgical Insertion Robot stereotactic damping
+    this.robotInsertionDepth = damp(
+      this.robotInsertionDepth,
+      target.robotInsertionDepth,
       medRate,
       kinDt,
     );
-    this.scientistHeadPitch = damp(
-      this.scientistHeadPitch,
-      target.scientistHeadPitch + 0.02 * Math.sin(tSec * 1.15),
+    this.robotSweepAzimuth = damp(
+      this.robotSweepAzimuth,
+      target.robotSweepAzimuth + 0.08 * Math.sin(tSec * 0.95),
       medRate,
       kinDt,
     );
-    this.scientistLeftArmActivity = damp(
-      this.scientistLeftArmActivity,
-      target.scientistLeftArmActivity,
+    this.robotOpticalRingPulse = damp(
+      this.robotOpticalRingPulse,
+      target.robotOpticalRingPulse,
+      fastRate,
+      kinDt,
+    );
+    this.robotPiezoFeedHz = damp(
+      this.robotPiezoFeedHz,
+      target.robotPiezoFeedHz,
       medRate,
       kinDt,
     );
-    this.scientistRightArmLift = damp(
-      this.scientistRightArmLift,
-      target.scientistRightArmLift,
+    this.consoleTelemetryLoad = damp(
+      this.consoleTelemetryLoad,
+      target.consoleTelemetryLoad,
       medRate,
       kinDt,
     );
@@ -515,6 +547,7 @@ export class NeuroActivityDirector {
         sphereLiftOffset: this.sphereLiftOffset,
         sphereGlowIntensity: this.sphereGlowIntensity,
         tactileContactLevel: this.tactileContactLevel,
+        hapticRingExpansion: this.hapticRingExpansion,
         spikeFlowSpeed: this.spikeFlowSpeed,
         spikeBurstDensity: this.spikeBurstDensity,
         kalmanRingSpinSpeed: this.kalmanRingSpinSpeed,
@@ -524,12 +557,13 @@ export class NeuroActivityDirector {
         somatosensoryReturnLevel: this.somatosensoryReturnLevel,
         decoderLatencyMs: this.decoderLatencyMs,
         decodedFiringHz: this.decodedFiringHz,
-        scientistHeadYaw: this.scientistHeadYaw,
-        scientistHeadPitch: this.scientistHeadPitch,
-        scientistLeftArmActivity: this.scientistLeftArmActivity,
-        scientistRightArmLift: this.scientistRightArmLift,
-        blinkCloseAmount: evaluateBlinkFactor(this.totalElapsedSec),
-        breathCycle: 0.5 + 0.5 * Math.sin(this.totalElapsedSec * 1.65),
+        robotInsertionDepth: this.robotInsertionDepth,
+        robotSweepAzimuth: this.robotSweepAzimuth,
+        robotOpticalRingPulse: this.robotOpticalRingPulse,
+        robotPiezoFeedHz: this.robotPiezoFeedHz,
+        consoleTelemetryLoad: this.consoleTelemetryLoad,
+        opticalPulseEnvelope: evaluateOpticalPulseEnvelope(this.totalElapsedSec),
+        servoHarmonicCycle: 0.5 + 0.5 * Math.sin(this.totalElapsedSec * 1.85),
       },
     };
   }

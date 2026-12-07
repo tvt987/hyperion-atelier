@@ -16,6 +16,12 @@ export type PadBeaconMode =
   | 'amber_alert'
   | 'emerald_rtb';
 
+export type HiveBayMode =
+  | 'LAUNCH_OPEN'
+  | 'RELAY_VENT'
+  | 'ARMOR_SHUTTER'
+  | 'RTB_RECOVERY';
+
 export interface SwarmActivityPhaseMeta {
   readonly id: SwarmActivityPhaseId;
   readonly index: number;
@@ -31,8 +37,8 @@ export const SWARM_ACTIVITY_PHASES: readonly SwarmActivityPhaseMeta[] = [
     id: 'swarm_launch',
     index: 0,
     code: '01',
-    labelEn: '01 Swarm Launch',
-    labelVi: '01 Cất Cánh Đội Hình UAV',
+    labelEn: '01 Hive Launch',
+    labelVi: '01 Phóng Trạm Hive',
     durationSec: 8.5,
     accentHex: '#34d399',
   },
@@ -40,8 +46,8 @@ export const SWARM_ACTIVITY_PHASES: readonly SwarmActivityPhaseMeta[] = [
     id: 'lidar_sar_sweep',
     index: 1,
     code: '02',
-    labelEn: '02 LiDAR SAR Sweep',
-    labelVi: '02 Quét Tìm Kiếm LiDAR',
+    labelEn: '02 LiDAR & UGV Sweep',
+    labelVi: '02 Quét LiDAR & UGV',
     durationSec: 9.0,
     accentHex: '#38bdf8',
   },
@@ -49,8 +55,8 @@ export const SWARM_ACTIVITY_PHASES: readonly SwarmActivityPhaseMeta[] = [
     id: 'cbf_evade',
     index: 2,
     code: '03',
-    labelEn: '03 CBF Evade',
-    labelVi: '03 Né Chướng Ngại Vật CBF',
+    labelEn: '03 Anti-Jam CBF Evade',
+    labelVi: '03 Kháng Nhiễu CBF',
     durationSec: 9.5,
     accentHex: '#f43f5e',
   },
@@ -58,16 +64,17 @@ export const SWARM_ACTIVITY_PHASES: readonly SwarmActivityPhaseMeta[] = [
     id: 'target_rtb',
     index: 3,
     code: '04',
-    labelEn: '04 Target & RTB',
-    labelVi: '04 Khóa Mục Tiêu & Về Đích',
+    labelEn: '04 Target Lock & RTB',
+    labelVi: '04 Khóa Mục Tiêu & RTB',
     durationSec: 8.5,
     accentHex: '#10b981',
   },
 ] as const;
 
 export const MAX_ACTIVITY_DT_SEC = 0.05;
-export const GCS_PAD_WORLD_XZ: readonly [number, number] = [75.6, 66.8];
-export const GCS_LAUNCH_LOCAL_OFFSET: readonly [number, number] = [-3.2, 1.2];
+export const GCS_PAD_WORLD_XZ: readonly [number, number] = [77.6, 67.8];
+export const GCS_LAUNCH_LOCAL_OFFSET: readonly [number, number] = [-3.5, 1.25];
+export const UGV_PATROL_RADIUS_M = 5.45;
 export const CBF_HAZARD_CENTER: readonly [number, number, number] = [25.0, 27.5, 46.0];
 export const CBF_HAZARD_RADIUS_M = 9.5;
 export const CBF_SAFETY_MARGIN_M = 3.8;
@@ -87,16 +94,46 @@ export interface HeroDroneKinematics {
   cbfClearanceM: number;
 }
 
-export interface CommanderPoseState {
-  headYawRad: number;
-  headPitchRad: number;
-  leftArmRaiseRad: number;
-  rightArmPointElevRad: number;
-  rightArmSweepRad: number;
-  torsoTwistRad: number;
-  breathingY: number;
-  blinkClosed: number;
-  controllerLedPulse: number;
+/**
+ * Primary Non-Human Ridge Actor Part A:
+ * Autonomous Mobile Swarm-Carrier Hive Pod (multi-bay drone launch container with
+ * articulated clam-shell roof doors, elevating launch trays & UWB sync beacons).
+ */
+export interface SwarmHivePodState {
+  doorOpenRad: number;
+  bayLiftRatio: number;
+  standbyRotorSpeedRadS: number;
+  uwbSyncPulse: number;
+  bayMode: HiveBayMode;
+}
+
+/**
+ * Primary Non-Human Ridge Actor Part B:
+ * Continuously Rotating Phased-Array Anti-Jam UWB Radar Dish locked onto
+ * the 32-UAV swarm and the orange RF Jammer / CBF intrusion dome.
+ */
+export interface AntiJamRadarState {
+  azimuthOffsetRad: number;
+  elevationRad: number;
+  jammerLockBlend: number;
+  beamOpacity: number;
+  pulse: number;
+}
+
+/**
+ * Secondary Non-Human Ridge Actor:
+ * Autonomous Tracked Alpine Relay Rover (UGV) patrolling the ridge perimeter
+ * with an articulating laser target-designator mast synchronized with airborne LiDAR SAR.
+ */
+export interface RelayRoverState {
+  patrolAngleRad: number;
+  localXZ: [number, number];
+  headingYawRad: number;
+  speedMs: number;
+  mastElevationRad: number;
+  designatorYawRad: number;
+  laserIntensity: number;
+  lidarSpinRad: number;
 }
 
 export interface CbfHazardZoneState {
@@ -122,7 +159,9 @@ export interface SwarmActivityFrame {
   autoCycle: boolean;
   padBeaconIntensity: number;
   padBeaconMode: PadBeaconMode;
-  commander: CommanderPoseState;
+  hivePod: SwarmHivePodState;
+  antiJamRadar: AntiJamRadarState;
+  relayRover: RelayRoverState;
   heroDrones: [HeroDroneKinematics, HeroDroneKinematics, HeroDroneKinematics];
   cbfHazard: CbfHazardZoneState;
   sarTarget: SarTargetBeaconState;
@@ -224,6 +263,10 @@ export class SwarmActivityDirector {
     this.sarTargetGroundY = anchors.sarTargetGroundY;
 
     const meta = getPhaseMeta(initialPhase);
+    const initRoverAngle = 0.54;
+    const initRoverX = Math.cos(initRoverAngle) * UGV_PATROL_RADIUS_M;
+    const initRoverZ = Math.sin(initRoverAngle) * UGV_PATROL_RADIUS_M;
+
     this.frame = {
       phase: initialPhase,
       phaseIndex: meta.index,
@@ -232,16 +275,29 @@ export class SwarmActivityDirector {
       autoCycle,
       padBeaconIntensity: 1.0,
       padBeaconMode: 'emerald_launch',
-      commander: {
-        headYawRad: 0.08,
-        headPitchRad: 0.14,
-        leftArmRaiseRad: 0.72,
-        rightArmPointElevRad: 1.08,
-        rightArmSweepRad: -0.18,
-        torsoTwistRad: 0.06,
-        breathingY: 0,
-        blinkClosed: 0,
-        controllerLedPulse: 0.8,
+      hivePod: {
+        doorOpenRad: 1.26,
+        bayLiftRatio: 0.78,
+        standbyRotorSpeedRadS: 26.0,
+        uwbSyncPulse: 0.85,
+        bayMode: 'LAUNCH_OPEN',
+      },
+      antiJamRadar: {
+        azimuthOffsetRad: 0.0,
+        elevationRad: 0.22,
+        jammerLockBlend: 0.2,
+        beamOpacity: 0.65,
+        pulse: 0.75,
+      },
+      relayRover: {
+        patrolAngleRad: initRoverAngle,
+        localXZ: [initRoverX, initRoverZ],
+        headingYawRad: Math.atan2(-Math.sin(initRoverAngle), Math.cos(initRoverAngle)),
+        speedMs: 1.15,
+        mastElevationRad: 0.72,
+        designatorYawRad: -0.55,
+        laserIntensity: 0.82,
+        lidarSpinRad: 0,
       },
       heroDrones: [
         this.createDroneState('SAR-01', 0),
@@ -354,21 +410,18 @@ export class SwarmActivityDirector {
     const pz = this.padZ;
 
     if (phase === 'swarm_launch') {
-      // Staggered heroic vertical + forward V-climb launching right off the illuminated GCS pad
+      // Staggered heroic vertical + forward V-climb launching right off the autonomous Hive launch pad
       const lift = smoothstep(0.0, 0.72, Math.min(1, progress + 0.18));
       const hoverWave = Math.sin(elapsed * 2.1 + droneIdx * 1.6) * 0.45;
       if (droneIdx === 0) {
-        // Lead SAR-01: airborne climb ahead of pad toward alpine canyon
         out[0] = px - 3.6 - lift * 13.5 + Math.sin(elapsed * 0.9) * 1.2;
         out[1] = py + 5.8 + lift * 4.2 + hoverWave;
         out[2] = pz - 6.8 - lift * 12.5;
       } else if (droneIdx === 1) {
-        // Wingman SAR-02: ascending cleanly off the glowing launch ring
         out[0] = px + 1.8 - lift * 8.5;
         out[1] = py + 4.1 + lift * 4.8 + hoverWave;
         out[2] = pz - 2.6 - lift * 9.5;
       } else {
-        // Wingman SAR-03: spooling up and rising straight from the pad beacon ring
         out[0] = px - 1.2 - lift * 4.8;
         out[1] = py + 2.4 + lift * 3.8 + hoverWave * 0.6;
         out[2] = pz - 0.8 - lift * 4.6;
@@ -400,7 +453,7 @@ export class SwarmActivityDirector {
       return;
     }
 
-    // Phase 4: target_rtb — 2 SAR drones lock emerald beams over Survivor Beacon, 1 hovers in RTB crown over GCS pad
+    // Phase 4: target_rtb — 2 SAR drones lock emerald beams over Survivor Beacon, 1 descends into Hive RTB Crown
     if (droneIdx === 0 || droneIdx === 1) {
       const ang = elapsed * 0.85 + droneIdx * Math.PI;
       const r = 6.2;
@@ -408,7 +461,6 @@ export class SwarmActivityDirector {
       out[1] = this.sarTargetGroundY + 13.5 + Math.sin(elapsed * 2.0 + droneIdx) * 0.8;
       out[2] = SAR_TARGET_WORLD_XZ[1] + Math.sin(ang) * r;
     } else {
-      // SAR-03 performing precision autonomous RTB descent hover inside the GCS Emerald RTB Crown
       const rtbDescend = smoothstep(0.0, 0.85, progress);
       out[0] = px + Math.sin(elapsed * 1.4) * 0.35;
       out[1] = py + 5.8 - rtbDescend * 2.6 + Math.sin(elapsed * 2.6) * 0.25;
@@ -417,7 +469,7 @@ export class SwarmActivityDirector {
   }
 
   /**
-   * Advances choreography & hero actor kinematics with strict dt clamping and ZERO per-frame allocations.
+   * Advances choreography & autonomous actor kinematics with strict dt clamping and ZERO per-frame allocations.
    */
   public step(rawDt: number): Readonly<SwarmActivityFrame> {
     const dt = clampActivityDt(rawDt);
@@ -470,7 +522,7 @@ export class SwarmActivityDirector {
       dt,
     );
 
-    // 3. Update Mobile GCS Launch Pad Beacon Mode
+    // 3. Update Autonomous Ridge Launch Pad Beacon Mode
     if (this.phase === 'swarm_launch') {
       this.frame.padBeaconMode = 'emerald_launch';
       this.frame.padBeaconIntensity = 0.85 + 0.35 * Math.sin(t * 4.2);
@@ -567,68 +619,128 @@ export class SwarmActivityDirector {
     }
     this.frame.cbfMinClearanceM = minClearance;
 
-    // 5. Update Sculpted 3D Tactical Commander Pose, Breathing & Natural Blink
-    const cmd = this.frame.commander;
-    cmd.breathingY = Math.sin(t * 2.15) * 0.022;
-    cmd.controllerLedPulse = 0.55 + 0.45 * Math.sin(t * 4.5);
-
-    // Natural eye blink every ~4.1s lasting ~0.16s
-    const blinkCycle = t % 4.1;
-    if (blinkCycle > 3.92) {
-      const bT = (blinkCycle - 3.92) / 0.18;
-      cmd.blinkClosed = Math.sin(Math.min(1, bT) * Math.PI);
-    } else {
-      cmd.blinkClosed = 0;
-    }
-
-    let tgtHeadYaw = 0.06;
-    let tgtHeadPitch = 0.12;
-    let tgtLeftRaise = 0.72;
-    let tgtRightElev = 1.12;
-    let tgtRightSweep = -0.22;
-    let tgtTorso = 0.04;
+    // 5. Primary Non-Human Actor A: Autonomous Mobile Swarm-Carrier Hive Pod
+    //    Articulated clam-shell roof doors, elevating launch cassette & UWB beacons
+    const hive = this.frame.hivePod;
+    let tgtDoorOpen = 1.28;
+    let tgtBayLift = 0.82;
+    let tgtStandbyRpm = 26.0;
 
     if (this.phase === 'swarm_launch') {
-      // Pointing proudly skyward toward ascending V-formation SAR drones, bright upward glance
-      tgtHeadYaw = 0.08 + Math.sin(t * 0.9) * 0.14;
-      tgtHeadPitch = 0.16 + Math.sin(t * 1.1) * 0.05;
-      tgtLeftRaise = 0.74 + Math.sin(t * 1.8) * 0.04;
-      tgtRightElev = 1.24 + Math.sin(t * 1.5) * 0.08;
-      tgtRightSweep = -0.24 + Math.sin(t * 0.8) * 0.15;
-      tgtTorso = 0.06 + Math.sin(t * 0.8) * 0.05;
+      tgtDoorOpen = 1.28 + Math.sin(t * 1.1) * 0.04;
+      tgtBayLift = 0.72 + 0.24 * Math.sin(t * 1.45);
+      tgtStandbyRpm = 28.0;
+      hive.bayMode = 'LAUNCH_OPEN';
     } else if (this.phase === 'lidar_sar_sweep') {
-      // Alternating glance between illuminated Boids/CBF radar console & canyon sweep
-      const lookConsole = Math.sin(t * 0.85);
-      tgtHeadYaw = -0.18 + lookConsole * 0.22;
-      tgtHeadPitch = -0.04 + lookConsole * 0.12;
-      tgtLeftRaise = 0.82;
-      tgtRightElev = 0.86 + Math.sin(t * 1.6) * 0.1;
-      tgtRightSweep = -0.45 + Math.sin(t * 1.1) * 0.22;
-      tgtTorso = -0.06 + lookConsole * 0.06;
+      tgtDoorOpen = 0.88 + Math.sin(t * 0.9) * 0.05;
+      tgtBayLift = 0.34 + 0.08 * Math.sin(t * 1.2);
+      tgtStandbyRpm = 15.0;
+      hive.bayMode = 'RELAY_VENT';
     } else if (this.phase === 'cbf_evade') {
-      // Urgent alert command gesture directing CBF banked evasion around the crimson ring!
-      tgtHeadYaw = -0.1 + Math.sin(t * 1.9) * 0.16;
-      tgtHeadPitch = 0.18;
-      tgtLeftRaise = 0.88 + Math.sin(t * 3.2) * 0.05;
-      tgtRightElev = 1.42 + Math.sin(t * 2.8) * 0.12;
-      tgtRightSweep = -0.32 + Math.cos(t * 1.8) * 0.26;
-      tgtTorso = -0.04 + Math.sin(t * 1.4) * 0.08;
+      tgtDoorOpen = 0.36 + Math.sin(t * 2.2) * 0.04;
+      tgtBayLift = 0.1;
+      tgtStandbyRpm = 10.0;
+      hive.bayMode = 'ARMOR_SHUTTER';
     } else {
-      // Confident Target Lock & Safe RTB welcome gesture
-      tgtHeadYaw = 0.12 + Math.sin(t * 0.75) * 0.12;
-      tgtHeadPitch = 0.1 + Math.sin(t * 1.0) * 0.04;
-      tgtLeftRaise = 0.7 + Math.sin(t * 1.4) * 0.03;
-      tgtRightElev = 1.05 + Math.sin(t * 1.3) * 0.07;
-      tgtRightSweep = 0.06 + Math.sin(t * 0.9) * 0.14;
-      tgtTorso = 0.08;
+      tgtDoorOpen = 1.34;
+      tgtBayLift = 0.58 + 0.18 * Math.cos(t * 1.3);
+      tgtStandbyRpm = 22.0;
+      hive.bayMode = 'RTB_RECOVERY';
     }
 
-    cmd.headYawRad = damp(cmd.headYawRad, tgtHeadYaw, 5.2, dt);
-    cmd.headPitchRad = damp(cmd.headPitchRad, tgtHeadPitch, 5.2, dt);
-    cmd.leftArmRaiseRad = damp(cmd.leftArmRaiseRad, tgtLeftRaise, 5.5, dt);
-    cmd.rightArmPointElevRad = damp(cmd.rightArmPointElevRad, tgtRightElev, 5.5, dt);
-    cmd.rightArmSweepRad = damp(cmd.rightArmSweepRad, tgtRightSweep, 5.5, dt);
-    cmd.torsoTwistRad = damp(cmd.torsoTwistRad, tgtTorso, 4.5, dt);
+    hive.doorOpenRad = damp(hive.doorOpenRad, tgtDoorOpen, 4.4, dt);
+    hive.bayLiftRatio = damp(hive.bayLiftRatio, tgtBayLift, 4.2, dt);
+    hive.standbyRotorSpeedRadS = damp(hive.standbyRotorSpeedRadS, tgtStandbyRpm, 5.0, dt);
+    hive.uwbSyncPulse = 0.65 + 0.55 * Math.sin(t * (this.phase === 'cbf_evade' ? 8.2 : 3.8));
+
+    // 6. Primary Non-Human Actor B: Rotating Phased-Array Anti-Jam UWB Radar Dish
+    //    Continuously rotates & locks onto the 32-UAV swarm and orange RF Jammer Dome
+    const radar = this.frame.antiJamRadar;
+    let tgtJamLock = 0.22;
+    let tgtRadarElev = 0.2;
+    let tgtBeamOpacity = 0.62;
+    let tgtAzimuthOsc = Math.sin(t * 1.15) * 0.42;
+
+    if (this.phase === 'swarm_launch') {
+      tgtJamLock = 0.18;
+      tgtRadarElev = 0.24 + Math.sin(t * 0.9) * 0.06;
+      tgtBeamOpacity = 0.66;
+      tgtAzimuthOsc = -0.26 + Math.sin(t * 0.95) * 0.44;
+    } else if (this.phase === 'lidar_sar_sweep') {
+      tgtJamLock = 0.36;
+      tgtRadarElev = 0.09 + Math.sin(t * 1.25) * 0.08;
+      tgtBeamOpacity = 0.76;
+      tgtAzimuthOsc = -0.18 + Math.sin(t * 1.35) * 0.64;
+    } else if (this.phase === 'cbf_evade') {
+      // Snap Phased-Array Anti-Jam UWB Dish dead-on toward the RF Jammer / CBF threat!
+      tgtJamLock = 1.0;
+      tgtRadarElev = 0.06 + Math.sin(t * 3.1) * 0.04;
+      tgtBeamOpacity = 0.92;
+      tgtAzimuthOsc = Math.sin(t * 2.6) * 0.14;
+    } else {
+      tgtJamLock = 0.25;
+      tgtRadarElev = 0.18 + Math.sin(t * 0.8) * 0.05;
+      tgtBeamOpacity = 0.7;
+      tgtAzimuthOsc = -0.2 + Math.sin(t * 0.85) * 0.34;
+    }
+
+    radar.azimuthOffsetRad = damp(radar.azimuthOffsetRad, tgtAzimuthOsc, 4.8, dt);
+    radar.elevationRad = damp(radar.elevationRad, tgtRadarElev, 4.8, dt);
+    radar.jammerLockBlend = damp(radar.jammerLockBlend, tgtJamLock, 4.5, dt);
+    radar.beamOpacity = damp(radar.beamOpacity, tgtBeamOpacity, 5.0, dt);
+    radar.pulse = 0.55 + 0.45 * Math.sin(t * (this.phase === 'cbf_evade' ? 9.0 : 4.2));
+
+    // 7. Secondary Non-Human Actor: Autonomous Tracked Alpine Relay Rover (UGV)
+    //    Patrols the open right-front ridge perimeter arc [0.12..1.35 rad] clear of the Hive radar display
+    const rover = this.frame.relayRover;
+    const prevAngle = rover.patrolAngleRad;
+    let tgtRoverAngle = 0.54;
+    let tgtMastElev = 0.78;
+    let tgtDesigYaw = -0.52;
+    let tgtLaser = 0.84;
+
+    if (this.phase === 'swarm_launch') {
+      tgtRoverAngle = 0.52 + Math.sin(t * 0.45) * 0.24;
+      tgtMastElev = 0.8 + Math.sin(t * 1.2) * 0.08;
+      tgtDesigYaw = -0.48 + Math.sin(t * 0.9) * 0.24;
+      tgtLaser = 0.86;
+    } else if (this.phase === 'lidar_sar_sweep') {
+      // Wide continuous ridge perimeter patrol synchronized with airborne LiDAR SAR sweeps
+      tgtRoverAngle = 0.68 + Math.sin(t * 0.62) * 0.56;
+      tgtMastElev = 0.92 + Math.sin(t * 1.55) * 0.14;
+      tgtDesigYaw = -0.64 + Math.sin(t * 1.3) * 0.45;
+      tgtLaser = 0.98;
+    } else if (this.phase === 'cbf_evade') {
+      // Hold braced high-gain EW relay posture near forward-east ridge crest
+      tgtRoverAngle = 0.38 + Math.sin(t * 0.85) * 0.18;
+      tgtMastElev = 1.05 + Math.sin(t * 2.4) * 0.06;
+      tgtDesigYaw = -0.82 + Math.sin(t * 2.2) * 0.16;
+      tgtLaser = 0.92;
+    } else {
+      // Target lock & RTB laser relay station near south-east overlook
+      tgtRoverAngle = 0.74 + Math.sin(t * 0.38) * 0.22;
+      tgtMastElev = 0.86 + Math.sin(t * 1.1) * 0.05;
+      tgtDesigYaw = -0.36 + Math.sin(t * 0.8) * 0.15;
+      tgtLaser = 0.95;
+    }
+
+    rover.patrolAngleRad = damp(prevAngle, tgtRoverAngle, 2.8, dt);
+    const rx = Math.cos(rover.patrolAngleRad) * UGV_PATROL_RADIUS_M;
+    const rz = Math.sin(rover.patrolAngleRad) * UGV_PATROL_RADIUS_M;
+    rover.localXZ[0] = rx;
+    rover.localXZ[1] = rz;
+
+    const angVel = dt > 1e-5 ? (rover.patrolAngleRad - prevAngle) / dt : 0;
+    rover.speedMs = damp(rover.speedMs, angVel * UGV_PATROL_RADIUS_M, 6.0, dt);
+    const tangentX = -Math.sin(rover.patrolAngleRad);
+    const tangentZ = Math.cos(rover.patrolAngleRad);
+    const moveSign = rover.speedMs < -0.05 ? -1 : 1;
+    rover.headingYawRad = Math.atan2(tangentX * moveSign, tangentZ * moveSign);
+
+    rover.mastElevationRad = damp(rover.mastElevationRad, tgtMastElev, 4.8, dt);
+    rover.designatorYawRad = damp(rover.designatorYawRad, tgtDesigYaw, 4.8, dt);
+    rover.laserIntensity = damp(rover.laserIntensity, tgtLaser, 5.2, dt);
+    rover.lidarSpinRad = (rover.lidarSpinRad + dt * 5.8) % (Math.PI * 2);
 
     return this.frame;
   }

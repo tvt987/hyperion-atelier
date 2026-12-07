@@ -63,7 +63,7 @@ export interface CopyBundle {
     soundOn: string;
     soundOff: string;
     tourStops: {
-      hvdc_engineer: string;
+      hvdc_crane_sov: string;
       helipad_touchdown: string;
       wind_corridor: string;
       panoramic_grid: string;
@@ -276,8 +276,8 @@ export const COPY: Record<Locale, CopyBundle> = {
       soundOn: "Sound: ON",
       soundOff: "Sound: OFF",
       tourStops: {
-        hvdc_engineer: "HVDC & Engineer",
-        helipad_touchdown: "H145 Touchdown",
+        hvdc_crane_sov: "HVDC Crane, LiDAR & SOV",
+        helipad_touchdown: "H145 & W2W Gangway",
         wind_corridor: "20-WTG Corridor",
         panoramic_grid: "Climate Grid",
       },
@@ -288,10 +288,10 @@ export const COPY: Record<Locale, CopyBundle> = {
         clean_dispatch: "04 100% Clean Dispatch",
       },
       phaseSummary: {
-        approach: "H145 wind-corridor approach & marshaling",
-        touchdown: "Flush helipad touchdown & SCADA sync",
-        gale_feather: "Force-11 gale blade feather protection",
-        clean_dispatch: "100% net-zero HVDC surge dispatch",
+        approach: "H145 HAPI optical glide-slope, crane slew-clear & SOV inbound",
+        touchdown: "Flush H145 helipad lock & SOV Walk-to-Work gangway bridge",
+        gale_feather: "Force-11 gale blade feather, crane storm-cradle & SOV stand-off",
+        clean_dispatch: "100% net-zero HVDC surge, active crane hoist & H145 patrol",
       },
     },
     actions: {
@@ -503,8 +503,8 @@ export const COPY: Record<Locale, CopyBundle> = {
       soundOn: "Âm Thanh: BẬT",
       soundOff: "Âm Thanh: TẮT",
       tourStops: {
-        hvdc_engineer: "Trạm HVDC & Kỹ Sư",
-        helipad_touchdown: "Hạ Cánh H145",
+        hvdc_crane_sov: "Cẩu HVDC, LiDAR & Tàu SOV",
+        helipad_touchdown: "Hạ Cánh H145 & Cầu W2W",
         wind_corridor: "Hành Lang 20 Tuabin",
         panoramic_grid: "Toàn Cảnh Lưới Gió",
       },
@@ -515,10 +515,10 @@ export const COPY: Record<Locale, CopyBundle> = {
         clean_dispatch: "04 Phát Lưới Sạch 100% HVDC",
       },
       phaseSummary: {
-        approach: "Trực thăng H145 tiếp cận hành lang gió & dẫn đường",
-        touchdown: "Hạ cánh sát bãi đáp xanh H & đồng bộ SCADA",
-        gale_feather: "Xoay cánh bảo vệ bão cấp 11 & gió giật vàng",
-        clean_dispatch: "Phát lưới sạch 100% HVDC & hào quang cân bằng",
+        approach: "H145 tiếp cận đèn dẫn HAPI, cần cẩu xoay tránh & tàu SOV áp mạn",
+        touchdown: "Hạ cánh phẳng H145, đồng bộ SCADA & nối cầu Walk-to-Work tàu SOV",
+        gale_feather: "Xoay cánh bảo vệ bão cấp 11, gập cẩu chống bão & tàu SOV lùi an toàn",
+        clean_dispatch: "Phát lưới sạch 100% HVDC, cần cẩu chuyển tải & H145 tuần tra",
       },
     },
     actions: {

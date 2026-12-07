@@ -21,7 +21,7 @@ const WEB_ROOT = resolve(__dirname, "..", "..");
 const SRC_ROOT = resolve(__dirname, "..");
 
 const SAMPLE_ANCHORS: GuidedTourAnchors = {
-  bathysphere: { x: 11.4, y: 5.4, z: 7.4 },
+  lander: { x: 7.25, y: 0.4, z: 5.35 },
   auv: { x: 0.4, y: 3.1, z: -1.2 },
   manta: { x: -3.2, y: 4.6, z: 5.8 },
   vent: { x: 4.4, y: 1.5, z: -0.75 },
@@ -99,7 +99,7 @@ describe("Wave 19E 4-Stop Guided Cinematic Camera Tour Kinematics", () => {
 
   it("glides sequentially across all 4 signature abyssal stops and links matching activity phases", () => {
     expect(GUIDED_TOUR_STOPS.map((s) => s.id)).toEqual([
-      "BATHYSPHERE",
+      "BENTHIC_LANDER",
       "AUV_SWATH",
       "MANTA_BIO",
       "BLACK_SMOKERS",
@@ -122,11 +122,11 @@ describe("Wave 19E 4-Stop Guided Cinematic Camera Tour Kinematics", () => {
     }
 
     expect(visited).toEqual([
-      { stopId: "BATHYSPHERE", idx: 0, phase: "SUB_DIVE" },
+      { stopId: "BENTHIC_LANDER", idx: 0, phase: "SUB_DIVE" },
       { stopId: "AUV_SWATH", idx: 1, phase: "MULTIBEAM_PING" },
       { stopId: "MANTA_BIO", idx: 2, phase: "BIO_CONTACT" },
       { stopId: "BLACK_SMOKERS", idx: 3, phase: "SEABED_LOCK" },
-      { stopId: "BATHYSPHERE", idx: 0, phase: "SUB_DIVE" },
+      { stopId: "BENTHIC_LANDER", idx: 0, phase: "SUB_DIVE" },
     ]);
   });
 
@@ -186,7 +186,7 @@ describe("Wave 19E Opt-In Procedural Web Audio Sonar Foley & Safe Fallback", () 
       activityPhase: "SUB_DIVE",
       ventPlumeIntensity: 0.95,
       tourActive: false,
-      tourStopId: "BATHYSPHERE",
+      tourStopId: "BENTHIC_LANDER",
     });
     const pingMix = computeAbyssalAudioMix({
       frequencyKhz: 120,

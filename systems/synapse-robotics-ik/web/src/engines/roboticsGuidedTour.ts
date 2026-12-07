@@ -1,12 +1,12 @@
 /**
- * Synapse Robotics IK — Wave 19E 4-Stop Guided Cinematic Camera Tour Engine
+ * Synapse Robotics IK — Wave 21C 4-Stop Guided Cinematic Camera Tour Engine
  *
  * Provides C2 quintic smoothstep spherical/target camera choreography across
- * 4 bespoke ISO-Class-4 cleanroom workcell viewpoints:
+ * 4 bespoke Lights-Out ISO-5 cleanroom workcell viewpoints:
  *   01 6-DOF Cobot Wrist & End-Effector
- *   02 Cleanroom Robotics Engineer & Pendant
- *   03 Conveyor & ISO-15066 Safety Curtain
- *   04 Full Cleanroom Workcell Overview
+ *   02 Autonomous AMR Shuttle & Vision Inspection Gantry
+ *   03 Conveyor & ISO-15066 Laser Curtain Pillars
+ *   04 Full Lights-Out Cleanroom Workcell Overview
  *
  * Zero-allocation in-place stepping for 60 FPS rAF loops; cancels gracefully
  * on manual pointer drag, wheel zoom, or manual camera preset selection.
@@ -16,7 +16,7 @@ import type { RoboticsActivityPhaseId } from './roboticsActivityDirector';
 
 export type GuidedTourStopId =
   | 'wrist_effector'
-  | 'engineer_pendant'
+  | 'amr_vision_gantry'
   | 'conveyor_curtain'
   | 'workcell_overview';
 
@@ -51,21 +51,21 @@ export const ROBOTICS_GUIDED_TOUR_STOPS: readonly GuidedTourStopSpec[] = [
     target: [-0.02, -0.02, -0.04],
   },
   {
-    id: 'engineer_pendant',
+    id: 'amr_vision_gantry',
     index: 1,
     code: '02',
-    linkedPhase: 'iso_safe_guard',
+    linkedPhase: 'conveyor_feed',
     glideDurationSec: 1.65,
     dwellDurationSec: 5.2,
     useDynamicTcp: false,
-    pos: [0.96, 0.78, 0.08],
-    target: [0.48, 0.40, -0.98],
+    pos: [1.30, 0.70, 0.26],
+    target: [0.36, 0.28, -0.70],
   },
   {
     id: 'conveyor_curtain',
     index: 2,
     code: '03',
-    linkedPhase: 'conveyor_feed',
+    linkedPhase: 'iso_safe_guard',
     glideDurationSec: 1.65,
     dwellDurationSec: 5.2,
     useDynamicTcp: false,

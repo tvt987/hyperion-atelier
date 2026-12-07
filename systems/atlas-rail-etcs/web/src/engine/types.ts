@@ -18,7 +18,7 @@ export interface InjectedIncident {
 
 export interface SelectedSceneEntity {
   readonly id: string;
-  readonly kind: 'train' | 'viaduct' | 'portal' | 'substation' | 'dispatch' | 'drone';
+  readonly kind: 'train' | 'viaduct' | 'portal' | 'substation' | 'gantry' | 'drone';
   readonly title: string;
   readonly subtitle: string;
   readonly badge: string;

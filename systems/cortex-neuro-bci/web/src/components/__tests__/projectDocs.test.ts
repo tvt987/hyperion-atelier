@@ -40,7 +40,7 @@ describe("Wave 18 Project Documentation Dossier (4 Standalone Markdown Files)", 
     expect(overview.content).toContain("golden_vectors.json");
     expect(overview.content).toContain("1024");
     expect(overview.content).toContain("BIDS v1.9.0");
-    expect(overview.content).toContain("chief-neuroscientist");
+    expect(overview.content).toContain("micro-thread-surgical-robot");
 
     // 02 User Guide
     expect(guide.content).toContain("MOTOR C3/C4");

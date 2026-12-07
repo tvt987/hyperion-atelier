@@ -17,6 +17,8 @@ import {
 } from "../graphics";
 import {
   AbyssalActivityDirector,
+  BENTHIC_LANDER_WORLD_X,
+  BENTHIC_LANDER_WORLD_Z,
   type AbyssalActivityPhase,
 } from "./abyssalActivityDirector";
 import {
@@ -1021,6 +1023,8 @@ export class AbyssalOceanSceneController {
   private readonly livingWorld: LivingAbyssalWorld;
   private readonly seafloorSegments: number;
   private lastAuvGroundY = 0;
+  private lastSwathHalfWidthScene = 4.2;
+  private landerGroundY = 0;
   private readonly pelagicClickPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
   // Pre-allocated zero-GC scratch arrays & camera lerp vectors
@@ -1032,7 +1036,7 @@ export class AbyssalOceanSceneController {
   private readonly chaseLook = new THREE.Vector3();
   private readonly tourVentFallback = new THREE.Vector3(4.4, 1.5, -0.75);
   private readonly tourAnchors = {
-    bathysphere: new THREE.Vector3(11.4, 5.4, 7.4),
+    lander: new THREE.Vector3(BENTHIC_LANDER_WORLD_X, 0.5, BENTHIC_LANDER_WORLD_Z),
     auv: new THREE.Vector3(0, 3.2, 0),
     manta: new THREE.Vector3(-3.2, 4.6, 5.8),
     vent: new THREE.Vector3(4.4, 1.5, -0.75),
@@ -1519,6 +1523,7 @@ export class AbyssalOceanSceneController {
     dom.addEventListener("pointermove", this.handlePointerMove);
 
     // Initial full state synchronization & first render
+    this.landerGroundY = this.sampleGroundY(BENTHIC_LANDER_WORLD_X, BENTHIC_LANDER_WORLD_Z);
     this.syncStateToScene(initialState);
     this.updateAuvAndSwath(0, 0);
     this.livingWorld.update(
@@ -1526,12 +1531,20 @@ export class AbyssalOceanSceneController {
       0,
       this.activityDirector.kinematics,
       this.auvGroup.position,
+      this.auvGroup.rotation.y,
       this.lastAuvGroundY,
-      this.beaconGroup.position
+      this.beaconGroup.position,
+      this.landerGroundY,
+      this.lastSwathHalfWidthScene,
+      this.state.overlays.swathPaint,
+      this.sampleGroundY
     );
     this.runtime.renderSingleFrame(0.016);
     this.runtime.start(this.onFrame);
   }
+
+  private readonly sampleGroundY = (worldX: number, worldZ: number): number =>
+    evaluatedGeologyY(worldX / METERS_TO_SCENE, worldZ / METERS_TO_SCENE, this.state.sitePreset);
 
   private readonly handleControlsStart = (): void => {
     this.lerpCamera = false;
@@ -1603,6 +1616,11 @@ export class AbyssalOceanSceneController {
     this.ventHitMesh = ventBuild.hitMesh;
     this.scene.add(this.ventGroup);
     this.pushVentUniforms();
+    this.landerGroundY = evaluatedGeologyY(
+      BENTHIC_LANDER_WORLD_X / METERS_TO_SCENE,
+      BENTHIC_LANDER_WORLD_Z / METERS_TO_SCENE,
+      sitePreset
+    );
     this.lastTrackSig = "";
     this.runtime.invalidateShadows();
   }
@@ -1900,6 +1918,7 @@ export class AbyssalOceanSceneController {
     const halfAngleRad = ((cur.swathAngleDeg * 0.5) * Math.PI) / 180;
     const halfWidthM = Math.min(540, Math.max(210, cur.auvAltitudeM * Math.tan(halfAngleRad) * 1.42));
     const halfWidthScene = halfWidthM * METERS_TO_SCENE;
+    this.lastSwathHalfWidthScene = halfWidthScene;
 
     const fanArr = (this.swathFanGeo.attributes.position as THREE.BufferAttribute)
       .array as Float32Array;
@@ -1998,14 +2017,19 @@ export class AbyssalOceanSceneController {
     // Update AUV, 128-beam swath fan, R/V surface ship & SOFAR glider
     this.updateAuvAndSwath(dt, elapsedSec);
 
-    // Update Sculpted Bathysphere Pilot, Bioluminescent Manta Ray, Lantern Fish, Ping Rings & Emerald Lock Rig
+    // Update Autonomous Benthic Lander, Wingman HUGIN-6000 AUV, Manta Ray, Giant Squid, 24 Lanternfish & Lock Rig
     this.livingWorld.update(
       dt,
       elapsedSec,
       kin,
       this.auvGroup.position,
+      this.auvGroup.rotation.y,
       this.lastAuvGroundY,
-      this.beaconGroup.position
+      this.beaconGroup.position,
+      this.landerGroundY,
+      this.lastSwathHalfWidthScene,
+      this.state.overlays.swathPaint,
+      this.sampleGroundY
     );
 
     // Animate acoustic wave packets gliding along RK4 SOFAR rays (zero alloc)
@@ -2055,14 +2079,14 @@ export class AbyssalOceanSceneController {
 
     // Wave 19E 4-Stop Guided Cinematic Camera Tour OR Silky Exponential Preset Lerp (zero hard .set() snaps!)
     if (this.tourDirector.isActive()) {
-      this.tourAnchors.bathysphere.copy(this.livingWorld.bathysphereGroup.position);
+      this.tourAnchors.lander.copy(this.livingWorld.landerGroup.position);
       this.tourAnchors.auv.copy(this.auvGroup.position);
       this.tourAnchors.manta.copy(this.livingWorld.mantaGroup.position);
       this.tourAnchors.vent.copy(this.ventWorldPositions[0] ?? this.tourVentFallback);
       const pose = this.tourDirector.step(dt, this.tourAnchors, this.prefersReducedMotion);
       this.targetCamPos.set(pose.posX, pose.posY, pose.posZ);
       this.targetCamLook.set(pose.lookX, pose.lookY, pose.lookZ);
-      const tourAlpha = this.prefersReducedMotion ? 0.55 : 1 - Math.exp(-3.4 * dt);
+      const tourAlpha = this.prefersReducedMotion ? 0.6 : 1 - Math.exp(-5.4 * dt);
       this.camera.position.lerp(this.targetCamPos, tourAlpha);
       this.controls.target.lerp(this.targetCamLook, tourAlpha);
       this.lerpCamera = false;
@@ -2206,15 +2230,28 @@ export class AbyssalOceanSceneController {
         heightPx: 48,
       },
       {
-        id: "bathysphere",
+        id: "lander",
         worldPos: [
-          this.livingWorld.bathysphereGroup.position.x,
-          this.livingWorld.bathysphereGroup.position.y + 1.9,
-          this.livingWorld.bathysphereGroup.position.z,
+          this.livingWorld.landerGroup.position.x,
+          this.livingWorld.landerGroup.position.y + 3.25,
+          this.livingWorld.landerGroup.position.z,
         ],
-        title: isVi ? "Khoang Cầu Thám Hiểm" : "Bathysphere Pilot Pod",
-        subtitle: isVi ? "Chuyên gia thủy âm MBES" : "Marine Acoustic Scientist",
-        badge: "CREW",
+        title: isVi ? "Trạm Đáy Thủy Âm" : "Benthic Acoustic Lander",
+        subtitle: isVi ? "Dàn thủy âm xoay · Lấy lõi trầm tích" : "Hydrophone Array · Core Sampler",
+        badge: "LANDER",
+        widthPx: 214,
+        heightPx: 48,
+      },
+      {
+        id: "wingman",
+        worldPos: [
+          this.livingWorld.wingmanGroup.position.x,
+          this.livingWorld.wingmanGroup.position.y + 0.9,
+          this.livingWorld.wingmanGroup.position.z,
+        ],
+        title: isVi ? "HUGIN-6000 Hộ Tống" : "HUGIN-6000 Wingman",
+        subtitle: isVi ? "Đội hình quét đa tia song song" : "Dual-Swath Formation AUV",
+        badge: "DUAL",
         widthPx: 204,
         heightPx: 48,
       },
@@ -2226,9 +2263,22 @@ export class AbyssalOceanSceneController {
           this.livingWorld.mantaGroup.position.z,
         ],
         title: isVi ? "Cá Đuối Manta Biển Sâu" : "Bioluminescent Manta",
-        subtitle: isVi ? "Phản hồi sinh học 120 kHz" : "Deep Pelagic Bio Contact",
+        subtitle: isVi ? "Phản hồi sinh học theo dải sóng" : "Swath-Reactive Bio Contact",
         badge: "BIO",
         widthPx: 204,
+        heightPx: 48,
+      },
+      {
+        id: "squid",
+        worldPos: [
+          this.livingWorld.squidGroup.position.x,
+          this.livingWorld.squidGroup.position.y + 0.9,
+          this.livingWorld.squidGroup.position.z,
+        ],
+        title: isVi ? "Mực Khổng Lồ Biển Sâu" : "Abyssal Giant Squid",
+        subtitle: isVi ? "Động vật chân đầu kênh SOFAR" : "Bioluminescent SOFAR Fauna",
+        badge: "SOFAR",
+        widthPx: 206,
         heightPx: 48,
       },
     ];
@@ -2253,8 +2303,10 @@ export class AbyssalOceanSceneController {
       this.beaconHitMesh,
       this.gliderHitMesh,
       this.vesselHitMesh,
-      this.livingWorld.bathysphereHitMesh,
+      this.livingWorld.landerHitMesh,
+      this.livingWorld.wingmanHitMesh,
       this.livingWorld.mantaHitMesh,
+      this.livingWorld.squidHitMesh,
     ];
     if (this.ventHitMesh) targets.push(this.ventHitMesh);
     return targets;

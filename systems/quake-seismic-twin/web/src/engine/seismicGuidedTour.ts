@@ -9,7 +9,7 @@
 
 import type { SeismicActivityPhaseId } from './seismicActivityDirector';
 
-export type SeismicTourStopId = 'operator' | 'viaduct' | 'lrb_core' | 'basin_fault';
+export type SeismicTourStopId = 'eew_station' | 'viaduct' | 'lrb_core' | 'basin_fault';
 
 export interface Vec3Like {
   x: number;
@@ -30,20 +30,20 @@ export interface SeismicTourStopSpec {
 
 export const SEISMIC_GUIDED_TOUR_STOPS: readonly SeismicTourStopSpec[] = [
   {
-    id: 'operator',
+    id: 'eew_station',
     index: 0,
-    pos: [23.8, 5.1, 24.4],
-    target: [19.4, 3.15, 16.5],
+    pos: [24.2, 6.8, 30.8],
+    target: [13.2, 3.4, 16.8],
     phase: 'eew_brake',
-    glideDurationS: 1.15,
+    glideDurationS: 1.05,
     holdDurationS: 5.5,
-    orbitDriftRadPerSec: 0.028,
+    orbitDriftRadPerSec: 0.022,
   },
   {
     id: 'viaduct',
     index: 1,
-    pos: [12.5, 7.6, 30.8],
-    target: [1.5, 3.5, 18.2],
+    pos: [12.8, 7.2, 30.2],
+    target: [2.8, 3.6, 18.2],
     phase: 'eew_brake',
     glideDurationS: 1.35,
     holdDurationS: 5.5,
@@ -52,8 +52,8 @@ export const SEISMIC_GUIDED_TOUR_STOPS: readonly SeismicTourStopSpec[] = [
   {
     id: 'lrb_core',
     index: 2,
-    pos: [21.6, 6.2, 4.8],
-    target: [8.4, 3.6, -1.2],
+    pos: [21.6, 6.4, 4.8],
+    target: [8.4, 4.0, -1.6],
     phase: 'swave_dampen',
     glideDurationS: 1.45,
     holdDurationS: 5.5,

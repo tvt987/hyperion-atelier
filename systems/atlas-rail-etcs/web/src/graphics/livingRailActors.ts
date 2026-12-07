@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CATENARY_CONTACT_WIRE_Y,
   getRailPhaseSpec,
   writeDroneKinematics,
   type DroneKinematicsSnapshot,
@@ -8,8 +9,10 @@ import {
 } from '../engine/railActivityDirector';
 import type { DisposableRegistry } from './proceduralPbrFoundry';
 
-export const DISPATCH_PLATFORM_POS = { x: -18.1, y: 5.25, z: 36.6 } as const;
-export const ACTIVE_BALISE_XS: readonly number[] = [-34, -18, -2, 14, 30, 46];
+export const SIGNAL_GANTRY_POS = { x: 6.75, y: 0.0, z: 5.5 } as const;
+export const ACTIVE_BALISE_XS: readonly number[] = [-34, -18, -2, 6.75, 22, 38];
+
+const RF_PULSE_RING_COUNT = 4;
 
 interface LivingRailActorsMaterials {
   readonly concreteMat: THREE.MeshStandardMaterial;
@@ -20,6 +23,7 @@ interface LivingRailActorsMaterials {
 interface BaliseBeaconNode {
   readonly x: number;
   readonly trackZ: number;
+  readonly isTrack1: boolean;
   readonly capMesh: THREE.Mesh;
   readonly capMat: THREE.MeshBasicMaterial;
   readonly ringMesh: THREE.Mesh;
@@ -27,20 +31,24 @@ interface BaliseBeaconNode {
   readonly beamMat: THREE.MeshBasicMaterial;
 }
 
-interface EngineerRigParts {
+interface SignalGantryRigParts {
   readonly root: THREE.Group;
-  readonly torsoPivot: THREE.Group;
-  readonly headPivot: THREE.Group;
-  readonly leftEyebrow: THREE.Mesh;
-  readonly rightEyebrow: THREE.Mesh;
-  readonly leftEyelid: THREE.Mesh;
-  readonly rightEyelid: THREE.Mesh;
-  readonly leftShoulder: THREE.Group;
-  readonly leftElbow: THREE.Group;
-  readonly rightShoulder: THREE.Group;
-  readonly rightElbow: THREE.Group;
-  readonly wandLampMat: THREE.MeshBasicMaterial;
-  readonly micLedMat: THREE.MeshBasicMaterial;
+  readonly lampRedMat: THREE.MeshBasicMaterial;
+  readonly lampAmberMat: THREE.MeshBasicMaterial;
+  readonly lampGreenMat: THREE.MeshBasicMaterial;
+  readonly lampHaloMat: THREE.MeshBasicMaterial;
+  readonly lampHaloTrack1: THREE.Mesh;
+  readonly lampHaloTrack2: THREE.Mesh;
+  readonly towerBeaconMat: THREE.MeshBasicMaterial;
+  readonly cabinetStatusMat: THREE.MeshBasicMaterial;
+  readonly rfEmitterWorldPos: THREE.Vector3;
+  readonly rfEmitterHead: THREE.Group;
+  readonly rfBeamMesh: THREE.Mesh;
+  readonly rfBeamMat: THREE.MeshBasicMaterial;
+  readonly rfPulseRings: readonly THREE.Mesh[];
+  readonly rfPulseMats: readonly THREE.MeshBasicMaterial[];
+  readonly cabRecvHalo: THREE.Mesh;
+  readonly cabRecvHaloMat: THREE.MeshBasicMaterial;
 }
 
 interface PatrolDroneRigParts {
@@ -52,6 +60,8 @@ interface PatrolDroneRigParts {
   readonly beamMat: THREE.MeshBasicMaterial;
   readonly targetRingMesh: THREE.Mesh;
   readonly targetRingMat: THREE.MeshBasicMaterial;
+  readonly wireScanBarMesh: THREE.Mesh;
+  readonly wireScanBarMat: THREE.MeshBasicMaterial;
   readonly statusLedMat: THREE.MeshBasicMaterial;
 }
 
@@ -64,13 +74,83 @@ export interface LivingActorsUpdateInput {
   readonly elapsedSec: number;
 }
 
+interface GeometryPart {
+  readonly geo: THREE.BufferGeometry;
+  readonly pos?: readonly [number, number, number];
+  readonly rot?: readonly [number, number, number];
+}
+
 /**
- * Living World 3D Actors for Atlas Rail ETCS:
- * - Grounded Swiss Alpine Dispatch & ETCS Level-3 Control Platform with illuminated CanvasTexture console
- * - Sculpted 3D Swiss ETCS Rail Signalling Chief Engineer (open bright smiling face, 3D sclera/iris/pupil/catchlights,
- *   back-tilted hair NEVER covering face, navy-scarlet uniform with hi-vis trim & headset, articulated arms & LED paddle)
- * - Dynamic Trackside Eurobalise RF Uplink Beacons pulsing under passing trains & handover choreography
- * - Alpine Inspection Heli-Drone sweeping emerald/amber/crimson volumetric safety beams along the catenary arc
+ * Merges static same-material sub-geometries at init time into 1 lean draw call (60 FPS SwiftShader parity).
+ */
+function mergeStaticParts(parts: readonly GeometryPart[]): THREE.BufferGeometry {
+  const nonIndexed: THREE.BufferGeometry[] = [];
+  let totalVerts = 0;
+
+  for (let pIdx = 0; pIdx < parts.length; pIdx++) {
+    const part = parts[pIdx];
+    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    if (part.rot) {
+      g.rotateX(part.rot[0]);
+      g.rotateY(part.rot[1]);
+      g.rotateZ(part.rot[2]);
+    }
+    if (part.pos) {
+      g.translate(part.pos[0], part.pos[1], part.pos[2]);
+    }
+    if (!g.getAttribute('normal')) {
+      g.computeVertexNormals();
+    }
+    totalVerts += g.getAttribute('position').count;
+    nonIndexed.push(g);
+    part.geo.dispose();
+  }
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+
+  let offset = 0;
+  for (let i = 0; i < nonIndexed.length; i++) {
+    const g = nonIndexed[i];
+    const pos = g.getAttribute('position');
+    const norm = g.getAttribute('normal');
+    const uv = g.getAttribute('uv');
+    for (let v = 0; v < pos.count; v++) {
+      const i3 = (offset + v) * 3;
+      const i2 = (offset + v) * 2;
+      positions[i3] = pos.getX(v);
+      positions[i3 + 1] = pos.getY(v);
+      positions[i3 + 2] = pos.getZ(v);
+      normals[i3] = norm ? norm.getX(v) : 0;
+      normals[i3 + 1] = norm ? norm.getY(v) : 1;
+      normals[i3 + 2] = norm ? norm.getZ(v) : 0;
+      uvs[i2] = uv ? uv.getX(v) : 0;
+      uvs[i2 + 1] = uv ? uv.getY(v) : 0;
+    }
+    offset += pos.count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return merged;
+}
+
+/**
+ * Living World 3D Non-Human Interactive Railway Infrastructure for Atlas Rail ETCS:
+ * - Articulated Swiss SBB Cantilever Signal & GSM-R / RBC Wayside Transponder Gantry grounded
+ *   on a cantilevered concrete viaduct refuge deck: brushed-steel & Swiss-red lattice truss spanning
+ *   both high-speed tracks, dual 3-aspect illuminated LED ETCS Signal Heads, high-contrast LED Speed
+ *   Matrix Board, RBC-SBB-GOT-01 wayside interlocking cabinet with live braking-curve display,
+ *   and GSM-R directional RF mast pulsing live Movement-Authority radio arcs straight into the
+ *   passing Frecciarossa ETR 1000 cab roof.
+ * - Track-Bed Golden Eurobalise Transponders (BG-764 directly beneath gantry + corridor beacons)
+ *   firing golden-amber & cyan optical interrogation flashes as bullet trains pass overhead.
+ * - Upgraded Alpine Catenary-Inspection Heli-Drone with ducted twin rotors sweeping its volumetric
+ *   amber thermal/LiDAR scan cone directly along the 25 kV catenary contact wire & Frecciarossa pantograph.
  *
  * Strictly 0 point lights, standard PBR materials only, and 0 per-frame allocations!
  */
@@ -78,37 +158,44 @@ export class LivingRailActorsRig {
   public readonly group = new THREE.Group();
   public readonly clickableMeshes: THREE.Object3D[] = [];
 
-  private readonly engineer: EngineerRigParts;
+  private readonly gantry: SignalGantryRigParts;
   private readonly drone: PatrolDroneRigParts;
   private readonly balises: BaliseBeaconNode[] = [];
-  private readonly towerBeaconMat: THREE.MeshBasicMaterial;
-  private readonly consoleKeyEmeraldMat: THREE.MeshBasicMaterial;
-  private readonly consoleKeyAlertMat: THREE.MeshBasicMaterial;
+  private readonly track1Z: number;
+  private readonly track2Z: number;
+
+  private readonly matrixCanvas: HTMLCanvasElement | null;
+  private readonly matrixCtx: CanvasRenderingContext2D | null;
+  private readonly matrixTexture: THREE.CanvasTexture | null;
+  private readonly matrixScreenMat: THREE.MeshBasicMaterial;
+
   private readonly consoleCanvas: HTMLCanvasElement | null;
   private readonly consoleCtx: CanvasRenderingContext2D | null;
   private readonly consoleTexture: THREE.CanvasTexture | null;
   private readonly consoleScreenMat: THREE.MeshBasicMaterial;
 
   private lastRenderedPhase: RailActivityPhaseId | null = null;
-  private lastConsoleRedrawSec = -10;
+  private lastScreenRedrawSec = -10;
   private isDisposed = false;
 
   // Pre-allocated scratch objects (0 allocations inside update()!)
   private readonly droneSnap: DroneKinematicsSnapshot = {
-    x: 6,
-    y: 10.6,
-    z: 5.5,
+    x: -10.5,
+    y: 10.95,
+    z: 0.65,
     yaw: 0,
     pitch: 0,
     roll: 0,
-    targetX: 6,
-    targetY: 0.25,
-    targetZ: 0,
+    targetX: -10.5,
+    targetY: CATENARY_CONTACT_WIRE_Y,
+    targetZ: -2.35,
     rotorSpinRad: 0,
   };
   private readonly tmpVecA = new THREE.Vector3();
   private readonly tmpVecB = new THREE.Vector3();
+  private readonly tmpVecC = new THREE.Vector3();
   private readonly tmpDown = new THREE.Vector3(0, -1, 0);
+  private readonly tmpFwd = new THREE.Vector3(0, 0, 1);
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpInvQuat = new THREE.Quaternion();
   private readonly tmpColor = new THREE.Color();
@@ -121,640 +208,537 @@ export class LivingRailActorsRig {
     track2Z: number,
   ) {
     this.group.name = 'living-rail-actors-root';
+    this.track1Z = track1Z;
+    this.track2Z = track2Z;
 
-    // Procedural CanvasTexture for the illuminated ETCS-3 braking curve console (512x256, zero external assets)
+    // 1. Procedural CanvasTextures for (a) Overhead ETCS LED Aspect Matrix & (b) Wayside RBC Braking Curve Display
     if (typeof document !== 'undefined') {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      this.consoleCanvas = canvas;
-      this.consoleCtx = ctx;
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = false;
-      this.consoleTexture = tex;
-      registry.track(tex);
-      this.consoleScreenMat = new THREE.MeshBasicMaterial({ map: tex });
+      const mCanvas = document.createElement('canvas');
+      mCanvas.width = 512;
+      mCanvas.height = 256;
+      this.matrixCanvas = mCanvas;
+      this.matrixCtx = mCanvas.getContext('2d');
+      const mTex = new THREE.CanvasTexture(mCanvas);
+      mTex.colorSpace = THREE.SRGBColorSpace;
+      mTex.minFilter = THREE.LinearFilter;
+      mTex.magFilter = THREE.LinearFilter;
+      mTex.generateMipmaps = false;
+      this.matrixTexture = mTex;
+      registry.track(mTex);
+      this.matrixScreenMat = new THREE.MeshBasicMaterial({ map: mTex });
+
+      const cCanvas = document.createElement('canvas');
+      cCanvas.width = 512;
+      cCanvas.height = 256;
+      this.consoleCanvas = cCanvas;
+      this.consoleCtx = cCanvas.getContext('2d');
+      const cTex = new THREE.CanvasTexture(cCanvas);
+      cTex.colorSpace = THREE.SRGBColorSpace;
+      cTex.minFilter = THREE.LinearFilter;
+      cTex.magFilter = THREE.LinearFilter;
+      cTex.generateMipmaps = false;
+      this.consoleTexture = cTex;
+      registry.track(cTex);
+      this.consoleScreenMat = new THREE.MeshBasicMaterial({ map: cTex });
     } else {
+      this.matrixCanvas = null;
+      this.matrixCtx = null;
+      this.matrixTexture = null;
+      this.matrixScreenMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+
       this.consoleCanvas = null;
       this.consoleCtx = null;
       this.consoleTexture = null;
       this.consoleScreenMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
     }
 
-    this.towerBeaconMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
-    this.consoleKeyEmeraldMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
-    this.consoleKeyAlertMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    // 2. Primary Non-Human Actor: Articulated Swiss SBB Cantilever Signal & GSM-R / RBC Wayside Transponder Gantry
+    this.gantry = this.buildSwissSignalGantry(materials, track1Z, track2Z);
+    this.group.add(
+      this.gantry.root,
+      this.gantry.rfBeamMesh,
+      this.gantry.cabRecvHalo,
+      ...this.gantry.rfPulseRings,
+    );
 
-    const platformGroup = this.buildDispatchPlatform(materials);
-    this.engineer = this.buildChiefEngineer();
-    platformGroup.add(this.engineer.root);
-    this.group.add(platformGroup);
+    // 3. Secondary Non-Human Actor: Upgraded Alpine Catenary-Inspection Heli-Drone
+    this.drone = this.buildCatenaryInspectionDrone(materials.darkSteelMat, materials.steelMat);
+    this.group.add(this.drone.root, this.drone.targetRingMesh, this.drone.wireScanBarMesh);
 
-    this.drone = this.buildPatrolDrone(materials.darkSteelMat, materials.steelMat);
-    this.group.add(this.drone.root, this.drone.targetRingMesh);
-
+    // 4. Track-Bed Golden Eurobalise Optical Interrogation Nodes (including twin BG-764 beneath gantry)
     this.buildActiveEurobalises(track1Z, track2Z);
 
-    this.drawConsoleScreen('cruise', 300, 0);
+    this.drawOverheadLedMatrix('cruise', 300, 0);
+    this.drawWaysideRbcDisplay('cruise', 300, 0);
     scene.add(this.group);
   }
 
-  private buildDispatchPlatform(materials: LivingRailActorsMaterials): THREE.Group {
-    const plat = new THREE.Group();
-    plat.position.set(DISPATCH_PLATFORM_POS.x, DISPATCH_PLATFORM_POS.y, DISPATCH_PLATFORM_POS.z);
-    // Orient platform toward camera-left & viaduct overlook so face + illuminated console are front-lit & clear
-    plat.rotation.y = -0.82;
+  private buildSwissSignalGantry(
+    materials: LivingRailActorsMaterials,
+    track1Z: number,
+    track2Z: number,
+  ): SignalGantryRigParts {
+    const root = new THREE.Group();
+    root.name = 'sbb-cantilever-signal-gantry';
+    root.position.set(SIGNAL_GANTRY_POS.x, SIGNAL_GANTRY_POS.y, SIGNAL_GANTRY_POS.z);
 
-    // Grounded Swiss architectural concrete support piers extending deep into the Alpine gorge slope (y=-24..0)
-    const pierGeo = new THREE.CylinderGeometry(0.42, 0.62, 24.0, 10);
-    const pierLeft = new THREE.Mesh(pierGeo, materials.concreteMat);
-    pierLeft.position.set(-1.35, -12.35, -0.55);
-    const pierRight = new THREE.Mesh(pierGeo, materials.concreteMat);
-    pierRight.position.set(1.35, -12.35, -0.55);
-    const pierFront = new THREE.Mesh(pierGeo, materials.concreteMat);
-    pierFront.position.set(0.0, -12.35, 1.15);
-    plat.add(pierLeft, pierRight, pierFront);
+    // Local Z coordinates matching world tracks relative to SIGNAL_GANTRY_POS.z (5.5)
+    const t1LocalZ = track1Z - SIGNAL_GANTRY_POS.z; // -7.85
+    const t2LocalZ = track2Z - SIGNAL_GANTRY_POS.z; // -3.15
+    const midTracksZ = (t1LocalZ + t2LocalZ) * 0.5; // -5.50
+    const towerX = -0.65;
+    const towerZ = 0.88;
 
-    // Steel truss deck apron + non-slip Swiss concrete platform floor (floor surface cleanly at y = 0.0)
-    const deckSlab = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.36, 3.1), materials.concreteMat);
-    deckSlab.position.set(0, -0.18, 0.15);
-    deckSlab.castShadow = true;
-    deckSlab.receiveShadow = true;
-    deckSlab.userData.entityId = 'etcs-dispatch-platform';
-    deckSlab.userData.ignoreSightline = true;
-    this.clickableMeshes.push(deckSlab);
-    plat.add(deckSlab);
-
-    // Crimson SBB architectural trim band wrapping platform perimeter
     const sbbRedMat = new THREE.MeshStandardMaterial({
       color: 0xdc2626,
-      roughness: 0.36,
-      metalness: 0.18,
-    });
-    const trimBand = new THREE.Mesh(new THREE.BoxGeometry(4.28, 0.12, 3.18), sbbRedMat);
-    trimBand.position.set(0, -0.08, 0.15);
-    trimBand.userData.ignoreSightline = true;
-    plat.add(trimBand);
-
-    // Subtle recessed deck safety border (emissive amber strip, zero PointLights!) + dark non-slip Swiss rubber work mat
-    const safetyStripMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-    const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(3.86, 0.025, 0.09), safetyStripMat);
-    frontStrip.position.set(0, 0.015, 1.56);
-    const workMatMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(2.75, 0.02, 1.85),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9, metalness: 0.05 }),
-    );
-    workMatMesh.position.set(0.15, 0.01, 0.25);
-    workMatMesh.receiveShadow = true;
-    plat.add(frontStrip, workMatMesh);
-
-    // Brushed steel guardrails on rear & right sides (keep front-left low & open so engineer silhouette is 100% clear!)
-    const postGeo = new THREE.BoxGeometry(0.07, 1.02, 0.07);
-    const postCoords: ReadonlyArray<readonly [number, number]> = [
-      [-1.98, -1.28],
-      [-0.65, -1.28],
-      [0.65, -1.28],
-      [1.98, -1.28],
-      [1.98, 0.15],
-      [1.98, 1.58],
-      [-1.98, 0.15],
-    ];
-    for (const [px, pz] of postCoords) {
-      const post = new THREE.Mesh(postGeo, materials.steelMat);
-      post.position.set(px, 0.51, pz);
-      post.userData.ignoreSightline = true;
-      plat.add(post);
-    }
-
-    const railBackTop = new THREE.Mesh(new THREE.BoxGeometry(4.04, 0.06, 0.06), materials.steelMat);
-    railBackTop.position.set(0, 1.0, -1.28);
-    const railBackMid = new THREE.Mesh(new THREE.BoxGeometry(4.04, 0.04, 0.04), materials.steelMat);
-    railBackMid.position.set(0, 0.52, -1.28);
-    const railRightTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.94), materials.steelMat);
-    railRightTop.position.set(1.98, 1.0, 0.15);
-    const railLeftRear = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.5), materials.steelMat);
-    railLeftRear.position.set(-1.98, 1.0, -0.56);
-    plat.add(railBackTop, railBackMid, railRightTop, railLeftRear);
-
-    // Translucent laminated Alpine windbreak glass on rear railing
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.22,
-      roughness: 0.14,
-      metalness: 0.1,
-      depthWrite: false,
-    });
-    const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(3.88, 0.86, 0.04), glassMat);
-    rearGlass.position.set(0, 0.52, -1.28);
-    rearGlass.userData.ignoreSightline = true;
-    plat.add(rearGlass);
-
-    // Compact RBC GSM-R Telemetry Tower Mast + Swiss SBB Crest + Live ETCS Status Beacon at rear-right corner
-    const mastX = 1.66;
-    const mastZ = -0.96;
-    const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 3.05, 10), materials.darkSteelMat);
-    mastPole.position.set(mastX, 1.52, mastZ);
-    mastPole.userData.ignoreSightline = true;
-    plat.add(mastPole);
-
-    // Swiss SBB Red-Cross emblem plaque mounted cleanly at y = 2.45m
-    const crestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.06), sbbRedMat);
-    crestPlate.position.set(mastX, 2.38, mastZ + 0.08);
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.07), whiteMat);
-    crossH.position.set(mastX, 2.38, mastZ + 0.09);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.07), whiteMat);
-    crossV.position.set(mastX, 2.38, mastZ + 0.09);
-    plat.add(crestPlate, crossH, crossV);
-
-    // RBC GSM-R directional microwave dish aimed toward the Gotthard Portal
-    const dishRim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.06, 0.14, 14), materials.steelMat);
-    dishRim.rotation.x = Math.PI * 0.45;
-    dishRim.rotation.z = -0.4;
-    dishRim.position.set(mastX - 0.12, 2.95, mastZ - 0.12);
-    plat.add(dishRim);
-
-    // Glowing 3-aspect ETCS phase status beacon ring atop mast (zero PointLights!)
-    const beaconRing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.22, 14), this.towerBeaconMat);
-    beaconRing.position.set(mastX, 3.16, mastZ);
-    plat.add(beaconRing);
-
-    // Illuminated Swiss ETCS-3 Braking-Curve Dispatch Console (angled cleanly for engineer left hand & viewer!)
-    const consoleGroup = new THREE.Group();
-    consoleGroup.position.set(0.58, 0, 0.46);
-    consoleGroup.rotation.y = -0.34;
-
-    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.98, 0.56), materials.darkSteelMat);
-    pedestal.position.set(0, 0.49, 0);
-    pedestal.castShadow = true;
-    pedestal.receiveShadow = true;
-    pedestal.userData.entityId = 'etcs-dispatch-platform';
-    pedestal.userData.ignoreSightline = true;
-    this.clickableMeshes.push(pedestal);
-    consoleGroup.add(pedestal);
-
-    // Sloped stainless work deck with tactile illuminated ETCS control keys
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.09, 0.72), materials.steelMat);
-    deskTop.position.set(0, 1.01, 0.04);
-    deskTop.rotation.x = 0.16;
-    consoleGroup.add(deskTop);
-
-    // Illuminated console buttons (emerald MA confirm + amber/crimson EBI trigger strip)
-    const keyEmerald = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.12), this.consoleKeyEmeraldMat);
-    keyEmerald.position.set(-0.28, 1.07, 0.2);
-    keyEmerald.rotation.x = 0.16;
-    const keyAlert = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.12), this.consoleKeyAlertMat);
-    keyAlert.position.set(0.18, 1.07, 0.2);
-    keyAlert.rotation.x = 0.16;
-    consoleGroup.add(keyEmerald, keyAlert);
-
-    // Wide high-contrast illuminated ETCS Level-3 Braking Curve Monitor tilted toward camera & engineer
-    const monitorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.68, 0.08), materials.darkSteelMat);
-    monitorFrame.position.set(0, 1.44, -0.14);
-    monitorFrame.rotation.x = -0.22;
-    monitorFrame.userData.entityId = 'etcs-dispatch-platform';
-    monitorFrame.userData.ignoreSightline = true;
-    this.clickableMeshes.push(monitorFrame);
-
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.58), this.consoleScreenMat);
-    screenMesh.position.set(0, 1.445, -0.096);
-    screenMesh.rotation.x = -0.22;
-    screenMesh.userData.ignoreSightline = true;
-
-    const monitorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.28, 10), materials.steelMat);
-    monitorStalk.position.set(0, 1.14, -0.12);
-
-    consoleGroup.add(monitorFrame, screenMesh, monitorStalk);
-    plat.add(consoleGroup);
-
-    return plat;
-  }
-
-  private buildChiefEngineer(): EngineerRigParts {
-    const root = new THREE.Group();
-    // Planted solidly at y = 0.0 on the platform deck, beside the ETCS console, facing 3/4 toward camera!
-    root.position.set(-0.32, 0.0, 0.18);
-    root.rotation.y = 0.24;
-
-    // Materials tailored for warm readable daylight & dusk contrast
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: 0xf4c7a5,
-      emissive: new THREE.Color('#3b1f12'),
-      emissiveIntensity: 0.12,
-      roughness: 0.58,
-      metalness: 0.02,
-    });
-    const noseMat = new THREE.MeshStandardMaterial({
-      color: 0xeab693,
-      emissive: new THREE.Color('#3b1f12'),
-      emissiveIntensity: 0.1,
-      roughness: 0.56,
-      metalness: 0.02,
-    });
-    const hairMat = new THREE.MeshStandardMaterial({
-      color: 0x2a1b13,
-      roughness: 0.78,
-      metalness: 0.04,
-    });
-    const navyUniformMat = new THREE.MeshStandardMaterial({
-      color: 0x16294a,
-      roughness: 0.62,
-      metalness: 0.08,
-    });
-    const trousersMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.68,
-      metalness: 0.05,
-    });
-    const bootMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.48,
-      metalness: 0.18,
-    });
-    const shirtWhiteMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      roughness: 0.45,
-      metalness: 0.02,
-    });
-    const sbbScarletMat = new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      roughness: 0.38,
-      metalness: 0.12,
-    });
-    const hiVisAmberMat = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      emissive: new THREE.Color('#d97706'),
-      emissiveIntensity: 0.22,
-      roughness: 0.36,
-      metalness: 0.08,
-    });
-    const reflectiveTrimMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      emissive: new THREE.Color('#cbd5e1'),
-      emissiveIntensity: 0.25,
-      roughness: 0.25,
-      metalness: 0.55,
-    });
-    const headsetMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
       roughness: 0.34,
-      metalness: 0.55,
+      metalness: 0.16,
     });
-    const scleraMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: new THREE.Color('#dbeafe'),
-      emissiveIntensity: 0.22,
-      roughness: 0.24,
-      metalness: 0.0,
-    });
-    const irisMat = new THREE.MeshStandardMaterial({
-      color: 0x1d3b66,
-      emissive: new THREE.Color('#1d4ed8'),
-      emissiveIntensity: 0.16,
-      roughness: 0.22,
+    const swissWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.32,
       metalness: 0.08,
     });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050811 });
-    const catchlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const lipMat = new THREE.MeshStandardMaterial({
-      color: 0xb85850,
-      emissive: new THREE.Color('#4a1c19'),
-      emissiveIntensity: 0.12,
-      roughness: 0.48,
-      metalness: 0.02,
-    });
-    const cheekMat = new THREE.MeshBasicMaterial({
-      color: 0xe89984,
-      transparent: true,
-      opacity: 0.28,
-    });
 
-    // --- Grounded Boots & Legs (y = 0.0 .. 0.96) ---
-    for (const side of [-1, 1]) {
-      const lx = side * 0.135;
-      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.24), bootMat);
-      bootSole.position.set(lx, 0.055, 0.03);
-      bootSole.castShadow = true;
-      const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), bootMat);
-      bootToe.scale.set(0.95, 0.72, 1.15);
-      bootToe.position.set(lx, 0.055, 0.135);
+    // --- 1. Merged Cantilevered Concrete Viaduct Refuge Deck & Under-Deck Haunch Corbels (1 draw call!) ---
+    const concreteParts: GeometryPart[] = [
+      // Main wayside refuge slab flush with viaduct curb (y = -0.52 .. +0.08)
+      { geo: new THREE.BoxGeometry(4.9, 0.6, 2.55), pos: [0.15, -0.22, 1.0] },
+      // Heavy sloped concrete haunch corbel brackets anchoring solidly into viaduct spandrel wall
+      { geo: new THREE.BoxGeometry(0.68, 2.15, 2.05), pos: [-1.55, -1.32, 0.62], rot: [0.44, 0, 0] },
+      { geo: new THREE.BoxGeometry(0.68, 2.15, 2.05), pos: [0.15, -1.32, 0.62], rot: [0.44, 0, 0] },
+      { geo: new THREE.BoxGeometry(0.68, 2.15, 2.05), pos: [1.85, -1.32, 0.62], rot: [0.44, 0, 0] },
+      // Rear structural tie-in beam flush against viaduct parapet face
+      { geo: new THREE.BoxGeometry(5.1, 1.85, 0.45), pos: [0.15, -1.15, -0.18] },
+      // Reinforced concrete plinth pad under lattice tower baseplate
+      { geo: new THREE.BoxGeometry(1.56, 0.24, 1.56), pos: [towerX, 0.14, towerZ] },
+    ];
+    const concreteMesh = new THREE.Mesh(mergeStaticParts(concreteParts), materials.concreteMat);
+    concreteMesh.castShadow = true;
+    concreteMesh.receiveShadow = true;
+    concreteMesh.userData.entityId = 'etcs-signal-gantry';
+    concreteMesh.userData.ignoreSightline = true;
+    this.clickableMeshes.push(concreteMesh);
+    root.add(concreteMesh);
 
-      const lowerLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.44, 10), trousersMat);
-      lowerLeg.position.set(lx, 0.31, 0);
-      lowerLeg.castShadow = true;
+    // --- 2. Merged Brushed-Steel Lattice Tower, Cantilever Signal Bridge, Guardrails & GSM-R Spire (1 draw call!) ---
+    const steelParts: GeometryPart[] = [];
 
-      const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.072, 0.46, 10), trousersMat);
-      upperLeg.position.set(lx, 0.73, 0);
-      upperLeg.castShadow = true;
-
-      root.add(bootSole, bootToe, lowerLeg, upperLeg);
+    // Vertical open-lattice tower: 4 corner H-chords (y = 0.24 .. 9.65)
+    const colH = 9.42;
+    const colCy = 0.24 + colH * 0.5;
+    const halfCol = 0.48;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        steelParts.push({
+          geo: new THREE.BoxGeometry(0.14, colH, 0.14),
+          pos: [towerX + sx * halfCol, colCy, towerZ + sz * halfCol],
+        });
+      }
+    }
+    // Horizontal collar rings & crisp diagonal lattice braces up the vertical tower
+    for (let bay = 0; bay < 6; bay++) {
+      const y0 = 0.55 + bay * 1.48;
+      const yMid = y0 + 0.74;
+      const diagLen = Math.hypot(halfCol * 2, 1.48);
+      const diagTilt = Math.atan2(halfCol * 2, 1.48);
+      // Horizontal perimeter girts
+      steelParts.push(
+        { geo: new THREE.BoxGeometry(1.06, 0.08, 0.08), pos: [towerX, y0, towerZ + halfCol] },
+        { geo: new THREE.BoxGeometry(1.06, 0.08, 0.08), pos: [towerX, y0, towerZ - halfCol] },
+        { geo: new THREE.BoxGeometry(0.08, 0.08, 1.06), pos: [towerX - halfCol, y0, towerZ] },
+        { geo: new THREE.BoxGeometry(0.08, 0.08, 1.06), pos: [towerX + halfCol, y0, towerZ] },
+      );
+      // Alternating diagonal lattice web braces on all 4 tower sides
+      const dir = bay % 2 === 0 ? 1 : -1;
+      steelParts.push(
+        { geo: new THREE.BoxGeometry(0.06, diagLen, 0.06), pos: [towerX, yMid, towerZ + halfCol], rot: [0, 0, dir * diagTilt] },
+        { geo: new THREE.BoxGeometry(0.06, diagLen, 0.06), pos: [towerX, yMid, towerZ - halfCol], rot: [0, 0, -dir * diagTilt] },
+        { geo: new THREE.BoxGeometry(0.06, diagLen, 0.06), pos: [towerX - halfCol, yMid, towerZ], rot: [dir * diagTilt, 0, 0] },
+        { geo: new THREE.BoxGeometry(0.06, diagLen, 0.06), pos: [towerX + halfCol, yMid, towerZ], rot: [-dir * diagTilt, 0, 0] },
+      );
     }
 
-    // Hips & belt with brushed steel buckle
-    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.185, 0.16, 14), trousersMat);
-    pelvis.scale.set(1.0, 1.0, 0.68);
-    pelvis.position.set(0, 0.98, 0);
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.204, 0.204, 0.055, 14), bootMat);
-    belt.scale.set(1.0, 1.0, 0.70);
-    belt.position.set(0, 1.055, 0);
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.058, 0.03), reflectiveTrimMat);
-    buckle.position.set(0, 1.055, 0.145);
-    root.add(pelvis, belt, buckle);
+    // Horizontal cantilever signal truss spanning NORTH across Track 2 & Track 1 (lz = +1.35 .. -9.45, ly = 8.15 .. 9.35)
+    const spanStartZ = towerZ + 0.52;
+    const spanEndZ = t1LocalZ - 1.6;
+    const spanLen = spanStartZ - spanEndZ;
+    const spanCz = (spanStartZ + spanEndZ) * 0.5;
+    const botY = 8.15;
+    const topY = 9.35;
+    const halfW = 0.50;
 
-    // --- Animated Upper Torso Pivot (y = 1.06) ---
-    const torsoPivot = new THREE.Group();
-    torsoPivot.position.set(0, 1.06, 0);
-    root.add(torsoPivot);
+    // 4 continuous horizontal cantilever main chords
+    for (const sx of [-1, 1]) {
+      steelParts.push(
+        { geo: new THREE.BoxGeometry(0.14, 0.14, spanLen), pos: [towerX + sx * halfW, botY, spanCz] },
+        { geo: new THREE.BoxGeometry(0.14, 0.14, spanLen), pos: [towerX + sx * halfW, topY, spanCz] },
+      );
+    }
+    // Triangulated truss web bays along cantilever span
+    const trussBays = 8;
+    const bayStepZ = spanLen / trussBays;
+    const webDiagLen = Math.hypot(bayStepZ, topY - botY);
+    const webDiagAngle = Math.atan2(bayStepZ, topY - botY);
+    for (let b = 0; b <= trussBays; b++) {
+      const bz = spanStartZ - b * bayStepZ;
+      steelParts.push(
+        { geo: new THREE.BoxGeometry(1.12, 0.09, 0.09), pos: [towerX, botY, bz] },
+        { geo: new THREE.BoxGeometry(1.12, 0.09, 0.09), pos: [towerX, topY, bz] },
+        { geo: new THREE.BoxGeometry(0.08, topY - botY, 0.08), pos: [towerX - halfW, (botY + topY) * 0.5, bz] },
+        { geo: new THREE.BoxGeometry(0.08, topY - botY, 0.08), pos: [towerX + halfW, (botY + topY) * 0.5, bz] },
+      );
+      if (b < trussBays) {
+        const bzMid = bz - bayStepZ * 0.5;
+        const dir = b % 2 === 0 ? 1 : -1;
+        steelParts.push(
+          { geo: new THREE.BoxGeometry(0.065, webDiagLen, 0.065), pos: [towerX - halfW, (botY + topY) * 0.5, bzMid], rot: [dir * webDiagAngle, 0, 0] },
+          { geo: new THREE.BoxGeometry(0.065, webDiagLen, 0.065), pos: [towerX + halfW, (botY + topY) * 0.5, bzMid], rot: [-dir * webDiagAngle, 0, 0] },
+        );
+      }
+    }
 
-    // Tailored Swiss navy uniform jacket torso
-    const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.238, 0.198, 0.52, 16), navyUniformMat);
-    jacket.scale.set(1.0, 1.0, 0.68);
-    jacket.position.set(0, 0.26, 0);
-    jacket.castShadow = true;
-    jacket.userData.entityId = 'etcs-dispatch-platform';
-    jacket.userData.ignoreSightline = true;
-    this.clickableMeshes.push(jacket);
-    torsoPivot.add(jacket);
+    // Heavy diagonal knee-brace struts tying tower (y=5.65) to cantilever underside (y=8.15, z=-2.15)
+    for (const sx of [-1, 1]) {
+      steelParts.push({
+        geo: new THREE.BoxGeometry(0.14, 3.65, 0.14),
+        pos: [towerX + sx * 0.44, 6.88, towerZ - 1.55],
+        rot: [0.80, 0, 0],
+      });
+    }
 
-    // Sculpted shoulder yoke
-    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.11, 0.25), navyUniformMat);
-    yoke.position.set(0, 0.48, 0);
-    torsoPivot.add(yoke);
-
-    // Crisp white dress shirt V-front & signature SBB scarlet tie
-    const shirtV = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.20, 0.04), shirtWhiteMat);
-    shirtV.position.set(0, 0.44, 0.142);
-    const tieKnot = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.045, 0.032), sbbScarletMat);
-    tieKnot.position.set(0, 0.495, 0.16);
-    const tieBlade = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.26, 0.025), sbbScarletMat);
-    tieBlade.position.set(0, 0.35, 0.162);
-    torsoPivot.add(shirtV, tieKnot, tieBlade);
-
-    // High-visibility Alpine safety trim bands + vertical braces + Swiss emblem chest pin
-    const hiVisWaist = new THREE.Mesh(new THREE.CylinderGeometry(0.214, 0.206, 0.075, 16), hiVisAmberMat);
-    hiVisWaist.scale.set(1.0, 1.0, 0.70);
-    hiVisWaist.position.set(0, 0.12, 0);
-    const silverStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.218, 0.211, 0.032, 16), reflectiveTrimMat);
-    silverStripe.scale.set(1.0, 1.0, 0.71);
-    silverStripe.position.set(0, 0.12, 0);
-    const leftStrap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.38, 0.295), hiVisAmberMat);
-    leftStrap.position.set(0.115, 0.33, 0);
-    const rightStrap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.38, 0.295), hiVisAmberMat);
-    rightStrap.position.set(-0.115, 0.33, 0);
-    const sbbPin = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.025), sbbScarletMat);
-    sbbPin.position.set(0.115, 0.39, 0.155);
-    torsoPivot.add(hiVisWaist, silverStripe, leftStrap, rightStrap, sbbPin);
-
-    // --- Expressive Head Pivot (y = 0.56 relative to torsoPivot -> 1.62m world local) ---
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, 0.56, 0);
-    torsoPivot.add(headPivot);
-
-    // Smooth neck
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 12), skinMat);
-    neck.position.set(0, 0.03, 0);
-    headPivot.add(neck);
-
-    // Sculpted head cranium (centered at y = 0.195 local to headPivot)
-    const headCy = 0.195;
-    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.158, 22, 18), skinMat);
-    headMesh.scale.set(0.95, 1.08, 0.97);
-    headMesh.position.set(0, headCy, 0);
-    headMesh.castShadow = true;
-    headMesh.userData.entityId = 'etcs-dispatch-platform';
-    headMesh.userData.ignoreSightline = true;
-    this.clickableMeshes.push(headMesh);
-    headPivot.add(headMesh);
-
-    // Sculpted ears
-    const earGeo = new THREE.SphereGeometry(0.032, 10, 8);
-    const leftEar = new THREE.Mesh(earGeo, skinMat);
-    leftEar.scale.set(0.55, 1.15, 0.8);
-    leftEar.position.set(0.148, headCy - 0.004, 0.0);
-    const rightEar = new THREE.Mesh(earGeo, skinMat);
-    rightEar.scale.set(0.55, 1.15, 0.8);
-    rightEar.position.set(-0.148, headCy - 0.004, 0.0);
-    headPivot.add(leftEar, rightEar);
-
-    // BACK-TILTED SCULPTED HAIR (NEVER COVERS +Z FOREHEAD OR FACE!)
-    // thetaLength = PI * 0.44, tilted backward by rotation.x = -0.58 and shifted to z = -0.048!
-    const hairCrown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.163, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.44),
-      hairMat,
+    // Top maintenance catwalk railing atop cantilever bridge (ly = 9.35 .. 10.2)
+    steelParts.push(
+      { geo: new THREE.BoxGeometry(0.06, 0.06, spanLen), pos: [towerX + halfW, 10.18, spanCz] },
+      { geo: new THREE.BoxGeometry(0.06, 0.06, spanLen), pos: [towerX - halfW, 10.18, spanCz] },
     );
-    hairCrown.scale.set(0.97, 1.06, 0.99);
-    hairCrown.position.set(0, headCy + 0.034, -0.048);
-    hairCrown.rotation.x = -0.58;
-    headPivot.add(hairCrown);
+    for (let r = 0; r <= 6; r++) {
+      const rz = spanStartZ - (r / 6) * spanLen;
+      steelParts.push(
+        { geo: new THREE.BoxGeometry(0.055, 0.86, 0.055), pos: [towerX + halfW, 9.76, rz] },
+        { geo: new THREE.BoxGeometry(0.055, 0.86, 0.055), pos: [towerX - halfW, 9.76, rz] },
+      );
+    }
 
-    // Swept upper crest volume strictly behind the open forehead hairline
-    const hairTopCrest = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), hairMat);
-    hairTopCrest.scale.set(1.25, 0.56, 0.95);
-    hairTopCrest.position.set(0, headCy + 0.145, -0.025);
-    headPivot.add(hairTopCrest);
+    // Wayside concrete refuge deck safety guardrails (south, east & west edges)
+    const railPosts: ReadonlyArray<readonly [number, number]> = [
+      [-2.2, 2.18],
+      [-0.65, 2.18],
+      [0.95, 2.18],
+      [2.5, 2.18],
+      [2.5, 1.0],
+      [2.5, -0.15],
+      [-2.2, 1.0],
+      [-2.2, -0.15],
+    ];
+    for (let i = 0; i < railPosts.length; i++) {
+      steelParts.push({
+        geo: new THREE.BoxGeometry(0.07, 1.08, 0.07),
+        pos: [railPosts[i][0], 0.62, railPosts[i][1]],
+      });
+    }
+    steelParts.push(
+      { geo: new THREE.BoxGeometry(4.76, 0.065, 0.065), pos: [0.15, 1.14, 2.18] },
+      { geo: new THREE.BoxGeometry(4.76, 0.045, 0.045), pos: [0.15, 0.64, 2.18] },
+      { geo: new THREE.BoxGeometry(0.065, 0.065, 2.4), pos: [2.5, 1.14, 1.01] },
+      { geo: new THREE.BoxGeometry(0.065, 0.065, 2.4), pos: [-2.2, 1.14, 1.01] },
+    );
 
-    // Back occipital nape hair strictly on -Z side
-    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10), hairMat);
-    hairBack.scale.set(0.95, 0.92, 0.72);
-    hairBack.position.set(0, headCy - 0.015, -0.078);
-    headPivot.add(hairBack);
+    // Tapered GSM-R / RBC Telemetry Spire rising atop vertical tower (y = 9.65 .. 13.4) + directional microwave dish
+    steelParts.push(
+      { geo: new THREE.CylinderGeometry(0.085, 0.155, 3.75, 10), pos: [towerX, 11.52, towerZ] },
+      // Cross-arm mounting booms for GSM-R 3-sector panel antennas
+      { geo: new THREE.BoxGeometry(1.15, 0.08, 0.08), pos: [towerX, 12.15, towerZ] },
+      { geo: new THREE.BoxGeometry(0.08, 0.08, 1.15), pos: [towerX, 12.15, towerZ] },
+      // RBC directional microwave relay dish aimed toward Gotthard Portal (+X)
+      { geo: new THREE.CylinderGeometry(0.46, 0.14, 0.22, 14), pos: [towerX + 0.34, 10.85, towerZ], rot: [0, 0, -Math.PI * 0.5] },
+      // Fiber-optic stainless conduit bridge from RBC cabinet to gantry tower
+      { geo: new THREE.CylinderGeometry(0.065, 0.065, 1.85, 8), pos: [0.22, 0.55, 0.88], rot: [0, 0, Math.PI * 0.5] },
+      { geo: new THREE.CylinderGeometry(0.055, 0.055, 1.85, 8), pos: [0.22, 0.36, 0.88], rot: [0, 0, Math.PI * 0.5] },
+    );
 
-    // Tidy sideburns behind temples (z = -0.015)
-    const sideburnGeo = new THREE.BoxGeometry(0.026, 0.078, 0.048);
-    const sbL = new THREE.Mesh(sideburnGeo, hairMat);
-    sbL.position.set(0.138, headCy + 0.02, -0.022);
-    const sbR = new THREE.Mesh(sideburnGeo, hairMat);
-    sbR.position.set(-0.138, headCy + 0.02, -0.022);
-    headPivot.add(sbL, sbR);
+    const steelTrussMesh = new THREE.Mesh(mergeStaticParts(steelParts), materials.steelMat);
+    steelTrussMesh.castShadow = true;
+    steelTrussMesh.receiveShadow = true;
+    steelTrussMesh.userData.entityId = 'etcs-signal-gantry';
+    steelTrussMesh.userData.ignoreSightline = true;
+    this.clickableMeshes.push(steelTrussMesh);
+    root.add(steelTrussMesh);
 
-    // --- 3D Expressive Eyes (+Z Face): White Sclera + Deep Iris + Pupil + Bright White Catchlight ---
-    const scleraGeo = new THREE.SphereGeometry(0.0235, 12, 10);
-    const irisGeo = new THREE.SphereGeometry(0.0172, 12, 10);
-    const pupilGeo = new THREE.SphereGeometry(0.0098, 10, 8);
-    const catchGeo = new THREE.SphereGeometry(0.0048, 8, 6);
-    const eyelidGeo = new THREE.SphereGeometry(0.0265, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    // --- 3. Merged Dark Anodized Signal Heads, Anti-Glare Visors, LED Matrix Housing, GSM-R Panels & RBC Cabinet (1 draw call!) ---
+    const darkParts: GeometryPart[] = [];
+    const sigFaceX = towerX - 0.66; // -1.31 local X (facing -X oncoming Track 1 & hero camera)
 
-    const eyeY = headCy + 0.016;
-    const buildEye = (side: -1 | 1): THREE.Mesh => {
-      const ex = side * 0.050;
-      const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(ex, eyeY, 0.136);
+    // Track 1 & Track 2 ETCS 3-Aspect Signal Head housings + deep circular anti-glare hoods
+    for (const tz of [t1LocalZ, t2LocalZ]) {
+      // Main dark signal head body (y = 6.95 .. 8.85, strictly clear of 6.38 m messenger wire!)
+      darkParts.push(
+        { geo: new THREE.BoxGeometry(0.48, 1.92, 1.06), pos: [sigFaceX + 0.14, 7.9, tz] },
+        // Mounting yoke brackets connecting signal head up into cantilever bottom chord
+        { geo: new THREE.BoxGeometry(0.18, 0.42, 0.18), pos: [sigFaceX + 0.38, 8.75, tz - 0.34] },
+        { geo: new THREE.BoxGeometry(0.18, 0.42, 0.18), pos: [sigFaceX + 0.38, 8.75, tz + 0.34] },
+      );
+      // 3 deep circular anti-glare sun visors per signal head (top Red, mid Amber, bottom Green)
+      for (const ly of [8.44, 7.9, 7.36]) {
+        darkParts.push({
+          geo: new THREE.CylinderGeometry(0.24, 0.24, 0.32, 12, 1, true),
+          pos: [sigFaceX - 0.22, ly, tz],
+          rot: [0, 0, Math.PI * 0.5],
+        });
+      }
+    }
 
-      const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-      sclera.scale.set(1.04, 0.88, 0.62);
+    // Central Overhead LED ETCS Speed & Aspect Matrix Cabinet (between Track 1 & Track 2, lz = midTracksZ)
+    darkParts.push({
+      geo: new THREE.BoxGeometry(0.42, 1.44, 2.86),
+      pos: [sigFaceX + 0.16, 8.15, midTracksZ],
+    });
 
-      const iris = new THREE.Mesh(irisGeo, irisMat);
-      iris.scale.set(1.0, 1.0, 0.44);
-      iris.position.set(0, 0, 0.0145);
+    // GSM-R 3-Sector Vertical RF Antenna Panels atop mast
+    darkParts.push(
+      { geo: new THREE.BoxGeometry(0.16, 1.28, 0.32), pos: [towerX - 0.58, 12.15, towerZ] },
+      { geo: new THREE.BoxGeometry(0.16, 1.28, 0.32), pos: [towerX + 0.58, 12.15, towerZ] },
+      { geo: new THREE.BoxGeometry(0.32, 1.28, 0.16), pos: [towerX, 12.15, towerZ - 0.58] },
+      { geo: new THREE.BoxGeometry(0.32, 1.28, 0.16), pos: [towerX, 12.15, towerZ + 0.58] },
+    );
 
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.scale.set(1.0, 1.0, 0.42);
-      pupil.position.set(0, 0, 0.0195);
+    // Wayside RBC-SBB-GOT-01 Weatherproof Interlocking Cabinet seated on refuge deck (angled toward hero camera!)
+    const cabX = 1.28;
+    const cabZ = 0.88;
+    const cabYaw = -0.54;
+    darkParts.push(
+      { geo: new THREE.BoxGeometry(1.72, 2.26, 0.98), pos: [cabX, 1.21, cabZ], rot: [0, cabYaw, 0] },
+      // Sloped Alpine snow-shedding weather roof cap
+      { geo: new THREE.BoxGeometry(1.88, 0.16, 1.18), pos: [cabX, 2.38, cabZ], rot: [0.14, cabYaw, 0] },
+      // Base steel plinth skirt
+      { geo: new THREE.BoxGeometry(1.80, 0.18, 1.06), pos: [cabX, 0.17, cabZ], rot: [0, cabYaw, 0] },
+    );
 
-      const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-      catchlight.position.set(0.006, 0.0065, 0.0235);
+    const darkHousingMesh = new THREE.Mesh(mergeStaticParts(darkParts), materials.darkSteelMat);
+    darkHousingMesh.castShadow = true;
+    darkHousingMesh.receiveShadow = true;
+    darkHousingMesh.userData.entityId = 'etcs-signal-gantry';
+    darkHousingMesh.userData.ignoreSightline = true;
+    this.clickableMeshes.push(darkHousingMesh);
+    root.add(darkHousingMesh);
 
-      const eyelid = new THREE.Mesh(eyelidGeo, skinMat);
-      eyelid.scale.set(1.06, 0.96, 0.72);
-      eyelid.rotation.x = -1.04; // Open by default, rotates down briefly on blink
+    // --- 4. Merged Swiss SBB Red Architectural Accents, Signal Mastschild & Crest Plate (1 draw call!) ---
+    const redParts: GeometryPart[] = [
+      // Crisp Swiss SBB Red perimeter trim band wrapping wayside concrete refuge deck
+      { geo: new THREE.BoxGeometry(4.98, 0.16, 2.62), pos: [0.15, -0.02, 1.0] },
+      // Swiss SBB Red cantilever upper chord accent fascia & north end-cap
+      { geo: new THREE.BoxGeometry(0.18, 0.22, spanLen + 0.1), pos: [towerX - halfW - 0.04, topY + 0.04, spanCz] },
+      { geo: new THREE.BoxGeometry(1.22, 1.32, 0.16), pos: [towerX, (botY + topY) * 0.5, spanEndZ - 0.06] },
+      // Iconic Swiss SBB vertical Red-White-Red Signal Mastschild cleanly on tower west (-X) face
+      { geo: new THREE.BoxGeometry(0.08, 2.75, 0.52), pos: [towerX - halfCol - 0.06, 4.1, towerZ] },
+      // Single clean Swiss SBB Red-Cross emblem plaque on south (+Z) face of tower (no duplicate corner squares!)
+      { geo: new THREE.BoxGeometry(0.92, 0.92, 0.10), pos: [towerX, 6.55, towerZ + halfCol + 0.06] },
+    ];
+    const redTrimMesh = new THREE.Mesh(mergeStaticParts(redParts), sbbRedMat);
+    redTrimMesh.userData.entityId = 'etcs-signal-gantry';
+    redTrimMesh.userData.ignoreSightline = true;
+    this.clickableMeshes.push(redTrimMesh);
+    root.add(redTrimMesh);
 
-      eyeGroup.add(sclera, iris, pupil, catchlight, eyelid);
-      headPivot.add(eyeGroup);
-      return eyelid;
+    // --- 5. Merged Swiss White Perimeter Target Borders, Mastschild Stripe & Swiss Cross (1 draw call!) ---
+    const whiteParts: GeometryPart[] = [
+      // White perimeter target frames around Track 1 & Track 2 ETCS Aspect Signal Heads
+      { geo: new THREE.BoxGeometry(0.06, 2.08, 1.22), pos: [sigFaceX - 0.04, 7.9, t1LocalZ] },
+      { geo: new THREE.BoxGeometry(0.06, 2.08, 1.22), pos: [sigFaceX - 0.04, 7.9, t2LocalZ] },
+      // White horizontal bar interrupting the Swiss Red Mastschild (authentic Red-White-Red SBB marking)
+      { geo: new THREE.BoxGeometry(0.10, 0.92, 0.54), pos: [towerX - halfCol - 0.07, 4.1, towerZ] },
+      // Crisp White Swiss cross on the single tower SBB crest plaque
+      { geo: new THREE.BoxGeometry(0.58, 0.19, 0.12), pos: [towerX, 6.55, towerZ + halfCol + 0.08] },
+      { geo: new THREE.BoxGeometry(0.19, 0.58, 0.12), pos: [towerX, 6.55, towerZ + halfCol + 0.08] },
+    ];
+    const whiteFrameMesh = new THREE.Mesh(mergeStaticParts(whiteParts), swissWhiteMat);
+    whiteFrameMesh.userData.ignoreSightline = true;
+    root.add(whiteFrameMesh);
+
+    // --- 6. Dynamic High-Contrast 3-Aspect LED Optical Signal Lenses & Illuminated Matrices ---
+    const lampRedMat = new THREE.MeshBasicMaterial({ color: 0x221014 });
+    const lampAmberMat = new THREE.MeshBasicMaterial({ color: 0x261d0f });
+    const lampGreenMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    const lampHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    // Dark recessed backing plates inside white borders so active lenses pop at 100% contrast
+    const lensBackGeo = new THREE.BoxGeometry(0.08, 1.94, 1.08);
+    const lensBackMat = new THREE.MeshBasicMaterial({ color: 0x090f19 });
+    const lensGeo = new THREE.CircleGeometry(0.21, 16);
+    lensGeo.rotateY(-Math.PI * 0.5);
+    const rearLensGeo = new THREE.CircleGeometry(0.19, 14);
+    rearLensGeo.rotateY(Math.PI * 0.5);
+    const haloGeo = new THREE.RingGeometry(0.23, 0.40, 20);
+    haloGeo.rotateY(-Math.PI * 0.5);
+
+    const buildSignalOptics = (tz: number, includeEastRear: boolean): THREE.Mesh => {
+      const back = new THREE.Mesh(lensBackGeo, lensBackMat);
+      back.position.set(sigFaceX - 0.06, 7.9, tz);
+      back.userData.ignoreSightline = true;
+      root.add(back);
+
+      const redLens = new THREE.Mesh(lensGeo, lampRedMat);
+      redLens.position.set(sigFaceX - 0.14, 8.44, tz);
+      const amberLens = new THREE.Mesh(lensGeo, lampAmberMat);
+      amberLens.position.set(sigFaceX - 0.14, 7.90, tz);
+      const greenLens = new THREE.Mesh(lensGeo, lampGreenMat);
+      greenLens.position.set(sigFaceX - 0.14, 7.36, tz);
+
+      const halo = new THREE.Mesh(haloGeo, lampHaloMat);
+      halo.position.set(sigFaceX - 0.165, 7.36, tz);
+      halo.userData.ignoreSightline = true;
+      root.add(redLens, amberLens, greenLens, halo);
+
+      if (includeEastRear) {
+        const rearRed = new THREE.Mesh(rearLensGeo, lampRedMat);
+        rearRed.position.set(sigFaceX + 0.42, 8.44, tz);
+        const rearAmber = new THREE.Mesh(rearLensGeo, lampAmberMat);
+        rearAmber.position.set(sigFaceX + 0.42, 7.90, tz);
+        const rearGreen = new THREE.Mesh(rearLensGeo, lampGreenMat);
+        rearGreen.position.set(sigFaceX + 0.42, 7.36, tz);
+        root.add(rearRed, rearAmber, rearGreen);
+      }
+
+      return halo;
     };
 
-    const rightEyelid = buildEye(-1);
-    const leftEyelid = buildEye(1);
+    const lampHaloTrack1 = buildSignalOptics(t1LocalZ, false);
+    const lampHaloTrack2 = buildSignalOptics(t2LocalZ, true);
 
-    // Arched expressive eyebrows cleanly above the eyes (proud of forehead ellipsoid surface)
-    const browGeo = new THREE.TorusGeometry(0.029, 0.0068, 6, 12, Math.PI * 0.66);
-    const leftEyebrow = new THREE.Mesh(browGeo, hairMat);
-    leftEyebrow.position.set(0.052, headCy + 0.045, 0.143);
-    leftEyebrow.rotation.z = Math.PI * 0.15;
-    const rightEyebrow = new THREE.Mesh(browGeo, hairMat);
-    rightEyebrow.position.set(-0.052, headCy + 0.045, 0.143);
-    rightEyebrow.rotation.z = Math.PI * 0.19;
-    headPivot.add(leftEyebrow, rightEyebrow);
+    // Overhead Illuminated LED ETCS Speed & Aspect Matrix Screen (proud by 0.06m to prevent any z-fighting!)
+    const matrixPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.68, 1.28), this.matrixScreenMat);
+    matrixPlane.rotation.y = -Math.PI * 0.5;
+    matrixPlane.position.set(sigFaceX - 0.11, 8.15, midTracksZ);
+    matrixPlane.userData.ignoreSightline = true;
+    root.add(matrixPlane);
 
-    // Sculpted 3D nose
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 8), noseMat);
-    nose.scale.set(0.88, 1.18, 1.08);
-    nose.position.set(0, headCy - 0.016, 0.158);
-    headPivot.add(nose);
+    // Wayside RBC Interlocking Cabinet Illuminated Braking-Curve Screen + Status LED Bar
+    const cabScreenGroup = new THREE.Group();
+    cabScreenGroup.position.set(cabX, 1.48, cabZ);
+    cabScreenGroup.rotation.y = cabYaw;
 
-    // Subtle warm cheek blushes
-    const cheekGeo = new THREE.CircleGeometry(0.022, 12);
-    const cheekL = new THREE.Mesh(cheekGeo, cheekMat);
-    cheekL.position.set(0.078, headCy - 0.022, 0.134);
-    cheekL.rotation.y = 0.46;
-    const cheekR = new THREE.Mesh(cheekGeo, cheekMat);
-    cheekR.position.set(-0.078, headCy - 0.022, 0.134);
-    cheekR.rotation.y = -0.46;
-    headPivot.add(cheekL, cheekR);
+    const rbcScreenMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.74), this.consoleScreenMat);
+    rbcScreenMesh.position.set(0, 0.16, 0.505);
+    rbcScreenMesh.userData.ignoreSightline = true;
 
-    // Warm upturned smiling mouth (proud of ellipsoid surface so never buried inside chin!)
-    const smileArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.034, 0.0078, 8, 14, Math.PI * 0.78),
-      lipMat,
+    const cabinetStatusMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    const statusBar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.075, 0.04), cabinetStatusMat);
+    statusBar.position.set(0, -0.34, 0.505);
+    statusBar.userData.ignoreSightline = true;
+
+    cabScreenGroup.add(rbcScreenMesh, statusBar);
+    root.add(cabScreenGroup);
+
+    // 360-degree ETCS Aspect Beacon Ring atop GSM-R Spire (zero PointLights!)
+    const towerBeaconMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    const beaconRing = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.34, 14), towerBeaconMat);
+    beaconRing.position.set(towerX, 13.52, towerZ);
+    beaconRing.userData.ignoreSightline = true;
+    root.add(beaconRing);
+
+    // --- 7. Articulated GSM-R Directional RF Emitter Head + Live Movement-Authority Radio Arcs ---
+    const rfEmitterHead = new THREE.Group();
+    rfEmitterHead.position.set(towerX, 11.45, towerZ);
+    const rfPod = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), materials.darkSteelMat);
+    const rfAperture = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.10, 0.24, 12), materials.steelMat);
+    rfAperture.rotation.x = Math.PI * 0.5;
+    rfAperture.position.set(0, 0, 0.24);
+    const rfEmitterLed = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), towerBeaconMat);
+    rfEmitterLed.position.set(0, 0, 0.365);
+    rfEmitterHead.add(rfPod, rfAperture, rfEmitterLed);
+    root.add(rfEmitterHead);
+
+    const rfEmitterWorldPos = new THREE.Vector3(
+      SIGNAL_GANTRY_POS.x + towerX,
+      SIGNAL_GANTRY_POS.y + 11.45,
+      SIGNAL_GANTRY_POS.z + towerZ,
     );
-    smileArc.position.set(0, headCy - 0.036, 0.146);
-    smileArc.rotation.z = Math.PI + Math.PI * 0.11;
-    const smileBright = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.0088, 0.007), shirtWhiteMat);
-    smileBright.position.set(0, headCy - 0.062, 0.147);
-    headPivot.add(smileArc, smileBright);
 
-    // Sleek Swiss Dispatch Headset (over-crown band behind hairline + left earcup + slender boom mic)
-    const headband = new THREE.Mesh(
-      new THREE.TorusGeometry(0.165, 0.0095, 6, 20, Math.PI),
-      headsetMat,
-    );
-    headband.position.set(0, headCy + 0.015, -0.012);
-    headPivot.add(headband);
+    // Translucent additive GSM-R carrier cone (narrow 0.14m at emitter z=0, fans to 0.86m at cab roof z=1!)
+    const rfBeamGeo = new THREE.CylinderGeometry(0.86, 0.14, 1.0, 12, 1, true);
+    rfBeamGeo.rotateX(Math.PI * 0.5);
+    rfBeamGeo.translate(0, 0, 0.5);
+    const rfBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const rfBeamMesh = new THREE.Mesh(rfBeamGeo, rfBeamMat);
+    rfBeamMesh.position.copy(rfEmitterWorldPos);
+    rfBeamMesh.userData.ignoreSightline = true;
 
-    const earCup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.026, 12), headsetMat);
-    earCup.rotation.z = Math.PI / 2;
-    earCup.position.set(0.164, headCy - 0.004, 0.0);
-    const earRing = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0055, 6, 14), sbbScarletMat);
-    earRing.rotation.y = Math.PI / 2;
-    earRing.position.set(0.178, headCy - 0.004, 0.0);
-    const boomArm = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.16, 6), headsetMat);
-    boomArm.rotation.z = Math.PI * 0.36;
-    boomArm.rotation.y = -0.78;
-    boomArm.position.set(0.12, headCy - 0.052, 0.088);
-    const micLedMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
-    const micPod = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), micLedMat);
-    micPod.position.set(0.068, headCy - 0.072, 0.145);
-    headPivot.add(earCup, earRing, boomArm, micPod);
+    // 4 animated concentric RF Movement-Authority pulse rings traveling from GSM-R mast to Frecciarossa cab roof
+    const rfPulseGeo = new THREE.TorusGeometry(0.75, 0.055, 8, 22);
+    const rfPulseRings: THREE.Mesh[] = [];
+    const rfPulseMats: THREE.MeshBasicMaterial[] = [];
+    for (let i = 0; i < RF_PULSE_RING_COUNT; i++) {
+      const pMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const pMesh = new THREE.Mesh(rfPulseGeo, pMat);
+      pMesh.userData.ignoreSightline = true;
+      rfPulseRings.push(pMesh);
+      rfPulseMats.push(pMat);
+    }
 
-    // --- Articulated Left Arm (operates illuminated ETCS braking-curve console!) ---
-    const leftShoulder = new THREE.Group();
-    leftShoulder.position.set(0.258, 0.47, 0.0);
-    torsoPivot.add(leftShoulder);
-
-    const lShoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.076, 10, 8), navyUniformMat);
-    const lUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.058, 0.28, 10), navyUniformMat);
-    lUpperArm.position.set(0, -0.14, 0);
-    lUpperArm.castShadow = true;
-    leftShoulder.add(lShoulderCap, lUpperArm);
-
-    const leftElbow = new THREE.Group();
-    leftElbow.position.set(0, -0.28, 0);
-    leftShoulder.add(leftElbow);
-
-    const lForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.26, 10), navyUniformMat);
-    lForearm.position.set(0, -0.13, 0);
-    const lCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.051, 0.028, 10), hiVisAmberMat);
-    lCuff.position.set(0, -0.245, 0);
-    const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skinMat);
-    lHand.scale.set(0.85, 1.15, 0.72);
-    lHand.position.set(0, -0.295, 0.01);
-    leftElbow.add(lForearm, lCuff, lHand);
-
-    // --- Articulated Right Arm + Swiss SBB Glowing LED Dispatch Signalling Paddle ---
-    const rightShoulder = new THREE.Group();
-    rightShoulder.position.set(-0.258, 0.47, 0.0);
-    torsoPivot.add(rightShoulder);
-
-    const rShoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.076, 10, 8), navyUniformMat);
-    const rUpperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.058, 0.28, 10), navyUniformMat);
-    rUpperArm.position.set(0, -0.14, 0);
-    rUpperArm.castShadow = true;
-    rightShoulder.add(rShoulderCap, rUpperArm);
-
-    const rightElbow = new THREE.Group();
-    rightElbow.position.set(0, -0.28, 0);
-    rightShoulder.add(rightElbow);
-
-    const rForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.26, 10), navyUniformMat);
-    rForearm.position.set(0, -0.13, 0);
-    const rCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.051, 0.028, 10), hiVisAmberMat);
-    rCuff.position.set(0, -0.245, 0);
-    const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), skinMat);
-    rHand.scale.set(0.85, 1.15, 0.72);
-    rHand.position.set(0, -0.295, 0.01);
-
-    // Swiss SBB illuminated dispatch paddle (classic circular green/amber/crimson signal disc!)
-    const wandStem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.24, 8), headsetMat);
-    wandStem.position.set(0, -0.37, 0.08);
-    wandStem.rotation.x = Math.PI * 0.38;
-    const wandRim = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.022, 16), shirtWhiteMat);
-    wandRim.position.set(0, -0.45, 0.18);
-    wandRim.rotation.x = Math.PI * 0.38 + Math.PI * 0.5;
-    const wandLampMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
-    const wandDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.028, 16), wandLampMat);
-    wandDisc.position.set(0, -0.45, 0.18);
-    wandDisc.rotation.x = Math.PI * 0.38 + Math.PI * 0.5;
-
-    rightElbow.add(rForearm, rCuff, rHand, wandStem, wandRim, wandDisc);
+    // Cab-roof GSM-R reception halo riding atop active Frecciarossa bullet train roof
+    const cabHaloGeo = new THREE.RingGeometry(0.65, 1.15, 22);
+    cabHaloGeo.rotateX(-Math.PI * 0.5);
+    const cabRecvHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const cabRecvHalo = new THREE.Mesh(cabHaloGeo, cabRecvHaloMat);
+    cabRecvHalo.position.set(0, 3.82, track1Z);
+    cabRecvHalo.userData.ignoreSightline = true;
 
     return {
       root,
-      torsoPivot,
-      headPivot,
-      leftEyebrow,
-      rightEyebrow,
-      leftEyelid,
-      rightEyelid,
-      leftShoulder,
-      leftElbow,
-      rightShoulder,
-      rightElbow,
-      wandLampMat,
-      micLedMat,
+      lampRedMat,
+      lampAmberMat,
+      lampGreenMat,
+      lampHaloMat,
+      lampHaloTrack1,
+      lampHaloTrack2,
+      towerBeaconMat,
+      cabinetStatusMat,
+      rfEmitterWorldPos,
+      rfEmitterHead,
+      rfBeamMesh,
+      rfBeamMat,
+      rfPulseRings,
+      rfPulseMats,
+      cabRecvHalo,
+      cabRecvHaloMat,
     };
   }
 
-  private buildPatrolDrone(
+  private buildCatenaryInspectionDrone(
     darkSteelMat: THREE.MeshStandardMaterial,
     steelMat: THREE.MeshStandardMaterial,
   ): PatrolDroneRigParts {
     const root = new THREE.Group();
-    root.position.set(6.0, 10.6, 5.5);
+    root.name = 'alpine-catenary-heli-drone';
+    root.position.set(-10.5, 10.95, 0.65);
 
     const whiteBodyMat = new THREE.MeshStandardMaterial({
       color: 0xf8fafc,
@@ -773,73 +757,93 @@ export class LivingRailActorsRig {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const statusLedMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    const statusLedMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
 
-    // Aerodynamic Swiss Alpine Rail Inspection Heli-Drone fuselage (~2.8m wingspan)
+    // Aerodynamic Swiss Alpine Catenary-Inspection Heli-Drone fuselage (~3.0 m wingspan)
     const fuselage = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), whiteBodyMat);
-    fuselage.scale.set(0.85, 0.52, 1.75);
+    fuselage.scale.set(0.84, 0.50, 1.78);
     fuselage.castShadow = true;
     fuselage.userData.entityId = 'alpine-patrol-drone';
     fuselage.userData.ignoreSightline = true;
     this.clickableMeshes.push(fuselage);
 
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), darkSteelMat);
-    visor.scale.set(0.92, 0.52, 1.05);
-    visor.position.set(0, 0.04, 0.72);
+    // Merged Swiss SBB red aerodynamic dorsal stripe, vertical tail fin & twin wingtip winglets (1 draw call!)
+    const redTrimGeo = mergeStaticParts([
+      { geo: new THREE.BoxGeometry(1.08, 0.14, 1.42), pos: [0, 0.14, -0.05] },
+      { geo: new THREE.BoxGeometry(0.08, 0.60, 0.72), pos: [0, 0.28, -1.16], rot: [-0.28, 0, 0] },
+      { geo: new THREE.BoxGeometry(0.07, 0.38, 0.42), pos: [-1.62, 0.24, 0.05], rot: [0, 0, 0.18] },
+      { geo: new THREE.BoxGeometry(0.07, 0.38, 0.42), pos: [1.62, 0.24, 0.05], rot: [0, 0, -0.18] },
+    ]);
+    const redTrimMesh = new THREE.Mesh(redTrimGeo, redAccentMat);
+    redTrimMesh.userData.entityId = 'alpine-patrol-drone';
+    redTrimMesh.userData.ignoreSightline = true;
+    this.clickableMeshes.push(redTrimMesh);
 
-    const redStripe = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.14, 1.35), redAccentMat);
-    redStripe.position.set(0, 0.12, -0.05);
+    // Merged carbon cross-boom, twin ducted rotor shrouds, front optical visor, twin landing skids & top RTK dome (1 draw call!)
+    const shroudGeo = new THREE.TorusGeometry(0.84, 0.065, 8, 20);
+    shroudGeo.rotateX(Math.PI * 0.5);
+    const carbonFrameGeo = mergeStaticParts([
+      { geo: new THREE.BoxGeometry(3.05, 0.11, 0.24), pos: [0, 0.16, 0.05] },
+      { geo: shroudGeo.clone(), pos: [-1.38, 0.34, 0.05] },
+      { geo: shroudGeo, pos: [1.38, 0.34, 0.05] },
+      { geo: new THREE.SphereGeometry(0.42, 12, 10), pos: [0, 0.04, 0.78] },
+      // Twin landing skids + vertical struts
+      { geo: new THREE.CylinderGeometry(0.035, 0.035, 1.48, 8), pos: [-0.52, -0.46, 0.04], rot: [Math.PI * 0.5, 0, 0] },
+      { geo: new THREE.CylinderGeometry(0.035, 0.035, 1.48, 8), pos: [0.52, -0.46, 0.04], rot: [Math.PI * 0.5, 0, 0] },
+      { geo: new THREE.BoxGeometry(0.05, 0.32, 0.06), pos: [-0.46, -0.32, 0.35], rot: [0, 0, -0.22] },
+      { geo: new THREE.BoxGeometry(0.05, 0.32, 0.06), pos: [-0.46, -0.32, -0.35], rot: [0, 0, -0.22] },
+      { geo: new THREE.BoxGeometry(0.05, 0.32, 0.06), pos: [0.46, -0.32, 0.35], rot: [0, 0, 0.22] },
+      { geo: new THREE.BoxGeometry(0.05, 0.32, 0.06), pos: [0.46, -0.32, -0.35], rot: [0, 0, 0.22] },
+      // Top RTK/GNSS positioning mast
+      { geo: new THREE.CylinderGeometry(0.12, 0.09, 0.20, 10), pos: [0, 0.44, -0.18] },
+    ]);
+    const carbonFrameMesh = new THREE.Mesh(carbonFrameGeo, darkSteelMat);
+    carbonFrameMesh.userData.ignoreSightline = true;
 
-    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.65), redAccentMat);
-    tailFin.position.set(0, 0.26, -1.12);
-    tailFin.rotation.x = -0.28;
+    const ledStripL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.20), statusLedMat);
+    ledStripL.position.set(-1.54, 0.16, 0.05);
+    const ledStripR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.20), statusLedMat);
+    ledStripR.position.set(1.54, 0.16, 0.05);
 
-    // Swept carbon rotor arms + glowing status LEDs
-    const crossBoom = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.1, 0.22), darkSteelMat);
-    crossBoom.position.set(0, 0.16, 0.05);
+    root.add(fuselage, redTrimMesh, carbonFrameMesh, ledStripL, ledStripR);
 
-    const ledStripL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.18), statusLedMat);
-    ledStripL.position.set(-1.42, 0.16, 0.05);
-    const ledStripR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.18), statusLedMat);
-    ledStripR.position.set(1.42, 0.16, 0.05);
-
-    root.add(fuselage, visor, redStripe, tailFin, crossBoom, ledStripL, ledStripR);
-
-    // Twin spinning rotors
+    // Twin spinning counter-rotating rotors inside ducted shrouds
     const buildRotor = (xPos: number): THREE.Group => {
       const rGroup = new THREE.Group();
       rGroup.position.set(xPos, 0.34, 0.05);
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 10), steelMat);
-      const bladeA = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.025, 0.11), darkSteelMat);
+      const bladeA = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.024, 0.10), darkSteelMat);
       bladeA.position.y = 0.05;
-      const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 1.56), darkSteelMat);
+      const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.024, 1.48), darkSteelMat);
       bladeB.position.y = 0.05;
-      const blurDisc = new THREE.Mesh(new THREE.CircleGeometry(0.82, 18), rotorDiscMat);
-      blurDisc.rotation.x = -Math.PI / 2;
+      const blurDisc = new THREE.Mesh(new THREE.CircleGeometry(0.76, 18), rotorDiscMat);
+      blurDisc.rotation.x = -Math.PI * 0.5;
       blurDisc.position.y = 0.055;
       rGroup.add(hub, bladeA, bladeB, blurDisc);
       root.add(rGroup);
       return rGroup;
     };
 
-    const leftRotor = buildRotor(-1.35);
-    const rightRotor = buildRotor(1.35);
+    const leftRotor = buildRotor(-1.38);
+    const rightRotor = buildRotor(1.38);
 
-    // Articulated underside LiDAR optical gimbal & volumetric safety laser scan cone
+    // Articulated underside dual-lens Thermal/LiDAR gimbal & volumetric amber scan cone
     const gimbalPivot = new THREE.Group();
-    gimbalPivot.position.set(0, -0.34, 0.25);
-    const gimbalPod = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), darkSteelMat);
-    const lensRing = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 12), statusLedMat);
-    lensRing.position.set(0, -0.18, 0);
-    gimbalPivot.add(gimbalPod, lensRing);
+    gimbalPivot.position.set(0, -0.36, 0.28);
+    const gimbalPod = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), darkSteelMat);
+    const thermalLens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.10, 12), statusLedMat);
+    thermalLens.position.set(-0.08, -0.18, 0.04);
+    const lidarLens = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.10, 12), steelMat);
+    lidarLens.position.set(0.10, -0.18, 0.04);
+    gimbalPivot.add(gimbalPod, thermalLens, lidarLens);
 
-    // Open translucent volumetric laser cone (apex at 0, extends to y = -1; scaled dynamically to track distance!)
-    const coneGeo = new THREE.ConeGeometry(2.35, 1.0, 18, 1, true);
+    // Open translucent volumetric amber thermal/LiDAR precision scan cone (apex at 0, extends to y = -1)
+    const coneGeo = new THREE.ConeGeometry(1.48, 1.0, 18, 1, true);
     coneGeo.translate(0, -0.5, 0);
     const beamMat = new THREE.MeshBasicMaterial({
-      color: 0x10b981,
+      color: 0xf59e0b,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.24,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -849,20 +853,32 @@ export class LivingRailActorsRig {
     gimbalPivot.add(beamMesh);
     root.add(gimbalPivot);
 
-    // Grounded glowing LiDAR scan target ring tracking rail surface beneath drone cone
-    const targetRingGeo = new THREE.RingGeometry(1.35, 2.25, 24);
-    targetRingGeo.rotateX(-Math.PI / 2);
+    // Glowing LiDAR scan target halo tracking the 25 kV catenary wire & Frecciarossa pantograph (y = 5.35 m)
+    const targetRingGeo = new THREE.RingGeometry(0.95, 1.65, 24);
+    targetRingGeo.rotateX(-Math.PI * 0.5);
     const targetRingMat = new THREE.MeshBasicMaterial({
-      color: 0x10b981,
+      color: 0xfbbf24,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.62,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const targetRingMesh = new THREE.Mesh(targetRingGeo, targetRingMat);
-    targetRingMesh.position.set(6.0, 0.28, 0.0);
+    targetRingMesh.position.set(-10.5, CATENARY_CONTACT_WIRE_Y, -2.35);
     targetRingMesh.userData.ignoreSightline = true;
+
+    // Illuminated thermal scan bar tracing right along the 25 kV catenary contact wire
+    const wireScanBarMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const wireScanBarMesh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.18), wireScanBarMat);
+    wireScanBarMesh.position.set(-10.5, CATENARY_CONTACT_WIRE_Y, -2.35);
+    wireScanBarMesh.userData.ignoreSightline = true;
 
     return {
       root,
@@ -873,28 +889,41 @@ export class LivingRailActorsRig {
       beamMat,
       targetRingMesh,
       targetRingMat,
+      wireScanBarMesh,
+      wireScanBarMat,
       statusLedMat,
     };
   }
 
   private buildActiveEurobalises(track1Z: number, track2Z: number): void {
-    const capGeo = new THREE.BoxGeometry(0.76, 0.14, 0.56);
-    const ringGeo = new THREE.TorusGeometry(0.95, 0.075, 8, 20);
-    ringGeo.rotateX(Math.PI / 2);
-    const beamGeo = new THREE.CylinderGeometry(0.16, 0.52, 2.8, 12, 1, true);
-    beamGeo.translate(0, 1.4, 0);
+    const capGeo = new THREE.BoxGeometry(0.84, 0.16, 0.60);
+    const ringGeo = new THREE.TorusGeometry(1.05, 0.085, 8, 22);
+    ringGeo.rotateX(Math.PI * 0.5);
+    const beamGeo = new THREE.CylinderGeometry(0.22, 0.62, 2.85, 12, 1, true);
+    beamGeo.translate(0, 1.425, 0);
 
+    const specs: Array<{ x: number; trackZ: number; isTrack1: boolean }> = [];
     for (let i = 0; i < ACTIVE_BALISE_XS.length; i++) {
       const bx = ACTIVE_BALISE_XS[i];
-      const trackZ = i % 2 === 0 ? track1Z : track2Z;
+      if (Math.abs(bx - SIGNAL_GANTRY_POS.x) < 0.01) {
+        // Twin hero BG-764 Eurobalises directly underneath the SBB Cantilever Signal Gantry on BOTH tracks!
+        specs.push({ x: bx, trackZ: track1Z, isTrack1: true });
+        specs.push({ x: bx, trackZ: track2Z, isTrack1: false });
+      } else {
+        const isTrack1 = i % 2 === 0;
+        specs.push({ x: bx, trackZ: isTrack1 ? track1Z : track2Z, isTrack1 });
+      }
+    }
 
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
       const capMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
       const capMesh = new THREE.Mesh(capGeo, capMat);
-      capMesh.position.set(bx, 0.12, trackZ);
+      capMesh.position.set(sp.x, 0.12, sp.trackZ);
       capMesh.userData.ignoreSightline = true;
 
       const beamMat = new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+        color: 0xfbbf24,
         transparent: true,
         opacity: 0.0,
         side: THREE.DoubleSide,
@@ -902,19 +931,90 @@ export class LivingRailActorsRig {
         blending: THREE.AdditiveBlending,
       });
       const ringMesh = new THREE.Mesh(ringGeo, beamMat);
-      ringMesh.position.set(bx, 0.22, trackZ);
+      ringMesh.position.set(sp.x, 0.22, sp.trackZ);
       ringMesh.userData.ignoreSightline = true;
 
       const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-      beamMesh.position.set(bx, 0.16, trackZ);
+      beamMesh.position.set(sp.x, 0.16, sp.trackZ);
       beamMesh.userData.ignoreSightline = true;
 
       this.group.add(capMesh, ringMesh, beamMesh);
-      this.balises.push({ x: bx, trackZ, capMesh, capMat, ringMesh, beamMesh, beamMat });
+      this.balises.push({
+        x: sp.x,
+        trackZ: sp.trackZ,
+        isTrack1: sp.isTrack1,
+        capMesh,
+        capMat,
+        ringMesh,
+        beamMesh,
+        beamMat,
+      });
     }
   }
 
-  private drawConsoleScreen(
+  private drawOverheadLedMatrix(
+    phase: RailActivityPhaseId,
+    cruiseSpeedKmh: number,
+    elapsedSec: number,
+  ): void {
+    const ctx = this.matrixCtx;
+    const canvas = this.matrixCanvas;
+    if (!ctx || !canvas || !this.matrixTexture) return;
+
+    const spec = getRailPhaseSpec(phase);
+    const w = canvas.width;
+    const h = canvas.height;
+    const accentHex =
+      phase === 'auto-brake'
+        ? '#ef4444'
+        : phase === 'balise-handover'
+          ? '#f59e0b'
+          : '#10b981';
+
+    // Deep matte-black Swiss LED matrix housing (clean crisp contrast without moire grid lines)
+    ctx.fillStyle = '#040914';
+    ctx.fillRect(0, 0, w, h);
+
+    // Top high-contrast Swiss ETCS aspect status bar
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, 0, w, 48);
+    ctx.fillStyle = '#040812';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText('SBB ETCS L3 · RBC-GOT-01', 18, 34);
+    ctx.fillText(`P${spec.code}`, w - 66, 34);
+
+    // Huge bold illuminated LED speed / aspect readout (ultra-legible from Viaduct & Cab POV!)
+    const dynamicSpeed =
+      phase === 'cruise'
+        ? `${Math.round(cruiseSpeedKmh)} KM/H`
+        : spec.gantryAspectLabel;
+    ctx.fillStyle = accentHex;
+    ctx.font = 'bold 94px monospace';
+    ctx.fillText(dynamicSpeed, 18, 152);
+
+    // Glowing GSM-R signal bars on right side
+    const barActive = 3 + Math.floor((Math.sin(elapsedSec * 4.0) + 1) * 1.1);
+    for (let b = 0; b < 4; b++) {
+      const bh = 24 + b * 15;
+      ctx.fillStyle = b < barActive ? '#38bdf8' : 'rgba(56, 189, 248, 0.22)';
+      ctx.fillRect(w - 86 + b * 18, 152 - bh, 12, bh);
+    }
+
+    // Bottom ETCS sub-status ticker
+    ctx.fillStyle = '#0d1b2f';
+    ctx.fillRect(14, 178, w - 28, 62);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(14, 178, w - 28, 62);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 28px monospace';
+    ctx.fillText(spec.gantrySubLabel, 26, 220);
+
+    this.matrixTexture.needsUpdate = true;
+  }
+
+  private drawWaysideRbcDisplay(
     phase: RailActivityPhaseId,
     cruiseSpeedKmh: number,
     elapsedSec: number,
@@ -927,11 +1027,9 @@ export class LivingRailActorsRig {
     const w = canvas.width;
     const h = canvas.height;
 
-    // Deep Swiss ETCS DMI dark slate background
     ctx.fillStyle = '#071529';
     ctx.fillRect(0, 0, w, h);
 
-    // Crisp technical grid
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.lineWidth = 1;
     for (let gx = 32; gx < w; gx += 48) {
@@ -947,7 +1045,6 @@ export class LivingRailActorsRig {
       ctx.stroke();
     }
 
-    // Header bar
     const accentHex =
       phase === 'auto-brake'
         ? '#ef4444'
@@ -962,7 +1059,7 @@ export class LivingRailActorsRig {
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 18px monospace';
-    ctx.fillText('SBB ETCS L3  RBC-GOT-01', 20, 26);
+    ctx.fillText('RBC-SBB-GOT-01 WAYSIDE', 20, 26);
 
     ctx.fillStyle = accentHex;
     ctx.fillRect(w - 156, 8, 144, 24);
@@ -970,7 +1067,6 @@ export class LivingRailActorsRig {
     ctx.font = 'bold 14px monospace';
     ctx.fillText(`PHASE ${spec.code}`, w - 124, 25);
 
-    // Braking curves (Permitted emerald, Warning amber, EBI crimson)
     const drawCurve = (color: string, yTop: number, xEnd: number, width: number) => {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
@@ -983,7 +1079,6 @@ export class LivingRailActorsRig {
     drawCurve('#f59e0b', 80, 314, 2.5);
     drawCurve('#10b981', 96, 290, 3.5);
 
-    // Live moving train speed cursor on curve
     const liveSpeed = Math.round(cruiseSpeedKmh * spec.targetSpeedRatio);
     const cursorT = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(elapsedSec * 1.4));
     const cx = 42 + cursorT * 210;
@@ -996,8 +1091,7 @@ export class LivingRailActorsRig {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Right-hand telemetry readout panel
-    ctx.fillStyle = 'rgba(15, 37, 68, 0.85)';
+    ctx.fillStyle = 'rgba(15, 37, 68, 0.88)';
     ctx.fillRect(352, 54, 144, 152);
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 1.5;
@@ -1005,7 +1099,7 @@ export class LivingRailActorsRig {
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 12px monospace';
-    ctx.fillText('LIVE SPEED', 366, 78);
+    ctx.fillText('GSM-R MA SPEED', 362, 78);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 30px monospace';
     ctx.fillText(`${liveSpeed}`, 366, 112);
@@ -1021,9 +1115,8 @@ export class LivingRailActorsRig {
 
     ctx.fillStyle = accentHex;
     ctx.font = 'bold 11px monospace';
-    ctx.fillText(spec.consoleStatusCode.slice(0, 18), 362, 194);
+    ctx.fillText(spec.gantryAspectLabel, 366, 194);
 
-    // Bottom status ticker
     ctx.fillStyle = '#cbd5e1';
     ctx.font = 'bold 13px monospace';
     ctx.fillText(spec.consoleStatusCode, 20, h - 10);
@@ -1032,7 +1125,7 @@ export class LivingRailActorsRig {
   }
 
   /**
-   * Updates all 3D Living World actors in place with ZERO heap allocations!
+   * Updates all 3D Non-Human Living World Railway Actors in place with ZERO heap allocations!
    */
   public update(input: LivingActorsUpdateInput): void {
     if (this.isDisposed) return;
@@ -1040,84 +1133,102 @@ export class LivingRailActorsRig {
     const { director, leadTrainX, westTrainX, cruiseSpeedKmh, nightFactor, elapsedSec } = input;
     const spec = getRailPhaseSpec(director.phase);
 
-    // Redraw CanvasTexture console ONLY on phase change or once every 0.9s (zero per-frame overhead!)
+    // Redraw CanvasTextures ONLY on phase change or once every 0.9s (zero per-frame canvas overhead!)
     if (
       this.lastRenderedPhase !== director.phase ||
-      elapsedSec - this.lastConsoleRedrawSec > 0.9
+      elapsedSec - this.lastScreenRedrawSec > 0.9
     ) {
       this.lastRenderedPhase = director.phase;
-      this.lastConsoleRedrawSec = elapsedSec;
-      this.drawConsoleScreen(director.phase, cruiseSpeedKmh, elapsedSec);
+      this.lastScreenRedrawSec = elapsedSec;
+      this.drawOverheadLedMatrix(director.phase, cruiseSpeedKmh, elapsedSec);
+      this.drawWaysideRbcDisplay(director.phase, cruiseSpeedKmh, elapsedSec);
     }
 
-    // 1. Platform status beacon & console keys
-    const beaconPulse = 0.72 + 0.28 * Math.sin(elapsedSec * (director.phase === 'auto-brake' ? 9.0 : 3.2));
-    this.towerBeaconMat.color.setHex(spec.signalColorHex).multiplyScalar(beaconPulse + nightFactor * 0.25);
-    this.consoleKeyAlertMat.color.setHex(
-      director.phase === 'auto-brake' ? 0xef4444 : director.phase === 'balise-handover' ? 0xf59e0b : 0x38bdf8,
-    );
+    // 1. SBB Cantilever Signal Gantry 3-Aspect LED Signal Heads & Tower Beacon
+    const g = this.gantry;
+    const isEbi = director.phase === 'auto-brake';
+    const isHandover = director.phase === 'balise-handover';
+    const isClear = director.phase === 'clear-block';
 
-    // 2. Sculpted Chief Engineer breathing, blinking, head tracking & choreographed arm gestures
-    const eng = this.engineer;
-    const breath = Math.sin(elapsedSec * 2.1);
-    eng.torsoPivot.position.y = 1.06 + breath * 0.012;
-    eng.torsoPivot.rotation.x = 0.03 + director.engineerConsoleBlend * 0.08 - director.engineerClearBlend * 0.05;
-    eng.torsoPivot.rotation.y =
-      Math.sin(elapsedSec * 0.65) * 0.06 +
-      director.engineerPointBlend * -0.18 +
-      director.engineerConsoleBlend * 0.1;
+    const ebiStrobe = 0.72 + 0.28 * Math.sin(elapsedSec * 9.5);
+    const amberPulse = 0.78 + 0.22 * Math.sin(elapsedSec * 5.2);
+    const greenSteady = 0.88 + 0.12 * Math.sin(elapsedSec * 2.8);
 
-    // Expressive natural head movement looking smoothly between camera, console, and oncoming trains
-    const targetHeadYaw =
-      Math.sin(elapsedSec * 0.9) * 0.14 -
-      director.engineerPointBlend * 0.26 +
-      director.engineerConsoleBlend * 0.18;
-    const targetHeadPitch =
-      -0.02 + director.engineerConsoleBlend * 0.11 - director.engineerClearBlend * 0.08 + breath * 0.015;
-    eng.headPivot.rotation.y = targetHeadYaw;
-    eng.headPivot.rotation.x = targetHeadPitch;
+    // Dim inactive LED optics to dark smoked glass; drive active aspect vivid & luminous
+    g.lampRedMat.color.setHex(isEbi ? 0xff2e3b : 0x221014).multiplyScalar(isEbi ? ebiStrobe : 1.0);
+    g.lampAmberMat.color.setHex(isHandover ? 0xffb01f : 0x261d0f).multiplyScalar(isHandover ? amberPulse : 1.0);
+    g.lampGreenMat.color
+      .setHex(!isEbi && !isHandover ? (isClear ? 0x34f59a : 0x10d981) : 0x0d211b)
+      .multiplyScalar(!isEbi && !isHandover ? greenSteady : 1.0);
 
-    // Natural eye blink every 3.6 seconds (120ms blink)
-    const blinkCycle = elapsedSec % 3.6;
-    const isBlinking = blinkCycle > 3.46;
-    const eyelidAngle = isBlinking ? 0.05 : -1.08;
-    eng.leftEyelid.rotation.x = eyelidAngle;
-    eng.rightEyelid.rotation.x = eyelidAngle;
+    // Move additive aspect halo onto whichever of the 3 lenses is currently active
+    const activeLensY = isEbi ? 8.44 : isHandover ? 7.90 : 7.36;
+    g.lampHaloTrack1.position.y = activeLensY;
+    g.lampHaloTrack2.position.y = activeLensY;
+    const haloScale = 0.94 + 0.14 * Math.sin(elapsedSec * (isEbi ? 9.5 : 4.2));
+    g.lampHaloTrack1.scale.set(haloScale, haloScale, 1);
+    g.lampHaloTrack2.scale.set(haloScale, haloScale, 1);
+    g.lampHaloMat.color.setHex(spec.signalColorHex);
+    g.lampHaloMat.opacity = (isEbi ? 0.65 : isHandover ? 0.56 : 0.45) + nightFactor * 0.22;
 
-    // Expressive eyebrows lift gently on alert or happy clear-block salute
-    const browLift = (director.engineerPointBlend * 0.008 + director.engineerClearBlend * 0.006);
-    eng.leftEyebrow.position.y = 0.195 + 0.044 + browLift;
-    eng.rightEyebrow.position.y = 0.195 + 0.044 + browLift;
+    const beaconPulse = 0.74 + 0.26 * Math.sin(elapsedSec * (isEbi ? 9.2 : 3.4));
+    g.towerBeaconMat.color.setHex(spec.signalColorHex).multiplyScalar(beaconPulse + nightFactor * 0.22);
+    g.cabinetStatusMat.color.setHex(spec.signalColorHex);
 
-    // Left arm reaches gracefully to operate the illuminated ETCS console
-    const consoleTap = Math.sin(elapsedSec * (director.phase === 'balise-handover' ? 7.5 : 3.2)) * 0.08;
-    eng.leftShoulder.rotation.x = -0.58 - director.engineerConsoleBlend * 0.42 + consoleTap * director.engineerConsoleBlend;
-    eng.leftShoulder.rotation.z = 0.18 + director.engineerConsoleBlend * 0.24;
-    eng.leftElbow.rotation.x = -0.62 - director.engineerConsoleBlend * 0.34;
+    // 2. Articulated GSM-R / RBC RF Mast pulsing live Movement-Authority Radio Arcs straight into Frecciarossa cab roof!
+    const leadCabX = leadTrainX + 11.2;
+    const westCabX = westTrainX - 11.2;
+    const distLead = Math.abs(leadCabX - SIGNAL_GANTRY_POS.x);
+    const distWest = Math.abs(westCabX - SIGNAL_GANTRY_POS.x);
+    const useLeadCab = isEbi || distLead <= distWest;
+    const targetCabX = Math.max(-34, Math.min(46, useLeadCab ? leadCabX : westCabX));
+    const targetCabZ = useLeadCab ? this.track1Z : this.track2Z;
+    const targetCabY = 3.74;
 
-    // Right arm with glowing Swiss SBB dispatch paddle:
-    // Cruise = poised monitor, Handover = forward check, Auto Brake = bold high crimson halt gesture toward train, Clear Block = high clearance salute!
-    const saluteWave = Math.sin(elapsedSec * 5.2) * 0.16 * director.engineerClearBlend;
-    const alertPulse = Math.sin(elapsedSec * 7.0) * 0.08 * director.engineerPointBlend;
-    eng.rightShoulder.rotation.x =
-      -0.36 -
-      director.engineerPointBlend * 1.48 -
-      director.engineerClearBlend * 2.08 +
-      alertPulse;
-    eng.rightShoulder.rotation.z =
-      -0.14 -
-      director.engineerPointBlend * 0.56 -
-      director.engineerClearBlend * 0.36 +
-      saluteWave;
-    eng.rightElbow.rotation.x =
-      -0.55 +
-      director.engineerPointBlend * 0.44 -
-      director.engineerClearBlend * 0.24;
+    // Aim articulated GSM-R emitter head & carrier cone straight at active Frecciarossa cab roof (0 allocations!)
+    this.tmpVecA.copy(g.rfEmitterWorldPos);
+    this.tmpVecB.set(targetCabX, targetCabY, targetCabZ).sub(this.tmpVecA);
+    const rfDist = Math.max(4.0, this.tmpVecB.length());
+    this.tmpVecC.copy(this.tmpVecB).divideScalar(rfDist);
+    this.tmpQuat.setFromUnitVectors(this.tmpFwd, this.tmpVecC);
 
-    eng.wandLampMat.color.setHex(spec.signalColorHex);
-    eng.micLedMat.color.setHex(director.phase === 'auto-brake' ? 0xf59e0b : 0x34d399);
+    g.rfEmitterHead.quaternion.copy(this.tmpQuat);
+    g.rfBeamMesh.position.copy(this.tmpVecA);
+    g.rfBeamMesh.quaternion.copy(this.tmpQuat);
+    g.rfBeamMesh.scale.set(1.0 + director.gantryRfPulseBlend * 0.35, 1.0 + director.gantryRfPulseBlend * 0.35, rfDist);
 
-    // 3. Alpine Inspection Heli-Drone flight arc, rotor spin, volumetric safety laser cone & grounded target ring
+    const rfHex = isEbi ? 0xef4444 : isHandover ? 0xfbbf24 : isClear ? 0x34d399 : 0x38bdf8;
+    const rfCadence = isEbi ? 1.85 : isHandover ? 1.35 : isClear ? 1.15 : 0.78;
+    g.rfBeamMat.color.setHex(rfHex);
+    g.rfBeamMat.opacity = (0.10 + director.gantryRfPulseBlend * 0.11 + nightFactor * 0.08) * (0.85 + 0.15 * Math.sin(elapsedSec * 7.0));
+
+    // Propagate 4 concentric Movement-Authority RF wave rings along the beam straight into the Frecciarossa cab roof
+    for (let i = 0; i < RF_PULSE_RING_COUNT; i++) {
+      const u = (elapsedSec * rfCadence + i / RF_PULSE_RING_COUNT) % 1.0;
+      const ring = g.rfPulseRings[i];
+      const mat = g.rfPulseMats[i];
+      ring.position.set(
+        this.tmpVecA.x + this.tmpVecB.x * u,
+        this.tmpVecA.y + this.tmpVecB.y * u,
+        this.tmpVecA.z + this.tmpVecB.z * u,
+      );
+      ring.quaternion.copy(this.tmpQuat);
+      const rScale = 0.36 + u * (1.28 + director.gantryRfPulseBlend * 0.35);
+      ring.scale.set(rScale, rScale, 1);
+      // Smooth fade-in from mast & fade-out as pulse enters cab roof antenna
+      const env = Math.sin(u * Math.PI);
+      mat.color.setHex(rfHex);
+      mat.opacity = env * (0.48 + director.gantryRfPulseBlend * 0.36 + nightFactor * 0.14);
+    }
+
+    // Cab-roof GSM-R reception halo riding atop active Frecciarossa roof
+    g.cabRecvHalo.position.set(targetCabX, targetCabY + 0.08, targetCabZ);
+    const cabHaloScale = 0.85 + 0.28 * Math.sin(elapsedSec * 6.5);
+    g.cabRecvHalo.scale.set(cabHaloScale, cabHaloScale, 1);
+    g.cabRecvHaloMat.color.setHex(rfHex);
+    g.cabRecvHaloMat.opacity = 0.45 + director.gantryRfPulseBlend * 0.35;
+
+    // 3. Upgraded Alpine Catenary-Inspection Heli-Drone sweeping volumetric amber thermal/LiDAR cone along 25 kV wire & pantograph
     const snap = writeDroneKinematics(director, leadTrainX, this.droneSnap);
     this.drone.root.position.set(snap.x, snap.y, snap.z);
     this.drone.root.rotation.set(snap.pitch, snap.yaw, snap.roll);
@@ -1126,25 +1237,30 @@ export class LivingRailActorsRig {
 
     const beamHex =
       spec.droneScanMode === 'crimson'
-        ? 0xf59e0b
-        : spec.droneScanMode === 'amber'
-          ? 0xfbbf24
-          : 0x10b981;
-    this.drone.statusLedMat.color.setHex(spec.signalColorHex);
+        ? 0xf97316
+        : spec.droneScanMode === 'emerald'
+          ? 0x10b981
+          : 0xf59e0b;
+    this.drone.statusLedMat.color.setHex(beamHex);
     this.drone.beamMat.color.setHex(beamHex);
     const beamPulse = 0.86 + 0.14 * Math.sin(elapsedSec * 6.5);
     this.drone.beamMat.opacity =
-      (0.13 + director.droneBeamIntensity * 0.22 + nightFactor * 0.12) * beamPulse;
+      (0.16 + director.droneBeamIntensity * 0.22 + nightFactor * 0.12) * beamPulse;
 
-    // Grounded target scan ring right where the laser cone meets the Gotthard rails
-    this.drone.targetRingMesh.position.set(snap.targetX, 0.28, snap.targetZ);
-    const ringScale = 0.82 + 0.22 * Math.sin(elapsedSec * 5.0) + director.droneBeamIntensity * 0.28;
+    // Target halo & illuminated thermal scan bar locked onto the 25 kV catenary wire & Frecciarossa pantograph (y = 5.35 m)
+    this.drone.targetRingMesh.position.set(snap.targetX, snap.targetY, snap.targetZ);
+    const ringScale = 0.82 + 0.22 * Math.sin(elapsedSec * 5.2) + director.droneBeamIntensity * 0.26;
     this.drone.targetRingMesh.scale.set(ringScale, ringScale, 1);
     this.drone.targetRingMat.color.setHex(beamHex);
-    this.drone.targetRingMat.opacity = (0.34 + director.droneBeamIntensity * 0.42) * beamPulse;
+    this.drone.targetRingMat.opacity = (0.42 + director.droneBeamIntensity * 0.40) * beamPulse;
 
-    // Aim volumetric cone directly from drone gimbal down to rail inspection target (zero allocations!)
-    this.tmpVecA.set(snap.x, snap.y - 0.34, snap.z);
+    this.drone.wireScanBarMesh.position.set(snap.targetX, snap.targetY, snap.targetZ);
+    this.drone.wireScanBarMesh.scale.set(0.85 + 0.3 * Math.sin(elapsedSec * 7.2), 1, 1);
+    this.drone.wireScanBarMat.color.setHex(spec.droneScanMode === 'emerald' ? 0x34d399 : 0xfde047);
+    this.drone.wireScanBarMat.opacity = (0.50 + director.droneBeamIntensity * 0.38) * beamPulse;
+
+    // Aim volumetric thermal/LiDAR cone directly from drone gimbal onto 25 kV catenary wire / pantograph (0 allocations!)
+    this.tmpVecA.set(snap.x, snap.y - 0.36, snap.z);
     this.tmpVecB.set(snap.targetX, snap.targetY, snap.targetZ).sub(this.tmpVecA);
     const beamDist = Math.max(2.0, this.tmpVecB.length());
     this.tmpVecB.divideScalar(beamDist);
@@ -1152,39 +1268,41 @@ export class LivingRailActorsRig {
     this.tmpQuat.setFromUnitVectors(this.tmpDown, this.tmpVecB);
     this.drone.gimbalPivot.quaternion.copy(this.tmpInvQuat).multiply(this.tmpQuat);
     this.drone.beamMesh.scale.set(
-      0.72 + director.droneBeamIntensity * 0.36,
+      0.66 + director.droneBeamIntensity * 0.34,
       beamDist,
-      0.72 + director.droneBeamIntensity * 0.36,
+      0.66 + director.droneBeamIntensity * 0.34,
     );
 
-    // 4. Trackside Eurobalise Beacons & Crisp RF Uplink Halo Rings
+    // 4. Track-Bed Golden Eurobalise Optical Interrogation Flashes when Frecciarossa bullet trains pass overhead
     for (let i = 0; i < this.balises.length; i++) {
       const b = this.balises[i];
-      const trainX = i % 2 === 0 ? leadTrainX : westTrainX;
+      const trainX = b.isTrack1 ? leadTrainX : westTrainX;
       const dist = Math.abs(trainX - b.x);
-      const prox = dist < 8.5 ? 1 - dist / 8.5 : 0;
+      // Train length is ~31 m (half-length 15.5 m): trigger bright optical interrogation flash whenever passing overhead!
+      const prox = dist < 16.5 ? 1 - dist / 16.5 : 0;
+      const isGantryBalise = Math.abs(b.x - SIGNAL_GANTRY_POS.x) < 0.01;
       const wave = 0.5 + 0.5 * Math.sin(director.baliseWavePhase - i * 0.72);
 
       let beamOpacity = 0.0;
-      let capHex = 0xeab308;
-      let beamHexCol = 0x38bdf8;
+      let capHex = 0xfacc15;
+      let beamHexCol = 0xfbbf24;
 
-      if (director.phase === 'balise-handover') {
-        beamOpacity = Math.max(prox * 0.62, wave * 0.42);
-        capHex = 0xfbbf24;
-        beamHexCol = prox > 0.25 ? 0x38bdf8 : 0xf59e0b;
-      } else if (director.phase === 'auto-brake') {
-        beamOpacity = Math.max(prox * 0.65, wave * 0.44);
+      if (isHandover) {
+        beamOpacity = Math.max(prox * 0.76, wave * (isGantryBalise ? 0.58 : 0.44));
+        capHex = 0xfde047;
+        beamHexCol = prox > 0.25 ? 0xfbbf24 : 0x38bdf8;
+      } else if (isEbi) {
+        beamOpacity = Math.max(prox * 0.78, wave * 0.48);
         capHex = 0xef4444;
-        beamHexCol = 0xef4444;
-      } else if (director.phase === 'clear-block') {
-        beamOpacity = Math.max(prox * 0.48, wave * 0.38);
+        beamHexCol = prox > 0.3 ? 0xfbbf24 : 0xef4444;
+      } else if (isClear) {
+        beamOpacity = Math.max(prox * 0.62, wave * 0.38);
         capHex = 0x22c55e;
         beamHexCol = 0x10b981;
       } else {
-        beamOpacity = prox * 0.46 + wave * 0.08;
-        capHex = prox > 0.2 ? 0x38bdf8 : 0xeab308;
-        beamHexCol = 0x38bdf8;
+        beamOpacity = Math.max(prox * 0.68, isGantryBalise ? 0.18 + wave * 0.16 : wave * 0.08);
+        capHex = prox > 0.15 ? 0xfef08a : 0xfacc15;
+        beamHexCol = prox > 0.2 ? 0xfbbf24 : 0x38bdf8;
       }
 
       this.tmpColor.setHex(capHex);
@@ -1194,9 +1312,9 @@ export class LivingRailActorsRig {
       const visible = beamOpacity > 0.03;
       b.beamMesh.visible = visible;
       b.ringMesh.visible = visible;
-      const pulseScale = 0.75 + wave * 0.42 + prox * 0.38;
-      b.beamMesh.scale.set(pulseScale, 0.55 + beamOpacity * 0.75, pulseScale);
-      b.ringMesh.scale.set(pulseScale * 1.15, pulseScale * 1.15, 1);
+      const pulseScale = 0.80 + wave * 0.38 + prox * 0.48;
+      b.beamMesh.scale.set(pulseScale, 0.55 + beamOpacity * 0.85, pulseScale);
+      b.ringMesh.scale.set(pulseScale * 1.18, pulseScale * 1.18, 1);
     }
   }
 
@@ -1207,6 +1325,7 @@ export class LivingRailActorsRig {
   public dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;
+    this.matrixTexture?.dispose();
     this.consoleTexture?.dispose();
   }
 }

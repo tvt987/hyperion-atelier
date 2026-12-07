@@ -1410,7 +1410,8 @@ export class CleanroomWorkcellScene {
     this.scene.add(wpStems);
 
     // -----------------------------------------------------------------------
-    // 14. Wave 18 Living Robotics World Actors (Engineer, Conveyor, ISO Curtain, QC Crown)
+    // 14. Wave 21C Lights-Out ISO-5 Cleanroom Robotics Actors
+    //     (Autonomous AMR Shuttle, Overhead Vision Gantry, Conveyor, ISO-15066 Curtain Pillars, QC Crown)
     // -----------------------------------------------------------------------
     this.livingActors = new LivingRoboticsActors();
     this.scene.add(this.livingActors.root);

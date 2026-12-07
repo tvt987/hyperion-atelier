@@ -1,8 +1,8 @@
 export type TokamakTourStopId =
-  | "cryostat"
-  | "physicist"
-  | "nbi_injectors"
-  | "plasma_core";
+  | "rh_boom"
+  | "pellet_nbi"
+  | "tf_coils"
+  | "fusion_hall";
 
 export interface TokamakTourStopSpec {
   readonly id: TokamakTourStopId;
@@ -19,52 +19,52 @@ export interface TokamakTourStopSpec {
 
 export const TOKAMAK_TOUR_STOPS: readonly TokamakTourStopSpec[] = [
   {
-    id: "cryostat",
+    id: "rh_boom",
     index: 0,
-    labelEn: "Cryostat 270",
-    labelVi: "Vo Lanh Cryostat",
+    labelEn: "RH Boom",
+    labelVi: "Tay Máy RH",
     durationSec: 6.5,
-    transitionSec: 1.6,
-    pos: [11.6, 5.1, 8.8],
-    look: [0.35, -0.4, 0.25],
-    orbitAzimuthSpan: 0.16,
-    orbitElevSpan: 0.22,
-  },
-  {
-    id: "physicist",
-    index: 1,
-    labelEn: "Chief Physicist",
-    labelVi: "Chuyen Gia Plasma",
-    durationSec: 6.5,
-    transitionSec: 1.8,
-    pos: [6.8, 1.55, 8.2],
-    look: [2.2, 0.35, 5.8],
+    transitionSec: 0.9,
+    pos: [7.05, 1.55, 9.25],
+    look: [2.15, -1.05, 4.45],
     orbitAzimuthSpan: 0.12,
     orbitElevSpan: 0.14,
   },
   {
-    id: "nbi_injectors",
-    index: 2,
-    labelEn: "Dual NBI Ports",
-    labelVi: "Chum Hat NBI Kep",
+    id: "pellet_nbi",
+    index: 1,
+    labelEn: "Pellet & NBI",
+    labelVi: "Viên D-T & NBI",
     durationSec: 6.5,
-    transitionSec: 1.8,
-    pos: [8.4, 6.6, 9.0],
-    look: [0.55, 0.05, 1.35],
-    orbitAzimuthSpan: 0.18,
-    orbitElevSpan: 0.2,
+    transitionSec: 1.4,
+    pos: [10.8, 2.85, 3.65],
+    look: [4.55, 0.05, -0.85],
+    orbitAzimuthSpan: 0.16,
+    orbitElevSpan: 0.18,
   },
   {
-    id: "plasma_core",
-    index: 3,
-    labelEn: "Burning Core",
-    labelVi: "Loi Plasma Q>10",
+    id: "tf_coils",
+    index: 2,
+    labelEn: "TF D-Coils",
+    labelVi: "Cuộn D Siêu Dẫn",
     durationSec: 6.5,
-    transitionSec: 1.8,
-    pos: [7.6, 1.9, 5.6],
-    look: [1.65, -0.25, 1.15],
+    transitionSec: 1.7,
+    pos: [7.6, 2.35, 5.8],
+    look: [1.55, 0.05, 1.05],
     orbitAzimuthSpan: 0.15,
     orbitElevSpan: 0.18,
+  },
+  {
+    id: "fusion_hall",
+    index: 3,
+    labelEn: "Full Fusion Hall",
+    labelVi: "Toàn Cảnh Hầm Lò",
+    durationSec: 6.5,
+    transitionSec: 1.7,
+    pos: [11.6, 5.1, 8.8],
+    look: [0.35, -0.4, 0.25],
+    orbitAzimuthSpan: 0.16,
+    orbitElevSpan: 0.22,
   },
 ] as const;
 
@@ -103,9 +103,10 @@ export interface TokamakTourPose {
 }
 
 /**
- * Wave 19C Guided Cinematic Camera Tour Controller.
- * Orbits Cryostat -> Chief Plasma Physicist -> Dual NBI Injectors -> Burning Plasma Core
- * with zero per-frame allocations, smooth Hermite transitions, and reduced-motion attenuation.
+ * Wave 21A Guided Cinematic Camera Tour Controller.
+ * Orbits Remote-Handling Boom -> D-T Pellet Injector & NBI Beam ->
+ * Toroidal Field D-Coils -> Full Fusion Hall with zero per-frame allocations,
+ * smooth Hermite transitions, and reduced-motion attenuation.
  */
 export class TokamakGuidedTourController {
   private readonly pose: TokamakTourPose;
@@ -122,7 +123,7 @@ export class TokamakGuidedTourController {
     initialStop?: TokamakTourStopId;
     onStopChange?: (stopId: TokamakTourStopId) => void;
   }) {
-    const spec = getTourStopSpec(options?.initialStop ?? "cryostat");
+    const spec = getTourStopSpec(options?.initialStop ?? "rh_boom");
     this.onStopChange = options?.onStopChange;
 
     this.fromPosX = spec.pos[0];
@@ -186,7 +187,6 @@ export class TokamakGuidedTourController {
         this.pose.lookY = currentCam.lookY;
         this.pose.lookZ = currentCam.lookZ;
       }
-      // Begin at stop 0 (Cryostat) or advance immediately to Physicist if already near Hero Cryostat
       const startStop = TOKAMAK_TOUR_STOPS[0];
       this.pose.stopId = startStop.id;
       this.pose.stopIndex = startStop.index;

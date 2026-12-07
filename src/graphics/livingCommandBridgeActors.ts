@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {
   BRIDGE_ACTIVITY_PHASES,
-  DOMAIN_SATELLITE_SPECS,
+  LIVE_SYSTEM_PROBE_SPECS,
   type BridgeDirectorState,
-  type DomainSatelliteSpec,
+  type LiveSystemProbeSpec,
 } from '../engines/hyperionActivityDirector';
 
 export interface SatelliteHitPayload {
@@ -30,10 +30,11 @@ export interface LivingCommandBridgeHandle {
   dispose: () => void;
 }
 
-interface SatelliteRig {
-  spec: DomainSatelliteSpec;
+interface ProbeDroneRig {
+  spec: LiveSystemProbeSpec;
   group: THREE.Group;
-  coreMesh: THREE.Mesh;
+  chassisMesh: THREE.Mesh;
+  coreGemMesh: THREE.Mesh;
   gimbalRing: THREE.Mesh;
   hitSphere: THREE.Mesh;
   auraMat: THREE.MeshBasicMaterial;
@@ -42,7 +43,22 @@ interface SatelliteRig {
   worldPos: THREE.Vector3;
 }
 
-function createConsoleCanvasTexture(): {
+interface TelemetryWingRig {
+  side: -1 | 1;
+  anchor: THREE.Group;
+  lowerStrutPivot: THREE.Group;
+  upperStrutPivot: THREE.Group;
+  wingPanelGroup: THREE.Group;
+  upperLouver: THREE.Mesh;
+  lowerLouver: THREE.Mesh;
+  calibrationArmBase: THREE.Group;
+  calibrationArmFore: THREE.Group;
+  emitterTip: THREE.Mesh;
+  emitterWorldPos: THREE.Vector3;
+  baseYaw: number;
+}
+
+function createWingCanvasTexture(): {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D | null;
   texture: THREE.CanvasTexture;
@@ -58,9 +74,10 @@ function createConsoleCanvasTexture(): {
   return { canvas, ctx, texture };
 }
 
-function paintCommandConsole(
+function paintTelemetryWingCanvas(
   ctx: CanvasRenderingContext2D | null,
   texture: THREE.CanvasTexture,
+  side: 'left' | 'right',
   phaseIndex: 0 | 1 | 2 | 3,
   pulseTick: number,
   isPaper: boolean
@@ -70,102 +87,135 @@ function paintCommandConsole(
   const w = 512;
   const h = 288;
 
-  // Deep obsidian architectural screen backing
-  ctx.fillStyle = isPaper ? '#0f1420' : '#070a12';
+  // Deep obsidian-sapphire frosted telemetry glass backing
+  ctx.fillStyle = isPaper ? '#0d1522' : '#070c16';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle horizontal telemetry scan lines
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+  // Subtle translucent architectural frosted scanlines
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.032)';
   for (let y = 0; y < h; y += 6) {
     ctx.fillRect(0, y, w, 1);
   }
 
-  // Outer glowing console border matching active phase accent
-  ctx.strokeStyle = phase.accentHex;
+  // Champagne-gold outer precision bezel + luminous phase inner hairline
+  ctx.strokeStyle = '#e6c17a';
   ctx.lineWidth = 3;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
+  ctx.strokeRect(7, 7, w - 14, h - 14);
+  ctx.strokeStyle = phase.accentHex;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(13, 13, w - 26, h - 26);
 
-  // Top Header Strip
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-  ctx.fillRect(14, 14, w - 28, 34);
+  // Top Header Strip with crisp emerald live beacon
+  ctx.fillStyle = 'rgba(230, 193, 122, 0.08)';
+  ctx.fillRect(16, 16, w - 32, 34);
 
-  // Live green status dot
   ctx.fillStyle = '#22c55e';
   ctx.beginPath();
-  ctx.arc(28, 31, 5, 0, Math.PI * 2);
+  ctx.arc(30, 33, 5, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 14px monospace';
-  ctx.fillText('HYPERION BRIDGE v20.0 · 68-APP FLEET', 42, 36);
+  ctx.font = 'bold 13.5px monospace';
+  ctx.fillText('68 LIVE SYSTEMS · 60 FPS · 100% CI GREEN', 44, 38);
 
-  // Active phase badge right-aligned
+  // Phase Headline + Active Tag Badge
   ctx.fillStyle = phase.accentHex;
-  ctx.fillRect(w - 156, 20, 134, 22);
+  ctx.font = 'bold 19px monospace';
+  ctx.fillText(phase.consoleHeadline, 24, 78);
+
+  ctx.fillStyle = phase.accentHex;
+  ctx.fillRect(w - 166, 58, 142, 22);
   ctx.fillStyle = '#06080e';
-  ctx.font = 'bold 11px monospace';
-  ctx.fillText(phase.consoleTag.slice(0, 18), w - 148, 35);
-
-  // Headline & Dual KPI Cards
-  ctx.fillStyle = phase.accentHex;
-  ctx.font = 'bold 21px monospace';
-  ctx.fillText(phase.consoleHeadline, 22, 78);
+  ctx.font = 'bold 10.5px monospace';
+  ctx.fillText(phase.consoleTag.slice(0, 20), w - 158, 73);
 
   ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 13px monospace';
-  ctx.fillText(phase.consoleMetricA, 22, 102);
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText(phase.consoleMetricA, 24, 100);
   ctx.fillStyle = '#38bdf8';
-  ctx.fillText(phase.consoleMetricB, 258, 102);
+  ctx.fillText(phase.consoleMetricB, 254, 100);
 
-  // 68-App Fleet Matrix (17 columns x 4 rows = 68 live micro-nodes)
-  const cols = 17;
-  const rows = 4;
-  const cellW = 24;
-  const cellH = 16;
-  const startX = 24;
-  const startY = 120;
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
-      const idx = r * cols + c;
-      const wave = (idx + pulseTick) % 9 === 0;
-      if (phaseIndex === 3) {
-        ctx.fillStyle = wave ? '#fde047' : '#22c55e';
-      } else if (phaseIndex === 2) {
-        ctx.fillStyle = wave ? '#ffffff' : idx % 3 === 0 ? '#ff5a1f' : '#38bdf8';
-      } else if (phaseIndex === 1) {
-        ctx.fillStyle = wave ? '#ffffff' : idx % 2 === 0 ? '#38bdf8' : '#818cf8';
-      } else {
-        ctx.fillStyle = wave ? '#ff5a1f' : idx % 5 === 0 ? '#38bdf8' : '#22c55e';
+  if (side === 'left') {
+    // Left Wing: 68-System Live Constellation Matrix (17 cols x 4 rows = 68 live micro-nodes)
+    const cols = 17;
+    const rows = 4;
+    const cellW = 24;
+    const cellH = 16;
+    const startX = 24;
+    const startY = 116;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const idx = r * cols + c;
+        const wave = (idx + pulseTick) % 9 === 0;
+        if (phaseIndex === 3) {
+          ctx.fillStyle = wave ? '#fde047' : '#22c55e';
+        } else if (phaseIndex === 2) {
+          ctx.fillStyle = wave ? '#ffffff' : idx % 3 === 0 ? '#fb923c' : '#38bdf8';
+        } else if (phaseIndex === 1) {
+          ctx.fillStyle = wave ? '#ffffff' : idx % 2 === 0 ? '#38bdf8' : '#818cf8';
+        } else {
+          ctx.fillStyle = wave ? '#f59e0b' : idx % 5 === 0 ? '#38bdf8' : '#22c55e';
+        }
+        ctx.globalAlpha = wave ? 1.0 : 0.74;
+        ctx.fillRect(startX + c * (cellW + 3), startY + r * (cellH + 4), cellW, cellH);
       }
-      ctx.globalAlpha = wave ? 1.0 : 0.72;
-      ctx.fillRect(startX + c * (cellW + 3), startY + r * (cellH + 4), cellW, cellH);
+    }
+    ctx.globalAlpha = 1.0;
+
+    // Live Throughput Spectral Bars
+    const barBaseY = 248;
+    const barCount = 28;
+    const barW = 13;
+    for (let i = 0; i < barCount; i += 1) {
+      const waveVal = Math.abs(Math.sin(i * 0.45 + pulseTick * 0.85));
+      const boost = phaseIndex === 2 ? 0.94 : phaseIndex === 1 ? 0.72 : 0.52;
+      const hBar = Math.max(8, Math.round((14 + waveVal * 32) * boost));
+      ctx.fillStyle =
+        phaseIndex === 2
+          ? i % 2 === 0
+            ? '#fb923c'
+            : '#f59e0b'
+          : phaseIndex === 3
+          ? '#22c55e'
+          : '#38bdf8';
+      ctx.fillRect(24 + i * (barW + 3.5), barBaseY - hBar, barW, hBar);
+    }
+  } else {
+    // Right Wing: 6-Probe Fleet Lock Diagnostics & Optical Gyroscope Alignment Telemetry
+    const startY = 122;
+    const rowH = 21;
+    for (let i = 0; i < LIVE_SYSTEM_PROBE_SPECS.length; i += 1) {
+      const p = LIVE_SYSTEM_PROBE_SPECS[i];
+      const ry = startY + i * rowH;
+
+      ctx.fillStyle = p.colorHex;
+      ctx.fillRect(24, ry - 9, 8, 10);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(p.labelEn.toUpperCase().padEnd(16, ' '), 40, ry);
+
+      // Dynamic signal lock progress bar
+      const barX = 186;
+      const barMaxW = 224;
+      const pulse = 0.78 + 0.22 * Math.sin(pulseTick * 0.9 + i * 1.1);
+      const fillRatio = phaseIndex === 3 ? 0.98 : Math.min(0.96, 0.62 + pulse * 0.32);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.fillRect(barX, ry - 9, barMaxW, 10);
+      ctx.fillStyle = phaseIndex === 3 ? '#22c55e' : p.colorHex;
+      ctx.fillRect(barX, ry - 9, Math.round(barMaxW * fillRatio), 10);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 10.5px monospace';
+      ctx.fillText(`${String(p.systemsCount).padStart(2, '0')} SYS`, 422, ry);
     }
   }
-  ctx.globalAlpha = 1.0;
 
-  // Live Throughput Bar Waveform (Spikes dramatically in Phase 3 5K RPS Burst)
-  const barBaseY = 250;
-  const barCount = 28;
-  const barW = 13;
-  for (let i = 0; i < barCount; i += 1) {
-    const waveVal = Math.abs(Math.sin(i * 0.45 + pulseTick * 0.8));
-    const surgeBoost = phaseIndex === 2 ? 0.92 : phaseIndex === 1 ? 0.66 : 0.44;
-    const hBar = Math.max(8, Math.round((14 + waveVal * 34) * surgeBoost));
-    ctx.fillStyle =
-      phaseIndex === 2
-        ? i % 2 === 0
-          ? '#ff5a1f'
-          : '#fbbf24'
-        : phaseIndex === 3
-        ? '#22c55e'
-        : '#38bdf8';
-    ctx.fillRect(24 + i * (barW + 3.5), barBaseY - hBar, barW, hBar);
-  }
-
-  // Bottom Status Rail
+  // Bottom Telemetry Footer Rail
   ctx.fillStyle = '#94a3b8';
-  ctx.font = 'bold 11px monospace';
-  ctx.fillText('EX-CON CUNG · 700+ STORES · 10,989 CI GREEN · ZERO WEBGL LEAKS', 24, 272);
+  ctx.font = 'bold 10.5px monospace';
+  ctx.fillText('HYPERION NEURAL-CORE · 24-TICK VERNIER · 0 WEBGL LEAKS', 24, 270);
 
   texture.needsUpdate = true;
 }
@@ -176,8 +226,8 @@ export function createLivingCommandBridgeActors(
   const root = new THREE.Group();
   root.name = 'living-command-bridge';
 
-  const seg = isSwiftShader ? 10 : 18;
-  const ringSeg = isSwiftShader ? 32 : 64;
+  const seg = isSwiftShader ? 12 : 20;
+  const ringSeg = isSwiftShader ? 36 : 72;
   const ownedGeoms: THREE.BufferGeometry[] = [];
   const ownedMats: THREE.Material[] = [];
 
@@ -191,631 +241,582 @@ export function createLivingCommandBridgeActors(
   };
 
   // =========================================================================
-  // SHARED ARCHITECT & BRIDGE MATERIALS (0 MeshPhysicalMaterial, 0 PointLight)
+  // SHARED LUXURY INSTRUMENT MATERIALS
+  // Sculpted obsidian carbon, satin champagne-gold brass, brushed titanium,
+  // crystalline optical glass & luminous cyan/emerald/gold accents
+  // (0 MeshPhysicalMaterial, 0 PointLight!)
   // =========================================================================
-  const skinMat = trackMat(
+  const obsidianCarbonMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xd89b72,
-      emissive: 0x24130a,
-      emissiveIntensity: 0.08,
-      roughness: 0.64,
-      metalness: 0.02,
-    })
-  );
-
-  const cheekMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xd47d68,
-      emissive: 0x2e100c,
-      emissiveIntensity: 0.08,
-      roughness: 0.68,
-      metalness: 0.0,
-    })
-  );
-
-  const hairMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x151319,
-      roughness: 0.56,
-      metalness: 0.14,
-    })
-  );
-
-  const scleraMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xeeeeee,
-      emissiveIntensity: 0.32,
-      roughness: 0.18,
-      metalness: 0.0,
-    })
-  );
-
-  const irisMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x22140c,
-      roughness: 0.22,
-      metalness: 0.1,
-    })
-  );
-
-  const pupilMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x050508,
-    })
-  );
-
-  const catchlightMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-    })
-  );
-
-  const smileMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x9e3f34,
-      emissive: 0x2c0e0b,
-      emissiveIntensity: 0.14,
-      roughness: 0.44,
-      metalness: 0.0,
-    })
-  );
-
-  const jacketMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x181e2c,
-      roughness: 0.54,
-      metalness: 0.2,
-    })
-  );
-
-  const trousersMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x111520,
-      roughness: 0.62,
-      metalness: 0.12,
-    })
-  );
-
-  const shirtMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xf4f2ec,
-      emissive: 0x2d2b26,
-      emissiveIntensity: 0.16,
-      roughness: 0.46,
-      metalness: 0.04,
-    })
-  );
-
-  const goldTrimMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      emissive: 0xd95f18,
-      emissiveIntensity: 0.72,
-      roughness: 0.2,
-      metalness: 0.88,
-    })
-  );
-
-  const vermilionAccentMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xff5a1f,
-      emissive: 0xff4d00,
-      emissiveIntensity: 0.82,
-      roughness: 0.22,
-      metalness: 0.65,
-    })
-  );
-
-  const obsidianMetalMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x151b28,
-      roughness: 0.26,
+      color: 0x111723,
+      roughness: 0.28,
       metalness: 0.86,
     })
   );
 
-  const bootMat = trackMat(
+  const brushedTitaniumMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x0d1018,
-      roughness: 0.34,
-      metalness: 0.38,
+      color: 0x2d384f,
+      roughness: 0.22,
+      metalness: 0.94,
     })
   );
 
-  // =========================================================================
-  // 1. SCULPTED 3D PRINCIPAL SOLUTION ARCHITECT (TRUONG VAN TINH DIGITAL TWIN)
-  // Positioned solidly on the circular mid-plinth (left foreground golden third)
-  // =========================================================================
-  const architectAnchor = new THREE.Group();
-  architectAnchor.position.set(-1.98, -1.33, 1.24);
-  architectAnchor.rotation.y = 0.42;
-  root.add(architectAnchor);
-
-  // Grounded circular obsidian-amber command podium pad under Architect boots
-  const podiumPad = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.46, 0.54, 0.055, seg + 10)),
-    obsidianMetalMat
+  const champagneGoldMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6c17a,
+      emissive: 0x7c5416,
+      emissiveIntensity: 0.38,
+      roughness: 0.18,
+      metalness: 0.94,
+    })
   );
-  podiumPad.position.set(0, 0.0275, 0);
-  podiumPad.receiveShadow = true;
-  architectAnchor.add(podiumPad);
 
-  const podiumRim = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(0.47, 0.012, 8, ringSeg)),
-    goldTrimMat
+  const burnishedBrassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd4a44a,
+      emissive: 0x925410,
+      emissiveIntensity: 0.48,
+      roughness: 0.20,
+      metalness: 0.92,
+    })
   );
-  podiumRim.rotation.x = Math.PI / 2;
-  podiumRim.position.set(0, 0.056, 0);
-  architectAnchor.add(podiumRim);
 
-  const architectBody = new THREE.Group();
-  architectBody.position.set(0, 0.055, 0);
-  architectAnchor.add(architectBody);
-
-  // Polished tailored dress shoes / boots + articulated legs
-  const bootGeom = trackGeom(new THREE.BoxGeometry(0.115, 0.085, 0.21));
-  const calfGeom = trackGeom(new THREE.CylinderGeometry(0.058, 0.052, 0.36, seg));
-  const thighGeom = trackGeom(new THREE.CylinderGeometry(0.074, 0.062, 0.35, seg));
-
-  for (const side of [-1, 1] as const) {
-    const lx = side * 0.105;
-    const boot = new THREE.Mesh(bootGeom, bootMat);
-    boot.position.set(lx, 0.042, 0.032);
-    boot.castShadow = true;
-    architectBody.add(boot);
-
-    const calf = new THREE.Mesh(calfGeom, trousersMat);
-    calf.position.set(lx, 0.25, 0);
-    calf.castShadow = true;
-    architectBody.add(calf);
-
-    const thigh = new THREE.Mesh(thighGeom, trousersMat);
-    thigh.position.set(lx, 0.57, 0);
-    thigh.castShadow = true;
-    architectBody.add(thigh);
-  }
-
-  // Pelvis & belt with 18K rose-gold buckle
-  const pelvis = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.175, 0.168, 0.12, seg)),
-    trousersMat
+  const crystallineGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xb8eeff,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.46,
+      roughness: 0.12,
+      metalness: 0.22,
+      transparent: true,
+      opacity: 0.44,
+    })
   );
-  pelvis.scale.set(1.06, 1, 0.72);
-  pelvis.position.set(0, 0.77, 0);
-  architectBody.add(pelvis);
 
-  const beltBuckle = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.068, 0.036, 0.025)),
-    goldTrimMat
+  const frostedWingGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1a2c44,
+      emissive: 0x0d3654,
+      emissiveIntensity: 0.42,
+      roughness: 0.24,
+      metalness: 0.36,
+      transparent: true,
+      opacity: 0.62,
+    })
   );
-  beltBuckle.position.set(0, 0.805, 0.128);
-  architectBody.add(beltBuckle);
 
-  // Upper Torso Pivot (gentle breathing + conducting sway)
-  const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 0.83, 0);
-  architectBody.add(torsoPivot);
-
-  // Tailored Matte-Obsidian Architect Jacket
-  const jacketTorso = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.205, 0.17, 0.44, seg)),
-    jacketMat
+  const neuralCoreMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 1.15,
+      roughness: 0.16,
+      metalness: 0.52,
+      flatShading: true,
+    })
   );
-  jacketTorso.scale.set(1.12, 1, 0.72);
-  jacketTorso.position.set(0, 0.22, 0);
-  jacketTorso.castShadow = true;
-  torsoPivot.add(jacketTorso);
 
-  // Lower jacket coat-tails flaring subtly over hips
-  const jacketHem = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.178, 0.195, 0.14, seg)),
-    jacketMat
-  );
-  jacketHem.scale.set(1.1, 1, 0.75);
-  jacketHem.position.set(0, -0.02, -0.01);
-  torsoPivot.add(jacketHem);
-
-  // Crisp bright ivory dress shirt front V-panel
-  const shirtFront = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.135, 0.34, 0.045)),
-    shirtMat
-  );
-  shirtFront.position.set(0, 0.24, 0.128);
-  torsoPivot.add(shirtFront);
-
-  // Structured Left & Right Lapels with Vermilion-Gold Architect Edge Trim
-  const lapelGeom = trackGeom(new THREE.BoxGeometry(0.064, 0.30, 0.034));
-  const lapelPipingGeom = trackGeom(new THREE.BoxGeometry(0.012, 0.29, 0.038));
-  for (const side of [-1, 1] as const) {
-    const lapel = new THREE.Mesh(lapelGeom, jacketMat);
-    lapel.position.set(side * 0.088, 0.26, 0.144);
-    lapel.rotation.z = side * 0.17;
-    torsoPivot.add(lapel);
-
-    const piping = new THREE.Mesh(lapelPipingGeom, goldTrimMat);
-    piping.position.set(side * 0.058, 0.26, 0.147);
-    piping.rotation.z = side * 0.17;
-    torsoPivot.add(piping);
-  }
-
-  // Signature Vermilion-Gold Architect Lapel Pin on left lapel (+X side)
-  const lapelPin = new THREE.Mesh(
-    trackGeom(new THREE.OctahedronGeometry(0.021, 0)),
-    vermilionAccentMat
-  );
-  lapelPin.position.set(0.102, 0.31, 0.168);
-  torsoPivot.add(lapelPin);
-
-  // Crisp Shirt Collar Framing the Neck
-  const collarRing = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.086, 0.098, 0.055, seg)),
-    shirtMat
-  );
-  collarRing.position.set(0, 0.445, 0.006);
-  torsoPivot.add(collarRing);
-
-  // Neck
-  const neck = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.058, 0.066, 0.11, seg)),
-    skinMat
-  );
-  neck.position.set(0, 0.495, 0.008);
-  torsoPivot.add(neck);
-
-  // =========================================================================
-  // SCULPTED EXPRESSIVE 3D HEAD (HAIR STRICTLY BACK-TILTED — ZERO FACE COVER!)
-  // =========================================================================
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.645, 0.018);
-  torsoPivot.add(headPivot);
-
-  // Luminous sculpted head cranium & jaw
-  const headMesh = new THREE.Mesh(
-    trackGeom(new THREE.SphereGeometry(0.156, seg + 6, seg + 4)),
-    skinMat
-  );
-  headMesh.scale.set(0.95, 1.07, 0.96);
-  headMesh.castShadow = true;
-  headPivot.add(headMesh);
-
-  // Sculpted ears
-  const earGeom = trackGeom(new THREE.SphereGeometry(0.032, 8, 8));
-  for (const side of [-1, 1] as const) {
-    const ear = new THREE.Mesh(earGeom, skinMat);
-    ear.scale.set(0.55, 1.15, 0.72);
-    ear.position.set(side * 0.146, -0.006, -0.012);
-    headPivot.add(ear);
-  }
-
-  // HAIR STRICTLY BACK-TILTED (thetaLength <= 0.45 * PI, rotation.x = -0.46, z = -0.052)
-  // Frames top crown & temples cleanly while leaving 100% of forehead, eyebrows, eyes, nose & smile open!
-  const hairCap = new THREE.Mesh(
-    trackGeom(
-      new THREE.SphereGeometry(0.166, seg + 4, seg + 2, 0, Math.PI * 2, 0, Math.PI * 0.45)
-    ),
-    hairMat
-  );
-  hairCap.position.set(0, 0.042, -0.052);
-  hairCap.rotation.x = -0.46;
-  headPivot.add(hairCap);
-
-  // Back-of-head executive volume strictly behind face plane
-  const hairBack = new THREE.Mesh(
-    trackGeom(new THREE.SphereGeometry(0.158, seg + 2, seg)),
-    hairMat
-  );
-  hairBack.scale.set(1.01, 0.96, 0.72);
-  hairBack.position.set(0, 0.018, -0.066);
-  headPivot.add(hairBack);
-
-  // Sculpted side-swept executive crown wave resting high above forehead hairline
-  const hairCrownCrest = new THREE.Mesh(
-    trackGeom(new THREE.SphereGeometry(0.098, seg, 10)),
-    hairMat
-  );
-  hairCrownCrest.scale.set(1.32, 0.54, 0.94);
-  hairCrownCrest.position.set(0.014, 0.146, -0.012);
-  hairCrownCrest.rotation.set(-0.36, 0.0, -0.12);
-  headPivot.add(hairCrownCrest);
-
-  // Clean sculpted temple hair fades framing left/right sides (strictly behind eyebrows)
-  const templeHairGeom = trackGeom(new THREE.BoxGeometry(0.026, 0.095, 0.068));
-  for (const side of [-1, 1] as const) {
-    const temple = new THREE.Mesh(templeHairGeom, hairMat);
-    temple.position.set(side * 0.142, 0.052, -0.022);
-    temple.rotation.z = side * 0.1;
-    headPivot.add(temple);
-  }
-
-  // 3D EXPRESSIVE EYES (Sclera + Dark Iris + Pupil + Crisp White Catchlight + Blinking Eyelids)
-  const scleraGeom = trackGeom(new THREE.SphereGeometry(0.025, 12, 10));
-  const irisGeom = trackGeom(new THREE.SphereGeometry(0.0145, 10, 8));
-  const pupilGeom = trackGeom(new THREE.SphereGeometry(0.0082, 8, 8));
-  const catchlightGeom = trackGeom(new THREE.SphereGeometry(0.0048, 8, 8));
-  const eyelidGeom = trackGeom(new THREE.BoxGeometry(0.052, 0.038, 0.018));
-  const browGeom = trackGeom(new THREE.BoxGeometry(0.05, 0.011, 0.012));
-  const cheekGeom = trackGeom(new THREE.SphereGeometry(0.026, 8, 8));
-
-  const eyelidMeshes: THREE.Mesh[] = [];
-  const browMeshes: THREE.Mesh[] = [];
-
-  for (const side of [-1, 1] as const) {
-    const eyeSocket = new THREE.Group();
-    eyeSocket.position.set(side * 0.052, 0.018, 0.135);
-    eyeSocket.rotation.y = side * 0.12;
-    headPivot.add(eyeSocket);
-
-    const sclera = new THREE.Mesh(scleraGeom, scleraMat);
-    sclera.scale.set(1.06, 0.88, 0.64);
-    eyeSocket.add(sclera);
-
-    const iris = new THREE.Mesh(irisGeom, irisMat);
-    iris.scale.set(1.0, 1.0, 0.55);
-    iris.position.set(0, 0, 0.012);
-    eyeSocket.add(iris);
-
-    const pupil = new THREE.Mesh(pupilGeom, pupilMat);
-    pupil.scale.set(1.0, 1.0, 0.5);
-    pupil.position.set(0, 0, 0.016);
-    eyeSocket.add(pupil);
-
-    const catchlight = new THREE.Mesh(catchlightGeom, catchlightMat);
-    catchlight.position.set(0.0052, 0.0052, 0.0205);
-    eyeSocket.add(catchlight);
-
-    // Smooth upper eyelid for natural periodic blinking
-    const lid = new THREE.Mesh(eyelidGeom, skinMat);
-    lid.position.set(0, 0.024, 0.013);
-    lid.scale.set(1, 0.08, 1);
-    eyeSocket.add(lid);
-    eyelidMeshes.push(lid);
-
-    // Arched expressive eyebrow
-    const brow = new THREE.Mesh(browGeom, hairMat);
-    brow.position.set(side * 0.054, 0.058, 0.138);
-    brow.rotation.z = side * -0.1;
-    brow.rotation.y = side * 0.12;
-    headPivot.add(brow);
-    browMeshes.push(brow);
-
-    // Subtle warm cheek blush
-    const cheek = new THREE.Mesh(cheekGeom, cheekMat);
-    cheek.scale.set(1.2, 0.72, 0.45);
-    cheek.position.set(side * 0.078, -0.022, 0.122);
-    headPivot.add(cheek);
-  }
-
-  // Sculpted warm nose
-  const nose = new THREE.Mesh(
-    trackGeom(new THREE.ConeGeometry(0.016, 0.044, 10)),
-    skinMat
-  );
-  nose.rotation.x = 0.22;
-  nose.position.set(0, -0.012, 0.15);
-  headPivot.add(nose);
-
-  // Warm Confident Smiling Mouth (upward-curving arc + crisp white smile accent)
-  const smileArc = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(0.035, 0.009, 8, 16, Math.PI * 0.78)),
-    smileMat
-  );
-  smileArc.position.set(0, -0.041, 0.137);
-  smileArc.rotation.z = Math.PI + Math.PI * 0.11;
-  headPivot.add(smileArc);
-
-  const smileGlint = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.036, 0.01, 0.009)),
-    scleraMat
-  );
-  smileGlint.position.set(0, -0.063, 0.138);
-  headPivot.add(smileGlint);
-
-  // =========================================================================
-  // ARTICULATED ARMS (SHOULDER + ELBOW + CUFF + SCULPTED HANDS)
-  // =========================================================================
-  const shoulderCapGeom = trackGeom(new THREE.SphereGeometry(0.072, seg, 10));
-  const upperArmGeom = trackGeom(new THREE.CylinderGeometry(0.056, 0.048, 0.28, seg));
-  const elbowCapGeom = trackGeom(new THREE.SphereGeometry(0.048, 10, 8));
-  const forearmGeom = trackGeom(new THREE.CylinderGeometry(0.046, 0.038, 0.25, seg));
-  const cuffGeom = trackGeom(new THREE.CylinderGeometry(0.04, 0.039, 0.032, seg));
-  const palmGeom = trackGeom(new THREE.BoxGeometry(0.058, 0.078, 0.034));
-  const thumbGeom = trackGeom(new THREE.BoxGeometry(0.022, 0.042, 0.022));
-
-  const buildArm = (side: -1 | 1) => {
-    const shoulderPivot = new THREE.Group();
-    shoulderPivot.position.set(side * 0.245, 0.39, 0.0);
-    torsoPivot.add(shoulderPivot);
-
-    const shoulderCap = new THREE.Mesh(shoulderCapGeom, jacketMat);
-    shoulderPivot.add(shoulderCap);
-
-    const upperArm = new THREE.Mesh(upperArmGeom, jacketMat);
-    upperArm.position.set(0, -0.14, 0);
-    upperArm.castShadow = true;
-    shoulderPivot.add(upperArm);
-
-    const elbowPivot = new THREE.Group();
-    elbowPivot.position.set(0, -0.28, 0);
-    shoulderPivot.add(elbowPivot);
-
-    const elbowCap = new THREE.Mesh(elbowCapGeom, jacketMat);
-    elbowPivot.add(elbowCap);
-
-    const forearm = new THREE.Mesh(forearmGeom, jacketMat);
-    forearm.position.set(0, -0.125, 0);
-    forearm.castShadow = true;
-    elbowPivot.add(forearm);
-
-    const cuff = new THREE.Mesh(cuffGeom, shirtMat);
-    cuff.position.set(0, -0.252, 0);
-    elbowPivot.add(cuff);
-
-    const hand = new THREE.Mesh(palmGeom, skinMat);
-    hand.position.set(0, -0.305, 0.008);
-    elbowPivot.add(hand);
-
-    const thumb = new THREE.Mesh(thumbGeom, skinMat);
-    thumb.position.set(-side * 0.036, -0.295, 0.018);
-    thumb.rotation.z = side * 0.42;
-    elbowPivot.add(thumb);
-
-    return { shoulderPivot, elbowPivot };
-  };
-
-  // Note: side = +1 is Architect's LEFT arm (closer to center monolith & helm)
-  //       side = -1 is Architect's RIGHT arm (outer conducting arm)
-  const leftArm = buildArm(1);
-  const rightArm = buildArm(-1);
-
-  // =========================================================================
-  // 2. ILLUMINATED OBSIDIAN-AMBER HOLOGRAPHIC 68-APP COMMAND HELM CONSOLE
-  // =========================================================================
-  const helmGroup = new THREE.Group();
-  helmGroup.position.set(-1.56, -1.33, 1.72);
-  helmGroup.rotation.y = 0.28;
-  root.add(helmGroup);
-
-  const helmBase = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.24, 0.32, 0.075, seg + 6)),
-    obsidianMetalMat
-  );
-  helmBase.position.set(0, 0.0375, 0);
-  helmBase.receiveShadow = true;
-  helmGroup.add(helmBase);
-
-  const helmBaseRing = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(0.27, 0.011, 8, ringSeg)),
-    vermilionAccentMat
-  );
-  helmBaseRing.rotation.x = Math.PI / 2;
-  helmBaseRing.position.set(0, 0.075, 0);
-  helmGroup.add(helmBaseRing);
-
-  const helmPillar = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.14, 0.72, 0.16)),
-    obsidianMetalMat
-  );
-  helmPillar.position.set(0, 0.41, -0.02);
-  helmPillar.rotation.x = 0.12;
-  helmPillar.castShadow = true;
-  helmGroup.add(helmPillar);
-
-  const helmPillarStrip = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.028, 0.64, 0.02)),
-    vermilionAccentMat
-  );
-  helmPillarStrip.position.set(0, 0.41, 0.068);
-  helmPillarStrip.rotation.x = 0.12;
-  helmGroup.add(helmPillarStrip);
-
-  // Angled Console Housing + Procedural 68-App Fleet CanvasTexture Display
-  const consoleDeck = new THREE.Group();
-  consoleDeck.position.set(0, 0.78, 0.04);
-  consoleDeck.rotation.x = -0.54;
-  helmGroup.add(consoleDeck);
-
-  const consoleHousing = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.92, 0.54, 0.048)),
-    obsidianMetalMat
-  );
-  consoleHousing.castShadow = true;
-  consoleDeck.add(consoleHousing);
-
-  const consoleTrim = new THREE.Mesh(
-    trackGeom(new THREE.BoxGeometry(0.945, 0.562, 0.024)),
-    goldTrimMat
-  );
-  consoleTrim.position.set(0, 0, -0.008);
-  consoleDeck.add(consoleTrim);
-
-  const consoleTexBundle = createConsoleCanvasTexture();
-  paintCommandConsole(consoleTexBundle.ctx, consoleTexBundle.texture, 0, 0, false);
-
-  const consoleScreenMat = trackMat(
+  const coreGeodesicWireMat = trackMat(
     new THREE.MeshBasicMaterial({
-      map: consoleTexBundle.texture,
+      color: 0xfde68a,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.62,
     })
   );
-  const consoleScreen = new THREE.Mesh(
-    trackGeom(new THREE.PlaneGeometry(0.86, 0.484)),
-    consoleScreenMat
-  );
-  consoleScreen.position.set(0, 0, 0.026);
-  consoleDeck.add(consoleScreen);
 
-  // Subtle hovering holographic telemetry emitter bar above console
-  const holoEmitterMat = trackMat(
+  const fluxHaloEmeraldMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x22c55e,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+
+  const fluxHaloCyanMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.58,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     })
   );
-  const holoArc = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(0.32, 0.007, 6, 36, Math.PI)),
-    holoEmitterMat
+
+  const emitterColumnMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
   );
-  holoArc.position.set(0, 0.30, 0.06);
-  consoleDeck.add(holoArc);
+
+  const emitterRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+
+  const opticalLensMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.25,
+      roughness: 0.14,
+      metalness: 0.35,
+    })
+  );
 
   // =========================================================================
-  // 3. SIX ORBITING LUMINOUS DOMAIN CONSTELLATION SATELLITES
+  // 1. PRIMARY CENTERPIECE HERO ACTOR:
+  //    FLOATING HOLOGRAPHIC NEURAL-CORE GYROSCOPE (`HyperionNeuralGyroCore`)
+  //    Anchored solidly on the central foreground Command Plinth (0, -1.33, 2.06)
   // =========================================================================
-  const satellitesGroup = new THREE.Group();
-  root.add(satellitesGroup);
+  const gyroCoreRoot = new THREE.Group();
+  gyroCoreRoot.name = 'HyperionNeuralGyroCore';
+  gyroCoreRoot.position.set(0, -1.33, 1.88);
+  root.add(gyroCoreRoot);
 
-  const satGimbalGeom = trackGeom(new THREE.TorusGeometry(0.22, 0.015, 6, isSwiftShader ? 20 : 32));
-  const satHitGeom = trackGeom(new THREE.SphereGeometry(0.27, 10, 8));
-  const satelliteRigs: SatelliteRig[] = [];
-  const satelliteHitTargets: THREE.Mesh[] = [];
+  // Stepped Obsidian-Carbon & Champagne-Gold Magnetic Levitation Command Plinth
+  const plinthBaseDisc = new THREE.Mesh(
+    trackGeom(new THREE.CylinderGeometry(0.42, 0.50, 0.085, seg + 12)),
+    obsidianCarbonMat
+  );
+  plinthBaseDisc.position.set(0, 0.0425, 0);
+  plinthBaseDisc.receiveShadow = true;
+  gyroCoreRoot.add(plinthBaseDisc);
 
-  for (const spec of DOMAIN_SATELLITE_SPECS) {
-    const group = new THREE.Group();
-    const baseColor = new THREE.Color(spec.colorHex);
+  const plinthGoldCollar = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.44, 0.016, 8, ringSeg)),
+    champagneGoldMat
+  );
+  plinthGoldCollar.rotation.x = Math.PI / 2;
+  plinthGoldCollar.position.set(0, 0.086, 0);
+  gyroCoreRoot.add(plinthGoldCollar);
 
-    let coreGeom: THREE.BufferGeometry;
-    if (spec.shape === 'octahedron') {
-      coreGeom = trackGeom(new THREE.OctahedronGeometry(0.145, 0));
-    } else if (spec.shape === 'dual-prism') {
-      coreGeom = trackGeom(new THREE.BoxGeometry(0.185, 0.185, 0.185));
-    } else if (spec.shape === 'delta-gyro') {
-      coreGeom = trackGeom(new THREE.ConeGeometry(0.138, 0.25, 4));
-    } else if (spec.shape === 'icosa-vault') {
-      coreGeom = trackGeom(new THREE.IcosahedronGeometry(0.138, 0));
-    } else if (spec.shape === 'triaxial-atom') {
-      coreGeom = trackGeom(new THREE.SphereGeometry(0.12, 12, 10));
-    } else {
-      coreGeom = trackGeom(new THREE.CylinderGeometry(0.125, 0.125, 0.18, 6));
+  const plinthUpperWell = new THREE.Mesh(
+    trackGeom(new THREE.CylinderGeometry(0.28, 0.36, 0.065, seg + 10)),
+    brushedTitaniumMat
+  );
+  plinthUpperWell.position.set(0, 0.115, 0);
+  gyroCoreRoot.add(plinthUpperWell);
+
+  const levitationEmitterRing = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.265, 0.013, 8, ringSeg)),
+    fluxHaloCyanMat
+  );
+  levitationEmitterRing.rotation.x = Math.PI / 2;
+  levitationEmitterRing.position.set(0, 0.15, 0);
+  gyroCoreRoot.add(levitationEmitterRing);
+
+  // 3 Cantilevered Obsidian & Champagne-Gold Stabilizer Pylons around plinth rim (120 deg)
+  const pylonBodyGeom = trackGeom(new THREE.BoxGeometry(0.052, 0.19, 0.064));
+  const pylonTipGeom = trackGeom(new THREE.OctahedronGeometry(0.026, 0));
+  for (let i = 0; i < 3; i += 1) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const pylonGroup = new THREE.Group();
+    pylonGroup.rotation.y = a;
+
+    const pylon = new THREE.Mesh(pylonBodyGeom, obsidianCarbonMat);
+    pylon.position.set(0, 0.155, 0.365);
+    pylon.rotation.x = -0.32;
+    pylonGroup.add(pylon);
+
+    const pylonCap = new THREE.Mesh(pylonTipGeom, champagneGoldMat);
+    pylonCap.position.set(0, 0.25, 0.33);
+    pylonGroup.add(pylonCap);
+
+    gyroCoreRoot.add(pylonGroup);
+  }
+
+  // Upward Holographic Telemetry Emitter Column rising from emitter well through the core
+  const emitterColumnGroup = new THREE.Group();
+  emitterColumnGroup.name = 'HolographicTelemetryEmitterColumn';
+  emitterColumnGroup.position.set(0, 0.56, 0);
+  gyroCoreRoot.add(emitterColumnGroup);
+
+  const emitterColumnMesh = new THREE.Mesh(
+    trackGeom(new THREE.CylinderGeometry(0.056, 0.185, 0.84, seg + 4, 1, true)),
+    emitterColumnMat
+  );
+  emitterColumnGroup.add(emitterColumnMesh);
+
+  // 3 Rising Holographic Scan Rings pulsing upward along the telemetry column
+  const risingScanRings: THREE.Mesh[] = [];
+  const scanRingGeom = trackGeom(new THREE.TorusGeometry(0.145, 0.006, 6, ringSeg));
+  for (let i = 0; i < 3; i += 1) {
+    const sr = new THREE.Mesh(scanRingGeom, emitterRingMat);
+    sr.rotation.x = Math.PI / 2;
+    sr.position.y = -0.36 + i * 0.28;
+    emitterColumnGroup.add(sr);
+    risingScanRings.push(sr);
+  }
+
+  // Levitating 3-Axis Armillary Gyroscope Assembly
+  const gyroFloatGroup = new THREE.Group();
+  gyroFloatGroup.position.set(0, 0.59, 0);
+  gyroCoreRoot.add(gyroFloatGroup);
+
+  // Axis 1: outerGimbal (brushed titanium & champagne-gold bearing ring + trunnions)
+  const outerGimbal = new THREE.Group();
+  outerGimbal.name = 'outerGimbal';
+  gyroFloatGroup.add(outerGimbal);
+
+  const outerGimbalRing = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.415, 0.022, 10, ringSeg)),
+    champagneGoldMat
+  );
+  outerGimbal.add(outerGimbalRing);
+
+  const outerBevelRing = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.442, 0.0085, 8, ringSeg)),
+    brushedTitaniumMat
+  );
+  outerGimbal.add(outerBevelRing);
+
+  const trunnionGeom = trackGeom(new THREE.CylinderGeometry(0.022, 0.022, 0.072, 10));
+  for (const side of [-1, 1] as const) {
+    const trunnion = new THREE.Mesh(trunnionGeom, burnishedBrassMat);
+    trunnion.rotation.z = Math.PI / 2;
+    trunnion.position.set(side * 0.375, 0, 0);
+    outerGimbal.add(trunnion);
+  }
+
+  // Axis 2: midGimbal (nested brushed titanium & satin brass gimbal + 4 cardinal optics)
+  const midGimbal = new THREE.Group();
+  midGimbal.name = 'midGimbal';
+  outerGimbal.add(midGimbal);
+
+  const midGimbalRing = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.335, 0.017, 10, ringSeg)),
+    brushedTitaniumMat
+  );
+  midGimbalRing.rotation.y = Math.PI / 2;
+  midGimbal.add(midGimbalRing);
+
+  const midBrassTrim = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.318, 0.007, 8, ringSeg)),
+    champagneGoldMat
+  );
+  midBrassTrim.rotation.y = Math.PI / 2;
+  midGimbal.add(midBrassTrim);
+
+  const cardinalNodeGeom = trackGeom(new THREE.OctahedronGeometry(0.022, 0));
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2;
+    const node = new THREE.Mesh(cardinalNodeGeom, opticalLensMat);
+    node.position.set(0, Math.cos(a) * 0.335, Math.sin(a) * 0.335);
+    midGimbal.add(node);
+  }
+
+  // Axis 3: innerVernierRing with 24 InstancedMesh brass index ticks (1 draw call!)
+  const innerVernierRing = new THREE.Group();
+  innerVernierRing.name = 'innerVernierRing';
+  midGimbal.add(innerVernierRing);
+
+  const vernierMainTorus = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.252, 0.013, 8, ringSeg)),
+    champagneGoldMat
+  );
+  innerVernierRing.add(vernierMainTorus);
+
+  const vernierTickCount = 24;
+  const vernierTickGeom = trackGeom(new THREE.BoxGeometry(0.009, 0.030, 0.014));
+  const vernierTicksInstanced = new THREE.InstancedMesh(
+    vernierTickGeom,
+    burnishedBrassMat,
+    vernierTickCount
+  );
+  vernierTicksInstanced.name = 'innerVernierTicks24';
+  const tickDummy = new THREE.Object3D();
+  for (let i = 0; i < vernierTickCount; i += 1) {
+    const angle = (i / vernierTickCount) * Math.PI * 2;
+    const isMajor = i % 6 === 0;
+    const r = 0.252;
+    tickDummy.position.set(Math.cos(angle) * r, Math.sin(angle) * r, 0);
+    tickDummy.rotation.set(0, 0, angle - Math.PI / 2);
+    tickDummy.scale.set(isMajor ? 1.45 : 1.0, isMajor ? 1.38 : 0.85, isMajor ? 1.35 : 1.0);
+    tickDummy.updateMatrix();
+    vernierTicksInstanced.setMatrixAt(i, tickDummy.matrix);
+  }
+  vernierTicksInstanced.instanceMatrix.needsUpdate = true;
+  innerVernierRing.add(vernierTicksInstanced);
+
+  // Faceted Crystalline Hyperion Neural Polyhedron Core + Optical Glass Cage
+  const neuralPolyCoreGroup = new THREE.Group();
+  neuralPolyCoreGroup.name = 'HyperionNeuralPolyhedronCore';
+  gyroFloatGroup.add(neuralPolyCoreGroup);
+
+  const neuralCoreMesh = new THREE.Mesh(
+    trackGeom(new THREE.IcosahedronGeometry(0.132, 0)),
+    neuralCoreMat
+  );
+  neuralPolyCoreGroup.add(neuralCoreMesh);
+
+  const neuralGlassShell = new THREE.Mesh(
+    trackGeom(new THREE.OctahedronGeometry(0.176, 0)),
+    crystallineGlassMat
+  );
+  neuralPolyCoreGroup.add(neuralGlassShell);
+
+  const neuralGeodesicCage = new THREE.Mesh(
+    trackGeom(new THREE.IcosahedronGeometry(0.190, 0)),
+    coreGeodesicWireMat
+  );
+  neuralPolyCoreGroup.add(neuralGeodesicCage);
+
+  // Dual Counter-Rotating Emerald & Cyan Optical Flux Halos
+  const fluxHaloEmerald = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.468, 0.0085, 6, ringSeg)),
+    fluxHaloEmeraldMat
+  );
+  fluxHaloEmerald.rotation.set(Math.PI * 0.36, 0.24, 0);
+  gyroFloatGroup.add(fluxHaloEmerald);
+
+  const fluxHaloCyan = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(0.508, 0.0075, 6, ringSeg)),
+    fluxHaloCyanMat
+  );
+  fluxHaloCyan.rotation.set(-Math.PI * 0.34, -0.28, 0.18);
+  gyroFloatGroup.add(fluxHaloCyan);
+
+  // =========================================================================
+  // 2. ARTICULATED BRIDGE FRAMING:
+  //    TWIN ARTICULATED TELEMETRY HUD WINGS & DUAL OPTICAL CALIBRATION ARMS
+  //    Flanking the Neural-Core plinth symmetrically on Left & Right
+  // =========================================================================
+  const hudWingsGroup = new THREE.Group();
+  hudWingsGroup.name = 'ArticulatedTelemetryHudWings';
+  root.add(hudWingsGroup);
+
+  const wingTexLeft = createWingCanvasTexture();
+  const wingTexRight = createWingCanvasTexture();
+  paintTelemetryWingCanvas(wingTexLeft.ctx, wingTexLeft.texture, 'left', 0, 0, false);
+  paintTelemetryWingCanvas(wingTexRight.ctx, wingTexRight.texture, 'right', 0, 0, false);
+
+  const wingScreenMatLeft = trackMat(new THREE.MeshBasicMaterial({ map: wingTexLeft.texture }));
+  const wingScreenMatRight = trackMat(new THREE.MeshBasicMaterial({ map: wingTexRight.texture }));
+
+  const wingBaseGeom = trackGeom(new THREE.CylinderGeometry(0.22, 0.28, 0.068, seg + 6));
+  const wingBaseRingGeom = trackGeom(new THREE.TorusGeometry(0.245, 0.012, 8, ringSeg));
+  const lowerStrutGeom = trackGeom(new THREE.BoxGeometry(0.068, 0.38, 0.072));
+  const servoDrumGeom = trackGeom(new THREE.CylinderGeometry(0.056, 0.056, 0.105, seg));
+  const upperStrutRailGeom = trackGeom(new THREE.BoxGeometry(0.036, 0.36, 0.044));
+  const wingChassisGeom = trackGeom(new THREE.BoxGeometry(0.96, 0.56, 0.038));
+  const wingGoldBezelGeom = trackGeom(new THREE.BoxGeometry(0.99, 0.586, 0.020));
+  const wingScreenPlaneGeom = trackGeom(new THREE.PlaneGeometry(0.90, 0.506));
+  const wingLouverGeom = trackGeom(new THREE.BoxGeometry(0.76, 0.065, 0.014));
+  const calArmSegAGeom = trackGeom(new THREE.CylinderGeometry(0.022, 0.028, 0.32, 10));
+  const calArmSegBGeom = trackGeom(new THREE.CylinderGeometry(0.015, 0.020, 0.28, 10));
+  const calEmitterTipGeom = trackGeom(new THREE.OctahedronGeometry(0.034, 0));
+
+  const wingRigs: TelemetryWingRig[] = [];
+
+  for (const side of [-1, 1] as const) {
+    const anchor = new THREE.Group();
+    anchor.name = side === -1 ? 'TelemetryHudWingLeft' : 'TelemetryHudWingRight';
+    const baseYaw = side === -1 ? 0.44 : -0.44;
+    anchor.position.set(side * 1.74, -1.33, 1.56);
+    anchor.rotation.y = baseYaw;
+    hudWingsGroup.add(anchor);
+
+    const basePedestal = new THREE.Mesh(wingBaseGeom, obsidianCarbonMat);
+    basePedestal.position.set(0, 0.034, 0);
+    basePedestal.receiveShadow = true;
+    anchor.add(basePedestal);
+
+    const baseRing = new THREE.Mesh(wingBaseRingGeom, champagneGoldMat);
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.set(0, 0.068, 0);
+    anchor.add(baseRing);
+
+    // Multi-Jointed Mechanical Servo Struts
+    const lowerStrutPivot = new THREE.Group();
+    lowerStrutPivot.position.set(0, 0.072, -0.02);
+    anchor.add(lowerStrutPivot);
+
+    const lowerStrut = new THREE.Mesh(lowerStrutGeom, brushedTitaniumMat);
+    lowerStrut.position.set(0, 0.19, 0);
+    lowerStrut.castShadow = true;
+    lowerStrutPivot.add(lowerStrut);
+
+    const servoDrum = new THREE.Mesh(servoDrumGeom, champagneGoldMat);
+    servoDrum.rotation.z = Math.PI / 2;
+    servoDrum.position.set(0, 0.38, 0);
+    lowerStrutPivot.add(servoDrum);
+
+    const upperStrutPivot = new THREE.Group();
+    upperStrutPivot.position.set(0, 0.38, 0);
+    lowerStrutPivot.add(upperStrutPivot);
+
+    for (const railSide of [-1, 1] as const) {
+      const rail = new THREE.Mesh(upperStrutRailGeom, brushedTitaniumMat);
+      rail.position.set(railSide * 0.058, 0.17, 0);
+      upperStrutPivot.add(rail);
     }
 
+    // Frosted-Glass & Champagne-Gold Telemetry Wing Display Panel
+    const wingPanelGroup = new THREE.Group();
+    wingPanelGroup.position.set(0, 0.40, 0.06);
+    upperStrutPivot.add(wingPanelGroup);
+
+    const chassis = new THREE.Mesh(wingChassisGeom, obsidianCarbonMat);
+    chassis.castShadow = true;
+    wingPanelGroup.add(chassis);
+
+    const goldBezel = new THREE.Mesh(wingGoldBezelGeom, champagneGoldMat);
+    goldBezel.position.set(0, 0, -0.008);
+    wingPanelGroup.add(goldBezel);
+
+    const screenMesh = new THREE.Mesh(
+      wingScreenPlaneGeom,
+      side === -1 ? wingScreenMatLeft : wingScreenMatRight
+    );
+    screenMesh.position.set(0, 0, 0.022);
+    wingPanelGroup.add(screenMesh);
+
+    // Articulated Frosted-Glass Wing Louvers (top & bottom aero-fins that fan open on calibration)
+    const upperLouver = new THREE.Mesh(wingLouverGeom, frostedWingGlassMat);
+    upperLouver.position.set(0, 0.335, 0.015);
+    wingPanelGroup.add(upperLouver);
+
+    const lowerLouver = new THREE.Mesh(wingLouverGeom, frostedWingGlassMat);
+    lowerLouver.position.set(0, -0.335, 0.015);
+    wingPanelGroup.add(lowerLouver);
+
+    // Dual Optical Calibration Arm mounted on inboard shoulder aiming at the Neural-Core
+    const calibrationArmBase = new THREE.Group();
+    calibrationArmBase.name = side === -1 ? 'OpticalCalibrationArmLeft' : 'OpticalCalibrationArmRight';
+    calibrationArmBase.position.set(-side * 0.24, 0.12, 0.08);
+    anchor.add(calibrationArmBase);
+
+    const calJointA = new THREE.Mesh(cardinalNodeGeom, champagneGoldMat);
+    calibrationArmBase.add(calJointA);
+
+    const armSegA = new THREE.Mesh(calArmSegAGeom, brushedTitaniumMat);
+    armSegA.position.set(0, 0.16, 0);
+    calibrationArmBase.add(armSegA);
+
+    const calibrationArmFore = new THREE.Group();
+    calibrationArmFore.position.set(0, 0.32, 0);
+    calibrationArmBase.add(calibrationArmFore);
+
+    const calJointB = new THREE.Mesh(cardinalNodeGeom, burnishedBrassMat);
+    calibrationArmFore.add(calJointB);
+
+    const armSegB = new THREE.Mesh(calArmSegBGeom, champagneGoldMat);
+    armSegB.position.set(0, 0.14, 0);
+    calibrationArmFore.add(armSegB);
+
+    const emitterTip = new THREE.Mesh(calEmitterTipGeom, opticalLensMat);
+    emitterTip.position.set(0, 0.295, 0);
+    calibrationArmFore.add(emitterTip);
+
+    wingRigs.push({
+      side,
+      anchor,
+      lowerStrutPivot,
+      upperStrutPivot,
+      wingPanelGroup,
+      upperLouver,
+      lowerLouver,
+      calibrationArmBase,
+      calibrationArmFore,
+      emitterTip,
+      emitterWorldPos: new THREE.Vector3(),
+      baseYaw,
+    });
+  }
+
+  // =========================================================================
+  // 3. DYNAMIC ORBITAL ACTORS:
+  //    6 ORBITING LIVE-SYSTEM TELEMETRY PROBE DRONES (`LiveSystemProbeFleet`)
+  // =========================================================================
+  const probeFleetGroup = new THREE.Group();
+  probeFleetGroup.name = 'LiveSystemProbeFleet';
+  root.add(probeFleetGroup);
+
+  const probeGimbalGeom = trackGeom(
+    new THREE.TorusGeometry(0.195, 0.013, 6, isSwiftShader ? 22 : 36)
+  );
+  const probeVaneGeom = trackGeom(new THREE.BoxGeometry(0.11, 0.014, 0.044));
+  const probeGemGeom = trackGeom(new THREE.OctahedronGeometry(0.068, 0));
+  const probeHitGeom = trackGeom(new THREE.SphereGeometry(0.255, 10, 8));
+
+  const probeRigs: ProbeDroneRig[] = [];
+  const satelliteHitTargets: THREE.Mesh[] = [];
+
+  for (const spec of LIVE_SYSTEM_PROBE_SPECS) {
+    const group = new THREE.Group();
+    group.name = `probe-${spec.id}`;
+    const baseColor = new THREE.Color(spec.colorHex);
+
+    let chassisGeom: THREE.BufferGeometry;
+    if (spec.shape === 'octahedron') {
+      chassisGeom = trackGeom(new THREE.OctahedronGeometry(0.132, 0));
+    } else if (spec.shape === 'dual-prism') {
+      chassisGeom = trackGeom(new THREE.BoxGeometry(0.162, 0.162, 0.162));
+    } else if (spec.shape === 'delta-gyro') {
+      chassisGeom = trackGeom(new THREE.ConeGeometry(0.128, 0.23, 4));
+    } else if (spec.shape === 'icosa-vault') {
+      chassisGeom = trackGeom(new THREE.IcosahedronGeometry(0.128, 0));
+    } else if (spec.shape === 'bipyramid') {
+      chassisGeom = trackGeom(new THREE.OctahedronGeometry(0.125, 1));
+    } else {
+      chassisGeom = trackGeom(new THREE.CylinderGeometry(0.116, 0.116, 0.165, 6));
+    }
+
+    // Faceted dark obsidian-carbon outer fuselage
+    const chassisMesh = new THREE.Mesh(chassisGeom, obsidianCarbonMat);
+    group.add(chassisMesh);
+
+    // Glowing crystalline domain core gem nested in the probe
     const coreMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: baseColor,
         emissive: baseColor,
-        emissiveIntensity: 0.78,
-        roughness: 0.22,
-        metalness: 0.72,
+        emissiveIntensity: 1.15,
+        roughness: 0.18,
+        metalness: 0.52,
+        flatShading: true,
       })
     );
-    const coreMesh = new THREE.Mesh(coreGeom, coreMat);
-    group.add(coreMesh);
+    const coreGemMesh = new THREE.Mesh(probeGemGeom, coreMat);
+    coreGemMesh.position.set(0, 0.118, 0);
+    group.add(coreGemMesh);
 
-    const gimbalRing = new THREE.Mesh(satGimbalGeom, goldTrimMat);
-    gimbalRing.rotation.x = Math.PI * 0.35;
+    // Champagne-gold equatorial stabilizer ring + twin micro-sensor vanes
+    const gimbalRing = new THREE.Mesh(probeGimbalGeom, champagneGoldMat);
+    gimbalRing.rotation.x = Math.PI * 0.42;
     group.add(gimbalRing);
 
-    // Subtle glowing aura sphere that doubles as clean raycast hitbox
+    for (const vSide of [-1, 1] as const) {
+      const vane = new THREE.Mesh(probeVaneGeom, burnishedBrassMat);
+      vane.position.set(vSide * 0.19, 0, 0);
+      vane.rotation.z = vSide * 0.22;
+      gimbalRing.add(vane);
+    }
+
+    // Translucent optical aura sphere doubling as clean raycast hitbox
     const auraMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: baseColor,
         transparent: true,
-        opacity: 0.13,
+        opacity: 0.14,
         depthWrite: false,
       })
     );
-    const hitSphere = new THREE.Mesh(satHitGeom, auraMat);
+    const hitSphere = new THREE.Mesh(probeHitGeom, auraMat);
     const payload: SatelliteHitPayload = {
       satelliteId: spec.id,
       labelEn: spec.labelEn,
@@ -829,11 +830,12 @@ export function createLivingCommandBridgeActors(
     group.add(hitSphere);
     satelliteHitTargets.push(hitSphere);
 
-    satellitesGroup.add(group);
-    satelliteRigs.push({
+    probeFleetGroup.add(group);
+    probeRigs.push({
       spec,
       group,
-      coreMesh,
+      chassisMesh,
+      coreGemMesh,
       gimbalRing,
       hitSphere,
       auraMat,
@@ -844,9 +846,10 @@ export function createLivingCommandBridgeActors(
   }
 
   // =========================================================================
-  // 4. LIVE TELEMETRY BEAMS + 24 INSTANCED PULSING DATA SHUTTLES (0 ALLOC/FRAME)
+  // 4. OPTICAL TELEMETRY TETHERS + 24 INSTANCED PHOTONIC DATA SHUTTLES
   // =========================================================================
-  const totalBeamSegments = DOMAIN_SATELLITE_SPECS.length * 2 + 1; // 6 radial + 6 mesh ring + 1 helm uplink
+  // 6 probe->core tethers + 6 hexagonal inter-probe links + 2 optical calibration arm beams
+  const totalBeamSegments = LIVE_SYSTEM_PROBE_SPECS.length * 2 + 2;
   const beamPositions = new Float32Array(totalBeamSegments * 2 * 3);
   const beamGeom = trackGeom(new THREE.BufferGeometry());
   const beamPosAttr = new THREE.BufferAttribute(beamPositions, 3);
@@ -856,17 +859,16 @@ export function createLivingCommandBridgeActors(
     new THREE.LineBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.46,
       depthWrite: false,
     })
   );
   const telemetryBeams = new THREE.LineSegments(beamGeom, beamMat);
   root.add(telemetryBeams);
 
-  // 24 Luminous Data Shuttles streaming into the central monolith (1 draw call!)
-  const shuttlesPerSat = 4;
-  const shuttleCount = DOMAIN_SATELLITE_SPECS.length * shuttlesPerSat;
-  const shuttleGeom = trackGeom(new THREE.OctahedronGeometry(0.044, 0));
+  const shuttlesPerProbe = 4;
+  const shuttleCount = LIVE_SYSTEM_PROBE_SPECS.length * shuttlesPerProbe;
+  const shuttleGeom = trackGeom(new THREE.OctahedronGeometry(0.040, 0));
   const shuttleMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -877,86 +879,93 @@ export function createLivingCommandBridgeActors(
   const shuttleInstanced = new THREE.InstancedMesh(shuttleGeom, shuttleMat, shuttleCount);
   const tmpColor = new THREE.Color();
   const emeraldColor = new THREE.Color('#22c55e');
-  const surgeColor = new THREE.Color('#ff6a2b');
-  const goldColor = new THREE.Color('#fbbf24');
+  const coralColor = new THREE.Color('#fb923c');
+  const champagneColor = new THREE.Color('#f59e0b');
   const cyanColor = new THREE.Color('#38bdf8');
+  const phaseCoreColors = [champagneColor, cyanColor, coralColor, emeraldColor];
+
   for (let i = 0; i < shuttleCount; i += 1) {
-    const satIdx = Math.floor(i / shuttlesPerSat);
-    tmpColor.set(DOMAIN_SATELLITE_SPECS[satIdx].colorHex);
+    const pIdx = Math.floor(i / shuttlesPerProbe);
+    tmpColor.set(LIVE_SYSTEM_PROBE_SPECS[pIdx].colorHex);
     shuttleInstanced.setColorAt(i, tmpColor);
   }
   if (shuttleInstanced.instanceColor) shuttleInstanced.instanceColor.needsUpdate = true;
   root.add(shuttleInstanced);
 
   // =========================================================================
-  // 5. PHASE 3: DRAMATIC 5K RPS SURGE SHIELD (Geodesic Dome + Twin Load Rings)
+  // 5. SYNCHRONIZED CONVERGENCE SCAN ARCS (Phase 03 Calibration & Phase 04 Lock)
   // =========================================================================
-  const surgeShieldGroup = new THREE.Group();
-  surgeShieldGroup.position.set(0, 0.22, 0.30);
-  surgeShieldGroup.visible = false;
-  root.add(surgeShieldGroup);
+  const convergenceScanGroup = new THREE.Group();
+  convergenceScanGroup.name = 'OpticalConvergenceScanArcs';
+  convergenceScanGroup.position.set(0, -0.74, 1.88);
+  convergenceScanGroup.visible = false;
+  root.add(convergenceScanGroup);
 
-  const surgeDomeMat = trackMat(
+  const scanArcMatA = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xff5a1f,
+      color: 0xfb923c,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const scanArcMatB = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+
+  // Twin sweeping convergence scan arcs projecting between Left & Right Calibration Arms over the core
+  const scanArcLeft = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(1.18, 0.014, 8, ringSeg, Math.PI * 0.72)),
+    scanArcMatA
+  );
+  scanArcLeft.rotation.set(0.18, 0.0, Math.PI * 0.14);
+  convergenceScanGroup.add(scanArcLeft);
+
+  const scanArcRight = new THREE.Mesh(
+    trackGeom(new THREE.TorusGeometry(1.32, 0.011, 8, ringSeg, Math.PI * 0.78)),
+    scanArcMatB
+  );
+  scanArcRight.rotation.set(-0.22, 0.16, Math.PI * 0.11);
+  convergenceScanGroup.add(scanArcRight);
+
+  const calibrationFieldMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfb923c,
       wireframe: true,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
     })
   );
-  const surgeDome = new THREE.Mesh(
-    trackGeom(new THREE.IcosahedronGeometry(1.9, 1)),
-    surgeDomeMat
+  const calibrationFieldMesh = new THREE.Mesh(
+    trackGeom(new THREE.IcosahedronGeometry(0.76, 1)),
+    calibrationFieldMat
   );
-  surgeDome.scale.set(1.16, 0.78, 0.88);
-  surgeShieldGroup.add(surgeDome);
-
-  const surgeRingAMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xff4d00,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    })
-  );
-  const surgeRingA = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(2.14, 0.022, 8, ringSeg)),
-    surgeRingAMat
-  );
-  surgeRingA.rotation.x = Math.PI * 0.42;
-  surgeShieldGroup.add(surgeRingA);
-
-  const surgeRingBMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-    })
-  );
-  const surgeRingB = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(2.26, 0.015, 8, ringSeg)),
-    surgeRingBMat
-  );
-  surgeRingB.rotation.set(Math.PI * 0.56, 0.28, 0);
-  surgeShieldGroup.add(surgeRingB);
+  convergenceScanGroup.add(calibrationFieldMesh);
 
   // =========================================================================
-  // 6. PHASE 4: 68/68 LIVE VERIFIED CROWN HALO (Emerald-Gold Zenith Crown)
+  // 6. PHASE 04: 68-SYSTEM EQUILIBRIUM CROWN HALO (Emerald-Gold Zenith Halo)
   // =========================================================================
-  const verifiedCrownGroup = new THREE.Group();
-  verifiedCrownGroup.position.set(0, 1.44, 0.34);
-  verifiedCrownGroup.visible = false;
-  root.add(verifiedCrownGroup);
+  const equilibriumCrownGroup = new THREE.Group();
+  equilibriumCrownGroup.name = 'EquilibriumCrownHalo';
+  equilibriumCrownGroup.position.set(0, 1.50, 0.38);
+  equilibriumCrownGroup.visible = false;
+  root.add(equilibriumCrownGroup);
 
   const crownEmeraldMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x22c55e,
       emissive: 0x16a34a,
-      emissiveIntensity: 0.92,
-      roughness: 0.2,
-      metalness: 0.78,
+      emissiveIntensity: 0.96,
+      roughness: 0.18,
+      metalness: 0.80,
       transparent: true,
       opacity: 0.0,
     })
@@ -964,22 +973,22 @@ export function createLivingCommandBridgeActors(
 
   const crownGoldMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xd97706,
+      color: 0xe6c17a,
+      emissive: 0xb45309,
       emissiveIntensity: 0.84,
       roughness: 0.18,
-      metalness: 0.9,
+      metalness: 0.92,
       transparent: true,
       opacity: 0.0,
     })
   );
 
   const crownOuterRing = new THREE.Mesh(
-    trackGeom(new THREE.TorusGeometry(1.44, 0.02, 8, ringSeg)),
+    trackGeom(new THREE.TorusGeometry(1.44, 0.020, 8, ringSeg)),
     crownEmeraldMat
   );
   crownOuterRing.rotation.x = Math.PI / 2;
-  verifiedCrownGroup.add(crownOuterRing);
+  equilibriumCrownGroup.add(crownOuterRing);
 
   const crownInnerRing = new THREE.Mesh(
     trackGeom(new THREE.TorusGeometry(1.16, 0.015, 8, ringSeg)),
@@ -987,29 +996,30 @@ export function createLivingCommandBridgeActors(
   );
   crownInnerRing.rotation.x = Math.PI / 2;
   crownInnerRing.position.y = 0.06;
-  verifiedCrownGroup.add(crownInnerRing);
+  equilibriumCrownGroup.add(crownInnerRing);
 
-  const crownPipGeom = trackGeom(new THREE.OctahedronGeometry(0.052, 0));
+  const crownPipGeom = trackGeom(new THREE.OctahedronGeometry(0.050, 0));
   const crownPipCount = 12;
   for (let i = 0; i < crownPipCount; i += 1) {
     const a = (i / crownPipCount) * Math.PI * 2;
     const pip = new THREE.Mesh(crownPipGeom, i % 2 === 0 ? crownEmeraldMat : crownGoldMat);
     pip.position.set(Math.cos(a) * 1.3, 0.05, Math.sin(a) * 1.3);
-    verifiedCrownGroup.add(pip);
+    equilibriumCrownGroup.add(pip);
   }
 
   // Pre-allocated scratch variables for ZERO per-frame allocations!
-  const monolithCorePos = new THREE.Vector3(0, 0.26, 0.34);
-  const helmUplinkPos = new THREE.Vector3(-1.56, -0.52, 1.74);
+  const gyroWorldCenter = new THREE.Vector3(0, -0.74, 1.88);
   const shuttleDummy = new THREE.Object3D();
   const tmpPos = new THREE.Vector3();
+  const targetCoreColor = new THREE.Color('#f59e0b');
 
   let orbitPhaseAccum = 0;
   let shuttlePhaseAccum = 0;
-  let lastPaintedPhase: number = -1;
-  let lastPaintedPaper: boolean = false;
-  let consolePulseTimer = 0;
-  let consolePulseTick = 0;
+  let gyroSpinAccum = 0;
+  let lastPaintedPhase = -1;
+  let lastPaintedPaper = false;
+  let wingPulseTimer = 0;
+  let wingPulseTick = 0;
   let lastBeamMode = -1;
 
   const update = (
@@ -1025,157 +1035,199 @@ export function createLivingCommandBridgeActors(
 
     orbitPhaseAccum += motionDt * phase.orbitSpeed;
     shuttlePhaseAccum += motionDt * phase.shuttleSpeed;
+    gyroSpinAccum += motionDt * director.gyroSpinBlend;
 
     // -----------------------------------------------------------------------
-    // A. Architect Digital Twin Breathing, Blinking, Head Gaze & Arm Conduct
+    // A. Floating Holographic Neural-Core Gyroscope Kinematics & Spectrum
     // -----------------------------------------------------------------------
-    const breath = isReducedMotion ? 0 : Math.sin(elapsedSec * 2.15) * 0.012;
-    torsoPivot.position.y = 0.83 + breath;
-    torsoPivot.rotation.z = isReducedMotion ? 0 : Math.sin(elapsedSec * 0.95) * 0.025;
+    const floatBob = isReducedMotion ? 0 : Math.sin(elapsedSec * 1.9) * 0.022;
+    gyroFloatGroup.position.y = 0.59 + floatBob;
+    gyroWorldCenter.set(
+      gyroCoreRoot.position.x,
+      gyroCoreRoot.position.y + gyroFloatGroup.position.y,
+      gyroCoreRoot.position.z
+    );
 
-    // Warm attentive head turns (looks between console, satellites, and viewer)
-    if (isReducedMotion) {
-      headPivot.rotation.set(-0.04, 0.08, 0);
-    } else if (director.phaseIndex === 0) {
-      headPivot.rotation.y = 0.06 + Math.sin(elapsedSec * 0.72) * 0.14;
-      headPivot.rotation.x = -0.05 + Math.sin(elapsedSec * 1.25) * 0.04;
-      headPivot.rotation.z = Math.sin(elapsedSec * 0.55) * 0.03;
-    } else if (director.phaseIndex === 1) {
-      headPivot.rotation.y = 0.18 + Math.sin(elapsedSec * 0.95) * 0.2;
-      headPivot.rotation.x = -0.10 + Math.cos(elapsedSec * 0.8) * 0.05;
-      headPivot.rotation.z = 0.03 * Math.sin(elapsedSec * 0.9);
-    } else if (director.phaseIndex === 2) {
-      headPivot.rotation.y = 0.14 + Math.sin(elapsedSec * 1.75) * 0.15;
-      headPivot.rotation.x = -0.08 + Math.sin(elapsedSec * 2.2) * 0.04;
-      headPivot.rotation.z = 0;
-    } else {
-      headPivot.rotation.y = 0.04 + Math.sin(elapsedSec * 0.65) * 0.1;
-      headPivot.rotation.x = -0.06 + Math.sin(elapsedSec * 1.1) * 0.035;
-      headPivot.rotation.z = 0.02 * Math.cos(elapsedSec * 0.7);
-    }
+    // 3-Axis Nested Mechanical Armillary Gyroscope Spin
+    const tiltBias = director.probeSweepBlend * 0.24 - director.calibrationBlend * 0.16;
+    outerGimbal.rotation.y = gyroSpinAccum * 0.72;
+    outerGimbal.rotation.x = tiltBias + Math.sin(gyroSpinAccum * 0.55) * 0.18;
 
-    // Natural Periodic Eye Blinking (~3.6s cycle, crisp 0.13s blink)
-    const blinkCycle = elapsedSec % 3.6;
-    const isBlinking = !isReducedMotion && blinkCycle > 3.45;
-    const blinkAmount = isBlinking ? Math.sin(((blinkCycle - 3.45) / 0.15) * Math.PI) : 0;
-    const lidScaleY = 0.08 + blinkAmount * 1.18;
-    for (let i = 0; i < eyelidMeshes.length; i += 1) {
-      eyelidMeshes[i].scale.y = lidScaleY;
-      eyelidMeshes[i].position.y = 0.022 - blinkAmount * 0.018;
-      browMeshes[i].position.y = 0.056 + (director.phaseIndex === 3 ? 0.005 : 0);
-    }
+    midGimbal.rotation.x = gyroSpinAccum * 1.12;
+    midGimbal.rotation.z = Math.cos(gyroSpinAccum * 0.78) * 0.22;
 
-    // Articulated Arm Choreography across all 4 phases (natural forward-bent elbows, zero stiff T-pose!)
-    const g = director.gestureBlend;
-    const waveA = isReducedMotion ? 0 : Math.sin(elapsedSec * (1.8 + g * 1.4));
-    const waveB = isReducedMotion ? 0 : Math.cos(elapsedSec * (1.4 + g * 1.2));
+    innerVernierRing.rotation.z = -gyroSpinAccum * 1.65;
+    innerVernierRing.rotation.y = Math.sin(gyroSpinAccum * 0.92) * 0.28;
 
-    if (director.phaseIndex === 0) {
-      // Phase 01: Operating the 68-App Command Helm with poised typing & welcoming presentation
-      leftArm.shoulderPivot.rotation.set(-0.68 + waveA * 0.06, 0.12, 0.10);
-      leftArm.elbowPivot.rotation.set(-0.88 + waveB * 0.09, 0, -0.10);
+    // Faceted Crystalline Polyhedron Core + Glass Shell Counter-Rotation
+    neuralCoreMesh.rotation.y = gyroSpinAccum * 1.45;
+    neuralCoreMesh.rotation.x = gyroSpinAccum * 0.85;
+    neuralGlassShell.rotation.y = -gyroSpinAccum * 1.05;
+    neuralGlassShell.rotation.z = gyroSpinAccum * 0.62;
+    neuralGeodesicCage.rotation.x = -gyroSpinAccum * 0.82;
+    neuralGeodesicCage.rotation.y = gyroSpinAccum * 0.96;
 
-      rightArm.shoulderPivot.rotation.set(-0.56 - waveB * 0.07, -0.10, -0.12);
-      rightArm.elbowPivot.rotation.set(-0.92 + waveA * 0.10, 0, 0.12);
-    } else if (director.phaseIndex === 1) {
-      // Phase 02: Left hand holds helm, right arm sweeps forward-upward conducting the 68-App Mesh
-      leftArm.shoulderPivot.rotation.set(-0.70 + waveA * 0.05, 0.12, 0.09);
-      leftArm.elbowPivot.rotation.set(-0.86, 0, -0.10);
+    // Smooth Spectrum Shift Across the 4 Choreography Phases
+    targetCoreColor.copy(phaseCoreColors[director.phaseIndex]);
+    const colorLerp = isReducedMotion ? 1 : Math.min(1, dt * 4.5);
+    neuralCoreMat.color.lerp(targetCoreColor, colorLerp);
+    neuralCoreMat.emissive.lerp(targetCoreColor, colorLerp);
+    neuralCoreMat.emissiveIntensity =
+      1.08 +
+      director.calibrationBlend * 0.24 +
+      director.equilibriumBlend * 0.22 +
+      (isReducedMotion ? 0 : Math.sin(elapsedSec * 3.4) * 0.08);
 
-      rightArm.shoulderPivot.rotation.set(-0.96 + waveB * 0.16, -0.16, -0.22 + waveA * 0.08);
-      rightArm.elbowPivot.rotation.set(-0.94 + waveA * 0.14, 0, 0.14);
-    } else if (director.phaseIndex === 2) {
-      // Phase 03: Confident forward holographic command orchestration of 5K RPS Surge Shield
-      leftArm.shoulderPivot.rotation.set(-0.94 + waveA * 0.14, 0.16, 0.16 + waveB * 0.06);
-      leftArm.elbowPivot.rotation.set(-0.98 + waveB * 0.16, 0, -0.14);
+    emitterColumnMat.color.lerp(targetCoreColor, colorLerp);
+    emitterColumnMat.opacity =
+      (isPaper ? 0.09 : 0.13) +
+      director.calibrationBlend * 0.06 +
+      director.equilibriumBlend * 0.06;
+    emitterRingMat.color.lerp(targetCoreColor, colorLerp);
+    opticalLensMat.color.lerp(targetCoreColor, colorLerp);
+    opticalLensMat.emissive.lerp(targetCoreColor, colorLerp);
 
-      rightArm.shoulderPivot.rotation.set(-1.02 - waveA * 0.14, -0.16, -0.18 - waveB * 0.06);
-      rightArm.elbowPivot.rotation.set(-0.96 - waveB * 0.16, 0, 0.14);
-    } else {
-      // Phase 04: Warm open executive keynote presentation under 68/68 Verified Crown Halo
-      leftArm.shoulderPivot.rotation.set(-0.74 + waveA * 0.06, 0.22, 0.22);
-      leftArm.elbowPivot.rotation.set(-0.78 + waveB * 0.07, 0, -0.16);
+    // Dual Counter-Rotating Optical Flux Halos
+    fluxHaloEmerald.rotation.z = gyroSpinAccum * 1.35;
+    fluxHaloEmerald.rotation.y = 0.24 + Math.sin(elapsedSec * 0.8) * 0.18;
+    fluxHaloCyan.rotation.z = -gyroSpinAccum * 1.18;
+    fluxHaloCyan.rotation.x = -Math.PI * 0.34 + Math.cos(elapsedSec * 0.72) * 0.14;
+    const haloScale = 1.0 + director.probeSweepBlend * 0.08 + director.equilibriumBlend * 0.10;
+    fluxHaloEmerald.scale.setScalar(haloScale);
+    fluxHaloCyan.scale.setScalar(haloScale);
 
-      rightArm.shoulderPivot.rotation.set(-0.76 - waveB * 0.06, -0.22, -0.22);
-      rightArm.elbowPivot.rotation.set(-0.78 - waveA * 0.07, 0, 0.16);
+    // Upward Holographic Telemetry Scan Rings
+    for (let i = 0; i < risingScanRings.length; i += 1) {
+      const sr = risingScanRings[i];
+      const u = isReducedMotion ? i / risingScanRings.length : (elapsedSec * 0.42 + i / 3) % 1;
+      sr.position.y = -0.38 + u * 0.78;
+      const rScale = 1.15 - u * 0.65;
+      sr.scale.setScalar(rScale);
     }
 
     // -----------------------------------------------------------------------
-    // B. Procedural Command Console Screen Throttled Repaint (~1.5 Hz)
+    // B. Articulated Telemetry HUD Wings & Dual Optical Calibration Arms
     // -----------------------------------------------------------------------
-    consolePulseTimer += dt;
+    const deploy = director.wingDeployBlend;
+    const cal = director.calibrationBlend;
+    const eq = director.equilibriumBlend;
+
+    for (let i = 0; i < wingRigs.length; i += 1) {
+      const w = wingRigs[i];
+      const breathe = isReducedMotion ? 0 : Math.sin(elapsedSec * 1.45 + i * Math.PI) * 0.018;
+
+      // Wings gracefully unfold outward & angle inward toward the Neural-Core on calibration
+      w.anchor.rotation.y = w.baseYaw + w.side * (-0.16 * deploy - 0.14 * cal);
+      w.lowerStrutPivot.rotation.x = -0.14 + deploy * 0.10;
+      w.upperStrutPivot.rotation.x = 0.12 - deploy * 0.14 + breathe;
+      w.wingPanelGroup.rotation.x = -0.26 + deploy * 0.14;
+
+      // Frosted-glass aero-louvers fan open smoothly during deep inspection & calibration
+      const louverOpen = 0.08 + deploy * 0.24 + cal * 0.28;
+      w.upperLouver.rotation.x = -louverOpen;
+      w.upperLouver.position.y = 0.325 + deploy * 0.032;
+      w.lowerLouver.rotation.x = louverOpen;
+      w.lowerLouver.position.y = -0.325 - deploy * 0.032;
+
+      // Dual Optical Calibration Arms smoothly aim toward the floating Neural-Core
+      const armSweep = isReducedMotion ? 0 : Math.sin(elapsedSec * 2.2 + i * 1.2) * 0.05 * cal;
+      w.calibrationArmBase.rotation.z = w.side * (0.28 + deploy * 0.18 + cal * 0.22 + armSweep);
+      w.calibrationArmBase.rotation.x = 0.14 + cal * 0.18;
+      w.calibrationArmFore.rotation.z = w.side * (0.34 + cal * 0.36 + eq * 0.18);
+      w.calibrationArmFore.rotation.x = 0.18 - cal * 0.10;
+
+      // Compute emitter tip world position for live optical convergence beam tethers
+      w.anchor.updateWorldMatrix(true, true);
+      w.emitterTip.getWorldPosition(w.emitterWorldPos);
+    }
+
+    // Throttled Procedural Wing Glass Canvas Repaint (~1.5 Hz + instant on phase/theme change)
+    wingPulseTimer += dt;
     const phaseOrThemeChanged =
       director.phaseIndex !== lastPaintedPhase || isPaper !== lastPaintedPaper;
-    if (phaseOrThemeChanged || (!isReducedMotion && consolePulseTimer >= 0.68)) {
-      consolePulseTimer = 0;
-      consolePulseTick += 1;
+    if (phaseOrThemeChanged || (!isReducedMotion && wingPulseTimer >= 0.68)) {
+      wingPulseTimer = 0;
+      wingPulseTick += 1;
       lastPaintedPhase = director.phaseIndex;
       lastPaintedPaper = isPaper;
-      paintCommandConsole(
-        consoleTexBundle.ctx,
-        consoleTexBundle.texture,
+      paintTelemetryWingCanvas(
+        wingTexLeft.ctx,
+        wingTexLeft.texture,
+        'left',
         director.phaseIndex,
-        consolePulseTick,
+        wingPulseTick,
+        isPaper
+      );
+      paintTelemetryWingCanvas(
+        wingTexRight.ctx,
+        wingTexRight.texture,
+        'right',
+        director.phaseIndex,
+        wingPulseTick,
         isPaper
       );
     }
 
-    holoArc.rotation.z = isReducedMotion ? 0 : Math.sin(elapsedSec * 1.4) * 0.16;
-    holoEmitterMat.color.set(phase.accentHex);
-
     // -----------------------------------------------------------------------
-    // C. 6 Orbiting Domain Satellites + Live Telemetry Beams + 24 Data Shuttles
+    // C. 6 Orbiting Live-System Telemetry Probe Drones + Optical Tethers + 24 Shuttles
     // -----------------------------------------------------------------------
-    const expansion = 1 + director.meshBlend * 0.14 - director.surgeBlend * 0.08;
-    const crownAlign = director.crownBlend;
+    const sweep = director.probeSweepBlend;
+    const eqAlign = director.equilibriumBlend;
 
-    for (let i = 0; i < satelliteRigs.length; i += 1) {
-      const rig = satelliteRigs[i];
+    for (let i = 0; i < probeRigs.length; i += 1) {
+      const rig = probeRigs[i];
       const sp = rig.spec;
-      const ceremonialAngle = (i / satelliteRigs.length) * Math.PI * 2 + orbitPhaseAccum * 0.55;
-      const normalAngle = sp.phaseOffset + orbitPhaseAccum;
-      const angle = normalAngle + (ceremonialAngle - normalAngle) * crownAlign * 0.35;
 
-      const rx = sp.orbitRadiusX * expansion;
-      const rz = sp.orbitRadiusZ * expansion;
+      const harmonicAngle = (i / probeRigs.length) * Math.PI * 2 + orbitPhaseAccum * 0.62;
+      const baseAngle = sp.phaseOffset + orbitPhaseAccum;
+      const angle = baseAngle + (harmonicAngle - baseAngle) * eqAlign * 0.55;
+
+      // Periodic macro-inspection swoop toward the Neural-Core during active phases
+      const swoopWave = Math.max(0, Math.sin(angle * 1.5 + i * 1.05));
+      const swoopPull = 1.0 - sweep * 0.24 * swoopWave - director.calibrationBlend * 0.10;
+
+      const rx = sp.orbitRadiusX * swoopPull;
+      const rz = sp.orbitRadiusZ * swoopPull;
       const x = Math.cos(angle) * rx;
-      const z = Math.sin(angle) * rz - 0.14;
-      const baseY =
-        sp.orbitY +
-        Math.sin(angle * 2 + sp.phaseOffset) * 0.18 +
-        (crownAlign * (1.02 - sp.orbitY)) * 0.42;
+      const z = Math.sin(angle) * rz + 0.18 + sweep * 0.26 * swoopWave;
+      const swoopY = sp.orbitY * (1 - sweep * 0.28 * swoopWave) - 0.08 * sweep * swoopWave;
+      const y =
+        swoopY +
+        Math.sin(angle * 2 + sp.phaseOffset) * 0.16 +
+        (eqAlign * (0.94 - swoopY)) * 0.48;
 
-      rig.worldPos.set(x, baseY, z);
+      rig.worldPos.set(x, y, z);
       rig.group.position.copy(rig.worldPos);
 
-      // Gentle gimbal & core self-rotation
-      rig.coreMesh.rotation.y = elapsedSec * (0.9 + i * 0.12);
-      rig.coreMesh.rotation.x = sp.tiltRad + elapsedSec * 0.45;
-      rig.gimbalRing.rotation.z = -elapsedSec * (1.2 + director.surgeBlend * 1.8);
+      // Self-stabilizing obsidian chassis + counter-spinning champagne-gold gimbal ring
+      rig.chassisMesh.rotation.y = elapsedSec * (0.85 + i * 0.14);
+      rig.chassisMesh.rotation.x = sp.tiltRad + Math.sin(elapsedSec * 0.6 + i) * 0.16;
+      rig.coreGemMesh.rotation.y = -elapsedSec * 1.8;
+      rig.gimbalRing.rotation.z = -elapsedSec * (1.35 + director.calibrationBlend * 1.9);
 
       const isHovered = hoveredSatelliteId === sp.id;
-      const targetScale = isHovered ? 1.32 : 1.0 + director.meshBlend * 0.12;
+      const targetScale = isHovered ? 1.32 : 1.0 + sweep * 0.14 * swoopWave;
       rig.group.scale.setScalar(targetScale);
-      rig.auraMat.opacity = isHovered ? 0.34 : 0.12 + director.meshBlend * 0.08;
-      rig.coreMat.emissiveIntensity = isHovered ? 1.4 : 0.78 + director.surgeBlend * 0.45;
+      rig.auraMat.opacity = isHovered ? 0.34 : 0.12 + sweep * 0.10;
+      rig.coreMat.emissiveIntensity = isHovered ? 1.65 : 1.05 + director.calibrationBlend * 0.45;
 
-      // Beam Segment i: satellite -> monolith core
+      // Optical Tether Segment i: Probe Drone -> Floating Neural-Core Gyroscope
       const rOff = i * 6;
       beamPositions[rOff] = rig.worldPos.x;
       beamPositions[rOff + 1] = rig.worldPos.y;
       beamPositions[rOff + 2] = rig.worldPos.z;
-      beamPositions[rOff + 3] = monolithCorePos.x;
-      beamPositions[rOff + 4] = monolithCorePos.y;
-      beamPositions[rOff + 5] = monolithCorePos.z;
+      beamPositions[rOff + 3] = gyroWorldCenter.x;
+      beamPositions[rOff + 4] = gyroWorldCenter.y;
+      beamPositions[rOff + 5] = gyroWorldCenter.z;
     }
 
-    // Mesh Ring Beam Segments (6..11): satellite[i] -> satellite[(i+1)%6]
-    const showRingLinks = director.meshBlend > 0.12 || director.crownBlend > 0.12;
-    for (let i = 0; i < satelliteRigs.length; i += 1) {
-      const mOff = (satelliteRigs.length + i) * 6;
-      const a = satelliteRigs[i].worldPos;
-      const b = satelliteRigs[(i + 1) % satelliteRigs.length].worldPos;
-      if (showRingLinks) {
+    // Hexagonal Inter-Probe Constellation Links (6..11) during Probe Sweep & Equilibrium Lock
+    const showHexLinks = sweep > 0.16 || eqAlign > 0.16;
+    for (let i = 0; i < probeRigs.length; i += 1) {
+      const mOff = (probeRigs.length + i) * 6;
+      const a = probeRigs[i].worldPos;
+      const b = probeRigs[(i + 1) % probeRigs.length].worldPos;
+      if (showHexLinks) {
         beamPositions[mOff] = a.x;
         beamPositions[mOff + 1] = a.y;
         beamPositions[mOff + 2] = a.z;
@@ -1183,62 +1235,60 @@ export function createLivingCommandBridgeActors(
         beamPositions[mOff + 4] = b.y;
         beamPositions[mOff + 5] = b.z;
       } else {
-        // Collapse cleanly into center point when not in mesh/verified mode
-        beamPositions[mOff] = monolithCorePos.x;
-        beamPositions[mOff + 1] = monolithCorePos.y;
-        beamPositions[mOff + 2] = monolithCorePos.z;
-        beamPositions[mOff + 3] = monolithCorePos.x;
-        beamPositions[mOff + 4] = monolithCorePos.y;
-        beamPositions[mOff + 5] = monolithCorePos.z;
+        beamPositions[mOff] = gyroWorldCenter.x;
+        beamPositions[mOff + 1] = gyroWorldCenter.y;
+        beamPositions[mOff + 2] = gyroWorldCenter.z;
+        beamPositions[mOff + 3] = gyroWorldCenter.x;
+        beamPositions[mOff + 4] = gyroWorldCenter.y;
+        beamPositions[mOff + 5] = gyroWorldCenter.z;
       }
     }
 
-    // Final Beam Segment (12): Command Helm -> Monolith Core Uplink
-    const hOff = satelliteRigs.length * 2 * 6;
-    beamPositions[hOff] = helmUplinkPos.x;
-    beamPositions[hOff + 1] = helmUplinkPos.y;
-    beamPositions[hOff + 2] = helmUplinkPos.z;
-    beamPositions[hOff + 3] = monolithCorePos.x;
-    beamPositions[hOff + 4] = monolithCorePos.y;
-    beamPositions[hOff + 5] = monolithCorePos.z;
+    // Dual Optical Calibration Arm Convergence Beams (12..13): Left & Right Arms -> Neural-Core
+    for (let i = 0; i < wingRigs.length; i += 1) {
+      const cOff = (probeRigs.length * 2 + i) * 6;
+      const tipPos = wingRigs[i].emitterWorldPos;
+      beamPositions[cOff] = tipPos.x;
+      beamPositions[cOff + 1] = tipPos.y;
+      beamPositions[cOff + 2] = tipPos.z;
+      beamPositions[cOff + 3] = gyroWorldCenter.x;
+      beamPositions[cOff + 4] = gyroWorldCenter.y;
+      beamPositions[cOff + 5] = gyroWorldCenter.z;
+    }
     beamPosAttr.needsUpdate = true;
 
-    beamMat.opacity = Math.min(
-      0.82,
-      (isPaper ? 0.34 : 0.42) * phase.beamIntensity
-    );
+    beamMat.opacity = Math.min(0.84, (isPaper ? 0.36 : 0.46) * phase.beamIntensity);
     if (lastBeamMode !== director.phaseIndex) {
       lastBeamMode = director.phaseIndex;
       beamMat.color.set(phase.accentHex);
     }
 
-    // Update 24 Instanced Data Shuttles streaking into central monolith (0 allocations!)
+    // Update 24 Instanced Photonic Data Shuttles streaming into the Neural-Core (0 allocations!)
     let colorDirty = false;
-    for (let s = 0; s < satelliteRigs.length; s += 1) {
-      const satPos = satelliteRigs[s].worldPos;
-      for (let k = 0; k < shuttlesPerSat; k += 1) {
-        const idx = s * shuttlesPerSat + k;
-        const t = (shuttlePhaseAccum + s * 0.17 + k / shuttlesPerSat) % 1;
-        tmpPos.lerpVectors(satPos, monolithCorePos, t);
-        // Gentle upward parabolic arc so shuttles look sculptural
-        tmpPos.y += Math.sin(t * Math.PI) * 0.16;
-        const pulseScale = 0.72 + Math.sin(t * Math.PI) * (0.65 + director.surgeBlend * 0.45);
+    for (let s = 0; s < probeRigs.length; s += 1) {
+      const probePos = probeRigs[s].worldPos;
+      for (let k = 0; k < shuttlesPerProbe; k += 1) {
+        const idx = s * shuttlesPerProbe + k;
+        const t = (shuttlePhaseAccum + s * 0.17 + k / shuttlesPerProbe) % 1;
+        tmpPos.lerpVectors(probePos, gyroWorldCenter, t);
+        tmpPos.y += Math.sin(t * Math.PI) * 0.22;
+        const pulseScale = 0.70 + Math.sin(t * Math.PI) * (0.65 + cal * 0.45);
         shuttleDummy.position.copy(tmpPos);
-        shuttleDummy.rotation.set(elapsedSec * 2.5, elapsedSec * 3.1, 0);
+        shuttleDummy.rotation.set(elapsedSec * 2.4, elapsedSec * 3.0, 0);
         shuttleDummy.scale.setScalar(pulseScale);
         shuttleDummy.updateMatrix();
         shuttleInstanced.setMatrixAt(idx, shuttleDummy.matrix);
 
         if (director.phaseIndex === 3) {
-          tmpColor.copy(k % 2 === 0 ? emeraldColor : goldColor);
+          tmpColor.copy(k % 2 === 0 ? emeraldColor : champagneColor);
           shuttleInstanced.setColorAt(idx, tmpColor);
           colorDirty = true;
         } else if (director.phaseIndex === 2) {
-          tmpColor.copy(k % 2 === 0 ? surgeColor : cyanColor);
+          tmpColor.copy(k % 2 === 0 ? coralColor : cyanColor);
           shuttleInstanced.setColorAt(idx, tmpColor);
           colorDirty = true;
         } else if (phaseOrThemeChanged) {
-          shuttleInstanced.setColorAt(idx, satelliteRigs[s].baseColor);
+          shuttleInstanced.setColorAt(idx, probeRigs[s].baseColor);
           colorDirty = true;
         }
       }
@@ -1249,44 +1299,52 @@ export function createLivingCommandBridgeActors(
     }
 
     // -----------------------------------------------------------------------
-    // D. Phase 3: Dramatic 5K RPS Surge Shield
+    // D. Synchronized Convergence Scan Arcs (Phase 03 Calibration & Phase 04 Lock)
     // -----------------------------------------------------------------------
-    const sb = director.surgeBlend;
-    if (sb > 0.015) {
-      surgeShieldGroup.visible = true;
-      const shieldScale = 0.74 + sb * 0.26;
-      surgeShieldGroup.scale.setScalar(shieldScale);
-      surgeDome.rotation.y = elapsedSec * 0.42;
-      surgeDome.rotation.z = Math.sin(elapsedSec * 1.1) * 0.08;
-      surgeDomeMat.opacity = sb * (isPaper ? 0.34 : 0.42) * (0.88 + 0.12 * Math.sin(elapsedSec * 7.5));
+    const scanStrength = Math.max(cal, eq * 0.72);
+    if (scanStrength > 0.02) {
+      convergenceScanGroup.visible = true;
+      convergenceScanGroup.position.copy(gyroWorldCenter);
+      convergenceScanGroup.scale.setScalar(0.84 + scanStrength * 0.20);
 
-      surgeRingA.rotation.z = elapsedSec * 1.85;
-      surgeRingAMat.opacity = sb * 0.85;
+      scanArcMatA.color.copy(eq > cal ? emeraldColor : coralColor);
+      scanArcMatB.color.copy(eq > cal ? champagneColor : cyanColor);
+      calibrationFieldMat.color.copy(eq > cal ? emeraldColor : coralColor);
 
-      surgeRingB.rotation.z = -elapsedSec * 1.42;
-      surgeRingBMat.opacity = sb * 0.72;
+      scanArcLeft.rotation.y = elapsedSec * 1.15;
+      scanArcLeft.rotation.x = 0.22 + Math.sin(elapsedSec * 1.6) * 0.14;
+      scanArcMatA.opacity = scanStrength * 0.76;
+
+      scanArcRight.rotation.y = -elapsedSec * 0.92;
+      scanArcRight.rotation.x = -0.24 + Math.cos(elapsedSec * 1.35) * 0.14;
+      scanArcMatB.opacity = scanStrength * 0.68;
+
+      calibrationFieldMesh.rotation.y = elapsedSec * 0.62;
+      calibrationFieldMesh.rotation.z = Math.sin(elapsedSec * 1.2) * 0.12;
+      calibrationFieldMat.opacity =
+        cal * (isPaper ? 0.16 : 0.24) * (0.86 + 0.14 * Math.sin(elapsedSec * 6.5));
     } else {
-      surgeShieldGroup.visible = false;
+      convergenceScanGroup.visible = false;
     }
 
     // -----------------------------------------------------------------------
-    // E. Phase 4: 68/68 Live Verified Crown Halo
+    // E. Phase 04: 68-System Equilibrium Crown Halo (Emerald-Gold Zenith Halo)
     // -----------------------------------------------------------------------
-    const cb = director.crownBlend;
-    if (cb > 0.015) {
-      verifiedCrownGroup.visible = true;
-      verifiedCrownGroup.position.y = 1.24 + cb * 0.24 + Math.sin(elapsedSec * 1.8) * 0.02;
-      verifiedCrownGroup.scale.setScalar(0.72 + cb * 0.28);
-      verifiedCrownGroup.rotation.y = elapsedSec * 0.48;
-      crownEmeraldMat.opacity = cb * 0.94;
-      crownGoldMat.opacity = cb * 0.92;
+    if (eq > 0.015) {
+      equilibriumCrownGroup.visible = true;
+      equilibriumCrownGroup.position.y = 1.38 + eq * 0.22 + Math.sin(elapsedSec * 1.8) * 0.02;
+      equilibriumCrownGroup.scale.setScalar(0.76 + eq * 0.24);
+      equilibriumCrownGroup.rotation.y = elapsedSec * 0.46;
+      crownEmeraldMat.opacity = eq * 0.94;
+      crownGoldMat.opacity = eq * 0.92;
     } else {
-      verifiedCrownGroup.visible = false;
+      equilibriumCrownGroup.visible = false;
     }
   };
 
   const dispose = () => {
-    consoleTexBundle.texture.dispose();
+    wingTexLeft.texture.dispose();
+    wingTexRight.texture.dispose();
     for (const g of ownedGeoms) {
       g.dispose();
     }

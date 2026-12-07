@@ -714,10 +714,10 @@ export function HeroShowcaseStage3D({
     plinthGroup.add(hydraulicBaseCollar);
 
     const hydraulicCorePiston = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.35, 0.24, radSeg(40)),
+      new THREE.CylinderGeometry(0.28, 0.35, 0.32, radSeg(40)),
       chromeTitaniumMaterial
     );
-    hydraulicCorePiston.position.set(0, -0.94, 0.27);
+    hydraulicCorePiston.position.set(0, -0.90, 0.27);
     plinthGroup.add(hydraulicCorePiston);
 
     for (const [ry, rMaj, rMin] of [
@@ -816,16 +816,16 @@ export function HeroShowcaseStage3D({
     const haloArcSpan = Math.PI * 1.18;
     const haloStartRotZ = (Math.PI - haloArcSpan) * 0.5;
     const centerRearHaloGroup = new THREE.Group();
-    centerRearHaloGroup.position.set(0, -0.04, 0.12);
+    centerRearHaloGroup.position.set(0, 0.02, 0.12);
     const haloTitaniumArch = new THREE.Mesh(
-      new THREE.TorusGeometry(1.96, 0.024, tubeSeg, radSeg(96), haloArcSpan),
+      new THREE.TorusGeometry(1.88, 0.024, tubeSeg, radSeg(96), haloArcSpan),
       chromeTitaniumMaterial
     );
     haloTitaniumArch.rotation.z = haloStartRotZ;
     centerRearHaloGroup.add(haloTitaniumArch);
 
     const haloCopperArc = new THREE.Mesh(
-      new THREE.TorusGeometry(1.915, 0.012, tubeSeg, radSeg(96), haloArcSpan),
+      new THREE.TorusGeometry(1.835, 0.012, tubeSeg, radSeg(96), haloArcSpan),
       roseCopperMaterial
     );
     haloCopperArc.rotation.z = haloStartRotZ;
@@ -902,9 +902,9 @@ export function HeroShowcaseStage3D({
     };
 
     const slots = [
-      createMonolithSlot(false, [-2.95, 0.08, -1.05], 0.56, -1),
-      createMonolithSlot(true, [0, 0.28, 0.35], 0, 0),
-      createMonolithSlot(false, [2.95, 0.08, -1.05], -0.56, 1),
+      createMonolithSlot(false, [-2.95, 0.16, -1.05], 0.56, -1),
+      createMonolithSlot(true, [0, 0.36, 0.35], 0, 0),
+      createMonolithSlot(false, [2.95, 0.16, -1.05], -0.56, 1),
     ];
 
     // Local ./previews/*.webp Texture Cache (0 external CDNs!)
@@ -1082,8 +1082,8 @@ export function HeroShowcaseStage3D({
       apiBarMeshes.push(mesh);
     });
 
-    // WAVE 19: Living 68-System Command Bridge (Architect Digital Twin, 68-App Helm,
-    // 6 Domain Satellites, Pulsing Shuttles, 5K RPS Surge Shield & 68/68 Verified Crown)
+    // WAVE 21D: Living 68-System Command Bridge (Floating Neural-Core Gyroscope,
+    // 6 Live-System Probe Drones, Articulated Telemetry HUD Wings & Optical Calibration Arms)
     const livingBridge = createLivingCommandBridgeActors(isSwiftShader);
     scene.add(livingBridge.root);
 
@@ -1558,7 +1558,7 @@ export function HeroShowcaseStage3D({
       constellationGroup.rotation.y = elapsedTime * (curMode === 'galaxy' ? 0.09 : 0.035);
       orbitalRingInner.rotation.z = -0.24 + elapsedTime * 0.085;
       orbitalRingOuter.rotation.z = 0.28 - elapsedTime * 0.062;
-      slots[1].group.position.y = 0.28 + Math.sin(elapsedTime * 1.35) * 0.022;
+      slots[1].group.position.y = 0.36 + Math.sin(elapsedTime * 1.35) * 0.020;
 
       renderer.render(scene, camera);
 

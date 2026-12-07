@@ -887,8 +887,8 @@ export function buildNeuroCortexScene(
   cortexGroup.add(connectomeMesh);
 
   // -------------------------------------------------------------------------
-  // D. Wave 18 Living World & Interactive Actors (Neuroscientist, Console,
-  //    Bionic Robotic Hand Prosthesis, Kalman Decoder Ring & Neural Bridge)
+  // D. Wave 21C Context-Authentic Neuro-BCI Robotics Actors (6-DOF Micro-Thread
+  //    Surgical Insertion Robot, Spike Console, Bionic Prosthetic Hand & Bridge)
   // -------------------------------------------------------------------------
   const livingActors = buildLivingNeuroActors(registry, {
     porcelainMat,
@@ -1016,6 +1016,7 @@ export function buildNeuroCortexScene(
     (haloMat.uniforms.uAccentColor.value as THREE.Color).set(cfg.accent);
     (dipoleCoreMat.uniforms.uPrimaryColor.value as THREE.Color).set(cfg.accent);
     dipoleGroup.position.set(...cfg.dipole);
+    livingActors.setMentalState(state.mentalState);
 
     // 4. Cutaway & X-Ray Modes
     const isCutaway = state.cutawayEnabled || state.cameraPreset === 'cutaway';

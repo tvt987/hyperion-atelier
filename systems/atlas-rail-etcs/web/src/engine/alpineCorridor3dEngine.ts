@@ -12,7 +12,7 @@ import {
   createVolumetricFieldMaterial,
   createWaterFresnelMaterial,
   dampVector3,
-  DISPATCH_PLATFORM_POS,
+  SIGNAL_GANTRY_POS,
   fbmPeriodic,
   HoverCalloutManager,
   LivingRailActorsRig,
@@ -2266,24 +2266,24 @@ export class AlpineCorridor3DEngine {
       trackLabel: `Receptivity ${(config.gridReceptivity * 100).toFixed(0)}%`,
     };
 
-    const dispatch: SelectedSceneEntity = {
-      id: 'etcs-dispatch-platform',
-      kind: 'dispatch',
-      title: 'SBB Chief Signalling Engineer · ETCS-3',
+    const gantry: SelectedSceneEntity = {
+      id: 'etcs-signal-gantry',
+      kind: 'gantry',
+      title: 'SBB RBC Signal Gantry & Eurobalise BG-764',
       subtitle: getRailPhaseSpec(this.directorState.phase).consoleStatusCode,
       badge: `PHASE ${getRailPhaseSpec(this.directorState.phase).code}`,
-      trackLabel: 'Alpine Dispatch Overlook · RBC-GOT-01',
+      trackLabel: 'Cantilever Wayside Gantry · RBC-GOT-01',
     };
     const drone: SelectedSceneEntity = {
       id: 'alpine-patrol-drone',
       kind: 'drone',
-      title: 'SBB Alpine Catenary Patrol Heli-Drone',
-      subtitle: `LiDAR 25 kV & Eurobalise Telemetry Sweep`,
+      title: 'SBB Alpine Catenary-Inspection Heli-Drone',
+      subtitle: `Thermal / LiDAR 25 kV Catenary & Pantograph Sweep`,
       badge: getRailPhaseSpec(this.directorState.phase).droneScanMode.toUpperCase(),
-      trackLabel: 'Catenary Inspection Corridor',
+      trackLabel: '25 kV Catenary Inspection Corridor',
     };
 
-    for (const ent of [ic501, ic503, ic502, viaduct, portal, sub, dispatch, drone]) {
+    for (const ent of [ic501, ic503, ic502, viaduct, portal, sub, gantry, drone]) {
       this.entityRegistry.set(ent.id, ent);
     }
 
@@ -2295,8 +2295,8 @@ export class AlpineCorridor3DEngine {
       { id: viaduct.id, worldPos: [-12, 2.8, 0], title: viaduct.title, subtitle: viaduct.subtitle, badge: viaduct.badge, widthPx: 232, heightPx: 54 },
       { id: portal.id, worldPos: [PORTAL_X - 1, 9.8, 0], title: portal.title, subtitle: portal.subtitle, badge: portal.badge, widthPx: 232, heightPx: 54 },
       { id: sub.id, worldPos: [-58, 4.2, -17.5], title: sub.title, subtitle: sub.subtitle, badge: sub.badge, widthPx: 232, heightPx: 54 },
-      { id: dispatch.id, worldPos: [DISPATCH_PLATFORM_POS.x, DISPATCH_PLATFORM_POS.y + 2.3, DISPATCH_PLATFORM_POS.z], title: dispatch.title, subtitle: dispatch.subtitle, badge: dispatch.badge, widthPx: 244, heightPx: 54 },
-      { id: drone.id, worldPos: [6, 11.4, 5.5], title: drone.title, subtitle: drone.subtitle, badge: drone.badge, widthPx: 240, heightPx: 54 },
+      { id: gantry.id, worldPos: [SIGNAL_GANTRY_POS.x, SIGNAL_GANTRY_POS.y + 9.2, SIGNAL_GANTRY_POS.z - 2.4], title: gantry.title, subtitle: gantry.subtitle, badge: gantry.badge, widthPx: 248, heightPx: 54 },
+      { id: drone.id, worldPos: [-10.5, 11.4, 0.65], title: drone.title, subtitle: drone.subtitle, badge: drone.badge, widthPx: 244, heightPx: 54 },
     );
   }
 
@@ -2547,7 +2547,7 @@ export class AlpineCorridor3DEngine {
       tr.headlampBeamMat.opacity = headlampOpacity;
     }
 
-    // Update Living World Actors (Chief Signalling Engineer, Illuminated Console, Eurobalises & Alpine Heli-Drone!)
+    // Update Living World Railway Infrastructure Actors (SBB Cantilever Signal Gantry, GSM-R RF Arcs, Eurobalises & Catenary Heli-Drone!)
     this.livingActors.update({
       director: this.directorState,
       leadTrainX: lead?.x ?? -18,
@@ -2618,6 +2618,13 @@ export class AlpineCorridor3DEngine {
         }
         if (west && this.calloutAnchors[2]) {
           this.calloutAnchors[2] = { ...this.calloutAnchors[2], worldPos: [west.x, 4.8, TRACK_2_Z] };
+        }
+        if (this.calloutAnchors[7]) {
+          this.livingActors.getDroneWorldPosition(this.tmpDronePos);
+          this.calloutAnchors[7] = {
+            ...this.calloutAnchors[7],
+            worldPos: [this.tmpDronePos.x, this.tmpDronePos.y + 0.9, this.tmpDronePos.z],
+          };
         }
         const size = this.runtime.getContainerSize();
         const pins = this.calloutManager.projectVisiblePins(

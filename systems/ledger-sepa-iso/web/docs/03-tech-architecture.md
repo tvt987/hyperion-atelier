@@ -94,9 +94,10 @@
 ### 4.1 Nguyên Tắc Chiếu Sáng `0 PointLights` & Procedural PBR / PMREM
 - Toàn bộ sân khấu 3D **tuyệt đối không sử dụng bất kỳ `PointLight` nào (`0 PointLights`)** (được bảo vệ tự động trong `livingClearingDirector.test.ts`), tránh bùng nổ chi phí tính bóng và lặp nguồn sáng trong fragment shader.
 - Hệ chiếu sáng tối giản nhưng đạt độ chân thực kiến trúc nhờ:
-  - `1 DirectionalLight` (bóng `2048x2048 PCFSoftShadowMap` trên `high-gpu`, hạ xuống `512x512 PCFShadowMap` trên `balanced-swiftshader`).
+  - `1 DirectionalLight` (bóng `<= 1024x1024 PCFSoftShadowMap` trên `high-gpu`, hạ xuống `512x512 BasicShadowMap` trên `balanced-swiftshader`).
   - `1 HemisphereLight` mô phỏng tán xạ bầu trời và đá vôi.
   - Hai bộ bản đồ môi trường IBL tạo sinh bằng `PMREMGenerator` trong `proceduralPmrem.ts`: `ClinicalDaylightPMREM` (Daylight D65) và `ObsidianLabPMREM` (Night Audit 21:00) có dirty-check tránh bind lại vật liệu thừa.
+  - Toàn bộ thực thể cơ–quang học Living World (Lăng Kính Quang Học AML & 16 vạch vernier `InstancedMesh`, 24 trụ ray nâng cấp `InstancedMesh` + 4 tàu con thoi ray đồng–sứ, Máy Ép Bù Trừ Cơ Khí + 8 bánh răng giảm tốc đồng `InstancedMesh`) sử dụng vật liệu PBR phát xạ kết hợp PMREM IBL thay vì `PointLight`.
 - Kho vật liệu PBR tạo sinh `proceduralPbrFoundry.ts` sinh `DataTexture` 256px (FBM tuần hoàn + bộ lọc Sobel tạo normal map giới hạn `normalStrength <= 0.65`) kết hợp chuẩn hóa tọa độ UV hộp không gian thế giới `normalizeGeometryWorldBoxUv()`.
 
 ### 4.2 Sáu Shader GLSL Tùy Biến (`web/src/graphics/sepaShaders.ts`)

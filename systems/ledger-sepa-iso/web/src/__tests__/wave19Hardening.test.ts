@@ -296,7 +296,11 @@ describe('Wave 19E Zero-Lag Hardening, Guided Tour & Procedural ECB Audio Foley'
     const outTarget = { x: 0.35, y: 2.45, z: -2.4 };
 
     const firstStop = tour.start(outPos, outTarget, 0);
-    expect(firstStop.id).toBe('OFFICER_DESK');
+    expect(firstStop.id).toBe('OPTICAL_PRISM_RAIL');
+    expect(firstStop.labelEn).toContain('Optical AML Prism');
+    expect(firstStop.labelEn).toContain('Rail-Shuttles');
+    expect(firstStop.labelVi).toContain('Lăng Kính AML');
+    expect(SEPA_GUIDED_TOUR_STOPS[1].id).toBe('NETTING_PRESS_CORE');
     expect(tour.isActive()).toBe(true);
 
     // Step through full 4-stop tour loop (~26s total) using clamped 0.05s steps
@@ -355,6 +359,10 @@ describe('Wave 19E Zero-Lag Hardening, Guided Tour & Procedural ECB Audio Foley'
       foley.update(0.05, director.step(0.05), 'DAYLIGHT');
     }
     expect(stats.oscillatorsCreated).toBeGreaterThan(oscBeforeTicks);
+
+    const oscBeforePress = stats.oscillatorsCreated;
+    foley.onPhaseTransition('LIQUIDITY_NET');
+    expect(stats.oscillatorsCreated - oscBeforePress).toBe(3); // Mechanical netting press escapement lock chord
 
     const oscBeforeBell = stats.oscillatorsCreated;
     foley.onPhaseTransition('TIPS_FINALITY');

@@ -6,6 +6,7 @@ import {
   CITADEL_PHASE_SPECS,
   CitadelActivityDirector,
   ROGUE_TRAP_CENTER,
+  SHUTTLE_COUNT,
   SHUTTLE_ORBIT_RADIUS,
   clampDirectorDt,
   type CitadelActivityPhase,
@@ -13,7 +14,7 @@ import {
 
 const WEB_ROOT = resolve(__dirname, "../../..");
 
-describe("CitadelActivityDirector (Wave 18 Living World)", () => {
+describe("CitadelActivityDirector (Wave 21D Non-Human Cryptographic Hardware Actors)", () => {
   it("clamps dt strictly to [0, 0.05] for negative, zero, non-finite, and large spikes", () => {
     expect(clampDirectorDt(-0.2)).toBe(0);
     expect(clampDirectorDt(0)).toBe(0);
@@ -73,7 +74,7 @@ describe("CitadelActivityDirector (Wave 18 Living World)", () => {
     expect(director.getPhase()).toBe("citadel-lock");
   });
 
-  it("drives distinct damped channel weights, trap containment, and crown seal across all 4 phases", () => {
+  it("drives Twin Hex-Laser Turrets, 4 SVID Courier Shuttles, and Drop-Down Magnetic Quarantine Cage across all 4 phases", () => {
     const director = new CitadelActivityDirector({
       initialPhase: "svid-issue",
       autoCycle: false,
@@ -87,46 +88,72 @@ describe("CitadelActivityDirector (Wave 18 Living World)", () => {
       return director.getSnapshot();
     };
 
-    // Phase 1: SVID Issue
+    // Phase 1: SVID Courier Attestation
     const s1 = stepFor(1.2);
     expect(s1.svidIssuance).toBeGreaterThan(0.95);
     expect(s1.quarantineLock).toBeLessThan(0.05);
     expect(s1.rogue.trapped).toBe(false);
-    expect(s1.gesture).toBe("console-audit");
+    expect(s1.hardwareMode).toBe("svid-courier-attest");
+    expect(s1.quarantineCage.crownY).toBeGreaterThan(2.85);
+    expect(s1.quarantineCage.latticeOpacity).toBe(0);
+    expect(s1.turrets[0].alertIntensity).toBeLessThan(0.2);
 
-    // Phase 2: mTLS Verify
+    // Phase 2: Hex-Laser mTLS Gate Check
     director.setPhase("mtls-verify");
     const s2 = stepFor(1.2);
     expect(s2.mtlsVerify).toBeGreaterThan(0.95);
     expect(s2.quarantineLock).toBeLessThan(0.05);
-    expect(s2.gesture).toBe("archway-direct");
+    expect(s2.hardwareMode).toBe("hex-laser-gate-scan");
+    expect(s2.turrets[0].irisOpen).toBeGreaterThan(0.75);
+    expect(s2.turrets[1].irisOpen).toBeGreaterThan(0.75);
 
-    // Phase 3: Rogue Trap
+    // Phase 3: Drop-Down Magnetic Quarantine Vault Cage
     director.setPhase("rogue-trap");
     const s3 = stepFor(1.0);
     expect(s3.quarantineLock).toBeGreaterThan(0.95);
     expect(s3.rogueAlert).toBeGreaterThan(0.95);
     expect(s3.rogue.trapped).toBe(true);
-    expect(s3.gesture).toBe("lockdown-command");
-    expect(Math.hypot(s3.rogue.x - ROGUE_TRAP_CENTER.x, s3.rogue.z - ROGUE_TRAP_CENTER.z)).toBeLessThan(0.25);
+    expect(s3.hardwareMode).toBe("magnetic-cage-drop");
+    expect(s3.quarantineCage.dropProgress).toBeGreaterThan(0.95);
+    expect(s3.quarantineCage.crownY).toBeLessThan(2.65);
+    expect(s3.quarantineCage.prongExtend).toBeGreaterThan(0.95);
+    expect(s3.quarantineCage.latticeOpacity).toBeGreaterThan(0.9);
+    expect(s3.turrets[0].alertIntensity).toBeGreaterThan(0.9);
+    expect(s3.turrets[1].alertIntensity).toBeGreaterThan(0.9);
+    expect(s3.turrets[0].irisOpen).toBeLessThan(0.35);
+    expect(
+      Math.hypot(s3.rogue.x - ROGUE_TRAP_CENTER.x, s3.rogue.z - ROGUE_TRAP_CENTER.z),
+    ).toBeLessThan(0.25);
 
-    // Phase 4: Citadel Lock
+    // Phase 4: Key Rotation & Crown Seal (amber rotation wave then snaps back to emerald!)
     director.setPhase("citadel-lock");
-    const s4 = stepFor(1.2);
-    expect(s4.crownSeal).toBeGreaterThan(0.95);
-    expect(s4.quarantineLock).toBeLessThan(0.05);
-    expect(s4.rogue.trapped).toBe(false);
-    expect(s4.gesture).toBe("verified-salute");
+    const s4MidRotate = stepFor(1.4);
+    expect(s4MidRotate.hardwareMode).toBe("key-rotation-seal");
+    expect(s4MidRotate.keyRotationWave).toBeGreaterThan(0.4);
+    expect(s4MidRotate.shuttles[0].ttlRotationAmber).toBeGreaterThan(0.4);
+
+    const s4Renewed = stepFor(3.2);
+    expect(s4Renewed.crownSeal).toBeGreaterThan(0.95);
+    expect(s4Renewed.quarantineLock).toBeLessThan(0.05);
+    expect(s4Renewed.rogue.trapped).toBe(false);
+    expect(s4Renewed.quarantineCage.crownY).toBeGreaterThan(2.85);
+    expect(s4Renewed.keyRotationWave).toBe(0);
+    expect(s4Renewed.shuttles[0].ttlRotationAmber).toBe(0);
   });
 
-  it("keeps 3 shuttles safely in the unobstructed annular archway corridor and architect face camera-open", () => {
+  it("keeps 4 SVID Key-Courier Shuttles in the unobstructed annular corridor with zero-alloc updates & TTL rotation pulse", () => {
     const director = new CitadelActivityDirector({
       initialPhase: "mtls-verify",
       autoCycle: true,
     });
 
     const firstRef = director.getSnapshot();
-    let observedBlink = false;
+    expect(firstRef.shuttles).toHaveLength(SHUTTLE_COUNT);
+    expect(SHUTTLE_COUNT).toBe(4);
+    expect(firstRef.turrets).toHaveLength(2);
+
+    director.triggerKeyRotationPulse(2.4);
+    let observedAmberPulse = false;
 
     for (let i = 0; i < 400; i += 1) {
       const snap = director.step(0.05);
@@ -137,17 +164,14 @@ describe("CitadelActivityDirector (Wave 18 Living World)", () => {
         const radial = Math.hypot(sh.x, sh.z);
         expect(radial).toBeGreaterThan(SHUTTLE_ORBIT_RADIUS - 0.35);
         expect(radial).toBeLessThan(SHUTTLE_ORBIT_RADIUS + 0.45);
-        expect(sh.y).toBeGreaterThan(1.2);
-      }
-
-      // Chief Security Architect face stays strictly angled toward hero camera
-      expect(Math.abs(snap.architect.headYaw)).toBeLessThan(0.4);
-      if (snap.architect.blinkAmount > 0.3) {
-        observedBlink = true;
+        expect(sh.y).toBeGreaterThan(1.3);
+        if (sh.ttlRotationAmber > 0.5) {
+          observedAmberPulse = true;
+        }
       }
     }
 
-    expect(observedBlink).toBe(true);
+    expect(observedAmberPulse).toBe(true);
   });
 
   it("supports reduced-motion instant target snap without advancing continuous elapsed clock", () => {
@@ -159,28 +183,36 @@ describe("CitadelActivityDirector (Wave 18 Living World)", () => {
     director.setPhase("rogue-trap");
     const snap = director.step(0.05, true);
     expect(snap.quarantineLock).toBe(CITADEL_PHASE_SPECS["rogue-trap"].quarantineLockTarget);
+    expect(snap.quarantineCage.dropProgress).toBe(1);
     expect(snap.totalElapsedSec).toBe(0);
-    expect(snap.architect.blinkAmount).toBe(0);
     expect(CITADEL_PHASE_ORDER).toHaveLength(4);
   });
 
-  it("enforces Wave 18 invariants: zero PointLights, swept-back hair, zero emojis & zero SAST hits", () => {
+  it("enforces Wave 21D invariants: ZERO human figures/references, bespoke non-human actors, zero PointLights, zero emojis & zero SAST hits", () => {
     const actorsSrc = readFileSync(resolve(WEB_ROOT, "src/graphics/livingCitadelActors.ts"), "utf-8");
     const directorSrc = readFileSync(resolve(WEB_ROOT, "src/engines/citadelActivityDirector.ts"), "utf-8");
+    const tourSrc = readFileSync(resolve(WEB_ROOT, "src/engines/citadelGuidedTour.ts"), "utf-8");
     const stageSrc = readFileSync(resolve(WEB_ROOT, "src/components/CitadelStage3D.tsx"), "utf-8");
+    const i18nSrc = readFileSync(resolve(WEB_ROOT, "src/i18n/translations.ts"), "utf-8");
     const emojiOrDingbatRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    const forbiddenHumanRe =
+      /\b(buildArchitect|ArchitectRig|ArchitectPose|ArchitectGesture|crownHair|leftEyelid|rightEyelid|leftBrow|rightBrow|skinMat|scleraMat|irisMat|smileMat|trouserMat|navyCoatMat|crispShirtMat|Chief\s+Security\s+Architect|Chief\s+Zero-Trust\s+Security\s+Architect)\b|Kiến Trúc Sư An Ninh|Kiến trúc sư trưởng/i;
 
-    for (const blob of [actorsSrc, directorSrc, stageSrc]) {
+    for (const blob of [actorsSrc, directorSrc, tourSrc, stageSrc, i18nSrc]) {
       expect(blob).not.toMatch(/new\s+THREE\.PointLight\b/);
       expect(blob).not.toMatch(emojiOrDingbatRe);
       expect(blob).not.toContain("dangerouslySetInnerHTML");
       expect(blob).not.toMatch(/\binnerHTML\b/);
       expect(blob).not.toMatch(/\beval\s*\(/);
       expect(blob).not.toMatch(/new\s+Function\s*\(/);
+      expect(blob).not.toMatch(forbiddenHumanRe);
     }
 
-    // Hair dome strictly tilted backward (thetaLength <= 0.5*PI, negative rotation.x <= -0.55, negative z)
-    expect(actorsSrc).toContain("Math.PI * 0.46");
-    expect(actorsSrc).toContain("crownHair.rotation.x = -0.58");
+    // Confirm all 3 bespoke non-human cryptographic hardware actors exist in livingCitadelActors.ts
+    expect(actorsSrc).toContain("HexLaserGatekeeperTurretLeft");
+    expect(actorsSrc).toContain("HexLaserGatekeeperTurretRight");
+    expect(actorsSrc).toContain("OpticalSvidVerifierGate");
+    expect(actorsSrc).toContain("SpiffeSvidCourierPod_");
+    expect(actorsSrc).toContain("DropDownMagneticQuarantineCage");
   });
 });

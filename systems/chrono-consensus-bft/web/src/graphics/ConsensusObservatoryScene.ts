@@ -1419,7 +1419,7 @@ export class ConsensusObservatoryScene {
       this.lightningMeshes.push(mesh);
     }
 
-    // Sync Living World 3D Actors (Architect Console, Shuttles, Byzantine Trap & Emerald Shields)
+    // Sync Living World 3D Automata (Brass Leader-Baton Carriage, Quorum Pedestal, Relay Satellites, Slashing Cages & Emerald Shields)
     const livingAnchors: LivingActorValidatorAnchor[] = this.anchors.map((a, idx) => {
       const v = validators[idx];
       return {

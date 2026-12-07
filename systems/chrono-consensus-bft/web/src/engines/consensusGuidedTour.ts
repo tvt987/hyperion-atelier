@@ -18,7 +18,7 @@ export interface Vec3Like {
 }
 
 export type ConsensusTourStopId =
-  | 'ARCHITECT_CONSOLE'
+  | 'LEADER_CARRIAGE_CONSOLE'
   | 'LEADER_RING'
   | 'BYZANTINE_SLASH'
   | 'OBSERVATORY_PANORAMA';
@@ -40,27 +40,27 @@ export interface ConsensusTourStopSpec {
 
 export const CONSENSUS_TOUR_STOPS: readonly ConsensusTourStopSpec[] = [
   {
-    id: 'ARCHITECT_CONSOLE',
+    id: 'LEADER_CARRIAGE_CONSOLE',
     index: 0,
     code: '01',
-    titleEn: '01 Consensus Architect & Quorum Console',
-    titleVi: '01 Kiến Trúc Sư & Bảng Điều Khiển Quorum',
-    captionEn: 'Chief Validator Operator directing HotStuff proposals from the illuminated telemetry dais',
-    captionVi: 'Kiến trúc sư trưởng điều phối đề xuất khối HotStuff tại đài điều khiển quorum',
+    titleEn: '01 Brass Leader-Baton Carriage & Quorum Console',
+    titleVi: '01 Cỗ Xe Leader Đồng Thau & Bảng Điều Khiển Quorum',
+    captionEn: 'Horological brass Leader-Baton carriage gliding along the Pacemaker track beside the Quorum telemetry pedestal',
+    captionVi: 'Cỗ xe Leader đồng thau trượt trên đường ray Pacemaker cạnh bệ đồng hồ và bảng điều khiển Quorum',
     phaseId: 'LEADER_PROPOSE',
     glideSec: 1.2,
     dwellSec: 5.2,
-    camPos: { x: 1.55, y: 3.65, z: 9.65 },
-    lookAt: { x: 2.85, y: 1.95, z: 3.45 }
+    camPos: { x: 1.45, y: 4.35, z: 10.35 },
+    lookAt: { x: 2.25, y: 2.15, z: 2.05 }
   },
   {
     id: 'LEADER_RING',
     index: 1,
     code: '02',
-    titleEn: '02 HotStuff Leader Baton & Validator Ring',
-    titleVi: '02 Gậy Leader HotStuff & Vòng Validator',
-    captionEn: 'Linear O(n) BLS threshold-vote shuttles converging across the 220-deg amphitheater',
-    captionVi: 'Tàu phiếu chữ ký ngưỡng BLS O(n) hội tụ xuyên suốt khán đài 220 độ',
+    titleEn: '02 Quorum-Beam Relay Satellites & Validator Ring',
+    titleVi: '02 Vệ Tinh Chuyển Tiếp Quorum & Vòng Validator',
+    captionEn: 'Autonomous brass-cyan relay satellites and O(n) BLS shuttles converging across the 220-deg amphitheater',
+    captionVi: 'Vệ tinh chuyển tiếp đồng thau-lam tự hành và tàu phiếu BLS O(n) hội tụ xuyên suốt khán đài 220 độ',
     phaseId: 'QUORUM_VOTE',
     glideSec: 1.45,
     dwellSec: 5.4,
@@ -71,15 +71,15 @@ export const CONSENSUS_TOUR_STOPS: readonly ConsensusTourStopSpec[] = [
     id: 'BYZANTINE_SLASH',
     index: 2,
     code: '03',
-    titleEn: '03 Byzantine Fault & Slashing Node',
-    titleVi: '03 Nút Gian Lận Byzantine & Lồng Slashing',
-    captionEn: 'Equivocating double-vote shard locked inside slashing cage while 2f+1 shields guard quorum',
-    captionVi: 'Mảnh ký đúp gian lận bị khóa lồng Slashing khi khiên ngọc 2f+1 bảo vệ quorum',
+    titleEn: '03 Byzantine Fault & Slashing Interlock Cage',
+    titleVi: '03 Nút Gian Lận Byzantine & Lồng Khóa Slashing',
+    captionEn: 'Counter-rotating brass-and-crimson slashing rings locking directly onto equivocating Byzantine monoliths',
+    captionVi: 'Vòng khóa Slashing đồng thau-đỏ thẫm chụp thẳng lên trụ validator ký đúp gian lận khi khiên 2f+1 bảo vệ quorum',
     phaseId: 'BYZANTINE_TRAP',
     glideSec: 1.48,
     dwellSec: 5.6,
-    camPos: { x: -6.75, y: 5.35, z: 8.85 },
-    lookAt: { x: -2.65, y: 2.55, z: 0.9 }
+    camPos: { x: -4.2, y: 6.75, z: 4.85 },
+    lookAt: { x: 1.55, y: 2.35, z: -4.65 }
   },
   {
     id: 'OBSERVATORY_PANORAMA',
@@ -87,8 +87,8 @@ export const CONSENSUS_TOUR_STOPS: readonly ConsensusTourStopSpec[] = [
     code: '04',
     titleEn: '04 Full BFT Observatory Panorama',
     titleVi: '04 Toàn Cảnh Đài Quan Sát BFT',
-    captionEn: 'Emerald Finalized Block Crown sealing the 3-Chain Ziggurat across all 3f+1 pillars',
-    captionVi: 'Vương miện chốt khối ngọc lục bảo niêm phong tháp 3-Chain trên toàn khán đài 3f+1',
+    captionEn: 'Emerald Finalized Block Crown sealing the 3-Chain Ziggurat with the brass Leader-Baton carriage locked in symmetry',
+    captionVi: 'Vương miện chốt khối ngọc lục bảo niêm phong tháp 3-Chain cùng cỗ xe Leader đồng thau khóa đối xứng',
     phaseId: 'FINALITY_LOCK',
     glideSec: 1.5,
     dwellSec: 5.5,

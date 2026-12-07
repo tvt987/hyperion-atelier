@@ -1237,8 +1237,9 @@ export default function ClusterScene3D({
     };
 
     // -------------------------------------------------------------------------
-    // 7. Wave 18 Living World 3D Actors (SRE Commander, Console Deck, Intake Dock,
-    //    Overhead Automated Pod-Placement Gantry Crane, Eviction Beacon & Crown Seal)
+    // 7. Wave 21C Context-Authentic Datacenter Robotics (Autonomous AGV Sled Shuttle,
+    //    Control-Plane Kiosk, Intake Dock, Dual Overhead Gantry Pod-Cranes,
+    //    Optical Thermal-Scan Rail, Eviction Beacon & Crown Seal)
     // -------------------------------------------------------------------------
     const livingActors = createLivingClusterActors(registry);
     scene.add(livingActors.root);
@@ -1256,6 +1257,8 @@ export default function ClusterScene3D({
     let prevTrolleyX = initKin.trolleyX;
     let prevBridgeZ = initKin.bridgeZ;
     let prevHoistDrop = initKin.hoistDrop;
+    let prevAgvX = initKin.agvX;
+    let prevAgvLift = initKin.agvLiftHeight;
     let prevCarriedVisible = initKin.carriedPodVisible;
     const nodeLookupMap = new Map<string, NodeAllocationSnapshot>();
 
@@ -1895,10 +1898,16 @@ export default function ClusterScene3D({
       const kin = evaluateClusterKinematics(activityState);
       livingActors.update(kin, simTime, dt);
 
-      // Wave 19E: Drive opt-in procedural K8s crane servo & magnetic lock clicks
+      // Wave 19E + 21C: Drive opt-in procedural K8s dual-crane & AGV lift servo + magnetic lock clicks
       const safeDt = Math.max(dt, 0.016);
-      const planarSpeed = Math.hypot(kin.trolleyX - prevTrolleyX, kin.bridgeZ - prevBridgeZ) / safeDt;
-      const hoistSpeed = Math.abs(kin.hoistDrop - prevHoistDrop) / safeDt;
+      const planarSpeed =
+        (Math.hypot(kin.trolleyX - prevTrolleyX, kin.bridgeZ - prevBridgeZ) +
+          Math.abs(kin.agvX - prevAgvX) * 0.45) /
+        safeDt;
+      const hoistSpeed =
+        (Math.abs(kin.hoistDrop - prevHoistDrop) +
+          Math.abs(kin.agvLiftHeight - prevAgvLift) * 0.6) /
+        safeDt;
       audioEngineRef.current?.updateCraneMotion(planarSpeed * 0.45, hoistSpeed * 0.55, playing);
       if (playing && kin.carriedPodVisible !== prevCarriedVisible) {
         audioEngineRef.current?.playMagneticLockClick(kin.carriedPodVisible ? "grab" : "seat");
@@ -1906,6 +1915,8 @@ export default function ClusterScene3D({
       prevTrolleyX = kin.trolleyX;
       prevBridgeZ = kin.bridgeZ;
       prevHoistDrop = kin.hoistDrop;
+      prevAgvX = kin.agvX;
+      prevAgvLift = kin.agvLiftHeight;
       prevCarriedVisible = kin.carriedPodVisible;
 
       if (curPreset !== lastPreset || (curPreset !== "HERO" && curPreset !== "TOPDOWN" && curSel !== lastSelectedForCam)) {

@@ -54,7 +54,7 @@ export default function App() {
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [tourStopIndex, setTourStopIndex] = useState<number>(0);
-  const [tourStopId, setTourStopId] = useState<ClimateTourStopId>("hvdc_engineer");
+  const [tourStopId, setTourStopId] = useState<ClimateTourStopId>("hvdc_crane_sov");
   const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
   const [scrubberMode, setScrubberMode] = useState<ScrubberMode>("24h");
   const [dispatchHour, setDispatchHour] = useState<number>(12);
@@ -192,7 +192,7 @@ export default function App() {
       setAutoCycle(true);
       setTourActive(false);
       setTourStopIndex(0);
-      setTourStopId("hvdc_engineer");
+      setTourStopId("hvdc_crane_sov");
       setDispatchHour(12);
       setForecastDay(5);
       setShowWakeDiff(false);
@@ -232,7 +232,7 @@ export default function App() {
           setAutoCycle(false);
           setIsPlaying(true);
           setTourStopIndex(0);
-          setTourStopId("hvdc_engineer");
+          setTourStopId("hvdc_crane_sov");
         }
         return next;
       });

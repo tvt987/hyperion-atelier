@@ -213,7 +213,7 @@ export interface Translations {
     ariaLabel: string;
     cancelHint: string;
     stops: {
-      scientist_console: string;
+      surgical_robot: string;
       motor_cortex: string;
       bionic_hand: string;
       studio_overview: string;
@@ -468,10 +468,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       ariaLabel: "4-Stop Guided Cinematic Camera Tour",
       cancelHint: "Drag orbit to exit tour",
       stops: {
-        scientist_console: "01 Neuroscientist & Cortical Console",
-        motor_cortex: "02 Translucent Motor Cortex & Micro-Thread Array",
-        bionic_hand: "03 Bionic Hand Actuator & Closed-Loop Grasp",
-        studio_overview: "04 Full Neuro-BCI Studio Overview",
+        surgical_robot: "01 6-DOF Micro-Thread Surgical Robot & Spike Console",
+        motor_cortex: "02 Motor Cortex Gyri & 1024-Ch Micro-Threads",
+        bionic_hand: "03 Bionic Prosthetic Hand & Haptic Sphere",
+        studio_overview: "04 Full Neuro-BCI Robotics Studio Overview",
       },
     },
     audio: {
@@ -491,10 +491,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
         closed_loop: "04 Closed-Loop",
       },
       status: {
-        spike_listen: "1024-CH SPIKE LISTEN · EMG TRACK",
-        kalman_decode: "KALMAN VELOCITY DECODE · NOISE SUPPRESS",
-        bionic_grasp: "BIONIC HAND GRASP · SPHERE LOCK",
-        closed_loop: "12MS CLOSED-LOOP LOCK · TACTILE RETURN",
+        spike_listen: "6-DOF ROBOT MICRO-THREAD ALIGN · 1024-CH SPIKE LISTEN",
+        kalman_decode: "KALMAN VELOCITY DECODE · OPTICAL TRACK & EMG SUPPRESS",
+        bionic_grasp: "BIONIC PROSTHETIC HAND GRASP · HAPTIC SPHERE LOCK",
+        closed_loop: "12MS CLOSED-LOOP LOCK · EMERALD HAPTIC RETURN",
       },
     },
     docs: {
@@ -721,10 +721,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       ariaLabel: "Tham Quan Camera 3D 4 Điểm Dừng",
       cancelHint: "Kéo xoay để thoát tour",
       stops: {
-        scientist_console: "01 Nhà Thần Kinh & Bàn Điều Khiển",
+        surgical_robot: "01 Robot Vi Sợi 6-DOF & Trạm Xung Thần Kinh",
         motor_cortex: "02 Vỏ Não Vận Động & Mảng Vi Sợi 1024 Kênh",
-        bionic_hand: "03 Tay Sinh Học & Vòng Kín Xúc Giác 12ms",
-        studio_overview: "04 Toàn Cảnh Đài Quan Sát Neuro-BCI",
+        bionic_hand: "03 Bàn Tay Sinh Học & Cầu Xúc Giác Vòng Kín",
+        studio_overview: "04 Toàn Cảnh Đài Quan Sát Robot Neuro-BCI",
       },
     },
     audio: {
@@ -744,10 +744,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
         closed_loop: "04 Vòng Kín Phản Hồi 12ms",
       },
       status: {
-        spike_listen: "THU XUNG 1024 KÊNH · THEO DÕI EMG",
-        kalman_decode: "GIẢI MÃ KALMAN · KHỬ NHIỄU TRÔI",
-        bionic_grasp: "TAY SINH HỌC NẮM CẦU HIỆU CHUẨN",
-        closed_loop: "KHÓA VÒNG KÍN 12MS · PHẢN HỒI XÚC GIÁC",
+        spike_listen: "ROBOT 6-DOF CĂN CHỈNH VI SỢI · THU XUNG 1024 KÊNH",
+        kalman_decode: "GIẢI MÃ KALMAN · ĐỊNH VỊ QUANG HỌC & KHỬ NHIỄU EMG",
+        bionic_grasp: "TAY SINH HỌC NẮM CẦU XÚC GIÁC · KHÓA LỰC NGÓN",
+        closed_loop: "KHÓA VÒNG KÍN 12MS · PHẢN HỒI XÚC GIÁC NGỌC LỤC BẢO",
       },
     },
     docs: {

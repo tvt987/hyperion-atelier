@@ -10,7 +10,7 @@ Giao diện được tổ chức theo bố cục kỹ thuật **Archetype A2** v
 
 1. **Thanh Công Cụ Đỉnh (`50px`, Top Toolbar):** Logo & chuẩn `6-DOF DH | DLS + FABRIK`, 4 kịch bản mẫu buồng robot, 4 góc máy camera (`CELL`, `WRIST`, `TOP-DOWN`, `CLOSE-UP`), nút chuyển ánh sáng (`Daylight Cleanroom` / `Night-Shift Thermal`), huy hiệu chế độ động cơ (`DETERMINISTIC TWIN` / `LIVE FASTAPI`), nút mở **Tài Liệu (`Docs & Tech`)**, bảng phím tắt (`?`) và nút chuyển ngôn ngữ **EN / VI**.
 2. **Cây Buồng Robot Trái (`214px`, Left Kinematic Tree — có thể thu gọn):** Hiển thị chuỗi động học `J1..J6` kèm góc khớp, mô-men, thanh tải %; tọa độ `Tool0 TCP Laser`; bộ tuần tự 6 mốc (`WP-1` đến `WP-6`) và trạng thái vùng va chạm trụ quang `OB-1` (`CLEAR` / `INTRUSION`).
-3. **Khung 3D Phòng Sạch Trung Tâm (`>=62%` chiều rộng, Center 3D Viewport):** Nơi tương tác trực tiếp với cánh tay 6-DOF, băng tải wafer, kỹ sư an toàn, rèm laser ISO-15066, dải quỹ đạo thể tích và thanh điều khiển hoạt cảnh 4 pha.
+3. **Khung 3D Phòng Sạch Trung Tâm (`>=62%` chiều rộng, Center 3D Viewport):** Nơi tương tác trực tiếp với cánh tay 6-DOF, xe tự hành AMR nâng khay wafer, giàn quét quang học trên cao, băng tải wafer, trụ rèm laser ISO-15066, dải quỹ đạo thể tích và thanh điều khiển hoạt cảnh 4 pha.
 4. **Thanh Kiểm Tra CAD/CAE Phải (`292px`, Right CAD Inspector — có thể thu gọn):** Chứa 4 mô-đun chuyên sâu chuyển đổi bằng chuột hoặc phím `1 - 4`.
 5. **Dao Động Ký & Thanh Tua Quỹ Đạo Dưới (`226px`, Bottom Trajectory Oscilloscope Dock):** Điều khiển phát/dừng, tua từng khung hình và quan sát đồ thị 6 trục theo thời gian thực.
 
@@ -33,7 +33,7 @@ Nhấn vào một trong 4 nút kịch bản trên thanh công cụ đỉnh để
 
 ### 3.1 Góc Máy Camera & Ánh Sáng Phòng Sạch
 - **4 Góc Máy Camera (nội suy hàm mũ mượt `1 - exp(-7.5 * dt)`):**
-  - `CELL` (`TOÀN CẢNH`): Bao quát toàn bộ cánh tay 6-DOF, băng tải wafer, kỹ sư an toàn và bảng telemetry.
+  - `CELL` (`TOÀN CẢNH`): Bao quát toàn bộ cánh tay 6-DOF, xe tự hành AMR nâng khay wafer, giàn quét quang học trên cao, băng tải wafer và bảng telemetry.
   - `WRIST` (`CỔ TAY`): Khóa cận cảnh cụm cổ tay `J4-J6`, kẹp gắp và elip Yoshikawa quanh TCP.
   - `TOP-DOWN` (`TỪ TRÊN`): Góc chiếu bằng kiểm tra đường vòng tránh vật cản `OB-1` trên mặt phẳng XY.
   - `CLOSE-UP` (`CẬN CẢNH`): Góc iso trung cận tập trung vào cụm khớp vai/khuỷu và trụ đo quang.
@@ -59,10 +59,10 @@ Thanh công cụ hoạt cảnh nằm ở phía dưới bên trái khung 3D (`dat
 
 | Mã Pha / Phase | Thời Lượng Tự Động | Diễn Biến Đồng Bộ Trong Khung 3D / Synchronized 3D Choreography | Thông Số ISO-15066 |
 | :--- | :--- | :--- | :--- |
-| **01 Conveyor Feed** (`conveyor_feed`) | `7.5 s` | 4 phôi wafer/actuator trượt trên 14 thanh đai băng tải qua cổng quang học; kỹ sư quan sát và thao tác bảng điều khiển. | Lực `150 N` · Tốc độ `920 mm/s` · Cobot `0.95x` |
-| **02 6-DOF Pick** (`six_dof_pick`) | `8.0 s` | Băng tải giảm tốc định vị phôi tại trạm đo (`Z=0.02 m`); vòng laser metrology khóa tâm, nhấc nhẹ phôi và bật tia laser đồng bộ TCP. | Lực `140 N` · Tốc độ `860 mm/s` · Cobot `1.18x` |
-| **03 ISO Safe Guard** (`iso_safe_guard`) | `8.0 s` | Kỹ sư nghiêng người sát vách kính an toàn; hàng rào laser ISO-15066 (shader + 15 tia ngang + đèn trụ) chuyển cam hổ phách và bóp tốc độ cobot về ngưỡng cộng tác an toàn. | Lực `65 N` · Tốc độ `250 mm/s` · Cobot `0.24x` |
-| **04 0.02mm QC Pass** (`qc_pass`) | `7.5 s` | Vương miện lục bảo `+/- 0.02 mm REPEATABILITY` cùng 24 vạch du xích hiện lên trên buồng máy; kỹ sư gật đầu xác nhận và toàn bộ phôi nhận vòng dấu đạt chuẩn. | Lực `150 N` · Tốc độ `780 mm/s` · Sai số `0.018 mm` |
+| **01 Conveyor Feed** (`conveyor_feed`) | `7.5 s` | Xe tự hành AMR-07 trượt vào bến nạp, nâng bàn cắt kéo hai tầng bàn giao khay wafer sang băng tải 14 thanh đai qua cổng quang học; giàn camera quét dẫn hướng lam. | Lực `150 N` · Tốc độ `920 mm/s` · Cobot `0.95x` |
+| **02 6-DOF Pick** (`six_dof_pick`) | `8.0 s` | Băng tải giảm tốc định vị phôi tại trạm đo (`Z=0.02 m`); giàn quang học lập thể & vòng laser metrology khóa tâm, nhấc nhẹ phôi và bật tia laser đồng bộ TCP. | Lực `140 N` · Tốc độ `860 mm/s` · Cobot `1.18x` |
+| **03 ISO Safe Guard** (`iso_safe_guard`) | `8.0 s` | Xe AMR-07 cơ động vào vùng biên nạp; cặp trụ rèm laser an toàn ISO-15066 (shader + 20 tia ngang + 40 mắt diode + đèn tháp) chuyển cam hổ phách, AMR phanh giữ khoảng cách và bóp tốc độ cobot về ngưỡng an toàn. | Lực `65 N` · Tốc độ `250 mm/s` · Cobot `0.24x` |
+| **04 0.02mm QC Pass** (`qc_pass`) | `7.5 s` | Giàn camera quang học khóa tâm ngắm lục bảo trên khay kiểm định, vương miện `+/- 0.02 mm REPEATABILITY` cùng 24 vạch du xích hiện lên và xe AMR-07 nâng hết hành trình tiếp nhận khay wafer đạt chuẩn. | Lực `150 N` · Tốc độ `780 mm/s` · Sai số `0.018 mm` |
 
 - Nhấn trực tiếp nút pha bất kỳ để khóa xem riêng pha đó (chế độ tự động chuyển sang `Auto: OFF`).
 - Nhấn nút **`Auto: ON / OFF`** (`data-testid="choreo-auto-toggle"`) để bật lại vòng tuần hoàn khép kín `31.0 s` qua cả 4 pha.

@@ -50,7 +50,7 @@ aurora-fusion-tokamak/
         |   |-- tokamakShaders.ts        # 5 custom GLSL shaders (Plasma, Divertor, Field, Poche, Dome)
         |   |-- proceduralPbrFoundry.ts  # Periodic fBM procedural PBR texture generator + Registry
         |   |-- proceduralPmrem.ts       # Baked ObsidianLabPMREM studio IBL environment
-        |   |-- livingTokamakActors.ts   # Physicist, Console, Dual NBI, Drone, ELM Ring, Crown
+        |   |-- livingTokamakActors.ts   # ITER RH Boom, D-T Pellet Injector, MGI Emitter, NBI, Drone, Crown
         |   `-- spatialToolsOverlay.ts   # World-to-screen 3D hover callout projection
         `-- components/
             |-- TokamakScene3D.tsx       # Lazy 3D Cadarache Tokamak stage + raycasting

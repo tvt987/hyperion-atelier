@@ -1,6 +1,6 @@
 import type { ClearingActivityPhase } from './clearingActivityDirector';
 
-export type TourStopId = 'OFFICER_DESK' | 'VAULT_CORE' | 'AML_SHIELD' | 'HALL_OVERVIEW';
+export type TourStopId = 'OPTICAL_PRISM_RAIL' | 'NETTING_PRESS_CORE' | 'AML_SHIELD' | 'HALL_OVERVIEW';
 
 export type TourCancelReason =
   | 'manual_drag'
@@ -31,56 +31,56 @@ export interface TourStopSpec {
 
 export const SEPA_GUIDED_TOUR_STOPS: readonly TourStopSpec[] = [
   {
-    id: 'OFFICER_DESK',
+    id: 'OPTICAL_PRISM_RAIL',
     index: 0,
     code: '01',
-    pos: [-0.45, 2.85, 9.15],
-    target: [-2.05, 1.65, 4.45],
+    pos: [-0.22, 3.18, 9.65],
+    target: [-1.88, 1.48, 4.05],
     linkedPhase: 'PACS008_INGEST',
     transitionSec: 1.25,
     dwellSec: 4.2,
     driftAzimuthRad: 0.06,
-    labelEn: '01 ECB Clearing Officer & Desk',
-    labelVi: '01 Chuyên Viên & Bàn ECB',
+    labelEn: '01 Optical AML Prism & Rail-Shuttles',
+    labelVi: '01 Lăng Kính AML & Tàu Ray Con Thoi',
   },
   {
-    id: 'VAULT_CORE',
+    id: 'NETTING_PRESS_CORE',
     index: 1,
     code: '02',
-    pos: [-2.55, 5.85, 1.85],
-    target: [0.0, 4.35, -9.4],
+    pos: [-1.25, 3.85, 3.45],
+    target: [0.0, 2.05, -2.35],
     linkedPhase: 'LIQUIDITY_NET',
     transitionSec: 1.95,
     dwellSec: 4.4,
     driftAzimuthRad: 0.08,
-    labelEn: '02 ISO-20022 Payment Vault Core',
-    labelVi: '02 Lõi Kho Thanh Toán ISO-20022',
+    labelEn: '02 Multilateral Netting Press & Vault',
+    labelVi: '02 Máy Ép Bù Trừ & Lõi Kho ECB',
   },
   {
     id: 'AML_SHIELD',
     index: 2,
     code: '03',
-    pos: [0.35, 3.85, 8.65],
-    target: [3.25, 2.05, 1.65],
+    pos: [-0.35, 3.85, 8.95],
+    target: [2.25, 1.95, 1.95],
     linkedPhase: 'AML_SCREEN',
     transitionSec: 1.85,
     dwellSec: 4.6,
     driftAzimuthRad: -0.07,
-    labelEn: '03 AML Sanctions Shield & Corridor',
-    labelVi: '03 Cổng Khiên AML & Hành Lang',
+    labelEn: '03 Optical AML Interlock & Shield Gate',
+    labelVi: '03 Tia Khóa AML & Cổng Khiên Cấm Vận',
   },
   {
     id: 'HALL_OVERVIEW',
     index: 3,
     code: '04',
     pos: [0.45, 9.55, 17.8],
-    target: [0.25, 2.55, -2.5],
+    target: [0.25, 2.45, -2.35],
     linkedPhase: 'TIPS_FINALITY',
     transitionSec: 1.9,
     dwellSec: 4.5,
     driftAzimuthRad: 0.05,
-    labelEn: '04 Frankfurt SEPA Hall Overview',
-    labelVi: '04 Toàn Cảnh Sảnh Frankfurt SEPA',
+    labelEn: '04 Frankfurt SEPA Hall & Finality Seal',
+    labelVi: '04 Toàn Cảnh Sảnh Frankfurt & Niêm Phong',
   },
 ] as const;
 

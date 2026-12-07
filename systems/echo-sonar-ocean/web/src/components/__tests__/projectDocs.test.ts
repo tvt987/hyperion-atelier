@@ -29,9 +29,11 @@ describe("Wave 18 Standalone Markdown Dossier & Pure-JSX Parser (Echo Sonar v4.0
     expect(overview.content).toContain("Mackenzie (1981)");
     expect(overview.content).toContain("SOFAR");
     expect(overview.content).toContain("HUGIN-6000");
-    expect(overview.content).toContain("Bathysphere");
+    expect(overview.content).toContain("Benthic Acoustic Lander");
+    expect(overview.content).toContain("Giant Squid");
     expect(overview.content).toContain("Manta");
     expect(overview.content).toContain("Thorp (1967)");
+    expect(overview.content).not.toContain("Bathysphere");
 
     // 02 User Guide
     expect(guide.content).toContain("SUB_DIVE");

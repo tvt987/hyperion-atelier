@@ -36,6 +36,10 @@ describe('Wave 18 Project Documentation Dossier & Pure-JSX Reader', () => {
     expect(overview).toContain('TARGET2');
     expect(overview).toContain('Living World');
     expect(overview).toContain('-76,3%');
+    expect(overview).toContain('Optical AML Graph-Scanner Prism');
+    expect(overview).toContain('Rail-Shuttles');
+    expect(overview).toContain('Netting Press');
+    expect(overview).not.toMatch(/ECB Officer|Chuyên Viên Thanh Toán/i);
 
     // 02 User Guide
     expect(guide).toContain('Promenade');
@@ -44,6 +48,10 @@ describe('Wave 18 Project Documentation Dossier & Pure-JSX Reader', () => {
     expect(guide).toContain('RR04');
     expect(guide).toContain('Deep Workbench');
     expect(guide).toContain('Auto: ON');
+    expect(guide).toContain('Rail-Shuttle Ingest');
+    expect(guide).toContain('Netting Press');
+    expect(guide).toContain('AML Prism Scan');
+    expect(guide).not.toMatch(/Chuyên viên ECB|ECB Officer/i);
 
     // 03 Tech Architecture
     expect(arch).toContain('net10.0');

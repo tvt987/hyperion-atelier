@@ -52,23 +52,23 @@ In ocean acoustics and subsea robotics, sound in the deep ocean **cannot be mode
 
 ---
 
-## 4. Thế Giới Sống 3D & Các Tác Nhân Tương Tác / Living World 3D Actors (Wave 18)
+## 4. Thế Giới Sống 3D & Các Tác Nhân Biển Sâu Tự Hành / Context-Authentic Non-Human 3D Actors (Wave 21A)
 
-Thay vì một biểu đồ địa hình tĩnh, sân khấu 3D trong `web/src/graphics/livingAbyssalActors.ts` và `web/src/engine/abyssalSceneEngine.ts` xây dựng một hệ sinh thái nghiên cứu biển sâu sống động với **0 PointLight** (tối ưu 60 FPS), biên đạo xuyên suốt 4 pha bởi `AbyssalActivityDirector`:
+Thay vì một biểu đồ địa hình tĩnh hay nhân vật hoạt hình lạc ngữ cảnh, sân khấu 3D trong `web/src/graphics/livingAbyssalActors.ts` và `web/src/engine/abyssalSceneEngine.ts` xây dựng một hệ sinh thái robot biển sâu và sinh vật phát quang sống động với **0 PointLight** (tối ưu 60 FPS), biên đạo xuyên suốt 4 pha bởi `AbyssalActivityDirector`:
 
-1. **Khoang Cầu Quan Sát Toàn Cảnh & Chuyên Gia Thủy Âm 3D (Bathysphere Pilot Pod):**
-   - Bán cầu áp suất composite hổ phách, vành cửa kính titan gia công kèm 8 bu-lông, hai cụm đẩy ống dẫn 4 cánh đồng quay ngược chiều và hai đèn pha LED gầm.
-   - Bên trong là mô hình 3D chuyên gia thủy âm có chuyển động thở tự nhiên, chu kỳ chớp mắt mỗi `3,8 s`, mắt 3D nhiều lớp (củng mạc, mống mắt, đồng tử, điểm sáng catchlight), mày cong biểu cảm, nụ cười thân thiện, tai nghe đàm thoại và hai cánh tay khớp nối thao tác bảng điều khiển.
-   - Bảng điều khiển sonar thác nước đa tia dựng bằng `CanvasTexture` độ phân giải `256x128` kèm thanh quét lục lam trượt thời gian thực và 3 đường tia SOFAR mô phỏng.
-2. **Tàu Lặn Tự Hành Đa Tia HUGIN-6000 (Sculpted AUV):**
-   - Thân thủy động `LatheGeometry`, khoang tải trọng titan, cụm đầu dò MBES 128 tia gắn bụng (`ExtrudeGeometry` chuẩn hóa UV phẳng), 4 cánh lái đuôi chữ X góc `+-45 deg`, ống dẫn Kort và chân vịt đồng 5 cánh quay tỷ lệ tốc độ hành trình.
-   - Kéo theo quạt chùm tia thể tích `VolumetricFieldGLSL:mbes-swath`, 25 tia dẫn `LineSegments`, đường cắt địa hình đáy biển và 3 vòng sóng ping lan truyền từ bụng AUV xuống đáy vực.
-3. **Cá Đuối Manta Phát Quang Biển Sâu & Đàn 18 Cá Đèn Lồng (Bioluminescent Fauna):**
-   - Cá đuối Manta cỡ lớn với cặp cánh ngực hai đoạn (trong/ngoài) vỗ theo sóng truyền lệch pha (`sin(phase)` và `sin(phase - 0.88)`), đuôi roi hai khớp, vạch phát quang dọc sống lưng và vòng định vị sinh học tỏa sáng ở pha `BIO_CONTACT`.
-   - Đàn 18 cá đèn lồng biển sâu bơi quỹ đạo quanh Manta với cơ quan phát sáng photophore, tối ưu tuyệt đối chỉ bằng **2 lệnh vẽ `InstancedMesh`**.
+1. **Trạm Đáy Thủy Âm Ba Chân Tự Hành (Autonomous Benthic Acoustic Lander Tripod):**
+   - Khung ba chân titan vươn rộng đặt trực tiếp lên sườn đá bazan vực Mariana với 3 đế đệm bùn chống lún, 3 cầu nổi kính syntactic màu hổ phách đặc trưng thiết bị hải dương học sâu và khối pin áp suất titan dưới gầm.
+   - Đỉnh cột mang **dàn đầu dò thủy âm 4 nhánh xoay 360 độ** kèm vòng sóng thu âm lục lam lan tỏa, **đèn nhấp nháy quang học thu hồi (optical recovery strobe)** hai nhịp mỗi `2,4 s`, mô-đun modem thủy âm hiển thị thác nước spectrogram dựng bằng `CanvasTexture` `256x128`, và **cánh tay lấy lõi trầm tích thủy lực 3 bậc tự do** (ống lấy mẫu polycarbonate trong suốt + vòng laser đo độ cao ngọc lục bảo tự hạ thẳng đứng cắm vào đáy biển ở pha `SEABED_LOCK`).
+2. **Đội Hình Đôi Tàu Lặn Tự Hành HUGIN-6000 (Lead & Wingman Dual-Swath Formation):**
+   - **Tàu dẫn đường HUGIN-6000 màu vàng** kết hợp cùng **tàu hộ tống Wingman HUGIN-6000 vỏ titan-ngọc lam** bay đồng bộ theo đội hình quét song song hai dải tia, nối liền qua cột thu phát USBL bằng tia đồng bộ thủy âm liên tàu.
+   - Cả hai tàu đều điêu khắc thân thủy động `LatheGeometry`, khoang đầu dò MBES 128 tia gắn bụng (`ExtrudeGeometry` chuẩn hóa UV phẳng), 4 cánh lái đuôi chữ X góc `+-45 deg`, ống dẫn Kort và chân vịt đồng 5 cánh quay tỷ lệ tốc độ; kéo theo hai màn quạt chùm tia đồng bộ bám sát địa hình đáy và 3 vòng sóng ping lan truyền xuống đáy vực.
+3. **Hệ Sinh Thái Biển Sâu Phát Quang Phản Hồi Theo Dải Sóng (Swath-Reactive Bioluminescent Fauna):**
+   - **Cá đuối Manta phát quang biển sâu:** Cặp cánh ngực hai đoạn vỗ theo sóng truyền lệch pha (`sin(phase)` và `sin(phase - 0.88)`), đuôi roi hai khớp, vạch phát quang dọc sống lưng và vòng sóng gợn phát quang bùng sáng ngay khi dải quét 128 tia quét ngang qua.
+   - **Mực Khổng Lồ Phát Quang Kênh SOFAR (Bioluminescent Giant Squid):** Lướt qua ống dẫn sóng âm SOFAR với thân áo thuôn `LatheGeometry` co bóp phản lực, 4 dải photophore phát sáng dọc thân, cặp vây đỉnh uốn lượn và 8 xúc tu khớp nối hai đoạn kèm vòng gợn phát quang phản hồi sóng sonar.
+   - **Đàn 24 Cá Đèn Lồng (Lanternfish School):** Bơi lượn thành đàn dọc ống dẫn SOFAR quanh Manta và Mực Khổng Lồ với cơ quan photophore chớp theo sóng quét, tối ưu tuyệt đối chỉ bằng **2 lệnh vẽ `InstancedMesh`**.
 4. **Hệ Thống Ống Khói Đen Thủy Nhiệt `380C` & Cụm Khóa Phao Ngọc Lục Bảo:**
    - Ba ống khói khoáng sulfide nhiều tầng (`LatheGeometry`) phun luồng khói thủy nhiệt `HydrothermalPlumeGLSL` nhiễu loạn 2 octave, bao quanh bởi 92 tảng đá bazan và 85 cụm khoáng sulfide dựng bằng `InstancedMesh`.
-   - Phao đích thủy âm ba chân titan liên kết trực tiếp với hệ khóa ngọc lục bảo (hai vòng xoay ngược chiều + cột sáng telemetry) ở pha `SEABED_LOCK`, nối liền với khoang cầu bằng tia liên kết thủy âm động (Uplink Beam).
+   - Phao đích thủy âm ba chân titan liên kết trực tiếp với hệ khóa ngọc lục bảo (hai vòng xoay ngược chiều + cột sáng telemetry) ở pha `SEABED_LOCK`, nối liền với cột thủy âm Trạm Đáy bằng tia liên kết thủy âm động (Uplink Beam).
 5. **Tàu Nghiên Cứu Mặt Biển R/V Falkor & Tàu Lượn Kênh SOFAR (UUV Glider):**
    - Tàu khảo sát mặt nước nhấp nhô trên mặt trần đại dương `WaterFresnelGLSL` (hiệu ứng cửa sổ Snell và vệt sóng đuôi tàu) kèm khung chữ A đuôi tàu thả dây đo CTD.
    - Tàu lượn UUV cánh xuôi tuần tra dọc đúng độ sâu trục kênh âm SOFAR đang chọn.

@@ -59,14 +59,14 @@ Aurora Fusion v4.0 closes the gap between offline HPC codes and interactive cont
 
 - **Phòng Thủ Đứt Gãy MHD 4 Chế Độ (`mitigateDisruption`):** So sánh định lượng trên trục thời gian `0–50 ms` (11 điểm mẫu) giữa `NONE` (vòng hở), `MAGNETIC_FEEDBACK` (cuộn yên ngựa 3D AI giảm dao động kink tới 78% và nâng trần Troyon tới `3.55`), `MGI_SHATTERED_PELLET` (phun khí/viên Neon lạnh bức xạ tới `94%` năng lượng đẳng hướng), và `HYBRID_AI_MGI` (kết hợp giảm `>= 45%` tải nhiệt divertor & lực Halo).
 
-### 3.2 Hệ Sinh Thái Diễn Viên 3D Sống Động (Wave 18 Living World Actors)
-Đặt trong `web/src/graphics/livingTokamakActors.ts` và điều khiển theo thời gian thực bởi `web/src/engines/tokamakActivityDirector.ts`:
+### 3.2 Hệ Sinh Thái Thiết Bị Tương Tác Chuẩn ITER 3D (Wave 21A Non-Human Reactor Machinery)
+Đặt trong `web/src/graphics/livingTokamakActors.ts` và điều khiển theo thời gian thực bởi `web/src/engines/tokamakActivityDirector.ts` (tuyệt đối không đặt con người đứng cạnh lõi nhiệt hạch 150 triệu độ C):
 
-1. **Đài Quan Sát Nâng Cao & Bảng Điều Khiển MHD Động:** Kết cấu sàn lửng Titan tiếp đất bằng 4 trụ chịu lực ngoài vành đai an toàn `6.42 m`, trang bị màn hình `512x256 CanvasTexture` tự vẽ lại theo từng pha với biểu đồ mặt cắt poloidal, `q95`, hệ số `Q`, nhiệt độ lõi `M C`, từ trường `B_T` và dao động ký MHD.
-2. **Trưởng Phòng Vật Lý Plasma (Chief Plasma Physicist 3D):** Nhân vật 3D có khớp vai, khuỷu tay, đầu, thân trên và mí mắt chuyển động tự nhiên (nhịp thở `2.1 rad/s`, chớp mắt chu kỳ `3.6 s`, mắt kính bảo hộ laser sapphire trong suốt, huy hiệu plasma đổi màu theo pha, tay phải cầm máy tính bảng chẩn đoán, tay trái thao tác bảng điều khiển hoặc chỉ vào lõi plasma khi đạt `Q > 10`).
-3. **Hệ Thống Chùm Hạt Trung Hòa Kép NBI-1 & NBI-2 (1 MeV D0):** Hai ống gia tốc tiếp tuyến phun chùm ion siêu nhiệt kèm `16` gói xung ion (`InstancedMesh`) tăng tốc vào lõi plasma ở pha `02 NBI Heating`.
+1. **Tay Máy Xử Lý Từ Xa Đa Năng ITER (Articulated Multi-Purpose Remote-Handling Boom & Cask):** Đặt trên bệ ray chống chấn ngoài vành đai an toàn `6.42 m`, tích hợp màn hình telemetry `512x256 CanvasTexture` gắn hông vỏ bọc chắn bức xạ. Trong pha `01 RH Boom & Coils`, tay máy vonfram-titan 5 trục vươn sâu qua cửa sổ cắt xích đạo giữa hai cuộn TF chiếu quạt laser đo đạc màu ngọc lục bảo quét trực tiếp các tấm gạch Divertor Beryllium/Vonfram, sau đó tự động thu gọn an toàn vào vỏ bọc khóa liên động trước khi đánh lửa plasma.
+2. **Súng Bắn Viên Nhiên Liệu D-T Siêu Lạnh & Đầu Phun MGI Dao Động (Cryogenic D-T Pellet Injector & Oscillating MGI Emitter):** Hệ thống bình Dewar heli lỏng và nòng gia tốc điện từ phóng `12` viên nhiên liệu D-T phát quang màu cyan (`InstancedMesh`) xuyên thẳng vào lõi plasma kèm vầng bốc hơi bóc tách; kết hợp đầu phun MGI dao động phóng `18` mảnh tinh thể Neon lạnh (`InstancedMesh`) dập tắt bất ổn MHD ở pha `03 MGI & ELM Clamp`.
+3. **Hệ Thống Chùm Hạt Trung Hòa Kép NBI-1 & NBI-2 (1 MeV D0):** Hai ống gia tốc tiếp tuyến phun chùm ion siêu nhiệt kèm `16` gói xung ion (`InstancedMesh`) tăng tốc vào lõi plasma ở pha `02 Pellet & NBI`.
 4. **Drone Tự Hành Quét Từ Thông Cryostat:** Quad-rotor tuần tra an toàn bên trong hành lang mở góc cắt 90 độ (`radius 5.22–5.52 m`), chiếu chùm quét hình nón chẩn đoán trực diện vào cuộn TF và lõi plasma, đổi màu tín hiệu theo pha (Cyan -> Amber -> Emerald).
-5. **Vành Ổn Định Bất Ổn ELM & 6 Cung Khóa Từ Trường Phản Hồi:** Gồm `18` tia cảnh báo ELM màu hổ phách (`InstancedMesh`) và `6` cung kẹp từ trường màu xanh ngọc phản ứng mạnh trong pha `03 ELM Stabilize`.
+5. **Vành Ổn Định Bất Ổn ELM & 6 Cung Khóa Từ Trường Phản Hồi:** Gồm `18` tia cảnh báo ELM màu hổ phách (`InstancedMesh`) và `6` cung kẹp từ trường màu xanh ngọc phản ứng mạnh trong pha `03 MGI & ELM Clamp`.
 6. **Vương Miện Nhiệt Hạch Ngọc Lục Bảo - Vàng (`Q > 10 Crown Seal`):** Vòng xoay kép đặt tại cao độ `y = +3.55 m` cùng `12` đèn hiệu cộng hưởng (`InstancedMesh`) chỉ rực sáng khi lò khóa thành công chế độ đánh lửa `04 Ignition Q>10`.
 
 ---

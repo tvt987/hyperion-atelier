@@ -2,7 +2,7 @@ import type { RailActivityPhaseId } from './railActivityDirector';
 
 export type RailTourStopId =
   | 'viaduct-bullet'
-  | 'engineer-console'
+  | 'signal-gantry'
   | 'drone-portal'
   | 'corridor-panorama';
 
@@ -34,28 +34,28 @@ export const RAIL_TOUR_STOPS: readonly RailTourStopSpec[] = [
     trackDroneWeight: 0.0,
   },
   {
-    // Stop 2: SBB Chief Signalling Engineer & Illuminated ETCS Console (open +Z face framed with viaduct backdrop)
-    id: 'engineer-console',
+    // Stop 2: Articulated Swiss SBB Cantilever Signal Gantry, GSM-R RF Mast & Eurobalise Transponder
+    id: 'signal-gantry',
     index: 2,
     durationSec: 6.2,
     suggestedPhase: 'balise-handover',
-    camPos: [-23.1, 7.65, 42.3],
-    camLook: [-18.1, 6.72, 36.75],
-    driftPos: [0.85, 0.24, -0.45],
-    driftLook: [0.18, 0.08, 0.12],
+    camPos: [-11.5, 6.8, 17.8],
+    camLook: [7.2, 5.2, 1.4],
+    driftPos: [1.6, 0.45, -1.1],
+    driftLook: [0.6, 0.35, -0.4],
     trackLeadTrainWeight: 0.0,
     trackDroneWeight: 0.0,
   },
   {
-    // Stop 3: Alpine Inspection Heli-Drone & Gotthard Tunnel Portal
+    // Stop 3: Alpine Catenary-Inspection Heli-Drone & Gotthard Tunnel Portal
     id: 'drone-portal',
     index: 3,
     durationSec: 6.4,
     suggestedPhase: 'auto-brake',
-    camPos: [5.5, 13.4, 24.5],
-    camLook: [36.5, 6.4, 1.2],
-    driftPos: [3.6, 1.1, -2.4],
-    driftLook: [2.4, 0.45, -0.6],
+    camPos: [-18.5, 12.8, 25.5],
+    camLook: [14.5, 6.8, -0.8],
+    driftPos: [3.8, 0.95, -2.2],
+    driftLook: [2.6, 0.35, -0.5],
     trackLeadTrainWeight: 0.0,
     trackDroneWeight: 0.38,
   },

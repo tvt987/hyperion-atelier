@@ -18,14 +18,22 @@ export const SUPERPOD_ACTIVITY_PHASES: readonly SuperPodActivityPhase[] = [
 export const DEFAULT_PHASE_DURATION_SEC = 10.0;
 export const MAX_DIRECTOR_DT = 0.05;
 export const WALKWAY_CENTER_Z = 3.88;
-export const CART_OFFSET_X = 0.94;
-export const CART_OFFSET_Z = 0.08;
+export const ROBOT_RAIL_Z = WALKWAY_CENTER_Z;
+export const CONSOLE_OFFSET_X = 1.44;
+export const CONSOLE_OFFSET_Z = 0.04;
+export const RACK2_HOT_BLADE_Y = 3.255;
 
-export type ArchitectGestureMode =
-  | "inspect_cart"
-  | "point_overhead"
-  | "direct_failover"
-  | "celebrate_lock";
+export type BladeSwapperMode =
+  | "aisle_patrol"
+  | "optical_align"
+  | "blade_extract_swap"
+  | "goodput_verify";
+
+export type SwapCycleStage =
+  | "stowed"
+  | "extracting_hot"
+  | "indexing_spare"
+  | "inserting_cold";
 
 export type BusBarVisualMode =
   | "copper_cyan"
@@ -38,14 +46,17 @@ export interface SuperPodPhaseConfig {
   readonly stepNumber: 1 | 2 | 3 | 4;
   readonly shuttleSpeedMultiplier: number;
   readonly busBarMode: BusBarVisualMode;
-  readonly architectAnchorX: number;
-  readonly architectPatrolAmplitude: number;
-  readonly architectPatrolSpeed: number;
-  readonly architectBaseFacingY: number;
-  readonly architectGesture: ArchitectGestureMode;
+  readonly robotAnchorX: number;
+  readonly robotPatrolAmplitude: number;
+  readonly robotPatrolSpeed: number;
+  readonly robotBaseTurretYaw: number;
+  readonly robotMode: BladeSwapperMode;
+  readonly robotMastExtendTarget: number;
+  readonly robotElevatorTargetY: number;
   readonly droneAnchor: readonly [number, number, number];
   readonly droneOrbitAmp: readonly [number, number, number];
   readonly droneScanIntensity: number;
+  readonly cduFlowRateTarget: number;
   readonly rackAlarmIndex: number | null;
   readonly hotSpareRackIndex: number | null;
   readonly goodputHaloIntensity: number;
@@ -62,20 +73,23 @@ export const SUPERPOD_PHASE_CONFIGS: Record<SuperPodActivityPhase, SuperPodPhase
     stepNumber: 1,
     shuttleSpeedMultiplier: 1.0,
     busBarMode: "copper_cyan",
-    architectAnchorX: -0.65,
-    architectPatrolAmplitude: 1.15,
-    architectPatrolSpeed: 0.42,
-    architectBaseFacingY: 0.42,
-    architectGesture: "inspect_cart",
-    droneAnchor: [-2.45, 4.35, 2.35],
-    droneOrbitAmp: [0.85, 0.16, 0.28],
-    droneScanIntensity: 0.0,
+    robotAnchorX: -0.82,
+    robotPatrolAmplitude: 0.65,
+    robotPatrolSpeed: 0.36,
+    robotBaseTurretYaw: -0.32,
+    robotMode: "aisle_patrol",
+    robotMastExtendTarget: 0.06,
+    robotElevatorTargetY: 1.24,
+    droneAnchor: [-2.15, 4.18, 2.78],
+    droneOrbitAmp: [2.25, 0.22, 0.2],
+    droneScanIntensity: 0.56,
+    cduFlowRateTarget: 0.62,
     rackAlarmIndex: null,
     hotSpareRackIndex: null,
     goodputHaloIntensity: 0.0,
     telemetryTitle: "NVLINK 5.0 TENSOR TRAIN",
-    telemetryMetricA: "1.8 TB/s | FP8 MFU 61.8%",
-    telemetryMetricB: "R0-R3 CRYO 44.2 C NOMINAL",
+    telemetryMetricA: "1.8 TB/s | GANTRY ARMED",
+    telemetryMetricB: "CDU 184 L/MIN | 24.5 C",
     telemetryBadge: "TRAINING",
     telemetryAccentHex: "#f59e0b",
   },
@@ -84,20 +98,23 @@ export const SUPERPOD_PHASE_CONFIGS: Record<SuperPodActivityPhase, SuperPodPhase
     stepNumber: 2,
     shuttleSpeedMultiplier: 2.35,
     busBarMode: "allreduce_surge",
-    architectAnchorX: 0.05,
-    architectPatrolAmplitude: 0.48,
-    architectPatrolSpeed: 0.55,
-    architectBaseFacingY: 0.36,
-    architectGesture: "point_overhead",
-    droneAnchor: [0.0, 4.88, 2.25],
-    droneOrbitAmp: [3.2, 0.18, 0.22],
-    droneScanIntensity: 0.28,
+    robotAnchorX: -0.22,
+    robotPatrolAmplitude: 0.95,
+    robotPatrolSpeed: 0.5,
+    robotBaseTurretYaw: -0.24,
+    robotMode: "optical_align",
+    robotMastExtendTarget: 0.42,
+    robotElevatorTargetY: 1.72,
+    droneAnchor: [0.0, 4.46, 2.74],
+    droneOrbitAmp: [4.1, 0.2, 0.18],
+    droneScanIntensity: 0.72,
+    cduFlowRateTarget: 0.82,
     rackAlarmIndex: null,
     hotSpareRackIndex: null,
     goodputHaloIntensity: 0.16,
     telemetryTitle: "RING ALLREDUCE SYNC",
     telemetryMetricA: "800G IB-XDR | BusBW 412 GB/s",
-    telemetryMetricB: "GRADIENT BUCKET 256 MB",
+    telemetryMetricB: "CDU BOOST 224 L/MIN | IR SWEEP",
     telemetryBadge: "ALLREDUCE",
     telemetryAccentHex: "#06b6d4",
   },
@@ -106,21 +123,24 @@ export const SUPERPOD_PHASE_CONFIGS: Record<SuperPodActivityPhase, SuperPodPhase
     stepNumber: 3,
     shuttleSpeedMultiplier: 1.85,
     busBarMode: "hot_spare_reroute",
-    architectAnchorX: 0.35,
-    architectPatrolAmplitude: 0.18,
-    architectPatrolSpeed: 0.4,
-    architectBaseFacingY: 0.46,
-    architectGesture: "direct_failover",
-    droneAnchor: [SUPERPOD_RACK_XS[2], 3.55, 2.52],
-    droneOrbitAmp: [0.16, 0.12, 0.08],
+    robotAnchorX: SUPERPOD_RACK_XS[2],
+    robotPatrolAmplitude: 0.0,
+    robotPatrolSpeed: 0.0,
+    robotBaseTurretYaw: -Math.PI,
+    robotMode: "blade_extract_swap",
+    robotMastExtendTarget: 1.0,
+    robotElevatorTargetY: RACK2_HOT_BLADE_Y - 0.1,
+    droneAnchor: [SUPERPOD_RACK_XS[2] - 0.45, 4.32, 2.68],
+    droneOrbitAmp: [0.32, 0.12, 0.1],
     droneScanIntensity: 1.0,
+    cduFlowRateTarget: 1.0,
     rackAlarmIndex: 2,
     hotSpareRackIndex: 3,
     goodputHaloIntensity: 0.0,
-    telemetryTitle: "HOT-SPARE FAILOVER SWAP",
-    telemetryMetricA: "R2-B11 89.4 C -> R3 SPARE",
-    telemetryMetricB: "DRAIN 0 LOST STEPS | 45s",
-    telemetryBadge: "FAILOVER",
+    telemetryTitle: "AUTO BLADE-SWAPPER ACTIVE",
+    telemetryMetricA: "EXTRACT R2-B11 89.4 C",
+    telemetryMetricB: "INSERT COLD SPARE | 0 LOST STEPS",
+    telemetryBadge: "SWAP BAY",
     telemetryAccentHex: "#f43f5e",
   },
   goodput_lock: {
@@ -128,20 +148,23 @@ export const SUPERPOD_PHASE_CONFIGS: Record<SuperPodActivityPhase, SuperPodPhase
     stepNumber: 4,
     shuttleSpeedMultiplier: 1.45,
     busBarMode: "goodput_emerald",
-    architectAnchorX: -0.35,
-    architectPatrolAmplitude: 0.24,
-    architectPatrolSpeed: 0.32,
-    architectBaseFacingY: 0.44,
-    architectGesture: "celebrate_lock",
-    droneAnchor: [3.25, 4.65, 2.38],
-    droneOrbitAmp: [0.42, 0.14, 0.18],
-    droneScanIntensity: 0.12,
+    robotAnchorX: -0.45,
+    robotPatrolAmplitude: 0.28,
+    robotPatrolSpeed: 0.28,
+    robotBaseTurretYaw: -0.3,
+    robotMode: "goodput_verify",
+    robotMastExtendTarget: 0.2,
+    robotElevatorTargetY: 1.38,
+    droneAnchor: [2.55, 4.35, 2.72],
+    droneOrbitAmp: [1.35, 0.16, 0.16],
+    droneScanIntensity: 0.46,
+    cduFlowRateTarget: 0.72,
     rackAlarmIndex: null,
     hotSpareRackIndex: 3,
     goodputHaloIntensity: 1.0,
     telemetryTitle: "99.4% GOODPUT LOCKED",
-    telemetryMetricA: "ETTR 99.4% | MFU 64.2%",
-    telemetryMetricB: "ASYNC CKPT VERIFIED OK",
+    telemetryMetricA: "ETTR 99.4% | COLD SPARE ONLINE",
+    telemetryMetricB: "CDU LAMINAR 196 L/MIN OK",
     telemetryBadge: "LOCKED",
     telemetryAccentHex: "#10b981",
   },
@@ -155,30 +178,30 @@ export interface SuperPodActorKinematics {
   autoCycle: boolean;
   totalTimeSec: number;
 
-  // Sculpted AI Infrastructure SuperPOD Architect
-  architectX: number;
-  architectZ: number;
-  architectFacingY: number;
-  architectWalkCycle: number;
-  architectWalkSpeed: number;
-  architectBreath: number;
-  architectBlink: number;
-  architectHeadYaw: number;
-  architectHeadPitch: number;
-  architectRightArmPitch: number;
-  architectRightArmRoll: number;
-  architectRightElbowPitch: number;
-  architectLeftArmPitch: number;
-  architectLeftArmRoll: number;
-  architectLeftElbowPitch: number;
+  // Primary Actor: Rail-Mounted Autonomous Hot-Spare GPU Blade-Swapper Robot
+  robotX: number;
+  robotZ: number;
+  robotWheelSpin: number;
+  robotTurretYaw: number;
+  robotMastExtend: number;
+  robotElevatorY: number;
+  robotLeadScrewAngle: number;
+  robotForkExtend: number;
+  robotForkClamp: number;
+  robotHotBladePull: number;
+  robotColdSpareInsert: number;
+  robotSwapStage: SwapCycleStage;
+  robotRailClampLocked: number;
+  robotLidarAngle: number;
+  robotBeaconPulse: number;
 
-  // Rolling Diagnostic NVLink Telemetry Cart
-  cartX: number;
-  cartZ: number;
-  cartYaw: number;
-  cartWheelSpin: number;
+  // Coupled Rail-Mounted Diagnostic NVLink Telemetry Console
+  consoleX: number;
+  consoleZ: number;
+  consoleYaw: number;
+  consoleWheelSpin: number;
 
-  // Autonomous Thermal-Imaging & Failover Drone
+  // Secondary Actor A: Autonomous Thermal-IR Inspection Quadcopter Drone
   droneX: number;
   droneY: number;
   droneZ: number;
@@ -188,6 +211,13 @@ export interface SuperPodActorKinematics {
   droneRotorAngle: number;
   droneScanIntensity: number;
   droneScanSweep: number;
+  droneThermographyMode: number; // 0 = cyan/amber sweep, 1 = fiery thermal lock, -1 = emerald verify
+
+  // Secondary Actor B: Animated CDU Liquid-Cooling Manifold Flow Gauges
+  cduFlowPhase: number;
+  cduFlowRateNorm: number;
+  cduPressureNeedleAngle: number;
+  cduImpellerAngle: number;
 
   // Dynamic SuperPOD Infrastructure Signals
   rackAlarmIntensity: number;
@@ -215,17 +245,12 @@ function expAlpha(speed: number, dt: number): number {
   return 1 - Math.exp(-Math.max(0, speed) * Math.max(0, dt));
 }
 
-function computeNaturalBlink(timeSec: number): number {
-  const period = 3.85;
-  const local = ((timeSec % period) + period) % period;
-  // Crisp natural 0.14s blink pulse once every 3.85s
-  if (local < 0.07) {
-    return local / 0.07;
-  }
-  if (local < 0.14) {
-    return (0.14 - local) / 0.07;
-  }
-  return 0;
+function shortestAngleDiff(from: number, to: number): number {
+  const twoPi = Math.PI * 2;
+  let d = (to - from) % twoPi;
+  if (d > Math.PI) d -= twoPi;
+  if (d <= -Math.PI) d += twoPi;
+  return d;
 }
 
 export class SuperPodActivityDirector {
@@ -252,36 +277,43 @@ export class SuperPodActivityDirector {
       autoCycle: options?.autoCycle ?? true,
       totalTimeSec: 0,
 
-      architectX: cfg.architectAnchorX,
-      architectZ: WALKWAY_CENTER_Z,
-      architectFacingY: cfg.architectBaseFacingY,
-      architectWalkCycle: 0,
-      architectWalkSpeed: 0,
-      architectBreath: 0,
-      architectBlink: 0,
-      architectHeadYaw: 0.08,
-      architectHeadPitch: 0,
-      architectRightArmPitch: -0.18,
-      architectRightArmRoll: -0.12,
-      architectRightElbowPitch: -0.35,
-      architectLeftArmPitch: -0.52,
-      architectLeftArmRoll: 0.16,
-      architectLeftElbowPitch: -0.45,
+      robotX: cfg.robotAnchorX,
+      robotZ: ROBOT_RAIL_Z,
+      robotWheelSpin: 0,
+      robotTurretYaw: cfg.robotBaseTurretYaw,
+      robotMastExtend: cfg.robotMastExtendTarget,
+      robotElevatorY: cfg.robotElevatorTargetY,
+      robotLeadScrewAngle: 0,
+      robotForkExtend: initialPhase === "hot_spare_swap" ? 0.85 : 0.18,
+      robotForkClamp: initialPhase === "hot_spare_swap" ? 1.0 : 0.15,
+      robotHotBladePull: initialPhase === "hot_spare_swap" ? 0.55 : 0.0,
+      robotColdSpareInsert: 0.0,
+      robotSwapStage: initialPhase === "hot_spare_swap" ? "extracting_hot" : "stowed",
+      robotRailClampLocked: initialPhase === "hot_spare_swap" ? 1.0 : 0.0,
+      robotLidarAngle: 0,
+      robotBeaconPulse: 0.7,
 
-      cartX: cfg.architectAnchorX + CART_OFFSET_X,
-      cartZ: WALKWAY_CENTER_Z + CART_OFFSET_Z,
-      cartYaw: 0.42,
-      cartWheelSpin: 0,
+      consoleX: cfg.robotAnchorX + CONSOLE_OFFSET_X,
+      consoleZ: ROBOT_RAIL_Z + CONSOLE_OFFSET_Z,
+      consoleYaw: 0.36,
+      consoleWheelSpin: 0,
 
       droneX: cfg.droneAnchor[0],
       droneY: cfg.droneAnchor[1],
       droneZ: cfg.droneAnchor[2],
-      droneYaw: 0.25,
-      dronePitch: 0,
+      droneYaw: Math.PI,
+      dronePitch: 0.14,
       droneRoll: 0,
       droneRotorAngle: 0,
       droneScanIntensity: cfg.droneScanIntensity,
       droneScanSweep: 0,
+      droneThermographyMode:
+        initialPhase === "hot_spare_swap" ? 1 : initialPhase === "goodput_lock" ? -1 : 0,
+
+      cduFlowPhase: 0,
+      cduFlowRateNorm: cfg.cduFlowRateTarget,
+      cduPressureNeedleAngle: -0.6 + cfg.cduFlowRateTarget * 1.45,
+      cduImpellerAngle: 0,
 
       rackAlarmIntensity: cfg.rackAlarmIndex !== null ? 1 : 0,
       rackAlarmPulse: 0.8,
@@ -356,137 +388,197 @@ export class SuperPodActivityDirector {
 
     const cfg = SUPERPOD_PHASE_CONFIGS[this.state.phase];
     const t = this.state.totalTimeSec;
-    const moveAlpha = reducedMotion ? 1.0 : expAlpha(6.4, Math.max(dt, 0.001));
-    const fastAlpha = reducedMotion ? 1.0 : expAlpha(9.5, Math.max(dt, 0.001));
+    const isSwapMode = cfg.robotMode === "blade_extract_swap";
+    const moveAlpha = reducedMotion
+      ? 1.0
+      : expAlpha(isSwapMode ? 12.5 : 6.8, Math.max(dt, 0.001));
+    const fastAlpha = reducedMotion ? 1.0 : expAlpha(12.0, Math.max(dt, 0.001));
 
-    // 1. Sculpted SuperPOD Architect patrol & rolling diagnostic cart kinematics
+    // -----------------------------------------------------------------------
+    // 1. Rail-Mounted Autonomous Hot-Spare GPU Blade-Swapper Robot Kinematics
+    // -----------------------------------------------------------------------
     const patrolOffset =
-      Math.sin(t * cfg.architectPatrolSpeed) * cfg.architectPatrolAmplitude;
-    const targetArchX = Math.max(-4.6, Math.min(3.2, cfg.architectAnchorX + patrolOffset));
-    const prevArchX = this.state.architectX;
-    this.state.architectX += (targetArchX - this.state.architectX) * moveAlpha;
-    this.state.architectZ = WALKWAY_CENTER_Z;
+      cfg.robotPatrolAmplitude > 0
+        ? Math.sin(t * cfg.robotPatrolSpeed) * cfg.robotPatrolAmplitude
+        : 0;
+    const targetRobotX = Math.max(-4.5, Math.min(3.4, cfg.robotAnchorX + patrolOffset));
+    const prevRobotX = this.state.robotX;
+    this.state.robotX += (targetRobotX - this.state.robotX) * moveAlpha;
+    this.state.robotZ = ROBOT_RAIL_Z;
 
-    const dxArch = this.state.architectX - prevArchX;
-    const instantSpeed = dt > 0.0001 ? Math.abs(dxArch) / dt : 0;
-    this.state.architectWalkSpeed +=
-      (Math.min(2.2, instantSpeed) - this.state.architectWalkSpeed) * fastAlpha;
-    this.state.architectWalkCycle += effDt * (1.2 + this.state.architectWalkSpeed * 4.2);
+    const dxRobot = this.state.robotX - prevRobotX;
+    this.state.robotWheelSpin += dxRobot * 8.2;
 
-    // Keep Architect facing 3/4 front toward viewer so bright face, glasses, and emblem stay visible
-    const walkLeanYaw = Math.max(-0.22, Math.min(0.22, dxArch * 3.8));
-    const targetFacingY = cfg.architectBaseFacingY + walkLeanYaw;
-    this.state.architectFacingY += (targetFacingY - this.state.architectFacingY) * moveAlpha;
+    // Slewing ring rotates cleanly counter-clockwise into the open aisle away from Telemetry Console
+    const targetYaw = isSwapMode
+      ? -Math.PI
+      : cfg.robotBaseTurretYaw + Math.sin(t * 0.65) * 0.07;
+    this.state.robotTurretYaw += shortestAngleDiff(this.state.robotTurretYaw, targetYaw) * moveAlpha;
 
-    this.state.architectBreath = Math.sin(t * 2.15) * 0.5 + 0.5;
-    this.state.architectBlink = computeNaturalBlink(t + 1.4);
+    // Mechanical safety interlock: engage fork extraction once robot docks squarely in front of RACK-02
+    const dockedAtRack2 =
+      isSwapMode &&
+      Math.abs(this.state.robotX - SUPERPOD_RACK_XS[2]) < 0.42 &&
+      Math.abs(shortestAngleDiff(this.state.robotTurretYaw, -Math.PI)) < 0.32;
 
-    // Phase-specific natural head glance & articulated arm gestures
-    let targetHeadYaw = Math.sin(t * 0.9) * 0.18;
-    let targetHeadPitch = -0.04;
-    let targetRightArmPitch = -0.22;
-    let targetRightArmRoll = -0.1;
-    let targetRightElbow = -0.35;
-    let targetLeftArmPitch = -0.58;
-    let targetLeftArmRoll = 0.2;
-    let targetLeftElbow = -0.55;
+    // Multi-stage deterministic hydraulic blade-swap choreography during Phase 3
+    let targetElevatorY = cfg.robotElevatorTargetY;
+    let targetMastExtend = cfg.robotMastExtendTarget;
+    let targetForkExtend = 0.14;
+    let targetForkClamp = 0.12;
+    let targetHotPull = 0.0;
+    let targetColdInsert = 0.0;
+    let targetRailLock = 0.0;
+    let swapStage: SwapCycleStage = "stowed";
 
-    if (cfg.architectGesture === "inspect_cart") {
-      targetHeadYaw = 0.14 + Math.sin(t * 0.85) * 0.14;
-      targetHeadPitch = 0.05;
-      targetRightArmPitch = -0.35 - Math.sin(t * 1.4) * 0.14;
-      targetRightArmRoll = -0.18;
-      targetRightElbow = -0.52;
-      targetLeftArmPitch = -0.62;
-      targetLeftArmRoll = 0.22;
-      targetLeftElbow = -0.48;
-    } else if (cfg.architectGesture === "point_overhead") {
-      targetHeadYaw = -0.08 + Math.sin(t * 1.1) * 0.12;
-      targetHeadPitch = -0.22;
-      // Right arm gestures smoothly upward toward overhead Ring AllReduce copper-cyan bus bars
-      targetRightArmPitch = -1.68 + Math.sin(t * 2.2) * 0.08;
-      targetRightArmRoll = -0.28;
-      targetRightElbow = -0.24;
-      // Left hand operates telemetry cart screen
-      targetLeftArmPitch = -0.68;
-      targetLeftArmRoll = 0.24;
-      targetLeftElbow = -0.52;
-    } else if (cfg.architectGesture === "direct_failover") {
-      targetHeadYaw = 0.2 + Math.sin(t * 1.6) * 0.1;
-      targetHeadPitch = -0.14;
-      // Expressive upward-outward diagnostic gesture toward Rack 2 Drone & Hot-Spare Rack 3
-      targetRightArmPitch = -0.92 + Math.sin(t * 2.4) * 0.1;
-      targetRightArmRoll = -0.72;
-      targetRightElbow = -0.34;
-      targetLeftArmPitch = -0.74 + Math.sin(t * 3.0) * 0.05;
-      targetLeftArmRoll = 0.26;
-      targetLeftElbow = -0.56;
+    if (isSwapMode) {
+      targetRailLock = 1.0;
+      const cycleU = (this.state.phaseElapsedSec % 6.0) / 6.0;
+      if (!dockedAtRack2) {
+        // Rapidly elevate telescopic mast & retract forks safely while gliding onto RACK-02 bay
+        swapStage = "stowed";
+        targetElevatorY = RACK2_HOT_BLADE_Y - 0.12;
+        targetMastExtend = 1.0;
+        targetForkExtend = 0.12;
+        targetForkClamp = 0.15;
+        targetHotPull = 0.0;
+        targetColdInsert = 0.0;
+      } else if (cycleU < 0.38) {
+        // Stage A: Extend twin hydraulic forks to RACK-02 B11, clamp & slide out throttled 89C GPU blade
+        const k = cycleU / 0.38;
+        swapStage = "extracting_hot";
+        targetElevatorY = RACK2_HOT_BLADE_Y - 0.12;
+        targetMastExtend = 1.0;
+        targetForkExtend = 0.72 + 0.28 * Math.sin(k * Math.PI * 0.5);
+        targetForkClamp = 1.0;
+        targetHotPull = 0.28 + 0.72 * k;
+        targetColdInsert = 0.0;
+      } else if (cycleU < 0.56) {
+        // Stage B: Index hydraulic lift carriage to align chilled emerald cold-spare cassette with R2-B11
+        const k = (cycleU - 0.38) / 0.18;
+        swapStage = "indexing_spare";
+        targetElevatorY = RACK2_HOT_BLADE_Y - 0.12 + k * 0.28;
+        targetMastExtend = 1.0;
+        targetForkExtend = 0.64;
+        targetForkClamp = 1.0;
+        targetHotPull = 1.0;
+        targetColdInsert = 0.0;
+      } else if (cycleU < 0.88) {
+        // Stage C: Telescope twin precision hydraulic forks to insert fresh emerald-cyan cold spare into RACK-02
+        const k = (cycleU - 0.56) / 0.32;
+        swapStage = "inserting_cold";
+        targetElevatorY = RACK2_HOT_BLADE_Y + 0.16;
+        targetMastExtend = 1.0;
+        targetForkExtend = 0.64 + 0.36 * Math.sin(k * Math.PI * 0.5);
+        targetForkClamp = k < 0.86 ? 1.0 : 0.2;
+        targetHotPull = 1.0;
+        targetColdInsert = k;
+      } else {
+        // Stage D: Smooth retract after locking fresh cold spare home
+        const k = (cycleU - 0.88) / 0.12;
+        swapStage = "stowed";
+        targetElevatorY = RACK2_HOT_BLADE_Y + 0.16 - k * 0.28;
+        targetMastExtend = 1.0;
+        targetForkExtend = 1.0 - k * 0.45;
+        targetForkClamp = 0.15;
+        targetHotPull = 1.0 - k * 0.65;
+        targetColdInsert = 1.0;
+      }
+    } else if (cfg.robotMode === "optical_align") {
+      targetForkExtend = 0.22 + Math.sin(t * 1.8) * 0.05;
+      targetForkClamp = 0.35;
+      targetElevatorY = cfg.robotElevatorTargetY + Math.sin(t * 1.2) * 0.12;
+    } else if (cfg.robotMode === "goodput_verify") {
+      targetForkExtend = 0.12;
+      targetForkClamp = 0.1;
+      targetElevatorY = cfg.robotElevatorTargetY + Math.sin(t * 1.1) * 0.06;
     } else {
-      // celebrate_lock: confident open presentation gesture toward crowned SuperPOD
-      targetHeadYaw = 0.06 + Math.sin(t * 0.8) * 0.1;
-      targetHeadPitch = -0.15;
-      targetRightArmPitch = -1.48 + Math.sin(t * 1.7) * 0.1;
-      targetRightArmRoll = -0.38;
-      targetRightElbow = -0.26;
-      targetLeftArmPitch = -0.78 + Math.cos(t * 1.5) * 0.08;
-      targetLeftArmRoll = 0.34;
-      targetLeftElbow = -0.42;
+      // aisle_patrol
+      targetForkExtend = 0.16 + Math.sin(t * 1.35) * 0.04;
+      targetForkClamp = 0.22;
+      targetElevatorY = cfg.robotElevatorTargetY + Math.sin(t * 1.15) * 0.08;
     }
 
-    this.state.architectHeadYaw += (targetHeadYaw - this.state.architectHeadYaw) * moveAlpha;
-    this.state.architectHeadPitch += (targetHeadPitch - this.state.architectHeadPitch) * moveAlpha;
-    this.state.architectRightArmPitch +=
-      (targetRightArmPitch - this.state.architectRightArmPitch) * fastAlpha;
-    this.state.architectRightArmRoll +=
-      (targetRightArmRoll - this.state.architectRightArmRoll) * fastAlpha;
-    this.state.architectRightElbowPitch +=
-      (targetRightElbow - this.state.architectRightElbowPitch) * fastAlpha;
-    this.state.architectLeftArmPitch +=
-      (targetLeftArmPitch - this.state.architectLeftArmPitch) * fastAlpha;
-    this.state.architectLeftArmRoll +=
-      (targetLeftArmRoll - this.state.architectLeftArmRoll) * fastAlpha;
-    this.state.architectLeftElbowPitch +=
-      (targetLeftElbow - this.state.architectLeftElbowPitch) * fastAlpha;
+    const prevElevY = this.state.robotElevatorY;
+    this.state.robotElevatorY += (targetElevatorY - this.state.robotElevatorY) * moveAlpha;
+    this.state.robotMastExtend += (targetMastExtend - this.state.robotMastExtend) * moveAlpha;
+    this.state.robotLeadScrewAngle += (this.state.robotElevatorY - prevElevY) * 18.0 + effDt * 0.9;
 
-    // Rolling Diagnostic NVLink Telemetry Cart glides cleanly beside Architect
-    const prevCartX = this.state.cartX;
-    const targetCartX = this.state.architectX + CART_OFFSET_X;
-    this.state.cartX += (targetCartX - this.state.cartX) * fastAlpha;
-    this.state.cartZ = WALKWAY_CENTER_Z + CART_OFFSET_Z;
-    this.state.cartYaw = 0.44;
-    this.state.cartWheelSpin += (this.state.cartX - prevCartX) * 6.5;
+    this.state.robotForkExtend += (targetForkExtend - this.state.robotForkExtend) * fastAlpha;
+    this.state.robotForkClamp += (targetForkClamp - this.state.robotForkClamp) * fastAlpha;
+    this.state.robotHotBladePull += (targetHotPull - this.state.robotHotBladePull) * fastAlpha;
+    this.state.robotColdSpareInsert +=
+      (targetColdInsert - this.state.robotColdSpareInsert) * fastAlpha;
+    this.state.robotRailClampLocked +=
+      (targetRailLock - this.state.robotRailClampLocked) * fastAlpha;
+    this.state.robotSwapStage = swapStage;
+    this.state.robotLidarAngle += effDt * (cfg.robotMode === "blade_extract_swap" ? 6.4 : 3.2);
+    this.state.robotBeaconPulse = 0.55 + 0.45 * Math.sin(t * (cfg.robotMode === "blade_extract_swap" ? 8.2 : 3.4));
 
-    // 2. Autonomous Thermal-Imaging & Hot-Spare Failover Drone kinematics
-    const droneOrbitT = t * (this.state.phase === "ring_allreduce" ? 0.95 : 0.72);
+    // Coupled Rail-Mounted Diagnostic NVLink Telemetry Console glides beside the Robot
+    const prevConsoleX = this.state.consoleX;
+    const consoleOffset = cfg.robotMode === "blade_extract_swap" ? CONSOLE_OFFSET_X + 0.36 : CONSOLE_OFFSET_X;
+    const targetConsoleX = Math.max(-3.8, Math.min(5.2, this.state.robotX + consoleOffset));
+    this.state.consoleX += (targetConsoleX - this.state.consoleX) * fastAlpha;
+    this.state.consoleZ = ROBOT_RAIL_Z + CONSOLE_OFFSET_Z;
+    this.state.consoleYaw = 0.36;
+    this.state.consoleWheelSpin += (this.state.consoleX - prevConsoleX) * 7.2;
+
+    // -----------------------------------------------------------------------
+    // 2. Autonomous Thermal-IR Inspection Quadcopter Drone (sweeps RACK-00..03)
+    // -----------------------------------------------------------------------
+    const droneOrbitT = t * (this.state.phase === "ring_allreduce" ? 0.85 : 0.62);
     const targetDroneX = cfg.droneAnchor[0] + Math.sin(droneOrbitT) * cfg.droneOrbitAmp[0];
-    const targetDroneY =
-      cfg.droneAnchor[1] + Math.sin(t * 2.1 + 0.5) * cfg.droneOrbitAmp[1];
+    const targetDroneY = cfg.droneAnchor[1] + Math.sin(t * 2.0 + 0.4) * cfg.droneOrbitAmp[1];
     const targetDroneZ = cfg.droneAnchor[2] + Math.cos(droneOrbitT) * cfg.droneOrbitAmp[2];
 
     const prevDroneX = this.state.droneX;
-    const droneAlpha = reducedMotion ? 1.0 : expAlpha(9.5, Math.max(dt, 0.001));
+    const droneAlpha = reducedMotion ? 1.0 : expAlpha(8.8, Math.max(dt, 0.001));
     this.state.droneX += (targetDroneX - this.state.droneX) * droneAlpha;
     this.state.droneY += (targetDroneY - this.state.droneY) * droneAlpha;
     this.state.droneZ += (targetDroneZ - this.state.droneZ) * droneAlpha;
 
     const droneVx = dt > 0.0001 ? (this.state.droneX - prevDroneX) / dt : 0;
-    const targetDroneRoll = Math.max(-0.34, Math.min(0.34, -droneVx * 0.09));
-    // During hot_spare_swap, drone turns directly toward degraded Rack 2 (z = 0) to scan it
-    const targetDroneYaw =
-      this.state.phase === "hot_spare_swap"
-        ? Math.atan2(SUPERPOD_RACK_XS[2] - this.state.droneX, -this.state.droneZ)
-        : Math.atan2(0.4, 2.2) + Math.sin(t * 0.7) * 0.25;
-    const targetDronePitch = this.state.phase === "hot_spare_swap" ? 0.16 : 0.04;
+    const targetDroneRoll = Math.max(-0.32, Math.min(0.32, -droneVx * 0.085));
 
-    this.state.droneYaw += (targetDroneYaw - this.state.droneYaw) * droneAlpha;
+    // Aim quadcopter gimbal & IR laser-thermography cone directly back onto RACK-00..03 (z = 0.2)
+    const lookTargetX =
+      this.state.phase === "hot_spare_swap"
+        ? SUPERPOD_RACK_XS[2]
+        : Math.max(-5.1, Math.min(5.1, this.state.droneX + Math.sin(t * 0.9) * 0.45));
+    const targetDroneYaw = Math.atan2(lookTargetX - this.state.droneX, 0.2 - this.state.droneZ);
+    const targetDronePitch = this.state.phase === "hot_spare_swap" ? 0.26 : 0.16;
+
+    this.state.droneYaw += shortestAngleDiff(this.state.droneYaw, targetDroneYaw) * droneAlpha;
     this.state.dronePitch += (targetDronePitch - this.state.dronePitch) * droneAlpha;
     this.state.droneRoll += (targetDroneRoll - this.state.droneRoll) * droneAlpha;
-    this.state.droneRotorAngle += effDt * 24.0;
+    this.state.droneRotorAngle += effDt * 26.0;
     this.state.droneScanIntensity +=
       (cfg.droneScanIntensity - this.state.droneScanIntensity) * fastAlpha;
-    this.state.droneScanSweep = Math.sin(t * 3.4);
+    this.state.droneScanSweep = Math.sin(t * 3.2);
+    const targetThermoMode =
+      this.state.phase === "hot_spare_swap" ? 1 : this.state.phase === "goodput_lock" ? -1 : 0;
+    this.state.droneThermographyMode +=
+      (targetThermoMode - this.state.droneThermographyMode) * fastAlpha;
 
-    // 3. SuperPOD Infrastructure Living World signals (Alarm, Hot-Spare Reroute, Halo, Shuttles)
+    // -----------------------------------------------------------------------
+    // 3. Animated CDU Liquid-Cooling Manifold Flow Gauges
+    // -----------------------------------------------------------------------
+    this.state.cduFlowRateNorm +=
+      (cfg.cduFlowRateTarget - this.state.cduFlowRateNorm) * fastAlpha;
+    const flowVelocity = 0.55 + this.state.cduFlowRateNorm * 1.15;
+    this.state.cduFlowPhase += effDt * flowVelocity;
+    this.state.cduImpellerAngle += effDt * (4.2 + this.state.cduFlowRateNorm * 8.5);
+    const targetNeedle =
+      -0.85 +
+      this.state.cduFlowRateNorm * 1.65 +
+      Math.sin(t * 3.1) * (this.state.phase === "hot_spare_swap" ? 0.14 : 0.05);
+    this.state.cduPressureNeedleAngle +=
+      (targetNeedle - this.state.cduPressureNeedleAngle) * fastAlpha;
+
+    // -----------------------------------------------------------------------
+    // 4. SuperPOD Infrastructure Signals (Alarm, Hot-Spare Reroute, Halo, Shuttles)
+    // -----------------------------------------------------------------------
     const targetAlarm = cfg.rackAlarmIndex !== null ? 1.0 : 0.0;
     const targetSpare = cfg.hotSpareRackIndex !== null ? 1.0 : 0.0;
     this.state.rackAlarmIntensity += (targetAlarm - this.state.rackAlarmIntensity) * fastAlpha;

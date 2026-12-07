@@ -201,7 +201,7 @@ describe('Wave 19E 4-Stop Guided Cinematic Camera Tour Engine', () => {
     expect(ROBOTICS_GUIDED_TOUR_STOPS).toHaveLength(4);
     expect(ROBOTICS_GUIDED_TOUR_STOPS.map((s) => s.id)).toEqual([
       'wrist_effector',
-      'engineer_pendant',
+      'amr_vision_gantry',
       'conveyor_curtain',
       'workcell_overview',
     ]);
@@ -212,6 +212,9 @@ describe('Wave 19E 4-Stop Guided Cinematic Camera Tour Engine', () => {
         TRANSLATIONS.en.viewport.tourStops[stop.id]
       );
     }
+    expect(TRANSLATIONS.en.viewport.tourStops.amr_vision_gantry).toContain('AMR');
+    expect(TRANSLATIONS.en.viewport.tourStops.amr_vision_gantry).not.toMatch(/engineer/i);
+    expect(TRANSLATIONS.vi.viewport.tourStops.amr_vision_gantry).not.toMatch(/kỹ sư/i);
     expect(TRANSLATIONS.en.viewport.tourBtn).toBe('Tour');
     expect(TRANSLATIONS.en.viewport.soundOff).toBe('Sound: OFF');
     expect(TRANSLATIONS.vi.viewport.soundOff).not.toBe(TRANSLATIONS.en.viewport.soundOff);
@@ -287,7 +290,7 @@ describe('Wave 19E 4-Stop Guided Cinematic Camera Tour Engine', () => {
 
     expect(visited).toEqual([
       'wrist_effector',
-      'engineer_pendant',
+      'amr_vision_gantry',
       'conveyor_curtain',
       'workcell_overview',
       'wrist_effector',

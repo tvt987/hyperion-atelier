@@ -92,7 +92,7 @@ export interface Translations {
     tourLabel: string;
     tourStops: {
       wrist_effector: string;
-      engineer_pendant: string;
+      amr_vision_gantry: string;
       conveyor_curtain: string;
       workcell_overview: string;
     };
@@ -279,8 +279,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       overload: 'Overload',
     },
     viewport: {
-      title: 'ISO-Class-4 Ceramic Cleanroom 6-DOF Robotic Workcell',
-      subtitle: 'Machined optical breadboard, sculpted 6-DOF cobot, volumetric trajectory ribbon, SDF pylon shell & Yoshikawa ellipsoid',
+      title: 'ISO-5 Lights-Out Ceramic Cleanroom 6-DOF Robotic Workcell',
+      subtitle: 'Machined optical breadboard, 6-DOF cobot, autonomous AMR wafer shuttle, stereoscopic vision gantry & ISO-15066 laser pillars',
       camCell: 'CELL',
       camWrist: 'WRIST',
       camTop: 'TOP-DOWN',
@@ -309,12 +309,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         wp_align: 'WP-5 Pre-Align',
         wp_place: 'WP-6 Place Nest',
       },
-      activityLabel: 'Workcell Choreography',
+      activityLabel: 'Lights-Out Workcell Choreography',
       autoCycleOn: 'Auto: ON',
       autoCycleOff: 'Auto: OFF',
       activityPhases: {
-        conveyor_feed: '01 Conveyor Feed',
-        six_dof_pick: '02 6-DOF Pick',
+        conveyor_feed: '01 AMR Conveyor Feed',
+        six_dof_pick: '02 6-DOF Vision Pick',
         iso_safe_guard: '03 ISO Safe Guard',
         qc_pass: '04 0.02mm QC Pass',
       },
@@ -324,9 +324,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       tourLabel: 'Guided 4-Stop Camera Tour',
       tourStops: {
         wrist_effector: '01 6-DOF Cobot Wrist & End-Effector',
-        engineer_pendant: '02 Cleanroom Robotics Engineer & Pendant',
-        conveyor_curtain: '03 Conveyor & ISO-15066 Safety Curtain',
-        workcell_overview: '04 Full Cleanroom Workcell Overview',
+        amr_vision_gantry: '02 Autonomous AMR Shuttle & Vision Gantry',
+        conveyor_curtain: '03 Conveyor & ISO-15066 Laser Curtain Pillars',
+        workcell_overview: '04 Full Lights-Out Cleanroom Workcell',
       },
       soundOn: 'Sound: ON',
       soundOff: 'Sound: OFF',
@@ -509,8 +509,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       overload: 'Quá Tải',
     },
     viewport: {
-      title: 'Buồng Làm Việc Robot 6-DOF Phòng Sạch ISO-4',
-      subtitle: 'Bàn quang học CNC, cánh tay 6-DOF đúc nhám, dải quỹ đạo thể tích, vùng SDF và elip Yoshikawa',
+      title: 'Buồng Làm Việc Robot 6-DOF Tự Hành Phòng Sạch ISO-5',
+      subtitle: 'Bàn quang học CNC, cánh tay 6-DOF, xe tự hành AMR nâng khay wafer, giàn quét quang học và trụ rèm laser ISO-15066',
       camCell: 'TOÀN CẢNH',
       camWrist: 'CỔ TAY',
       camTop: 'TỪ TRÊN',
@@ -539,14 +539,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         wp_align: 'WP-5 Căn Chỉnh',
         wp_place: 'WP-6 Đặt Khay Đo',
       },
-      activityLabel: 'Kịch Bản Buồng Robot Sống',
+      activityLabel: 'Kịch Bản Buồng Robot Tự Hành',
       autoCycleOn: 'Tự Động: BẬT',
       autoCycleOff: 'Tự Động: TẮT',
       activityPhases: {
-        conveyor_feed: '01 Băng Tải Nạp Linh Kiện',
-        six_dof_pick: '02 Cánh Tay IK Gắp Chính Xác',
-        iso_safe_guard: '03 Hàng Rào Laser An Toàn ISO',
-        qc_pass: '04 Kiểm Định Sai Số 0.02mm',
+        conveyor_feed: '01 Nạp Wafer AMR & Băng Tải',
+        six_dof_pick: '02 Gắp 6-DOF & Quét Quang',
+        iso_safe_guard: '03 Rèm Laser ISO-15066',
+        qc_pass: '04 Kiểm Định 0.02mm',
       },
       tourBtn: 'Tham Quan',
       tourStopBtn: 'Dừng Tour',
@@ -554,9 +554,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       tourLabel: 'Hành Trình Camera 4 Góc Nhìn',
       tourStops: {
         wrist_effector: '01 Cổ Tay 6-DOF & Đầu Gắp Laser',
-        engineer_pendant: '02 Kỹ Sư Phòng Sạch & Tay Cầm Teach',
-        conveyor_curtain: '03 Băng Tải & Rèm Laser An Toàn ISO',
-        workcell_overview: '04 Toàn Cảnh Buồng Robot Phòng Sạch',
+        amr_vision_gantry: '02 Xe Tự Hành AMR & Giàn Quét Quang Học',
+        conveyor_curtain: '03 Băng Tải & Trụ Rèm Laser ISO-15066',
+        workcell_overview: '04 Toàn Cảnh Buồng Robot Tự Hành ISO-5',
       },
       soundOn: 'Âm Thanh: BẬT',
       soundOff: 'Âm Thanh: TẮT',

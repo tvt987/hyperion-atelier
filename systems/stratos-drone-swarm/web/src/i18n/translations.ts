@@ -87,7 +87,7 @@ export interface Translations {
     nextBtn: string;
     ariaLabel: string;
     stops: {
-      commander_ridge: string;
+      swarm_hive_ridge: string;
       swarm_cbf_formation: string;
       lidar_canyon_sweep: string;
       tactical_overview: string;
@@ -354,10 +354,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       autoOn: 'Auto: ON',
       autoOff: 'Auto: OFF',
       phases: {
-        swarm_launch: '01 Swarm Launch',
-        lidar_sar_sweep: '02 LiDAR SAR Sweep',
-        cbf_evade: '03 CBF Evade',
-        target_rtb: '04 Target & RTB',
+        swarm_launch: '01 Hive Launch',
+        lidar_sar_sweep: '02 LiDAR & UGV Sweep',
+        cbf_evade: '03 Anti-Jam CBF Evade',
+        target_rtb: '04 Target Lock & RTB',
       },
     },
     tour: {
@@ -368,9 +368,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       nextBtn: 'Next',
       ariaLabel: '4-Stop Guided Cinematic Camera Tour',
       stops: {
-        commander_ridge: '01 Alpine Rescue Commander & Command Ridge',
+        swarm_hive_ridge: '01 Autonomous Swarm Hive & Anti-Jam Radar Ridge',
         swarm_cbf_formation: '02 Quadcopter Swarm CBF Formation',
-        lidar_canyon_sweep: '03 LiDAR Canyon Sweep & Thermal Target',
+        lidar_canyon_sweep: '03 LiDAR Canyon Sweep & UGV Laser Sync',
         tactical_overview: '04 Tactical Airspace Overview',
       },
     },
@@ -633,10 +633,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       autoOn: 'Tự động: BẬT',
       autoOff: 'Tự động: TẮT',
       phases: {
-        swarm_launch: '01 Cất Cánh Đội Hình UAV',
-        lidar_sar_sweep: '02 Quét Tìm Kiếm LiDAR',
-        cbf_evade: '03 Né Chướng Ngại Vật CBF',
-        target_rtb: '04 Khóa Mục Tiêu & Về Đích',
+        swarm_launch: '01 Phóng Trạm Hive',
+        lidar_sar_sweep: '02 Quét LiDAR & UGV',
+        cbf_evade: '03 Kháng Nhiễu CBF',
+        target_rtb: '04 Khóa Mục Tiêu & RTB',
       },
     },
     tour: {
@@ -647,9 +647,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       nextBtn: 'Tiếp',
       ariaLabel: 'Hành Trình Camera Điện Ảnh 4 Điểm Dừng',
       stops: {
-        commander_ridge: '01 Chỉ Huy Cứu Nạn & Trạm Đỉnh Núi',
+        swarm_hive_ridge: '01 Trạm Phóng UAV Tự Hành & Radar Chống Nhiễu',
         swarm_cbf_formation: '02 Đội Hình UAV & Rào An Toàn CBF',
-        lidar_canyon_sweep: '03 Quét LiDAR Hẻm Núi & Mục Tiêu Nhiệt',
+        lidar_canyon_sweep: '03 Quét LiDAR Hẻm Núi & Laser UGV',
         tactical_overview: '04 Toàn Cảnh Không Phận Chiến Thuật',
       },
     },

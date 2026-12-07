@@ -294,7 +294,11 @@ describe('Wave 19E 4-Stop Guided Cinematic Camera Tour (C2 Smoothstep Spherical 
       }
       if (visited.length >= 5) break;
     }
-    expect(visited).toEqual(['operator', 'viaduct', 'lrb_core', 'basin_fault', 'operator']);
+    expect(visited).toEqual(['eew_station', 'viaduct', 'lrb_core', 'basin_fault', 'eew_station']);
+    expect(TRANSLATIONS.en.viewport.tour.stops.eew_station).toContain('JMA Borehole EEW Station');
+    expect(TRANSLATIONS.en.viewport.tour.stops.eew_station.toLowerCase()).not.toContain('operator');
+    expect(TRANSLATIONS.vi.viewport.tour.stops.eew_station).toContain('Trạm Địa Chấn Hố Khoan JMA');
+    expect(TRANSLATIONS.vi.viewport.tour.stops.eew_station.toLowerCase()).not.toContain('kỹ sư');
 
     expect(tour.cancelOnUserInput()).toBe(true);
     expect(tour.isActive()).toBe(false);

@@ -27,7 +27,7 @@
   - Cuộn chuột thường luôn cuộn trang tự nhiên xuống phòng thí nghiệm phía dưới.
   - Để phóng to / thu nhỏ camera 3D, giữ **`Ctrl` / `Alt` / `Cmd` + Cuộn chuột**, hoặc bấm nút **`+`** / **`-`** trên thanh góc nhìn góc trên bên phải sân khấu.
 - **4 Góc Nhìn Cài Sẵn (Camera Presets):**
-  - `Canyon Hero` (Phím `1`): Góc nhìn toàn cảnh qua vai Bãi phóng GCS, Chỉ huy trưởng 3D và toàn bộ hẻm núi.
+  - `Canyon Hero` (Phím `1`): Góc nhìn toàn cảnh qua Trạm Phóng UAV Tự Hành (Swarm Hive Pod), Tháp Radar Chống Nhiễu AESA, Xe Bánh Xích UGV và toàn bộ hẻm núi.
   - `Chase POV` (Phím `2`): Bám đuôi theo thủ lĩnh đội hình và tâm bầy UAV.
   - `Jammer Macro` (Phím `3`): Cận cảnh xe gây nhiễu EW 8x8 và vòm Fresnel RF đỏ thẫm.
   - `Top-Down` (Phím `4`): Góc nhìn chiến thuật từ trên xuống tương đương bản đồ radar.
@@ -44,14 +44,14 @@
 
 ## 3. Bộ Chỉ Đạo 4 Pha Living World / 4-Phase Choreography Bar
 
-Nằm ở cạnh dưới sân khấu 3D (`LIVE OPS` / `TRỰC CHIẾN`), thanh điều khiển cho phép quan sát hoặc chủ động khóa từng pha diễn tập của Chỉ huy trưởng 3D và 3 UAV chủ lực `SAR-01..03`:
+Nằm ở cạnh dưới sân khấu 3D (`LIVE OPS` / `TRỰC CHIẾN`), thanh điều khiển cho phép quan sát hoặc chủ động khóa từng pha diễn tập của Trạm Phóng Hive Tự Hành, Radar AESA Chống Nhiễu, Xe Bánh Xích UGV và 3 UAV chủ lực `SAR-01..03`:
 
 | Nút Pha / Phase Button | Thời lượng mặc định | Diễn biến trực quan trên sân khấu 3D & Bàn Radar |
 | :--- | :---: | :--- |
-| **01 Swarm Launch** | `8.5 s` | Đèn bãi phóng chuyển xanh ngọc (`emerald_launch`); `SAR-01..03` cất cánh phân tầng tạo mũi tên chữ V; Chỉ huy trưởng giơ tay hướng lên bầu trời. |
-| **02 LiDAR SAR Sweep** | `9.0 s` | Đèn chuyển xanh băng (`sar_cyan`); 3 UAV dàn hàng ngang quét dọc bờ sông băng với nón LiDAR thể tích cường độ cao; Chỉ huy trưởng liếc qua lại giữa bàn radar và hẻm núi. |
-| **03 CBF Evade** | `9.5 s` | Vùng xâm nhập RF đỏ thẫm (`R = 9.5 m`, vòng bảo vệ CBF `+3.8 m`) kích hoạt; đèn UAV nhấp nháy cảnh báo vàng cam (`cbf_amber_alert`) và nghiêng cánh lượn tiếp tuyến bảo toàn `h(p) >= 0`. |
-| **04 Target & RTB** | `8.5 s` | `SAR-01` và `SAR-02` quay quanh phao nạn nhân cùng chùm khóa xanh ngọc; `SAR-03` hạ cánh vào vòng vương miện RTB trên bãi phóng GCS. |
+| **01 Hive Launch (01 Swarm Launch)** | `8.5 s` | Nắp vỏ sò Trạm Hive mở rộng (`~73 deg`), khay nâng UAV dự bị vươn cao, đèn bãi phóng xanh ngọc (`emerald_launch`), `SAR-01..03` cất cánh tạo mũi tên chữ V dưới tia đồng bộ UGV. |
+| **02 LiDAR & UGV Sweep** | `9.0 s` | Đèn chuyển xanh băng (`sar_cyan`); 3 UAV dàn hàng ngang quét nón LiDAR thể tích dọc bờ sông băng, đồng bộ với Xe Bánh Xích UGV tuần tra toàn vành đai và quét tia chỉ thị laser. |
+| **03 Anti-Jam CBF Evade (03 CBF Evade)** | `9.5 s` | Nắp Trạm Hive khép góc giáp bảo vệ; Tháp Radar Mảng Pha AESA xoay khóa cứng hướng vòm gây nhiễu RF/CBF đỏ thẫm (`R = 9.5 m`, biên `+3.8 m`); UAV nhấp nháy cảnh báo vàng cam (`cbf_amber_alert`) lượn tiếp tuyến bảo toàn `h(p) >= 0`. |
+| **04 Target Lock & RTB** | `8.5 s` | Cửa khoang Trạm Hive mở rộng đón hạ cánh; `SAR-01..02` cùng laser UGV khóa phao nạn nhân xanh ngọc; `SAR-03` hạ cánh vào vòng vương miện RTB trên bãi phóng. |
 | **Auto: ON / OFF** | Tuần hoàn `35.5 s` | Khi chọn thủ công một pha, chế độ tự động tạm tắt để bạn quan sát kỹ; bấm **`Auto: ON`** để tiếp tục chu trình khép kín. |
 
 ---

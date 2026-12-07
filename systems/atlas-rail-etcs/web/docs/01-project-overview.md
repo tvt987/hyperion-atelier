@@ -62,15 +62,15 @@ Hành lang 5 nhà ga chuẩn `GOTTHARD_STATIONS` dài `180 km`:
 
 Được xây dựng trong `src/graphics/livingRailActors.ts` và điều phối không cấp phát bộ nhớ bởi `src/engine/railActivityDirector.ts`:
 
-1. **Đài Điều Độ ETCS Level-3 Gotthard & Kỹ Sư Trưởng Tín Hiệu SBB (`etcs-dispatch-platform`):**
-   - Đặt trên đài quan sát bê tông kiến trúc Thụy Sĩ có trụ neo sâu vào vách hẻm núi tại `(-18.1, 5.25, 36.6)`, tích hợp trụ cột thu phát **RBC GSM-R** có huy hiệu chữ thập đỏ SBB và đèn hiệu 3 trạng thái.
-   - **Kỹ sư trưởng tín hiệu 3D có khớp động:** Nhịp thở tự nhiên, chớp mắt chu kỳ `3.6 s`, đảo mắt theo dõi màn hình và tàu tới, tay trái thao tác phím bảng điều khiển ETCS, tay phải cầm bảng lệnh LED SBB thực hiện đúng động tác theo từng pha (giám sát, kiểm tra chuyển giao, phất dừng khẩn cấp EBI, chào mở luồng an toàn).
-   - **Màn hình Console ETCS-3 phát sáng (`512x256` procedural `CanvasTexture`):** Vẽ trực tiếp 3 đường cong phanh (`Permitted`, `Warning`, `EBI`), con trỏ tốc độ thực, điện áp lưới `25 kV` và mã pha `PHASE 01..04`.
-2. **Hệ Thống 6 Bộ Phát Đáp Đường Ray Eurobalise Chủ Động (`ACTIVE_BALISE_XS`):**
-   - Bố trí dọc tuyến Track 1 và Track 2 tại các mốc `x = [-34, -18, -2, 14, 30, 46]`.
-   - Phát vòng hào quang và tia uplink RF màu xanh cyan/vàng hổ phách/đỏ thẫm dựa trên độ gần thực tế của mũi tàu (`computeBaliseProximity`) và pha chuyển giao `BG-764 HANDOVER`.
-3. **Trực Thăng Không Người Lái Tuần Tra Lưới Điện Alpine (`alpine-patrol-drone`):**
-   - Sải cánh `2.85 m`, hai cánh quạt quay ngược chiều tốc độ cao, cụm cảm biến LiDAR gắn gimbal dưới bụng chiếu chùm nón laser thể tích và vòng quét mặt ray tự động khóa mục tiêu vào dải đá ba-lát, Eurobalise hoặc đầu tàu `IC-501` khi kích hoạt pha phanh khẩn cấp `03 Auto Brake`.
+1. **Giàn Tín Hiệu Tay Đòn SBB ETCS Level-3 & Trạm Phát Đáp GSM-R / RBC (`etcs-signal-gantry`):**
+   - Neo trực tiếp trên sàn bê tông công-xôn cạnh lan can cầu cạn Gotthard tại `(6.75, 0.0, 5.5)`, kết cấu giàn thép chải xước và viền đỏ Thụy Sĩ SBB vươn vượt qua cả hai đường ray cao tốc ở độ cao an toàn trên dây tiếp xúc `25 kV`.
+   - **Cụm Đèn Tín Hiệu LED ETCS 3 Trạng Thái & Bảng Ma Trận Tốc Độ:** Hiển thị trực quan quang học 3 pha (`300 km/h` xanh lục, `BG-764 Handover` vàng hổ phách, `000 EBI Auto-Brake` đỏ rực), tích hợp tủ điều khiển liên khóa ven đường **RBC-SBB-GOT-01** có màn hình `512x256` procedural `CanvasTexture` vẽ đường cong phanh và điện áp `25 kV`.
+   - **Cột Ăng-ten Định Hướng GSM-R / RBC:** Tự động xoay khóa mục tiêu theo nóc buồng lái đoàn tàu Frecciarossa ETR 1000 đang chạy qua, phát chuỗi vòng sóng vô tuyến **Movement Authority (Packet 15)** trực tiếp xuống nóc tàu theo thời gian thực.
+2. **Hệ Thống Bộ Phát Đáp Đường Ray Eurobalise Vàng Chủ Động (`ACTIVE_BALISE_XS`):**
+   - Bố trí dọc tuyến Track 1 và Track 2 tại các mốc `x = [-34, -18, -2, 6.75, 22, 38]` (kèm cặp **BG-764** ngay bên dưới giàn tín hiệu SBB).
+   - Phát chớp quang học/RF màu vàng kim - cyan và vòng xung mặt ray ngay khi đoàn tàu cao tốc đi qua đầu dò dưới gầm tàu (`computeBaliseProximity`).
+3. **Trực Thăng Không Người Lái Kiểm Tra Lưới Điện 25 kV Alpine (`alpine-patrol-drone`):**
+   - Sải cánh `3.0 m` có vòng bảo vệ cánh quạt ngược chiều, cụm cảm biến nhiệt/LiDAR hai ống kính gắn gimbal dưới bụng chiếu chùm nón quét thể tích màu hổ phách dọc theo dây tiếp xúc `25 kV` (`y = 5.35 m`) và cần tiếp điện pantograph của đoàn tàu Frecciarossa.
 4. **Ba Đoàn Tàu Cao Tốc EMU Tương Tác (`IC-501`, `IC-503`, `IC-502`):**
    - Bố trí lệch trục dọc trên hai ray đối hướng (`TRACK_1_Z = -2.35`, `TRACK_2_Z = +2.35`), tích hợp cần tiếp điện pantograph dao động bám dây tiếp xúc (`CONTACT_WIRE_Y = 5.35`), dải băng Moving-Block thể tích đổi chiều dài và màu theo mức cảnh báo, cùng vòng sóng năng lượng phanh tái sinh `25 kV`.
 

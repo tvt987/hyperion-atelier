@@ -221,7 +221,7 @@ describe("Wave 19E Zero-Lag Hardening, Guided Camera Tour & Procedural Web Audio
   it("verifies C2 smoothstep math, spherical shortest-arc interpolation, and 4-stop Guided Tour lifecycle", () => {
     expect(GUIDED_TOUR_STOPS).toHaveLength(4);
     expect(GUIDED_TOUR_STOPS.map((s) => s.id)).toEqual([
-      "sre-console",
+      "agv-kiosk",
       "pod-crane",
       "worker-evict",
       "hall-overview",

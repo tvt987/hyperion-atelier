@@ -74,7 +74,7 @@ export interface Translations {
   tour: {
     eyebrow: string;
     stops: {
-      "sre-console": { label: string; shortLabel: string };
+      "agv-kiosk": { label: string; shortLabel: string };
       "pod-crane": { label: string; shortLabel: string };
       "worker-evict": { label: string; shortLabel: string };
       "hall-overview": { label: string; shortLabel: string };
@@ -261,32 +261,32 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       phases: {
         intake: {
           label: "01 Pod Intake",
-          status: "Staging incoming GPU pods at intake dock",
+          status: "Staging incoming GPU pods — AGV sled shuttle & thermal rail active",
         },
         binpack: {
           label: "02 Bin-Pack Crane",
-          status: "Overhead gantry crane packing GPU pods onto optimal sleds",
+          status: "Dual overhead gantry cranes & AGV fork packing GPU pods into optimal bays",
         },
         evict: {
           label: "03 Node Evict",
-          status: "Hot node pressure alert on A1 — live crane pod rescue",
+          status: "Hot node pressure alert on A1 — dual crane & AGV intercept rescue",
         },
         optimal: {
           label: "04 Optimal Pack",
-          status: "99.2% GPU bin-packing density — emerald balance seal active",
+          status: "99.2% GPU bin-packing density — emerald balance seal & AGV dock standby",
         },
       },
     },
     tour: {
       eyebrow: "GUIDED TOUR",
       stops: {
-        "sre-console": {
-          label: "01 Principal SRE & Control-Plane Console",
-          shortLabel: "01 SRE & Console",
+        "agv-kiosk": {
+          label: "01 Autonomous Sled AGV & Control-Plane Kiosk",
+          shortLabel: "01 Sled AGV & Kiosk",
         },
         "pod-crane": {
-          label: "02 Overhead Pod-Crane & Live Bin-Packing",
-          shortLabel: "02 Pod-Crane",
+          label: "02 Dual Overhead Pod-Cranes & Thermal-Scan Rail",
+          shortLabel: "02 Dual Pod-Cranes",
         },
         "worker-evict": {
           label: "03 GPU/Worker Node Racks & Eviction Zone",
@@ -477,32 +477,32 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       phases: {
         intake: {
           label: "01 Tiếp Nhận Hàng Đợi Pod",
-          status: "Đang quét và tiếp nhận Pod GPU vào khoang chờ",
+          status: "Đang quét Pod GPU vào khoang chờ — robot AGV & thanh quét nhiệt sẵn sàng",
         },
         binpack: {
           label: "02 Cần Trục Xếp Pod GPU",
-          status: "Cần trục từ tính đang gắp và xếp Pod vào khay GPU tối ưu",
+          status: "Cầu trục kép & xe AGV nâng khay đang xếp Pod vào khoang GPU tối ưu",
         },
         evict: {
           label: "03 Di Tản Khẩn Cấp Node Lỗi",
-          status: "Cảnh báo quá tải node A1 — cần trục giải cứu Pod sang node khỏe",
+          status: "Cảnh báo quá tải node A1 — cầu trục kép & robot AGV ứng cứu tức thì",
         },
         optimal: {
           label: "04 Tối Ưu Hóa Cụm 99%",
-          status: "Đạt mật độ GPU 99.2% — ấn cân bằng ngọc lục bảo kích hoạt",
+          status: "Đạt mật độ GPU 99.2% — ấn ngọc lục bảo kích hoạt & AGV về trạm chờ",
         },
       },
     },
     tour: {
       eyebrow: "THAM QUAN 3D",
       stops: {
-        "sre-console": {
-          label: "01 Kỹ Sư SRE & Bàn Điều Phối Cụm",
-          shortLabel: "01 SRE & Điều Phối",
+        "agv-kiosk": {
+          label: "01 Robot AGV Khay GPU & Trạm Điều Phối Cụm",
+          shortLabel: "01 AGV & Trạm Kiosk",
         },
         "pod-crane": {
-          label: "02 Cần Trục Xếp Pod & Đóng Gói GPU",
-          shortLabel: "02 Cần Trục Pod",
+          label: "02 Cầu Trục Pod Kép & Thanh Quét Nhiệt Quang Học",
+          shortLabel: "02 Cầu Trục Kép",
         },
         "worker-evict": {
           label: "03 Dãy Rack GPU & Vùng Di Tản Node",

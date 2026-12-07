@@ -151,5 +151,6 @@ export {
 export {
   buildLivingSwarmActorsRig,
   computeGcsPadDeckY,
+  type LivingActorsExternalTargets,
   type LivingSwarmActorsRig,
 } from './livingSwarmActors';

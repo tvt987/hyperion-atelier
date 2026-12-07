@@ -282,10 +282,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
           drone_inspect: '04 Drone Inspect',
         },
         statusTags: {
-          transit: 'SHINKANSEN 270 KM/H',
-          eew_brake: 'EEW RAIL BRAKE ENGAGED',
-          swave_dampen: 'LRB GOLD DAMPERS ACTIVE',
-          drone_inspect: 'DRONE ALL-CLEAR VERIFIED',
+          transit: 'JMA TK-09 NOMINAL - 270 KM/H',
+          eew_brake: 'EEW BEACON TX - GANTRY E-BRAKE',
+          swave_dampen: 'LRB DAMPERS - LIDAR DRIFT SCAN',
+          drone_inspect: 'DRONE LIDAR ALL-CLEAR VERIFIED',
         },
       },
       tour: {
@@ -293,10 +293,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         activeLabel: 'Tour',
         nextStop: 'Next Stop',
         stops: {
-          operator: '01 JMA Early-Warning Seismic Operator',
-          viaduct: '02 Shinkansen Viaduct & Emergency Brake',
-          lrb_core: '03 Base-Isolated Skyscraper Core',
-          basin_fault: '04 Tokyo Basin Fault Overview',
+          eew_station: '01 JMA Borehole EEW Station & Broadcast Beacon',
+          viaduct: '02 Shinkansen Signal Gantry & Braking Arcs',
+          lrb_core: '03 LRB Skyscraper & S-Wave LiDAR Drone',
+          basin_fault: '04 Tokyo Basin Fault & Telemetry Overview',
         },
       },
       sound: {
@@ -541,14 +541,14 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         phases: {
           transit: '01 Đô Thị & Tàu Shinkansen',
           eew_brake: '02 Sóng P & Phanh Tàu Tự Động',
-          swave_dampen: '03 Giảm Chấn Tòa Nhà Cao Tầng',
+          swave_dampen: '03 Giảm Chấn LRB & Quét LiDAR',
           drone_inspect: '04 Drone Kiểm Định An Toàn',
         },
         statusTags: {
-          transit: 'SHINKANSEN 270 KM/H',
-          eew_brake: 'ĐÃ KÍCH HOẠT PHANH TÀU EEW',
-          swave_dampen: 'GỐI LRB ĐANG HẤP THỤ CẮT',
-          drone_inspect: 'DRONE XÁC NHẬN AN TOÀN',
+          transit: 'TRẠM JMA TK-09 - 270 KM/H',
+          eew_brake: 'PHÁT EEW - CỔNG PHANH KHẨN',
+          swave_dampen: 'GỐI LRB - DRONE QUÉT LIDAR',
+          drone_inspect: 'DRONE LIDAR XÁC NHẬN AN TOÀN',
         },
       },
       tour: {
@@ -556,9 +556,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         activeLabel: 'Tham Quan',
         nextStop: 'Điểm Tiếp',
         stops: {
-          operator: '01 Kỹ Sư Cảnh Báo Sớm JMA',
-          viaduct: '02 Cầu Cạn Shinkansen & Phanh Khẩn',
-          lrb_core: '03 Lõi Cách Chấn Tòa Nhà LRB',
+          eew_station: '01 Trạm Địa Chấn Hố Khoan JMA & Đèn Phát Sóng EEW',
+          viaduct: '02 Cổng Tín Hiệu Phanh Khẩn Shinkansen',
+          lrb_core: '03 Tháp Cách Chấn LRB & Drone Quét LiDAR',
           basin_fault: '04 Toàn Cảnh Đứt Gãy Bồn Địa Tokyo',
         },
       },

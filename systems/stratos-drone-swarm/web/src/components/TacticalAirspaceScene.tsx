@@ -245,7 +245,7 @@ export default function TacticalAirspaceScene({
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [tourStopIndex, setTourStopIndex] = useState<number>(0);
-  const [tourStopId, setTourStopId] = useState<SwarmTourStopId>('commander_ridge');
+  const [tourStopId, setTourStopId] = useState<SwarmTourStopId>('swarm_hive_ridge');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const directorRef = useRef<SwarmActivityDirector | null>(null);
   const audioRef = useRef<SwarmAudioFoleyEngine | null>(null);
@@ -797,8 +797,8 @@ export default function TacticalAirspaceScene({
     const truckBuilt = buildMobileEwJammerTruckGroup(propMats);
     scene.add(truckBuilt.group);
 
-    // Wave 18 Living World Ensemble: Mobile GCS Launch Pad, Sculpted Commander,
-    // Illuminated Boids/CBF Radar Console, 3 Hero SAR Drones, CBF Intrusion Ring & RTB Crown
+    // Wave 21B Context-Authentic Non-Human Actors: Autonomous Mobile Swarm-Carrier Hive Pod,
+    // Rotating Phased-Array Anti-Jam UWB Radar Dish, Tracked Alpine Relay Rover (UGV) & 3 Hero SAR UAVs
     const livingActors = buildLivingSwarmActorsRig(reg, propMats);
     scene.add(livingActors.rootGroup);
     const activityDirector = new SwarmActivityDirector('swarm_launch', true, {
@@ -869,13 +869,13 @@ export default function TacticalAirspaceScene({
       cancel: cancelTourIfActive,
     };
 
-    // Frame CANYON_HERO overlook cleanly past foreground Mobile GCS Launch Pad into Alpine Canyon
-    const heroCamY = livingActors.gcsDeckWorldY + 7.2;
-    camera.position.set(84, heroCamY, 92);
-    controls.target.set(2, 27, 4);
+    // Frame CANYON_HERO overlook cleanly past foreground Autonomous Swarm Hive Pod, Anti-Jam Radar & UGV Rover into Alpine Canyon
+    const heroCamY = livingActors.gcsDeckWorldY + 8.0;
+    camera.position.set(88.5, heroCamY, 95.5);
+    controls.target.set(14.0, 27.0, 2.0);
     controls.update();
 
-    // Initial Living World draw so radar CanvasTexture and hero actors are live on frame 0
+    // Initial Living World draw so Hive-AESA radar CanvasTexture and autonomous hardware actors are live on frame 0
     livingActors.update(activityDirector.getCurrentFrame(), 0, 1.0);
 
     // Shader #4: VolumetricFieldGLSL:fresnel-barrier (Fresnel Hex RF Jamming Dome)
@@ -1034,9 +1034,16 @@ export default function TacticalAirspaceScene({
     const scratchColor = new THREE.Color();
     const scratchDesiredPos = new THREE.Vector3();
     const scratchDesiredTarget = new THREE.Vector3();
-    const scratchCentroid = new THREE.Vector3();
+    const scratchCentroid = new THREE.Vector3(6, 38, 0);
     const scratchNdc = new THREE.Vector2();
     const scratchRaycaster = new THREE.Raycaster();
+    const scratchRadarFeedPos = new THREE.Vector3();
+    const scratchRoverOpticsPos = new THREE.Vector3();
+    const externalTargetsScratch = {
+      jammerWorldPos: [12, 36, 4] as [number, number, number],
+      jammerEnabled: true,
+      swarmCentroidWorldPos: [6, 38, 0] as [number, number, number],
+    };
     const yAxis = new THREE.Vector3(0, 1, 0);
 
     let lastTruckX = Number.NaN;
@@ -1167,16 +1174,29 @@ export default function TacticalAirspaceScene({
           heightPx: 50,
         },
         {
-          id: 'gcs-commander',
+          id: 'gcs-hive-pod',
           worldPos: [
             livingActors.gcsWorldAnchor[0],
-            livingActors.gcsWorldAnchor[1] + 2.2,
+            livingActors.gcsWorldAnchor[1] + 2.4,
             livingActors.gcsWorldAnchor[2],
           ],
-          title: 'GCS-01 // SWARM COMMANDER',
-          subtitle: `MOBILE LAUNCH PAD · PHASE: ${activityDirector.getPhase().replace(/_/g, ' ').toUpperCase()}`,
-          badge: 'LIVE OPS',
-          widthPx: 230,
+          title: 'HIVE-01 // SWARM LAUNCHER & AESA',
+          subtitle: `4-BAY HIVE + ANTI-JAM RADAR · ${activityDirector.getPhase().replace(/_/g, ' ').toUpperCase()}`,
+          badge: 'AUTONOMOUS',
+          widthPx: 238,
+          heightPx: 50,
+        },
+        {
+          id: 'ugv-relay-rover',
+          worldPos: [
+            livingActors.gcsWorldAnchor[0] + 2.5,
+            livingActors.gcsDeckWorldY + 3.2,
+            livingActors.gcsWorldAnchor[2] + 4.5,
+          ],
+          title: 'UGV-01 // ALPINE RELAY ROVER',
+          subtitle: 'TRACKED LIDAR DESIGNATOR · RIDGE PATROL SYNC',
+          badge: 'UGV SYNC',
+          widthPx: 236,
           heightPx: 50,
         },
       ];
@@ -1240,8 +1260,10 @@ export default function TacticalAirspaceScene({
       const uavHits = scratchRaycaster.intersectObject(uavBodyInstanced, false);
       if (uavHits.length > 0 && uavHits[0].instanceId !== undefined) {
         nextHovered = `uav-${uavHits[0].instanceId}`;
+      } else if (scratchRaycaster.intersectObject(livingActors.relayRoverGroup, true).length > 0) {
+        nextHovered = 'ugv-relay-rover';
       } else if (scratchRaycaster.intersectObject(livingActors.gcsPadGroup, true).length > 0) {
-        nextHovered = 'gcs-commander';
+        nextHovered = 'gcs-hive-pod';
       } else if (scratchRaycaster.intersectObject(truckBuilt.group, true).length > 0) {
         nextHovered = 'ew-truck';
       } else if (scratchRaycaster.intersectObject(outpostBuilt.group, true).length > 0) {
@@ -1267,12 +1289,13 @@ export default function TacticalAirspaceScene({
         return;
       }
 
-      // 1b. Click Mobile GCS Pad / Commander -> Cycle Living World Choreography Phase
+      // 1b. Click Autonomous Swarm Hive Pod / Anti-Jam Radar / UGV Rover -> Cycle Choreography Phase
       if (scratchRaycaster.intersectObject(livingActors.gcsPadGroup, true).length > 0) {
         const nextPhase = activityDirector.nextPhase();
         activityDirector.setAutoCycle(false);
         callbacksRef.current.onAutoCycleSync(false);
         callbacksRef.current.onActivityPhaseSync(nextPhase);
+        audioFoley.triggerPhaseCue(nextPhase);
         syncStateToScene();
         return;
       }
@@ -1332,11 +1355,18 @@ export default function TacticalAirspaceScene({
       outpostBuilt.radarDish.rotation.y = elapsedSec * 1.15 * motionScale;
       truckBuilt.antennaHead.rotation.y = Math.sin(elapsedSec * 0.72) * 0.65;
 
-      // Step Wave 18 Living World Activity Director & update sculpted Commander + 3 Hero SAR Drones
+      // Step Wave 21B Activity Director & update Autonomous Hive Pod, Anti-Jam Radar Dish, UGV Rover & 3 Hero SAR Drones
       const prevActPhase = activityDirector.getPhase();
       const actDt = cfg.liveMotion ? dt * motionScale : 0;
       const actFrame = activityDirector.step(actDt);
-      livingActors.update(actFrame, actDt, motionScale);
+      externalTargetsScratch.jammerWorldPos[0] = jamC[0];
+      externalTargetsScratch.jammerWorldPos[1] = jamC[1];
+      externalTargetsScratch.jammerWorldPos[2] = jamC[2];
+      externalTargetsScratch.jammerEnabled = cfg.jamming.enabled;
+      externalTargetsScratch.swarmCentroidWorldPos[0] = scratchCentroid.x;
+      externalTargetsScratch.swarmCentroidWorldPos[1] = scratchCentroid.y;
+      externalTargetsScratch.swarmCentroidWorldPos[2] = scratchCentroid.z;
+      livingActors.update(actFrame, actDt, motionScale, externalTargetsScratch);
       if (actFrame.phase !== prevActPhase) {
         callbacksRef.current.onActivityPhaseSync(actFrame.phase);
         audioFoley.triggerPhaseCue(actFrame.phase);
@@ -1620,17 +1650,65 @@ export default function TacticalAirspaceScene({
         }
       }
 
-      // Ground elevation drop-lines + GCS telemetry links to the 3 Hero SAR Drones
-      const gcsAntX = livingActors.gcsPadGroup.position.x + 4.1;
-      const gcsAntY = livingActors.gcsPadGroup.position.y + 5.55;
-      const gcsAntZ = livingActors.gcsPadGroup.position.z - 3.4;
+      // Anti-Jam Phased-Array UWB Radar telemetry links to the 3 Hero SAR Drones & EW Jammer Dome
+      livingActors.getRadarFeedWorldPos(scratchRadarFeedPos);
+      livingActors.getRoverOpticsWorldPos(scratchRoverOpticsPos);
       for (let h = 0; h < 3 && segIdx < MAX_LINE_SEGMENTS; h++) {
         const hp = actFrame.heroDrones[h].position;
         if (actFrame.phase === 'cbf_evade') {
-          writeSegment(gcsAntX, gcsAntY, gcsAntZ, hp[0], hp[1], hp[2], 0.98, 0.75, 0.14);
+          writeSegment(
+            scratchRadarFeedPos.x,
+            scratchRadarFeedPos.y,
+            scratchRadarFeedPos.z,
+            hp[0],
+            hp[1],
+            hp[2],
+            0.98,
+            0.75,
+            0.14,
+          );
         } else {
-          writeSegment(gcsAntX, gcsAntY, gcsAntZ, hp[0], hp[1], hp[2], 0.2, 0.85, 0.62);
+          writeSegment(
+            scratchRadarFeedPos.x,
+            scratchRadarFeedPos.y,
+            scratchRadarFeedPos.z,
+            hp[0],
+            hp[1],
+            hp[2],
+            0.2,
+            0.85,
+            0.62,
+          );
         }
+      }
+      // Anti-Jam AESA counter-tracking lock vector toward active RF Jammer Dome
+      if (cfg.jamming.enabled && segIdx < MAX_LINE_SEGMENTS) {
+        writeSegment(
+          scratchRadarFeedPos.x,
+          scratchRadarFeedPos.y,
+          scratchRadarFeedPos.z,
+          jamC[0],
+          jamC[1],
+          jamC[2],
+          0.98,
+          0.55,
+          0.22,
+        );
+      }
+      // UGV Relay Rover Laser Designator UWB sync link to lead airborne Hero SAR drone
+      if (segIdx < MAX_LINE_SEGMENTS) {
+        const leadHp = actFrame.heroDrones[0].position;
+        writeSegment(
+          scratchRoverOpticsPos.x,
+          scratchRoverOpticsPos.y,
+          scratchRoverOpticsPos.z,
+          leadHp[0],
+          leadHp[1],
+          leadHp[2],
+          0.22,
+          0.86,
+          0.98,
+        );
       }
 
       for (let i = 0; i < activeDroneCount && segIdx < MAX_LINE_SEGMENTS; i++) {
@@ -1698,9 +1776,9 @@ export default function TacticalAirspaceScene({
             scratchDesiredPos.set(jamC[0] + 34, truckY + 26, jamC[2] + 38);
             scratchDesiredTarget.set(jamC[0], truckY + 12, jamC[2]);
           } else {
-            // CANYON_HERO: foreground Mobile GCS Overlook + Sculpted Commander + Alpine Canyon Swarm
-            scratchDesiredPos.set(84, heroCamY, 92);
-            scratchDesiredTarget.set(2, 27, 4);
+            // CANYON_HERO: foreground Autonomous Swarm Hive Pad + Anti-Jam Radar + UGV Rover + Alpine Canyon Swarm
+            scratchDesiredPos.set(88.5, heroCamY, 95.5);
+            scratchDesiredTarget.set(14.0, 27.0, 2.0);
           }
 
           const alpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);

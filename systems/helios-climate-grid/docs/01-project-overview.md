@@ -46,9 +46,10 @@ Every analytical solver runs identically in both the containerized **Python 3.12
 
 | Thực Thể 3D / Actor | Mô Tả Kiến Trúc & Hành Vi Trong Cảnh Biển Bắc |
 | :--- | :--- |
-| **Trực Thăng Bảo Trì Airbus H145** | Sơn cam-trắng nhận diện bờ biển độ tương phản cao, buồng lái kính tối có hình bóng phi công, rotor chính và rotor đuôi Fenestron quay độc lập, đèn rọi hạ cánh động, tiếp đất phẳng tuyệt đối tại `HELIPAD_DECK_TOP_Y = 6.59`. |
-| **Kỹ Sư Vận Hành Lưới Ngoài Khơi** | Đứng trên sàn thao tác thép SCADA (`HELIOS SCADA // DOGGER BANK HVDC`), mũ bảo hộ trắng nghiêng sau để lộ khuôn mặt biểu cảm 3D (nháy mắt tự nhiên chu kỳ `3.85s`, nhịp thở `2.15 rad/s`), áo parka vàng phản quang và hai cánh tay khớp nối cầm gậy dẫn đường phát sáng. |
-| **Bãi Đáp Trực Thăng 'H' (`12t HELIOS-01`)** | Bề mặt `CanvasTexture` 512x512 chống trượt chuẩn ICAO, vòng viền xanh lá phát sáng và 12 đèn nháy chu vi đổi màu theo pha vận hành (xanh tiếp cận, khóa hạ cánh, vàng cảnh báo bão cấp 11, ngọc lục bảo phát lưới sạch 100%). |
+| **Trực Thăng Bảo Trì Airbus H145** | Sơn cam-trắng nhận diện bờ biển độ tương phản cao, buồng lái kính sapphire toàn cảnh, rotor chính và rotor đuôi Fenestron quay độc lập, đèn rọi hạ cánh động, tiếp đất phẳng tuyệt đối tại `HELIPAD_DECK_TOP_Y = 6.59`. |
+| **Cần Cẩu Thủy Lực Đế Trụ Ngoài Khơi & Đèn Quang Học HAPI** | Cần cẩu khớp gập màu hổ phách-xám đặt trên sàn trạm HVDC tự động xoay tránh khỏi hành lang trực thăng trong pha tiếp cận/hạ cánh, gập chống bão ở pha bão cấp 11 và vươn ra nâng phụ tùng ở pha phát lưới sạch; đi kèm cụm đèn quang học HAPI (xanh ngọc - hổ phách) và cột khí tượng Doppler LiDAR / phong tốc kế 3 chén quay theo gió. |
+| **Tàu Bảo Trì Tự Hành DP2 SOV & Cầu Walk-to-Work** | Tàu dịch vụ điện gió mũi X-BOW sơn cam-trắng tự động định vị động DP2 áp mạn chân đế trạm HVDC kèm hai dải bọt sóng đuôi động, radar băng X quay liên tục và cầu dẫn Walk-to-Work bù sóng chủ động tự động vươn nối khóa vào sàn tiếp nhận trạm HVDC đồng bộ theo 4 pha. |
+| **Bãi Đáp Trực Thăng 'H' (`12t HELIOS-01`)** | Bề mặt `CanvasTexture` 512x512 chống trượt chuẩn ICAO, vòng viền xanh lá phát sáng, 4 trụ đèn trạng thái HSL góc và 12 đèn nháy chu vi đổi màu theo pha vận hành (xanh tiếp cận, khóa hạ cánh, vàng cảnh báo bão cấp 11, ngọc lục bảo phát lưới sạch 100%). |
 | **Trạm SCADA Động & 36 Xung HVDC** | Màn hình SCADA 512x320 cập nhật thời gian thực tần số lưới (`50.00 Hz` / `49.94 Hz`), tốc độ gió, ma trận 20 tuabin, dung lượng LFP BESS; đi kèm `36` xung năng lượng `InstancedMesh` truyền dọc cáp thu gom HVDC, `18` vệt gió bão màu hổ phách và hào quang Net-Zero màu ngọc lục bảo. |
 
 ---

@@ -159,7 +159,7 @@ const CorticalViewport3D: React.FC<CorticalViewport3DProps> = ({
   }
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [tourStopIndex, setTourStopIndex] = useState<number>(0);
-  const [tourStopId, setTourStopId] = useState<NeuroTourStopId>("scientist_console");
+  const [tourStopId, setTourStopId] = useState<NeuroTourStopId>("surgical_robot");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const tourActiveRef = useRef<boolean>(false);
   const tourStopIndexRef = useRef<number>(0);

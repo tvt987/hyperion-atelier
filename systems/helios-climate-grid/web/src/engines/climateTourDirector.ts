@@ -1,8 +1,8 @@
 /**
- * Wave 19E Guided Cinematic Camera Tour Director for Helios Climate Grid.
+ * Wave 21B Guided Cinematic Camera Tour Director for Helios Climate Grid.
  * Pure, deterministic 4-stop camera choreography gliding seamlessly across:
- *  1. Offshore HVDC Substation & Marshaling Engineer
- *  2. Airbus H145 Helipad Touchdown
+ *  1. HVDC Substation Pedestal Crane, Doppler LiDAR Mast & Autonomous SOV Vessel
+ *  2. Airbus H145 Helipad Touchdown & SOV Walk-to-Work Gangway Lock
  *  3. 20-Turbine North Sea Wind Corridor
  *  4. Panoramic Climate Grid
  *
@@ -11,7 +11,7 @@
 import type { ClimateActivityPhase } from './climateActivityDirector';
 
 export type ClimateTourStopId =
-  | 'hvdc_engineer'
+  | 'hvdc_crane_sov'
   | 'helipad_touchdown'
   | 'wind_corridor'
   | 'panoramic_grid';
@@ -32,26 +32,26 @@ export const MAX_TOUR_DT = 0.05;
 
 export const CLIMATE_TOUR_STOPS: readonly ClimateTourStop[] = [
   {
-    id: 'hvdc_engineer',
+    id: 'hvdc_crane_sov',
     index: 0,
-    pos: [-28.4, 8.9, 48.6],
-    look: [-21.6, 7.2, 40.2],
-    driftPos: [1.15, 0.32, -0.75],
-    driftLook: [0.28, 0.08, -0.18],
+    pos: [-22.4, 8.6, 54.4],
+    look: [-17.2, 5.0, 40.0],
+    driftPos: [1.35, 0.28, -0.85],
+    driftLook: [0.30, 0.06, -0.16],
     recommendedPhase: 'approach',
     dwellSec: 5.2,
-    transitionSec: 1.6,
+    transitionSec: 1.05,
   },
   {
     id: 'helipad_touchdown',
     index: 1,
-    pos: [-25.0, 9.7, 47.4],
-    look: [-18.4, 7.1, 38.4],
+    pos: [-24.2, 9.6, 51.0],
+    look: [-17.4, 5.7, 39.4],
     driftPos: [-1.05, -0.22, 0.85],
     driftLook: [0.22, -0.04, 0.12],
     recommendedPhase: 'touchdown',
     dwellSec: 5.6,
-    transitionSec: 1.6,
+    transitionSec: 1.5,
   },
   {
     id: 'wind_corridor',

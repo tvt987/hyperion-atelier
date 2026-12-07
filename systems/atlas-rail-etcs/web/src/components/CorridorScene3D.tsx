@@ -39,7 +39,7 @@ interface CorridorScene3DProps {
 }
 
 function resolveTourStopTitle(stopId: RailTourStopId, t: TranslationDictionary): string {
-  if (stopId === 'engineer-console') return t.tour.stops.engineerConsole;
+  if (stopId === 'signal-gantry') return t.tour.stops.signalGantry;
   if (stopId === 'drone-portal') return t.tour.stops.dronePortal;
   if (stopId === 'corridor-panorama') return t.tour.stops.corridorPanorama;
   return t.tour.stops.viaductBullet;

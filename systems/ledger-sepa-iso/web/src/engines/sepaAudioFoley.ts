@@ -133,6 +133,7 @@ export class SepaAudioFoley {
   private tickAccumulatorSec = 0;
   private tickSequenceIdx = 0;
   private radarAccumulatorSec = 0;
+  private pressAccumulatorSec = 0;
 
   public constructor(options: SepaAudioFoleyOptions = {}) {
     this.customFactory = options.contextFactory;
@@ -235,11 +236,10 @@ export class SepaAudioFoley {
     } else if (phase === 'AML_SCREEN') {
       this.playAmlRadarSweep(1.0);
     } else if (phase === 'LIQUIDITY_NET') {
-      // Warm bilateral/multilateral gold chord chime
-      this.playTickTone(523.25, 0.05, 0.18, 'triangle');
-      this.playTickTone(783.99, 0.045, 0.22, 'sine', 0.05);
+      // Mechanical netting press hydraulic compression + brass escapement lock chord
+      this.playNettingPressLock(1.0);
     } else {
-      // Crisp pacs.008 ingest harmonic relay pair
+      // Crisp pneumatic rail-shuttle pacs.008 ingest harmonic relay pair
       this.playTickTone(659.25, 0.04, 0.07, 'sine');
       this.playTickTone(987.77, 0.035, 0.09, 'sine', 0.045);
     }
@@ -282,8 +282,9 @@ export class SepaAudioFoley {
       this.droneGain.gain.setValueAtTime(breath, this.ctx.currentTime);
     }
 
-    // High-speed ISO-20022 pacs.008 packet-routing harmonic ticks
-    const tickInterval = Math.max(0.24, 0.52 / Math.max(0.6, snap.shuttleSpeed));
+    // High-speed ISO-20022 clearing rail-shuttle pneumatic routing ticks
+    const combinedSpeed = Math.max(0.6, (snap.railShuttleSpeed + snap.shuttleSpeed) * 0.5);
+    const tickInterval = Math.max(0.24, 0.52 / combinedSpeed);
     this.tickAccumulatorSec += dt;
     if (this.tickAccumulatorSec >= tickInterval) {
       this.tickAccumulatorSec = 0;
@@ -294,12 +295,24 @@ export class SepaAudioFoley {
       this.playTickTone(freq, 0.028, 0.065, wave);
     }
 
-    // AML Sanctions Shield radar scan sweep when compliance alert is active
-    if (snap.amlAlertIntensity > 0.35) {
+    // Mechanical Netting Press brass escapement lock cadence when hydraulic jaws compress
+    if (snap.nettingPress.jawClosure > 0.65) {
+      this.pressAccumulatorSec += dt;
+      if (this.pressAccumulatorSec >= 1.55) {
+        this.pressAccumulatorSec = 0;
+        this.playNettingPressLock(snap.nettingPress.platenDrop);
+      }
+    } else {
+      this.pressAccumulatorSec = 0.85;
+    }
+
+    // Optical AML Prism interlock laser scan sweep when compliance alert is active
+    const prismAlert = Math.max(snap.amlAlertIntensity, snap.prism.interlockFlare);
+    if (prismAlert > 0.35) {
       this.radarAccumulatorSec += dt;
       if (this.radarAccumulatorSec >= 1.35) {
         this.radarAccumulatorSec = 0;
-        this.playAmlRadarSweep(snap.amlAlertIntensity);
+        this.playAmlRadarSweep(prismAlert);
       }
     } else {
       this.radarAccumulatorSec = 0.9;
@@ -479,6 +492,15 @@ export class SepaAudioFoley {
     env.connect(this.masterGain);
     osc.start(start);
     osc.stop(start + decaySec + 0.015);
+  }
+
+  private playNettingPressLock(intensity: number): void {
+    if (!this.ctx || !this.masterGain) return;
+    const clamped = Math.max(0.3, Math.min(1, intensity));
+    // Warm brushed-brass hydraulic compression fifth + crisp mechanical escapement latch
+    this.playTickTone(261.63, 0.048 * clamped, 0.20, 'triangle');
+    this.playTickTone(392.0, 0.042 * clamped, 0.24, 'sine', 0.045);
+    this.playTickTone(783.99, 0.028 * clamped, 0.12, 'sine', 0.095);
   }
 
   private playAmlRadarSweep(intensity: number): void {

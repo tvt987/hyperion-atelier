@@ -36,18 +36,19 @@ Sân khấu `CitadelStage3D` được thiết kế chuẩn chống kẹt cuộn 
 
 ---
 
-## 3. Điều Phối Kịch Bản Thế Giới Sống 4 Pha / 4-Phase Living World Choreography
+## 3. Điều Phối Kịch Bản Phần Cứng Mật Mã 4 Pha & Tham Quan 4 Điểm / 4-Phase Choreography & Guided Tour
 
-Ngay bên dưới khung 3D là thanh **`LIVE CHOREOGRAPHY` (`stage-director-bar`)** điều khiển trực tiếp `CitadelActivityDirector`. Bạn có thể chọn thủ công từng pha hoặc bật/tắt chế độ tự động tuần hoàn (`Auto-Cycle: ON/OFF`):
+Ngay bên dưới khung 3D là thanh **`LIVE CHOREOGRAPHY` (`stage-director-bar`)** điều khiển trực tiếp `CitadelActivityDirector`, kết hợp thanh công cụ **`Tour`** (phím `T`, 4 góc máy điện ảnh đồng bộ pha) và **`Sound`** (phím `M`, âm thanh Web Audio thủ tục tắt mặc định). Bạn có thể chọn thủ công từng pha hoặc bật/tắt chế độ tự động tuần hoàn (`Auto-Cycle: ON/OFF`):
 
-| Pha / Phase | Mã & Thời Lượng | Cử Chỉ Kiến Trúc Sư | Diễn Biến Trên Sân Khấu 3D / What Happens Live |
+| Pha / Phase | Mã & Thời Lượng | Chế Độ Phần Cứng | Diễn Biến Trên Sân Khấu 3D / What Happens Live |
 | :--- | :--- | :--- | :--- |
-| **01 SVID Issue** | `svid-issue` (`8.5s`) | `console-audit` | Tia cấp phát SVID xanh ngọc truyền từ lõi HSM sang trạm Gatehouse; màn hình hiển thị `X.509 MINTING ACTIVE` (`TTL 15m · ECDSA-P384`). |
-| **02 mTLS Verify** | `mtls-verify` (`8.0s`) | `archway-direct` | 3 tàu con thoi tăng tốc bay qua 3 cổng mTLS (`r = 7.95`) kích sáng vòng quét xác thực; tàu giả mạo bắt đầu áp sát vành đai Tây. |
-| **03 Rogue Trap** | `rogue-trap` (`9.0s`) | `lockdown-command` | Tàu giả mạo bị khóa chặt vào bệ cách ly (`-1.85, +9.25`), lồng năng lượng hổ phách-đỏ dựng lên cùng 3 tia laser hội tụ; bảng điều khiển chuyển cảnh báo `LOCKDOWN`. |
-| **04 Citadel Lock** | `citadel-lock` (`8.0s`) | `verified-salute` | Lồng cách ly thu hồi, Ấn Vương Miện Ngọc Bích (`Crown Seal`) nâng cao và tỏa sáng quanh 3 HSM gốc xác nhận `11/11 CROWN VAULTS PROTECTED`. |
+| **01 SVID Courier** | `svid-issue` (`8.5s`) | `svid-courier-attest` | Tia cấp phát SVID xanh ngọc truyền từ lõi HSM sang Cổng Quang Kiểm Định SVID; 4 con thoi SVID xoay vòng chứng chỉ X.509 xanh ngọc bích (`TTL 15m · ECDSA-P384`). |
+| **02 Hex-Laser Gate** | `mtls-verify` (`8.0s`) | `hex-laser-gate-scan` | Cặp Tháp Laser Lục Giác mở rộng mống mắt, tăng tốc vòng chuẩn trực đồng và quét quạt laser lục lam/ngọc bích bám theo 4 con thoi lướt qua 3 cổng xác thực mTLS (`r = 7.95`). |
+| **03 Quarantine Drop** | `rogue-trap` (`9.0s`) | `magnetic-cage-drop` | Lồng Cách Ly Từ Tính 6 ngàm tự động hạ từ trên không (`y=3.68 -> 2.58`), kẹp chặt nút workload xâm nhập vào bệ neo (`-1.85, +9.25`) cùng màn lưới lục giác và cặp tia khóa đỏ thẫm từ 2 tháp laser. |
+| **04 Key Rotate & Seal** | `citadel-lock` (`8.0s`) | `key-rotation-seal` | Lồng cách ly thu hồi lên vị trí trực chiến, sóng xoay khóa TTL ngắn hạn chuyển 4 vòng chứng chỉ con thoi sang xung hổ phách rồi bật xanh ngọc bích; Ấn Vương Miện Ngọc Bích niêm phong 11/11 kho lõi. |
 
 - Nhấn chọn bất kỳ nút pha nào sẽ **tự động tắt `Auto-Cycle`** để bạn quan sát kỹ pha đó mà không bị chuyển cảnh đột ngột.
+- Nhấn nút **`Tour`** (hoặc phím `T`) để di chuyển mượt qua 4 điểm nhìn điện ảnh: `01 Twin Hex-Laser Turrets & Optical SVID Gate`, `02 SPIFFE CA Vault & Courier Transit Arc`, `03 Drop-Down Magnetic Quarantine Vault Cage`, và `04 Zero-Trust Citadel & Key Rotation Seal`.
 - Nhấn nút **`Auto-Cycle`** để tiếp tục chu trình 4 pha liên tục (33.5 giây/chu kỳ).
 
 ---

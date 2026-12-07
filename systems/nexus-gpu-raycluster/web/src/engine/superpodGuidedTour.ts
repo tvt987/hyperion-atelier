@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { SuperPodActivityPhase } from "./superpodActivityDirector";
 
 export type SuperPodTourStopId =
-  | "architect_console"
+  | "blade_swapper_console"
   | "nvl72_rack_drone"
   | "infiniband_spine"
   | "superpod_overview";
@@ -23,30 +23,30 @@ export interface SuperPodTourStop {
 
 export const SUPERPOD_TOUR_STOPS: readonly SuperPodTourStop[] = [
   {
-    id: "architect_console",
+    id: "blade_swapper_console",
     index: 0,
     stepNumber: 1,
-    position: [2.25, 2.38, 8.25],
-    target: [0.05, 1.52, 3.65],
+    position: [2.65, 2.38, 9.35],
+    target: [-0.08, 1.48, 3.68],
     glideDurationSec: 1.35,
     dwellDurationSec: 5.5,
     driftAzimuthRad: 0.042,
     phase: "tensor_train",
-    labelEn: "01 AI Systems Architect & Telemetry Console",
-    labelVi: "01 Kỹ Sư Hệ Thống AI & Trạm Đo Telemetry",
+    labelEn: "01 Hot-Spare Blade-Swapper Robot & Telemetry Console",
+    labelVi: "01 Robot Thay Blade Dự Phòng & Trạm Đo Telemetry",
   },
   {
     id: "nvl72_rack_drone",
     index: 1,
     stepNumber: 2,
-    position: [5.55, 4.18, 7.15],
-    target: [1.85, 3.22, 0.95],
+    position: [5.55, 4.05, 7.65],
+    target: [1.65, 2.95, 1.85],
     glideDurationSec: 2.2,
     dwellDurationSec: 5.5,
     driftAzimuthRad: -0.048,
     phase: "hot_spare_swap",
-    labelEn: "02 NVL72 Liquid-Cooled Rack & Thermal Drone",
-    labelVi: "02 Tủ NVL72 Làm Mát Chất Lỏng & Drone Nhiệt",
+    labelEn: "02 Hydraulic Blade Swap, RACK-02 & Thermal-IR Drone",
+    labelVi: "02 Robot Thay Blade RACK-02 & Drone Nhiệt Hồng Ngoại",
   },
   {
     id: "infiniband_spine",
@@ -58,8 +58,8 @@ export const SUPERPOD_TOUR_STOPS: readonly SuperPodTourStop[] = [
     dwellDurationSec: 5.5,
     driftAzimuthRad: 0.052,
     phase: "ring_allreduce",
-    labelEn: "03 InfiniBand Spine & NVLink Bus",
-    labelVi: "03 Trục Quang InfiniBand & Bus NVLink 5",
+    labelEn: "03 InfiniBand Spine, NVLink Bus & CDU Flow Gauges",
+    labelVi: "03 Trục Quang InfiniBand, Bus NVLink & Lưu Lượng CDU",
   },
   {
     id: "superpod_overview",
@@ -71,8 +71,8 @@ export const SUPERPOD_TOUR_STOPS: readonly SuperPodTourStop[] = [
     dwellDurationSec: 5.5,
     driftAzimuthRad: -0.036,
     phase: "goodput_lock",
-    labelEn: "04 Full SuperPOD Hall Overview",
-    labelVi: "04 Toàn Cảnh Phòng Máy SuperPOD NVL72",
+    labelEn: "04 Full Autonomous NVL72 SuperPOD Hall Overview",
+    labelVi: "04 Toàn Cảnh Phòng Máy Tự Hành SuperPOD NVL72",
   },
 ] as const;
 

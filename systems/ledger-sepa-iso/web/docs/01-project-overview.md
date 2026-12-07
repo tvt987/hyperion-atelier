@@ -62,13 +62,15 @@ Sân khấu 3D (`src/graphics/frankfurtSepaScene.ts` và `src/graphics/livingCle
    - Toàn bộ 10 tòa tháp kính Low-E và bệ đá vôi Jura được gom vẽ bằng `InstancedMesh` với biển hiệu ngân hàng sắc nét và hỗ trợ nhấp chọn 3D (raycast).
 2. **Hầm Lõi Crystalline ECB TIPS RTGS Vault & Vương Miện Quyết Toán Ngọc Lục Bảo**:
    - Lõi trục quay `LatheGeometry` mạ cobalt, 3 vòng gimbal quyết toán xoay đa trục, 12 cột dự trữ `InstancedMesh`, vỏ kính cắt mặt `SectionCutawayGLSL` cho phép mổ xẻ cấu trúc nội thất và **Emerald Instant Finality Seal Crown** (vòng xoay 12 khối bát diện phát xung ánh sáng cộng dồn khi khóa quyết toán `ACSC`).
-3. **Chuyên Viên Thanh Toán Cấp Cao ECB & Bàn Điều Khiển TARGET2 (Senior Frankfurt ECB Officer & Console)**:
-   - Nhân vật 3D tạo hình hoàn chỉnh trên bục đá bát giác (áo vest xanh navy, cà vạt lụa cobalt, kính gọng vàng, nhịp thở sinh học, chu kỳ chớp mắt tự nhiên 3,9 giây, hai tay khớp vai–khuỷu thực hiện cử chỉ duyệt lệnh, chỉ hướng trục bù trừ, ra hiệu chặn AML và ký chốt quyết toán).
+3. **Lăng Kính Quang Học Quét Đồ Thị AML & Bệ Tuân Thủ ISO 20022 (Rotating Optical AML Graph-Scanner Prism & TARGET2 Console)**:
+   - Bệ đá travertine bát giác mạ đồng sâm-panh đặt cạnh bàn điều khiển TARGET2 nâng đỡ tháp lăng kính sapphire cắt giác treo trong vòng gimbal đồng hai trục, đi kèm 2 vòng vernier xoay ngược chiều (`16` vạch chia đồng `InstancedMesh`) và chùm tia laser chuẩn trực xanh cobalt/ngọc lục bảo quét từng gói tin `pacs.008` — lập tức phóng chùm tia khóa liên động hổ phách–đỏ thẫm sang Cổng Khiên AML khi phát hiện bất thường cấm vận `RR04`.
    - Màn hình cảm ứng nghiêng của bàn TARGET2 chuyển đổi tức thì giữa 4 `CanvasTexture` dựng sẵn (`INGEST`, `NETTING`, `AML_HOLD`, `FINALITY`) với **0 lần vẽ lại mỗi khung hình**.
-4. **10 Con Thoi Thanh Khoản Euro (Luminous Euro Liquidity Shuttles)**:
-   - 10 tàu con thoi `pacs.008` di chuyển mượt dọc đường cong Bezier bậc hai trên cao trong chế độ thanh toán gộp và biến hình hội tụ vào trục ống dẫn vàng **Golden Multilateral Netting Conduit** khi bước vào pha bù trừ đa phương.
-5. **Cổng Khiên Tuân Thủ AML/OFAC & Buồng Laser Cách Ly `RR04` (Sanctions Shield Gate & AML Quarantine Cage)**:
-   - Hai vòng định vị hổ phách–đỏ thẫm xoay ngược chiều, mặt phẳng tia laser quét dọc cùng 4 chùm tia khóa góc giữ chặt con thoi giao dịch vi phạm rung lắc giữa vòm cổng, nối qua ống dẫn đỏ tới buồng cách ly 4 bước vỏ bọc (`RR04 · AML CAGE`).
+4. **Hệ Thống Tàu Ray Con Thoi Thanh Khoản Euro Tự Động (Automated High-Speed Euro Clearing Rail-Shuttles)**:
+   - 4 tàu con thoi khí nén vỏ sứ ngà–đồng thau sâm-panh lướt tốc độ cao dọc tuyến đường ray nâng cấp Eurosystem nối trực tiếp 10 ngân hàng thương mại với vòng quyết toán trung tâm TARGET2/TIPS, nhấp nháy vạch chỉ báo ngọc lục bảo/vàng khi giao dịch RTGS hoàn tất `< 10s`, đồng bộ với 10 tàu con thoi `pacs.008` trên các vòm thanh toán liên ngân hàng.
+5. **Máy Ép Bù Trừ Đa Phương Cơ Khí & Bộ Thoát Cân Bằng Thanh Khoản (Mechanical Bilateral-to-Multilateral Netting Press & Escapement)**:
+   - Khung cầu ép đồng–thép đặt trên trục thanh khoản trung tâm với ngàm ép thủy lực đồng bộ, **8 bánh răng giảm tốc đồng có răng xoay ngược chiều (`InstancedMesh`)**, 3 vòng nén thanh khoản phát sáng ngọc lục bảo/vàng và cân thoát cân bằng `Sum Ni = 0.00 EUR` hạ ngàm nén nghĩa vụ gộp song phương xuống còn dòng quyết toán ròng đa phương (`-76,3%`).
+6. **Cổng Khiên Tuân Thủ AML/OFAC & Buồng Laser Cách Ly `RR04` (Sanctions Shield Gate & AML Quarantine Cage)**:
+   - Khung đá travertine–đồng thau kết hợp hai vòng định vị hổ phách–đỏ thẫm xoay ngược chiều, tiếp nhận trực tiếp chùm tia khóa từ Lăng Kính AML, quét laser và giữ chặt con thoi giao dịch vi phạm rung lắc giữa vòm cổng trước khi cô lập về buồng `RR04 · AML CAGE`.
 
 ---
 

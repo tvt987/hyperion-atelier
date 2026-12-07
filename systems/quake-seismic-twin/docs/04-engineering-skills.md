@@ -33,7 +33,7 @@ Tài liệu này ánh xạ trực tiếp từng năng lực kỹ thuật cấp S
 | **Custom GLSL Shader Engineering** | Viết và điều phối các bộ shader chuyên dụng trong `seismicShaders.ts` và `glslShaderLibrary.ts` (`SeismicWavefieldGLSL`, `CrustalStrataCutawayGLSL`, `DistantHeadlandGLSL`, `WaterFresnelGLSL`, `BayWaterCutawayGLSL`, `AtmosphericSkyGLSL`, `InteriorParallaxGLSL`, `VolumetricFieldGLSL`) có đầy đủ `#include <tonemapping_fragment>` và `#include <colorspace_fragment>` |
 | **Procedural PBR & PMREM IBL** | Tự sinh 6 bộ texture PBR `256x256` không cần tài nguyên ảnh nặng (`proceduralPbrFoundry.ts`) kết hợp bản đồ chiếu sáng môi trường theo 4 khung giờ `SkyDiurnalPMREM` (`proceduralPmrem.ts`) |
 | **Procedural Geometry & UV Craft** | Tạo địa hình cắt lát kín nước, sàn vát cạnh chuẩn hóa UV phẳng `normalizePlanarBoxUvs` chống aliasing (`seismicGeometryBuilders.ts`) và quy hoạch 18 tòa nhà đô thị ven vịnh giữ đường nhìn thông thoáng 100% (`seismicUrbanContext.ts`) |
-| **Living World Kinematics & Choreography** | Thiết kế máy trạng thái 4 pha thuần tất định có chặn bước nhảy `dt <= 0.05 s` (`seismicActivityDirector.ts`) và giàn khớp nhân vật 3D, phanh từ tính tàu Shinkansen, màn hình `CanvasTexture` vẽ tiết lưu `6.5 Hz` cùng drone quét LiDAR (`livingSeismicActors.ts`) |
+| **Living World Kinematics & Choreography** | Thiết kế máy trạng thái 4 pha thuần tất định có chặn bước nhảy `dt <= 0.05 s` (`seismicActivityDirector.ts`) điều phối trạm địa chấn hố khoan JMA & đĩa phát sóng EEW mảng pha, cổng tín hiệu phanh khẩn tàu Shinkansen kèm vòng cung cảnh báo dọc ray, bảng đo 3 trục `CanvasTexture` tiết lưu `6.5 Hz` cùng drone quét LiDAR (`livingSeismicActors.ts`) |
 
 ---
 

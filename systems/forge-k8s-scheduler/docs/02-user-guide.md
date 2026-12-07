@@ -44,8 +44,8 @@ Ngay phía dưới khung WebGL là thanh đạo diễn tương tác 4 pha (`acti
 
 | Pha / Phase | Nút Điều Khiển | Diễn Biến Cơ Học Trong Không Gian 3D | Hiệu Suất Hiển Thị |
 | :--- | :--- | :--- | :---: |
-| **Pha 1** | `01 Pod Intake` | Cầu trục di chuyển về trạm tiếp nhận phía trước-trái (`x=-4.68, z=2.52`); thanh laser cyan quét 3 khối GPU Pod đang chờ; cột nâng hạ xuống, 4 ngàm kẹp đóng khóa khối Pod màu xanh dương; kỹ sư SRE thao tác trên bảng điều khiển. | `84.2% -> 87.8%` |
-| **Pha 2** | `02 Bin-Pack Crane` | Xe con drone từ tính nâng khối Pod ngọc lục bảo bay ngang trung tâm `AZ-1B`, hạ đặt chính xác vào khay GPU tối ưu giữa `rack-02` và `rack-03`; kỹ sư SRE hướng tay chỉ huy cần trục trên cao. | `88.4% -> 96.4%` |
+| **Pha 1** | `01 Pod Intake` | Cầu trục Alpha tiến về trạm tiếp nhận phía trước-trái (`x=-4.68, z=2.64`); thanh laser cyan quét 3 khối GPU Pod đang chờ và khóa khối Pod xanh dương; cầu trục Beta kiểm tra khoang B200, thanh quét nhiệt lướt ngang 4 tủ rack và robot AGV chuẩn bị khay GPU cạnh trạm Kiosk. | `84.2% -> 87.8%` |
+| **Pha 2** | `02 Bin-Pack Crane` | Cầu trục kép Alpha & Beta đồng bộ gắp xếp khối Pod FSDP/MIG vào khoang tối ưu giữa `rack-02` và `rack-03`, trong khi robot AGV nâng bàn cắt kéo chữ X, vươn càng nạp khay có tia laser căn chỉnh và di chuyển dọc tuyến dẫn hành lang trung tâm để bàn giao khay GPU. | `88.4% -> 96.4%` |
 | **Pha 3** | `03 Node Evict` | Đèn báo động hổ phách và vòng hào quang nhấp nháy trên khay quá tải `gpu-h100-a1` (`rack-01`); cung di tản Bezier hiện lên kết nối tới khay Blackwell khỏe mạnh `gpu-b200-c2`; cầu trục lập tức gắp Pod giải cứu và bàn giao an toàn. | `89.1% -> 95.2%` |
 | **Pha 4** | `04 Optimal Pack` | Cầu trục lùi về trung tâm phía trên; ấn cân bằng cụm lục giác **Emerald Cluster Balance Crown Seal** phát sáng và xoay đồng tâm trên đỉnh cụm; màn hình console chuyển xanh lục bảo xác nhận mật độ tối ưu. | `99.2%` |
 

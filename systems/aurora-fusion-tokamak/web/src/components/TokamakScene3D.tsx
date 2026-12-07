@@ -950,7 +950,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     hazardRing.position.y = -3.33;
     hallGroup.add(hazardRing);
 
-    // Soft baked radial-gradient contact-shadow grounding under Cryostat Pedestal & Observation Gallery (Rule 4)
+    // Soft baked radial-gradient contact-shadow grounding under Cryostat Pedestal, RH Cask & Pellet Injector (Rule 4)
     const contactShadowTex = registry.track(createBakedContactShadowTexture());
     const contactDiscMat = new THREE.MeshBasicMaterial({
       map: contactShadowTex,
@@ -966,10 +966,17 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     contactDisc.position.y = -3.34;
     hallGroup.add(contactDisc);
 
-    const galleryShadowDisc = new THREE.Mesh(new THREE.CircleGeometry(2.35, 24), contactDiscMat);
-    galleryShadowDisc.rotation.x = -Math.PI / 2;
-    galleryShadowDisc.position.set(2.45, -3.338, 6.45);
-    hallGroup.add(galleryShadowDisc);
+    const rhCaskShadowGeo = new THREE.CircleGeometry(2.15, 24);
+    const rhCaskShadowDisc = new THREE.Mesh(rhCaskShadowGeo, contactDiscMat);
+    rhCaskShadowDisc.rotation.x = -Math.PI / 2;
+    rhCaskShadowDisc.position.set(2.65, -3.338, 6.38);
+    hallGroup.add(rhCaskShadowDisc);
+
+    const pelletShadowDisc = new THREE.Mesh(rhCaskShadowGeo, contactDiscMat);
+    pelletShadowDisc.rotation.x = -Math.PI / 2;
+    pelletShadowDisc.position.set(6.48, -3.338, -1.38);
+    pelletShadowDisc.scale.set(0.84, 0.84, 1);
+    hallGroup.add(pelletShadowDisc);
 
     // -----------------------------------------------------------------------
     // 2. Main Tokamak Assembly Group
@@ -1949,16 +1956,17 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
         coreTempKev: st.params.coreTempKev,
         toroidalFieldT: st.params.toroidalFieldT,
         safetyFactorQ95: st.result.safetyFactorQ95,
+        quenchLevel: st.quenchCurrent,
         locale: st.locale,
       });
 
-      // Wave 19C Guided Cinematic Camera Tour OR smooth camera preset damping
+      // Wave 19C+21A Guided Cinematic Camera Tour OR smooth camera preset damping
       if (guidedTour.isEnabled) {
         const tourPose = guidedTour.step(
           isPlayingRef.current ? dt : 0,
           reducedMotionRef.current,
         );
-        const tourAlpha = 1 - Math.exp(-6.2 * dt);
+        const tourAlpha = 1 - Math.exp(-12.0 * dt);
         runtime.scratch.vec3A.set(tourPose.posX, tourPose.posY, tourPose.posZ);
         runtime.scratch.vec3B.set(tourPose.lookX, tourPose.lookY, tourPose.lookZ);
         camera.position.lerp(runtime.scratch.vec3A, tourAlpha);

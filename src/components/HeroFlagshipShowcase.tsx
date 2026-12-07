@@ -267,8 +267,8 @@ export function HeroFlagshipShowcase({
           fallback={
             <div className="w-full h-full flex items-center justify-center bg-[#080a10] font-mono-tech text-[11px] text-[#9c9ca6]">
               {lang === 'vi'
-                ? 'Đang khởi tạo WebGL2 Wave 19 Command Bridge...'
-                : 'Initializing WebGL2 Wave 19 Command Bridge...'}
+                ? 'Đang khởi tạo WebGL2 Lõi Gyroscope Command Bridge...'
+                : 'Initializing WebGL2 Hyperion Neural-Core Command Bridge...'}
             </div>
           }
         >
@@ -415,8 +415,14 @@ export function HeroFlagshipShowcase({
         </div>
 
         <div className="flex items-center justify-between gap-2 font-mono-tech text-[10px] text-[var(--fg-muted)] min-w-0">
-          <span className="truncate">
-            {lang === 'vi' ? activeBridgePhase.statusVi : activeBridgePhase.statusEn}
+          <span data-testid="bridge-phase-caption" className="truncate">
+            {bridgeGuidedTour
+              ? lang === 'vi'
+                ? activeBridgePhase.tourCaptionVi
+                : activeBridgePhase.tourCaptionEn
+              : lang === 'vi'
+              ? activeBridgePhase.statusVi
+              : activeBridgePhase.statusEn}
           </span>
           <span
             style={{ color: activeBridgePhase.accentHex }}

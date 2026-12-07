@@ -253,7 +253,17 @@ describe('Wave 19E — Zero-Lag Hardening, Guided Tour & Procedural Web Audio Fo
     expect(clampTourDt(Number.NaN)).toBe(0);
     expect(clampTourDt(2.5)).toBe(MAX_TOUR_DT_SEC);
     expect(getTourStopByIndex(-1).id).toBe('OBSERVATORY_PANORAMA');
-    expect(getTourStopByIndex(4).id).toBe('ARCHITECT_CONSOLE');
+    expect(getTourStopByIndex(4).id).toBe('LEADER_CARRIAGE_CONSOLE');
+
+    // Wave 21C: Stop 01 frames Brass Leader-Baton Carriage & Quorum Console (zero human Consensus Architect!)
+    expect(CONSENSUS_TOUR_STOPS[0].titleEn).toContain('Brass Leader-Baton Carriage');
+    expect(CONSENSUS_TOUR_STOPS[0].titleVi).toContain('Cỗ Xe Leader Đồng Thau');
+    for (const stop of CONSENSUS_TOUR_STOPS) {
+      expect(stop.titleEn).not.toMatch(/Consensus Architect|Chief Validator/i);
+      expect(stop.titleVi).not.toMatch(/Kiến Trúc Sư/i);
+      expect(stop.captionEn).not.toMatch(/Consensus Architect|Chief Validator/i);
+      expect(stop.captionVi).not.toMatch(/Kiến Trúc Sư/i);
+    }
 
     // Spherical glide from right-side to left-side keeps safe radial clearance (never cuts through origin!)
     const outPos = { x: 0, y: 0, z: 0 };
@@ -281,11 +291,11 @@ describe('Wave 19E — Zero-Lag Hardening, Guided Tour & Procedural Web Audio Fo
       controller.step(0.05, cam, tgt);
     }
     expect(seenStops.slice(0, 5)).toEqual([
-      'ARCHITECT_CONSOLE',
+      'LEADER_CARRIAGE_CONSOLE',
       'LEADER_RING',
       'BYZANTINE_SLASH',
       'OBSERVATORY_PANORAMA',
-      'ARCHITECT_CONSOLE'
+      'LEADER_CARRIAGE_CONSOLE'
     ]);
 
     // Manual pointer drag immediately cancels tour cleanly

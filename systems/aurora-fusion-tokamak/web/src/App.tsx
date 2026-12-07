@@ -96,7 +96,7 @@ export const App: React.FC = () => {
   const [activityPhase, setActivityPhase] = useState<TokamakActivityPhaseId>("coil_charge");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
   const [tourActive, setTourActive] = useState<boolean>(false);
-  const [tourStopId, setTourStopId] = useState<TokamakTourStopId>("cryostat");
+  const [tourStopId, setTourStopId] = useState<TokamakTourStopId>("rh_boom");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [soundUnavailable, setSoundUnavailable] = useState<boolean>(false);
   const [lastPickNote, setLastPickNote] = useState<string>("Cadarache Sector 270 Active");
@@ -148,7 +148,7 @@ export const App: React.FC = () => {
       if (next) {
         setCryostatCutaway(true);
         setIsPlaying(true);
-        setLastPickNote("Guided Cinematic Tour: Cryostat -> Physicist -> Dual NBI -> Core");
+        setLastPickNote("Guided Cinematic Tour: RH Boom -> Pellet & NBI -> TF D-Coils -> Full Hall");
       } else {
         setLastPickNote("Guided Tour Paused · Manual Orbit Active");
       }
@@ -672,7 +672,7 @@ export const App: React.FC = () => {
                   </svg>
                   <span>
                     {tourActive
-                      ? `${t.stageTools.tourOn} · ${t.stageTools.tourStops[tourStopId]}`
+                      ? `${t.stageTools.tourOff}: ${t.stageTools.tourStops[tourStopId]}`
                       : t.stageTools.tourOff}
                   </span>
                 </button>

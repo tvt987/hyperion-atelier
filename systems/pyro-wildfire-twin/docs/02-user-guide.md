@@ -30,7 +30,7 @@ PyroTwin sử dụng kiến trúc **Archetype A3 Persistent Mission Command GIS 
 ### 4 Góc Máy Chiến Thuật / Camera Presets (Thanh Dưới Cùng)
 | Nút Camera (EN / VI) | Tọa Độ & Hành Vi / Behavior | Ứng Dụng Tác Chiến / Best Use Case |
 | :--- | :--- | :--- |
-| **`Hero` / `Toàn cảnh`** | Vị trí `(-43, 18.0, 42)` nhìn về `(8, 9.6, -9)`. | Bao quát đồng thời Trạm chỉ huy sống núi, tuyến lửa, rừng thông, màn thả Phos-Chek và cụm nhà WUI. |
+| **`Hero` / `Toàn cảnh`** | Vị trí `(-43, 18.0, 42)` nhìn về `(8, 9.6, -9)`. | Bao quát đồng thời Xe Radar Doppler sống núi, Xe Ủi tự hành, tuyến lửa, rừng thông, màn thả Phos-Chek và cụm nhà WUI. |
 | **`VLAT` / `DC-10`** | Camera bám động theo máy bay DC-10-30 VLAT. | Quan sát cận cảnh góc nghiêng cánh, động cơ trijet và màn dung dịch chống cháy trút xuống sống núi. |
 | **`Ridge` / `Sống núi`** | Vị trí `(24, 15.8, 35)` nhìn dọc sống núi phòng thủ. | Đánh giá độ che phủ của tuyến Phos-Chek và rủi ro tàn lửa bay qua sống núi vào khu dân cư. |
 | **`Top-Down` / `Vệ tinh`** | Vị trí `(2, 74, 18)` nhìn trực diện từ trên cao. | Kết hợp hoàn hảo với lớp phủ `FLIR IR` hoặc `Spotting` để đọc hình học elip cháy Anderson `L/B`. |
@@ -74,10 +74,10 @@ Thanh **Living World Activity Director** ở góc dưới trái sân khấu 3D c
 
 | Pha / Phase | Thời Lượng Tự Động | Diễn Biến 3D Đồng Bộ / Synchronized 3D Choreography |
 | :--- | :--- | :--- |
-| **`01 Recon Sweep`** (`Trực Thăng Trinh Sát Nhiệt`) | `10.5s` | Trực thăng **Bell-412** bay quét thấp trên tuyến lửa với chùm **IR LiDAR xanh cyan**; DC-10 giữ vòng bay chờ trên cao; Chỉ huy trưởng nâng ống nhòm quan sát; màn hình bản đồ tại trạm chỉ huy hiện chế độ `FLIR LOCK`. |
-| **`02 Airtanker Drop`** (`Máy Bay Thả Chất Chống Cháy`) | `11.0s` | **DC-10-30 VLAT** hạ độ cao (`~8.4` đơn vị trên mặt đất) băng ngang sống núi, xả màn slurry **Phos-Chek** phủ ướt sườn núi; Bell-412 nâng độ cao làm nhiệm vụ chỉ điểm; Chỉ huy trưởng giơ tay phải điều phối điểm thả; hệ thống tự bật cờ `retardant_deployed = true` khi người dùng chọn thủ công. |
-| **`03 Wind Gust`** (`Cảnh Báo Gió Giật Santa Ana`) | `9.5s` | Gió tăng cường `2.45x`, tàn lửa bùng mạnh `2.15x`, ngọn lửa phồng `1.36x`, phong tốc kế trên cột quay tốc độ cao (`11.5 rad/s`); tia LiDAR chuyển **hổ phách (amber)**; DC-10 nghiêng cánh chống nhiễu động; Chỉ huy trưởng cúi người chống gió và áp tay vào bộ đàm. |
-| **`04 Line Held`** (`Khống Chế Vành Đai 100%`) | `10.5s` | Ngọn lửa và tàn lửa suy giảm dần về `0.06x`; **Vòm Vành Đai Ngọc Lục Bảo** (`EmeraldContainmentCrownGLSL`) và `7` trụ đèn phát sáng dọc tuyến chặn; Bell-412 quét xác nhận màu xanh lục bảo; DC-10 bay chào cánh ngang; Chỉ huy trưởng giơ cao tay ăn mừng. |
+| **`01 Doppler Recon`** (`01 Radar Doppler & IR`) | `10.5s` | **Xe Radar Doppler 6x6** trên sống núi quét chảo X-Band 360 độ phát vòng cung tín hiệu tới trực thăng **Bell-412** (đang quét **IR LiDAR xanh cyan**); **Xe Ủi tự hành** hạ lưỡi san mở đường băng đất khoáng dọc sườn núi; màn hình bản đồ trên thân xe hiện chế độ `BELL-412 IR LOCK`. |
+| **`02 VLAT & Dozer`** (`02 DC-10 & Xe Ủi Chặn`) | `11.0s` | **DC-10-30 VLAT** hạ độ cao (`~8.4` đơn vị trên mặt đất) băng ngang sống núi, xả màn slurry **Phos-Chek** phủ ướt sườn núi; chảo **Radar Doppler** tự động xoay khóa góc bám theo DC-10 với vòng cung uplink rực sáng; **Xe Ủi tự hành** san điểm neo nối tuyến đất khoáng vào vành đai Phos-Chek; hệ thống tự bật cờ `retardant_deployed = true` khi người dùng chọn thủ công. |
+| **`03 Wind Gust`** (`03 Gió Giật Santa Ana`) | `9.5s` | Gió tăng cường `2.45x`, tàn lửa bùng mạnh `2.15x`, ngọn lửa phồng `1.36x`, phong tốc kế quay `11.5 rad/s` và chảo Radar Doppler chuyển chế độ quét bão tốc độ cao (`4.35 rad/s`) kèm đèn cảnh báo hổ phách; tia LiDAR chuyển **hổ phách (amber)**; **Xe Ủi tự hành** đẩy công suất cực đại gia cố sườn phòng thủ. |
+| **`04 Line Held`** (`04 Khống Chế Vành Đai`) | `10.5s` | Ngọn lửa và tàn lửa suy giảm dần về `0.06x`; **Vòm Vành Đai Ngọc Lục Bảo** (`EmeraldContainmentCrownGLSL`) và `7` trụ đèn phát sáng dọc tuyến chặn; Bell-412 quét xác nhận xanh lục bảo; DC-10 bay chào cánh ngang; **Xe Ủi tự hành** hoàn tất tuyến đất khoáng, nâng lưỡi ủi và chuyển đèn LiDAR sang xanh ngọc lục bảo. |
 
 ---
 

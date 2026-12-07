@@ -209,7 +209,7 @@ export interface TranslationBundle {
     soundOff: string;
     soundOn: string;
     soundAria: string;
-    stopBathysphere: string;
+    stopBenthicLander: string;
     stopAuvSwath: string;
     stopMantaBio: string;
     stopBlackSmokers: string;
@@ -295,7 +295,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       ariaLabel: "3D Mariana Abyssal Trench, Multibeam AUV Swath and SOFAR Ray Theater",
       clickHintBeacon: "Click seabed or water column to deploy Target Beacon",
       clickHintSource: "Click water column to relocate SOFAR acoustic source",
-      clickHintInspect: "Click AUV, Black Smoker, Glider, Ship, or Beacon to inspect",
+      clickHintInspect: "Click AUV, Wingman, Lander, Squid, Manta, Smoker, or Beacon to inspect",
       legendTrench: "Abyssal Basalt",
       legendVent: "Black Smoker 380C",
       legendSwath: "128-Beam MBES",
@@ -406,14 +406,14 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     activity: {
       groupLabel: "Abyssal Activity Choreography",
       autoCycle: "Auto",
-      phaseSubDive: "01 Sub Dive",
+      phaseSubDive: "01 Dual-AUV Deploy",
       phaseMultibeam: "02 Multibeam Ping",
       phaseBioContact: "03 Bio Contact",
       phaseSeabedLock: "04 Seabed Lock",
-      statusSubDive: "01 Sub Dive — Bathysphere pilot & HUGIN-6000 descending to abyssal ridge",
-      statusMultibeam: "02 Multibeam Ping — Active 128-beam sonar sweep & waterfall telemetry",
-      statusBioContact: "03 Bio Contact — Bioluminescent manta ray & lantern fish acoustic echo",
-      statusSeabedLock: "04 Seabed Lock — Emerald beacon precision lock & vent plume surge",
+      statusSubDive: "01 Dual-AUV Deploy — Benthic acoustic lander tripod & dual HUGIN-6000 formation",
+      statusMultibeam: "02 Multibeam Ping — Synchronized dual-AUV 128-beam swath & lander hydrophones",
+      statusBioContact: "03 Bio Contact — Bioluminescent manta ray, giant squid & lanternfish swath echo",
+      statusSeabedLock: "04 Seabed Lock — Lander sediment corer, emerald beacon lock & vent plume surge",
     },
     cinema: {
       tourPill: "Tour",
@@ -421,10 +421,10 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       soundOff: "Sound: OFF",
       soundOn: "Sound: ON",
       soundAria: "Toggle procedural abyssal submarine and sonar audio foley",
-      stopBathysphere: "Tour 1/4 — Panoramic Bathysphere & Marine Scientist",
-      stopAuvSwath: "Tour 2/4 — HUGIN-6000 AUV Multibeam Sonar Swath",
-      stopMantaBio: "Tour 3/4 — Bioluminescent Manta Ray & Lantern Fish",
-      stopBlackSmokers: "Tour 4/4 — Hydrothermal Black Smokers & Mariana Trench",
+      stopBenthicLander: "Tour 1/4 — Autonomous Benthic Lander & Dual-AUV Formation",
+      stopAuvSwath: "Tour 2/4 — Dual HUGIN-6000 AUV 128-Beam Sonar Swath",
+      stopMantaBio: "Tour 3/4 — Bioluminescent Manta Ray, Giant Squid & Lanternfish",
+      stopBlackSmokers: "Tour 4/4 — Hydrothermal Black Smokers & Sediment Core Lock",
     },
   },
   vi: {
@@ -505,7 +505,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       ariaLabel: "Không gian 3D Vực Mariana, Quét Đa Tia AUV và Kênh Âm SOFAR",
       clickHintBeacon: "Nhấp đáy biển hoặc cột nước để thả Phao Đích Thủy Âm",
       clickHintSource: "Nhấp cột nước để dời độ sâu Nguồn Phát SOFAR",
-      clickHintInspect: "Nhấp AUV, Ống Khói Đen, Tàu Lượn hoặc Phao để xem chi tiết",
+      clickHintInspect: "Nhấp AUV, Trạm Đáy, Mực, Manta, Ống Khói hoặc Phao để xem chi tiết",
       legendTrench: "Đáy Bazan",
       legendVent: "Ống Khói 380C",
       legendSwath: "Quét 128 Tia",
@@ -616,14 +616,14 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     activity: {
       groupLabel: "Biên Đạo Hoạt Động Biển Sâu",
       autoCycle: "Tự Động",
-      phaseSubDive: "01 Lặn Thám Hiểm",
+      phaseSubDive: "01 AUV Kép & Trạm Đáy",
       phaseMultibeam: "02 Quét Sonar Đa Tia",
       phaseBioContact: "03 Sinh Vật Biển Sâu",
       phaseSeabedLock: "04 Khóa Đáy Đại Dương",
-      statusSubDive: "Tàu Ngầm Lặn Thám Hiểm — Khoang cầu ngầm & AUV hạ độ cao xuống vực Mariana",
-      statusMultibeam: "Quét Sonar Đa Chùm Tia — Phát xung 128 tia MBES quét địa hình đáy biển",
-      statusBioContact: "Phát Hiện Sinh Vật Biển Sâu — Cá đuối Manta phát quang & đàn cá đèn lồng",
-      statusSeabedLock: "Khóa Bản Đồ Đáy Đại Dương — Khóa chuẩn phao thủy âm ngọc lục bảo & ống khói đen",
+      statusSubDive: "01 AUV Kép & Trạm Đáy — Trạm đáy thủy âm ba chân & đội hình đôi HUGIN-6000",
+      statusMultibeam: "02 Quét Sonar Đa Tia — Quét đồng bộ 128 tia hai tàu AUV & dàn thủy âm trạm đáy",
+      statusBioContact: "03 Sinh Vật Biển Sâu — Cá đuối Manta, mực khổng lồ & đàn cá đèn lồng phát sáng",
+      statusSeabedLock: "04 Khóa Đáy Đại Dương — Cần lấy lõi trầm tích, khóa phao ngọc lục bảo & ống khói đen",
     },
     cinema: {
       tourPill: "Tour",
@@ -631,10 +631,10 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       soundOff: "Âm: TẮT",
       soundOn: "Âm: BẬT",
       soundAria: "Bật hoặc tắt âm thanh tàu ngầm và xung sonar biển sâu",
-      stopBathysphere: "Tour 1/4 — Khoang Cầu Toàn Cảnh & Chuyên Gia Thủy Âm",
-      stopAuvSwath: "Tour 2/4 — Tàu Ngầm AUV & Dải Quét Đa Tia 128 Chùm",
-      stopMantaBio: "Tour 3/4 — Cá Đuối Manta Phát Quang & Đàn Cá Đèn Lồng",
-      stopBlackSmokers: "Tour 4/4 — Ống Khói Đen Thủy Nhiệt 380C & Vực Mariana",
+      stopBenthicLander: "Tour 1/4 — Trạm Đáy Thủy Âm Tự Hành & Đội Hình Đôi AUV",
+      stopAuvSwath: "Tour 2/4 — Đội Hình Đôi HUGIN-6000 & Dải Quét 128 Tia",
+      stopMantaBio: "Tour 3/4 — Cá Đuối Manta, Mực Khổng Lồ & Đàn Cá Đèn Lồng",
+      stopBlackSmokers: "Tour 4/4 — Ống Khói Đen Thủy Nhiệt 380C & Lấy Lõi Đáy Vực",
     },
   },
 };

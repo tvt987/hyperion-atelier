@@ -27,7 +27,7 @@ function advanceSeconds(director: ClimateActivityDirector, totalSec: number, ste
   return transitions;
 }
 
-describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography', () => {
+describe('Wave 21B ClimateActivityDirector — Context-Authentic Non-Human Offshore Choreography', () => {
   it('exposes all 4 ordered phases and wraps cleanly in getNextClimatePhase', () => {
     expect(CLIMATE_ACTIVITY_PHASES).toEqual([
       'approach',
@@ -80,9 +80,9 @@ describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography'
     expect(dir.getPhase()).toBe('approach');
   });
 
-  it('Phase 1 (approach): helicopter flies elevated banked approach while engineer waves marshaling wands', () => {
+  it('Phase 1 (approach): H145 flies HAPI emerald glide-slope while crane slews safe-clear & SOV approaches', () => {
     const dir = new ClimateActivityDirector({ initialPhase: 'approach', autoCycle: false });
-    advanceSeconds(dir, 1.2, 0.04);
+    advanceSeconds(dir, 1.4, 0.04);
     const s = dir.getSnapshot();
 
     expect(s.phase).toBe('approach');
@@ -91,13 +91,21 @@ describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography'
     expect(s.heliLandedFlush).toBe(false);
     expect(s.heliMainRotorRpmNorm).toBeGreaterThan(0.9);
     expect(s.heliLandingLightIntensity).toBeGreaterThan(0.8);
-    expect(s.engineerWandMode).toBe('marshal');
-    expect(s.engineerLeftArmRoll).toBeLessThan(-1.8); // Open-V wide outward marshaling (clear of face!)
-    expect(s.engineerRightArmRoll).toBeGreaterThan(1.8);
+
+    // Offshore knuckle-boom crane automatically slewed forward-port clear of helipad & SCADA/LiDAR mast
+    expect(s.craneMode).toBe('heli_clear');
+    expect(s.craneSlewYawRad).toBeLessThan(-0.45);
+    // HAPI optical glide-slope beacon actively guiding approach
+    expect(s.hapiMode).toBe('glide_active');
+    expect(s.hapiGlideBeamOpacity).toBeGreaterThan(0.75);
+    // Autonomous DP2 SOV steaming cleanly toward starboard jacket with live wake
+    expect(s.sovMode).toBe('approaching');
+    expect(s.sovWakeIntensity).toBeGreaterThan(0.65);
+    expect(s.sovGangwayLocked).toBe(false);
     expect(s.helipadRingColorMode).toBe('approach_green');
   });
 
-  it('Phase 2 (touchdown): helicopter lands FLUSH on glowing green H helipad within 0.6s', () => {
+  it('Phase 2 (touchdown): H145 lands FLUSH on helipad within 0.6s while crane stows clear & SOV locks W2W gangway', () => {
     const dir = new ClimateActivityDirector({ initialPhase: 'approach', autoCycle: false });
     advanceSeconds(dir, 0.8, 0.04);
 
@@ -114,11 +122,18 @@ describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography'
     expect(Math.abs(s.heliPitchRad)).toBeLessThan(0.03);
     expect(Math.abs(s.heliRollRad)).toBeLessThan(0.03);
     expect(s.heliMainRotorRpmNorm).toBeLessThan(0.65); // Spooling smoothly down to ground idle
-    expect(s.engineerWandMode).toBe('confirm');
+
+    expect(s.craneMode).toBe('stowed_clear');
+    expect(s.craneSlewYawRad).toBeLessThan(-0.6);
+    expect(s.hapiMode).toBe('deck_locked');
+    expect(s.hapiGlideBeamOpacity).toBeLessThan(0.4); // Dimmed to eliminate glare on deck
+    expect(s.sovMode).toBe('w2w_docked');
+    expect(s.sovGangwayExtend).toBeGreaterThan(0.92);
+    expect(s.sovGangwayLocked).toBe(true);
     expect(s.helipadRingColorMode).toBe('touchdown_lock');
   });
 
-  it('Phase 3 (gale_feather): turbines pitch-feather & decelerate while amber gale streaks sweep across park', () => {
+  it('Phase 3 (gale_feather): turbines feather, crane locks storm-cradle, anemometer surges & SOV backs off seaward', () => {
     const dir = new ClimateActivityDirector({ initialPhase: 'gale_feather', autoCycle: false });
     advanceSeconds(dir, 1.4, 0.04);
     const s = dir.getSnapshot();
@@ -131,11 +146,22 @@ describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography'
     expect(s.galeStreakOpacity).toBeGreaterThan(0.75);
     expect(s.galeWindSpeedFactor).toBeGreaterThan(2.0);
     expect(s.hvdcPulseSpeed).toBeLessThan(0.25);
+
+    expect(s.craneMode).toBe('storm_cradle');
+    expect(s.craneBeaconAlert).toBe(true);
+    expect(s.craneMainBoomPitchRad).toBeLessThan(0.3);
+    expect(s.hapiMode).toBe('deck_closed_amber');
+    expect(s.hapiGlideBeamOpacity).toBeLessThan(0.05);
+    expect(s.anemometerSpinNorm).toBeGreaterThan(2.2);
+    expect(s.lidarScanSpinNorm).toBeGreaterThan(1.7);
+    expect(s.sovMode).toBe('storm_standoff');
+    expect(s.sovGangwayExtend).toBeLessThan(0.05);
+    expect(s.sovGangwayLocked).toBe(false);
+    expect(s.sovPosX).toBeGreaterThan(10.5);
     expect(s.helipadRingColorMode).toBe('gale_amber');
-    expect(s.engineerWandMode).toBe('alert');
   });
 
-  it('Phase 4 (clean_dispatch): emerald net-zero halo blooms, HVDC pulses surge, turbines peak & chopper patrols', () => {
+  it('Phase 4 (clean_dispatch): emerald halo blooms, HVDC pulses surge, crane hoists cargo & H145 lifts off on patrol', () => {
     const dir = new ClimateActivityDirector({ initialPhase: 'touchdown', autoCycle: false });
     advanceSeconds(dir, 0.8, 0.04);
 
@@ -151,20 +177,27 @@ describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography'
     expect(s.turbineBladeFeatherNorm).toBeLessThan(0.05);
     expect(s.galeStreakOpacity).toBeLessThan(0.05);
     expect(s.heliPosY).toBeGreaterThan(HELIPAD_DECK_TOP_Y + 1.8);
+
+    // Helideck clear -> pedestal crane slews starboard toward SOV cargo deck to hoist HVDC spares!
+    expect(s.craneMode).toBe('cargo_transfer');
+    expect(s.craneSlewYawRad).toBeGreaterThan(0.4);
+    expect(s.craneHoistDropM).toBeGreaterThan(1.0);
+    expect(s.hapiMode).toBe('departure_clear');
+    expect(s.sovMode).toBe('dp2_standby');
+    expect(s.sovGangwayLocked).toBe(true);
     expect(s.helipadRingColorMode).toBe('clean_emerald');
-    expect(s.engineerWandMode).toBe('dispatch');
   });
 
-  it('obeys prefers-reduced-motion cleanly and supports natural engineer blink cycle', () => {
-    const live = new ClimateActivityDirector({ initialPhase: 'touchdown', autoCycle: false });
-    let sawBlink = false;
-    for (let i = 0; i < 120; i++) {
+  it('obeys prefers-reduced-motion cleanly by zeroing SOV maritime heave/pitch/roll', () => {
+    const live = new ClimateActivityDirector({ initialPhase: 'gale_feather', autoCycle: false });
+    let sawHeave = false;
+    for (let i = 0; i < 60; i++) {
       live.step(0.04);
-      if (live.getSnapshot().engineerBlinkScaleY < 0.5) {
-        sawBlink = true;
+      if (Math.abs(live.getSnapshot().sovHeaveY) > 0.1) {
+        sawHeave = true;
       }
     }
-    expect(sawBlink).toBe(true);
+    expect(sawHeave).toBe(true);
 
     const reduced = new ClimateActivityDirector({
       initialPhase: 'approach',
@@ -173,15 +206,23 @@ describe('Wave 18 ClimateActivityDirector — 4-Phase Living World Choreography'
     });
     reduced.setPhase('touchdown');
     reduced.step(0.02);
-    expect(reduced.getSnapshot().engineerBreathOffset).toBe(0);
-    expect(reduced.getSnapshot().engineerBlinkScaleY).toBe(1.0);
+    expect(reduced.getSnapshot().sovHeaveY).toBe(0);
+    expect(reduced.getSnapshot().sovPitchRad).toBe(0);
+    expect(reduced.getSnapshot().sovRollRad).toBe(0);
     expect(reduced.getSnapshot().heliLandedFlush).toBe(true);
+    expect(reduced.getSnapshot().sovGangwayLocked).toBe(true);
   });
 
-  it('keeps bilingual EN/VI choreography labels complete with ZERO PointLights, emojis, or backdrop-filter', () => {
+  it('removes 100% of cartoon human engineer meshes while preserving ZERO PointLights, emojis, or backdrop-filter', () => {
     expect(Object.keys(COPY.en.director.phases)).toEqual(Object.keys(COPY.vi.director.phases));
     expect(COPY.en.director.phases.touchdown).toContain('Touchdown');
     expect(COPY.vi.director.phases.touchdown).toContain('HVDC');
+    expect(COPY.en.director.tourStops.hvdc_crane_sov.toLowerCase()).not.toContain('engineer');
+    expect(COPY.vi.director.tourStops.hvdc_crane_sov.toLowerCase()).not.toContain('kỹ sư');
+
+    // Regression guard: zero cartoon human engineer geometry remains in Wave 21B!
+    expect(livingActorsRaw).not.toMatch(/buildOffshoreEngineer|engineerRoot|engineerHead|engineerEyesGroup/);
+    expect(directorRaw).not.toMatch(/engineerBodyYawRad|engineerWandMode|engineerBlinkScaleY/);
 
     const sourcesToAudit = [livingActorsRaw, directorRaw, sceneEngineRaw, stageRaw, indexCssRaw];
     const emojiRe = /[\u2600-\u27BF\u{1F300}-\u{1FAFF}]/u;

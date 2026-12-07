@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { MentalState } from '../engine/neuroDsp';
 import type { NeuroLivingKinematics } from '../engines/neuroActivityDirector';
 import type { DisposableRegistry } from './proceduralPbrFoundry';
 import type { NeuroLightingMode } from './proceduralPmrem';
@@ -13,6 +14,7 @@ export interface LivingNeuroSharedMaterials {
 export interface BuiltLivingNeuroActors {
   readonly group: THREE.Group;
   setLightingMode(mode: NeuroLightingMode): void;
+  setMentalState(mentalState: MentalState): void;
   update(kinematics: NeuroLivingKinematics, simTime: number, dt: number): void;
 }
 
@@ -32,6 +34,16 @@ interface ThumbRig {
 
 const FLOOR_Y = -1.16;
 
+// 6-DOF Micro-Thread Surgical Insertion Robot base & link geometry constants
+const ROBOT_BASE_X = -1.78;
+const ROBOT_BASE_Z = 0.88;
+const ROBOT_TURRET_LOCAL_Y = 1.44;
+const ROBOT_SHOULDER_OFFSET_Y = 0.16;
+const ROBOT_SHOULDER_WORLD_Y = FLOOR_Y + ROBOT_TURRET_LOCAL_Y + ROBOT_SHOULDER_OFFSET_Y;
+const ROBOT_L1 = 1.12; // Upper stereotactic boom length
+const ROBOT_L2 = 1.10; // Forearm cantilever length
+const ROBOT_HEAD_DROP_Y = 0.35; // Wrist gimbal pivot to needle optical ring plane
+
 function createTrackMat<T extends THREE.Material>(registry: DisposableRegistry, mat: T): T {
   return registry.track(mat);
 }
@@ -41,16 +53,22 @@ function createTrackGeo<T extends THREE.BufferGeometry>(registry: DisposableRegi
 }
 
 /**
- * Wave 18 Living World & Interactive Actors for Cortex Neuro BCI:
- * 1. Sculpted 3D Chief Computational Neuroscientist (open smiling face, 3D sclera/iris/catchlights,
- *    blinking eyelids, optical glasses, strictly back-tilted hair, pearl-white coat over cobalt scrubs, ID badge)
- * 2. Illuminated Spike-Sorting & Kalman BCI Telemetry Station (animated 12-ch raster + Kalman cursor)
- * 3. Sculpted 3D Articulated Bionic Robotic Hand Prosthesis on Brushed-Titanium Lab Pedestal
- *    with 5 multi-phalanx articulated fingers grasping a luminous calibration sphere
- * 4. Dynamic 3D Neural-Motor Bridge: Cyan-Gold Action-Potential Spike Trains, Holographic Kalman Decoder Ring,
- *    Amber EMG Artifact / Impedance Drift Ring, and Emerald Closed-Loop 12ms Decoder Lock Crown.
+ * Wave 21C Context-Authentic Non-Human Interactive Neuro-BCI Robotics Actors:
+ * 1. Articulated 6-DOF Micro-Thread Surgical Insertion Robot (`micro-thread-surgical-robot`):
+ *    Neuralink R1-style cleanroom ceramic-white & titanium stereotactic sewing gantry with
+ *    exact analytical 2-link IK, coaxial 4-lens optical microscope head, piezo linear Z-needle
+ *    stage, and pulsing violet-cyan micron-precision optical guidance rings aligning over C3/C4.
+ * 2. Illuminated Cortical Spike-Sorting & Kalman BCI Telemetry Console (`bci-telemetry-console`):
+ *    Animated 12-channel spike-sorting raster (InstancedMesh) + live 2D Kalman velocity ring.
+ * 3. Expressive Articulated Bionic Prosthetic Hand (`bionic-hand-prosthesis`):
+ *    Sleek titanium-and-obsidian 5-finger multi-phalanx robotic hand on an instrumented haptic
+ *    pedestal smoothly flexing/opening/grasping a glowing emerald calibration sphere surrounded
+ *    by concentric closed-loop haptic force-feedback rings synced to decoded MI intent.
+ * 4. Dynamic 3D Neural-Motor Bridge (`neural-motor-bridge`):
+ *    30 instanced action-potential spike trains, Holographic Kalman Decoder Ring, Amber EMG
+ *    artifact ring, and Emerald 12ms Closed-Loop Lock Crown + somatosensory return pulses.
  *
- * Strictly ZERO PointLights, ZERO per-frame allocations, 100% DisposableRegistry tracked.
+ * Strictly ZERO human figures, ZERO PointLights, ZERO per-frame allocations, 100% disposed.
  */
 export function buildLivingNeuroActors(
   registry: DisposableRegistry,
@@ -60,95 +78,30 @@ export function buildLivingNeuroActors(
   root.name = 'living-neuro-world';
 
   // ---------------------------------------------------------------------------
-  // Shared actor materials (all tracked in DisposableRegistry; ZERO PointLights)
+  // Shared Robotics & Telemetry Materials (100% DisposableRegistry tracked; 0 PointLights)
   // ---------------------------------------------------------------------------
-  const skinMat = createTrackMat(
+  const ceramicWhiteMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
-      color: '#f2c7a8',
-      roughness: 0.56,
-      metalness: 0.02,
+      color: '#f1f5fb',
+      roughness: 0.24,
+      metalness: 0.08,
     }),
   );
-  const blushMat = createTrackMat(
+  const obsidianMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
-      color: '#e5a392',
-      roughness: 0.65,
-      metalness: 0.0,
+      color: '#111827',
+      roughness: 0.28,
+      metalness: 0.62,
     }),
   );
-  const lipMat = createTrackMat(
+  const slateTrimMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
-      color: '#c26965',
-      roughness: 0.45,
-      metalness: 0.02,
-    }),
-  );
-  const hairMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#2b1e1a',
-      roughness: 0.54,
-      metalness: 0.06,
-    }),
-  );
-  const scleraMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: new THREE.Color('#eef2ff'),
-      emissiveIntensity: 0.14,
-      roughness: 0.18,
-      metalness: 0.0,
-    }),
-  );
-  const irisMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#1e3a5f',
-      roughness: 0.22,
-      metalness: 0.05,
-    }),
-  );
-  const pupilMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#060913',
-      roughness: 0.14,
-      metalness: 0.0,
-    }),
-  );
-  const catchlightMat = createTrackMat(
-    registry,
-    new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-      toneMapped: false,
-    }),
-  );
-  const labCoatMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#e8eef7',
-      roughness: 0.48,
-      metalness: 0.06,
-    }),
-  );
-  const coatTrimMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#64748b',
-      roughness: 0.42,
-      metalness: 0.18,
-    }),
-  );
-  const stethoscopeMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.36,
-      metalness: 0.28,
+      color: '#475569',
+      roughness: 0.34,
+      metalness: 0.72,
     }),
   );
   const contactShadowMat = createTrackMat(
@@ -160,60 +113,6 @@ export function buildLivingNeuroActors(
       depthWrite: false,
     }),
   );
-  const scrubMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#1d4ed8',
-      roughness: 0.62,
-      metalness: 0.05,
-    }),
-  );
-  const scrubDarkMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#1e3a8a',
-      roughness: 0.65,
-      metalness: 0.06,
-    }),
-  );
-  const shoeMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#e2e8f0',
-      roughness: 0.44,
-      metalness: 0.08,
-    }),
-  );
-  const shoeSoleMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.72,
-      metalness: 0.05,
-    }),
-  );
-  const badgeCardMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      emissive: new THREE.Color('#e0f2fe'),
-      emissiveIntensity: 0.15,
-      roughness: 0.3,
-      metalness: 0.05,
-    }),
-  );
-  const badgeAccentMat = createTrackMat(
-    registry,
-    new THREE.MeshStandardMaterial({
-      color: '#6d28d9',
-      emissive: new THREE.Color('#7c3aed'),
-      emissiveIntensity: 0.35,
-      roughness: 0.3,
-      metalness: 0.1,
-    }),
-  );
-
-  // Luminous holographic / telemetry emissive materials
   const cyanGlowMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
@@ -222,6 +121,55 @@ export function buildLivingNeuroActors(
       emissiveIntensity: 1.15,
       roughness: 0.2,
       metalness: 0.15,
+    }),
+  );
+  const violetGlowMat = createTrackMat(
+    registry,
+    new THREE.MeshStandardMaterial({
+      color: '#a78bfa',
+      emissive: new THREE.Color('#7c3aed'),
+      emissiveIntensity: 1.2,
+      roughness: 0.18,
+      metalness: 0.2,
+    }),
+  );
+  const robotStatusMat = createTrackMat(
+    registry,
+    new THREE.MeshStandardMaterial({
+      color: '#7c3aed',
+      emissive: new THREE.Color('#7c3aed'),
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+      metalness: 0.2,
+    }),
+  );
+  const opticalRingVioletMat = createTrackMat(
+    registry,
+    new THREE.MeshBasicMaterial({
+      color: '#8b5cf6',
+      transparent: true,
+      opacity: 0.88,
+      toneMapped: false,
+    }),
+  );
+  const opticalRingCyanMat = createTrackMat(
+    registry,
+    new THREE.MeshBasicMaterial({
+      color: '#22d3ee',
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+    }),
+  );
+  const opticalConeMat = createTrackMat(
+    registry,
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
     }),
   );
   const goldGlowMat = createTrackMat(
@@ -258,6 +206,33 @@ export function buildLivingNeuroActors(
       opacity: 0.88,
     }),
   );
+  const hapticRingMatA = createTrackMat(
+    registry,
+    new THREE.MeshBasicMaterial({
+      color: '#10b981',
+      transparent: true,
+      opacity: 0.72,
+      toneMapped: false,
+    }),
+  );
+  const hapticRingMatB = createTrackMat(
+    registry,
+    new THREE.MeshBasicMaterial({
+      color: '#22d3ee',
+      transparent: true,
+      opacity: 0.56,
+      toneMapped: false,
+    }),
+  );
+  const hapticRingMatC = createTrackMat(
+    registry,
+    new THREE.MeshBasicMaterial({
+      color: '#34d399',
+      transparent: true,
+      opacity: 0.42,
+      toneMapped: false,
+    }),
+  );
   const beamFiberMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
@@ -275,11 +250,11 @@ export function buildLivingNeuroActors(
     new THREE.MeshStandardMaterial({
       color: '#818cf8',
       emissive: new THREE.Color('#6366f1'),
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.68,
       roughness: 0.25,
       metalness: 0.1,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.38,
     }),
   );
   const consoleScreenBgMat = createTrackMat(
@@ -295,464 +270,478 @@ export function buildLivingNeuroActors(
   const sphereCoreMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
-      color: '#67e8f9',
-      emissive: new THREE.Color('#06b6d4'),
-      emissiveIntensity: 0.95,
-      roughness: 0.16,
+      color: '#34d399',
+      emissive: new THREE.Color('#10b981'),
+      emissiveIntensity: 1.05,
+      roughness: 0.14,
       metalness: 0.12,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
     }),
   );
   const sphereHaloMat = createTrackMat(
     registry,
     new THREE.MeshBasicMaterial({
-      color: '#fcd34d',
+      color: '#6ee7b7',
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.78,
       toneMapped: false,
+    }),
+  );
+  const opticalLensMat = createTrackMat(
+    registry,
+    new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      emissive: new THREE.Color('#38bdf8'),
+      emissiveIntensity: 0.5,
+      roughness: 0.1,
+      metalness: 0.85,
     }),
   );
 
   // ===========================================================================
-  // 1. SCULPTED 3D CHIEF COMPUTATIONAL NEUROSCIENTIST (Camera-Left Wing)
+  // 1. ARTICULATED 6-DOF MICRO-THREAD SURGICAL INSERTION ROBOT (Neuralink R1 Style)
   // ===========================================================================
-  const scientistGroup = new THREE.Group();
-  scientistGroup.name = 'chief-neuroscientist';
-  scientistGroup.position.set(-2.08, FLOOR_Y, 1.44);
-  scientistGroup.rotation.y = 0.82;
-  root.add(scientistGroup);
+  const robotGroup = new THREE.Group();
+  robotGroup.name = 'micro-thread-surgical-robot';
+  robotGroup.position.set(ROBOT_BASE_X, FLOOR_Y, ROBOT_BASE_Z);
+  root.add(robotGroup);
 
-  // Soft architectural floor contact shadow under scientist
-  const sciShadowGeo = createTrackGeo(registry, new THREE.CircleGeometry(0.32, 24));
-  sciShadowGeo.rotateX(-Math.PI / 2);
-  const sciShadow = new THREE.Mesh(sciShadowGeo, contactShadowMat);
-  sciShadow.position.set(0, 0.005, 0.02);
-  scientistGroup.add(sciShadow);
+  const robotShadowGeo = createTrackGeo(registry, new THREE.CircleGeometry(0.46, 28));
+  robotShadowGeo.rotateX(-Math.PI / 2);
+  const robotShadow = new THREE.Mesh(robotShadowGeo, contactShadowMat);
+  robotShadow.position.set(0, 0.005, 0);
+  robotGroup.add(robotShadow);
 
-  // Clean clinical shoes grounded flush at local y = 0
-  const shoeUpperGeo = createTrackGeo(registry, new THREE.CapsuleGeometry(0.044, 0.105, 6, 12));
-  shoeUpperGeo.rotateX(Math.PI / 2);
-  const shoeSoleGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.092, 0.024, 0.2));
-  const legGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.064, 0.046, 0.78, 14));
+  // Sculpted Cleanroom Stepped Porcelain & Titanium Pedestal Base (flush at local y = 0)
+  const robotBaseProfile: THREE.Vector2[] = [
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.32, 0.0),
+    new THREE.Vector2(0.33, 0.032),
+    new THREE.Vector2(0.295, 0.075),
+    new THREE.Vector2(0.245, 0.11),
+    new THREE.Vector2(0.225, 0.2),
+    new THREE.Vector2(0.185, 0.25),
+    new THREE.Vector2(0.01, 0.25),
+  ];
+  const robotBaseMesh = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.LatheGeometry(robotBaseProfile, 32)),
+    ceramicWhiteMat,
+  );
+  robotBaseMesh.castShadow = true;
+  robotBaseMesh.receiveShadow = true;
+  robotGroup.add(robotBaseMesh);
 
-  for (const side of [-1, 1] as const) {
-    const lx = side * 0.076;
-    const sole = new THREE.Mesh(shoeSoleGeo, shoeSoleMat);
-    sole.position.set(lx, 0.012, 0.032);
-    sole.castShadow = true;
-    scientistGroup.add(sole);
+  // Brushed-Titanium Floor Anchor Collar + 4 Radial Leveling Feet with Gold Bolts
+  const anchorFootGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.075, 0.042, 0.15));
+  const anchorBoltGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.016, 0.016, 0.052, 10));
+  for (let i = 0; i < 4; i += 1) {
+    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+    const foot = new THREE.Mesh(anchorFootGeo, shared.titaniumMat);
+    foot.position.set(Math.sin(ang) * 0.29, 0.022, Math.cos(ang) * 0.29);
+    foot.rotation.y = ang;
+    foot.castShadow = true;
+    robotGroup.add(foot);
 
-    const upper = new THREE.Mesh(shoeUpperGeo, shoeMat);
-    upper.position.set(lx, 0.05, 0.034);
-    upper.scale.set(1.0, 0.76, 1.0);
-    upper.castShadow = true;
-    scientistGroup.add(upper);
-
-    const leg = new THREE.Mesh(legGeo, scrubDarkMat);
-    leg.position.set(lx, 0.46, 0.0);
-    leg.castShadow = true;
-    scientistGroup.add(leg);
+    const bolt = new THREE.Mesh(anchorBoltGeo, shared.goldMat);
+    bolt.position.set(Math.sin(ang) * 0.33, 0.028, Math.cos(ang) * 0.33);
+    robotGroup.add(bolt);
   }
 
-  // Pelvis + cobalt scrub waist
-  const pelvisGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.135, 0.146, 0.17, 16));
-  const pelvisMesh = new THREE.Mesh(pelvisGeo, scrubDarkMat);
-  pelvisMesh.position.set(0, 0.89, 0);
-  pelvisMesh.scale.set(1.08, 1.0, 0.8);
-  pelvisMesh.castShadow = true;
-  scientistGroup.add(pelvisMesh);
-
-  // Articulated Upper Torso (subtle breathing lift)
-  const torsoGroup = new THREE.Group();
-  torsoGroup.position.set(0, 0.94, 0);
-  scientistGroup.add(torsoGroup);
-
-  // Inner Cobalt Scrub Shirt
-  const scrubChestGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.158, 0.132, 0.46, 18));
-  const scrubChest = new THREE.Mesh(scrubChestGeo, scrubMat);
-  scrubChest.position.set(0, 0.24, 0.008);
-  scrubChest.scale.set(1.14, 1.0, 0.76);
-  scrubChest.castShadow = true;
-  torsoGroup.add(scrubChest);
-
-  // Crisp Pearl-White Neuro Lab Coat (open front showing cobalt scrubs + tailored lapels + coat skirt)
-  const coatBackGeo = createTrackGeo(
-    registry,
-    new THREE.CylinderGeometry(0.172, 0.156, 0.47, 18, 1, false, Math.PI * 0.24, Math.PI * 1.52),
+  const robotBaseHalo = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.335, 0.01, 8, 36)),
+    robotStatusMat,
   );
-  const coatBack = new THREE.Mesh(coatBackGeo, labCoatMat);
-  coatBack.position.set(0, 0.235, 0);
-  coatBack.scale.set(1.16, 1.0, 0.82);
-  coatBack.castShadow = true;
-  torsoGroup.add(coatBack);
+  robotBaseHalo.rotation.x = Math.PI / 2;
+  robotBaseHalo.position.set(0, 0.056, 0);
+  robotGroup.add(robotBaseHalo);
 
-  const coatSkirtBackGeo = createTrackGeo(
-    registry,
-    new THREE.CylinderGeometry(0.158, 0.205, 0.42, 18, 1, false, Math.PI * 0.22, Math.PI * 1.56),
+  // Cleanroom Ceramic-White Monolith Surgical Tower (smooth tapered lathe profile — zero intersection seams!)
+  const towerProfile: THREE.Vector2[] = [
+    new THREE.Vector2(0.185, 0.24),
+    new THREE.Vector2(0.178, 0.44),
+    new THREE.Vector2(0.162, 0.86),
+    new THREE.Vector2(0.146, 1.24),
+    new THREE.Vector2(0.138, 1.38),
+  ];
+  const towerShell = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.LatheGeometry(towerProfile, 28)),
+    ceramicWhiteMat,
   );
-  const coatSkirt = new THREE.Mesh(coatSkirtBackGeo, labCoatMat);
-  coatSkirt.position.set(0, -0.19, 0);
-  coatSkirt.scale.set(1.16, 1.0, 0.86);
-  coatSkirt.castShadow = true;
-  torsoGroup.add(coatSkirt);
+  towerShell.castShadow = true;
+  towerShell.receiveShadow = true;
+  robotGroup.add(towerShell);
 
-  // Front tailored left & right coat lapels + front hem panels (leaving center cobalt V-opening clean)
-  const lapelPanelGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.115, 0.46, 0.032));
-  const skirtPanelGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.125, 0.39, 0.032));
-  const pocketGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.082, 0.085, 0.014));
-  const lapelFoldGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.048, 0.16, 0.018));
+  // Recessed Obsidian Mid-Band Collar & Twin Clean Brushed-Titanium External Linear Guideways
+  const towerMidBand = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.167, 0.174, 0.22, 24)),
+    obsidianMat,
+  );
+  towerMidBand.position.set(0, 0.72, 0);
+  towerMidBand.castShadow = true;
+  robotGroup.add(towerMidBand);
 
+  const towerUpperBand = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.15, 0.156, 0.12, 24)),
+    obsidianMat,
+  );
+  towerUpperBand.position.set(0, 1.26, 0);
+  robotGroup.add(towerUpperBand);
+
+  const guideRailGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.017, 0.017, 1.1, 12));
+  const statusBarGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.018, 0.86, 0.018));
   for (const side of [-1, 1] as const) {
-    const frontUpper = new THREE.Mesh(lapelPanelGeo, labCoatMat);
-    frontUpper.position.set(side * 0.115, 0.23, 0.112);
-    frontUpper.rotation.y = side * -0.22;
-    frontUpper.castShadow = true;
-    torsoGroup.add(frontUpper);
+    const rail = new THREE.Mesh(guideRailGeo, shared.titaniumMat);
+    rail.position.set(side * 0.186, 0.8, 0);
+    rail.castShadow = true;
+    robotGroup.add(rail);
 
-    const frontSkirt = new THREE.Mesh(skirtPanelGeo, labCoatMat);
-    frontSkirt.position.set(side * 0.125, -0.18, 0.118);
-    frontSkirt.rotation.y = side * -0.18;
-    frontSkirt.rotation.x = -0.06;
-    frontSkirt.castShadow = true;
-    torsoGroup.add(frontSkirt);
+    const statusBar = new THREE.Mesh(statusBarGeo, robotStatusMat);
+    statusBar.position.set(side * 0.068, 0.82, 0.175);
+    robotGroup.add(statusBar);
 
-    const pocket = new THREE.Mesh(pocketGeo, labCoatMat);
-    pocket.position.set(side * 0.132, -0.11, 0.138);
-    pocket.rotation.y = side * -0.18;
-    torsoGroup.add(pocket);
-
-    const lapelFold = new THREE.Mesh(lapelFoldGeo, coatTrimMat);
-    lapelFold.position.set(side * 0.072, 0.37, 0.128);
-    lapelFold.rotation.z = side * 0.28;
-    lapelFold.rotation.y = side * -0.15;
-    torsoGroup.add(lapelFold);
+    const rearStatusBar = new THREE.Mesh(statusBarGeo, cyanGlowMat);
+    rearStatusBar.position.set(side * 0.068, 0.82, -0.175);
+    robotGroup.add(rearStatusBar);
   }
 
-  // Clinical Stethoscope draped neatly around shoulders over the lab coat
-  const stethCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.085, 0.26, 0.135),
-    new THREE.Vector3(-0.105, 0.42, 0.085),
-    new THREE.Vector3(0.0, 0.46, -0.075),
-    new THREE.Vector3(0.105, 0.42, 0.085),
-    new THREE.Vector3(0.078, 0.23, 0.135),
-  ]);
-  const stethTube = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TubeGeometry(stethCurve, 22, 0.0085, 8, false)),
-    stethoscopeMat,
-  );
-  const stethBell = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.CylinderGeometry(0.022, 0.022, 0.012, 14)),
+  // Sculpted Titanium Crown Collar & Slewing Bearing Seat (y = 1.38..1.44)
+  const towerCrown = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.152, 0.142, 0.085, 24)),
     shared.titaniumMat,
   );
-  stethBell.rotation.x = Math.PI / 2;
-  stethBell.position.set(-0.085, 0.24, 0.142);
-  torsoGroup.add(stethTube, stethBell);
+  towerCrown.position.set(0, 1.39, 0);
+  towerCrown.castShadow = true;
+  robotGroup.add(towerCrown);
 
-  // Sculpted shoulder yoke cap
-  const shoulderYokeGeo = createTrackGeo(registry, new THREE.CapsuleGeometry(0.078, 0.28, 8, 14));
-  shoulderYokeGeo.rotateZ(Math.PI / 2);
-  const shoulderYoke = new THREE.Mesh(shoulderYokeGeo, labCoatMat);
-  shoulderYoke.position.set(0, 0.435, 0);
-  shoulderYoke.scale.set(1.0, 0.72, 0.92);
-  shoulderYoke.castShadow = true;
-  torsoGroup.add(shoulderYoke);
-
-  // Clinical ID Badge clipped cleanly to left lapel (+X in character frame)
-  const badgeGroup = new THREE.Group();
-  badgeGroup.position.set(0.105, 0.295, 0.136);
-  badgeGroup.rotation.y = -0.2;
-  const badgeCard = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.056, 0.078, 0.008)),
-    badgeCardMat,
-  );
-  const badgeHeader = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.056, 0.02, 0.01)),
-    scrubMat,
-  );
-  badgeHeader.position.set(0, 0.029, 0.001);
-  const badgeEmblem = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.02, 0.02, 0.01)),
-    badgeAccentMat,
-  );
-  badgeEmblem.position.set(-0.012, -0.005, 0.001);
-  const badgeClip = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.CylinderGeometry(0.006, 0.006, 0.018, 8)),
-    shared.titaniumMat,
-  );
-  badgeClip.position.set(0, 0.044, 0);
-  badgeGroup.add(badgeCard, badgeHeader, badgeEmblem, badgeClip);
-  torsoGroup.add(badgeGroup);
-
-  // ---------------------------------------------------------------------------
-  // Neck & Expressive Open-Face Sculpted Head (Hair STRICTLY back-tilted!)
-  // ---------------------------------------------------------------------------
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.485, 0.012);
-  torsoGroup.add(headGroup);
-
-  const neckMesh = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.CylinderGeometry(0.048, 0.058, 0.11, 14)),
-    skinMat,
-  );
-  neckMesh.position.set(0, 0.035, 0);
-  headGroup.add(neckMesh);
-
-  const headCenterY = 0.162;
-  const headCranium = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.SphereGeometry(0.132, 24, 20)),
-    skinMat,
-  );
-  headCranium.position.set(0, headCenterY, 0);
-  headCranium.scale.set(0.94, 1.08, 0.98);
-  headCranium.castShadow = true;
-  headGroup.add(headCranium);
-
-  // Ears
-  const earGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.022, 10, 8));
-  for (const side of [-1, 1] as const) {
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(side * 0.122, headCenterY - 0.008, -0.008);
-    ear.scale.set(0.55, 1.25, 0.85);
-    headGroup.add(ear);
-  }
-
-  // Hair Crown Dome: thetaLength = Math.PI * 0.45 <= Math.PI * 0.5, rotation.x = -0.64, z = -0.058
-  // Guarantees 100% open bright forehead, eyebrows, eyes, glasses, nose & smile on +Z!
-  const hairCrownGeo = createTrackGeo(
-    registry,
-    new THREE.SphereGeometry(0.148, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.45),
-  );
-  const hairCrown = new THREE.Mesh(hairCrownGeo, hairMat);
-  hairCrown.position.set(0, headCenterY + 0.028, -0.056);
-  hairCrown.rotation.x = -0.64;
-  hairCrown.scale.set(1.02, 1.08, 1.02);
-  hairCrown.castShadow = true;
-  headGroup.add(hairCrown);
-
-  // Rear cranial hair volume strictly on -Z behind the ears
-  const hairBack = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.SphereGeometry(0.138, 18, 14)),
-    hairMat,
-  );
-  hairBack.position.set(0, headCenterY - 0.004, -0.068);
-  hairBack.scale.set(1.02, 1.02, 0.78);
-  headGroup.add(hairBack);
-
-  // Neat clinical chignon bun at the back + gold clasp
-  const hairBun = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.SphereGeometry(0.068, 16, 12)),
-    hairMat,
-  );
-  hairBun.position.set(0, headCenterY - 0.036, -0.156);
-  hairBun.scale.set(1.08, 0.94, 0.9);
-  headGroup.add(hairBun);
-
-  const hairClasp = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TorusGeometry(0.048, 0.008, 8, 18)),
+  const slewBearingGold = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.156, 0.014, 10, 32)),
     shared.goldMat,
   );
-  hairClasp.position.set(0, headCenterY - 0.035, -0.132);
-  headGroup.add(hairClasp);
+  slewBearingGold.rotation.x = Math.PI / 2;
+  slewBearingGold.position.set(0, ROBOT_TURRET_LOCAL_Y - 0.005, 0);
+  robotGroup.add(slewBearingGold);
 
-  // Swept side hair tufts strictly behind z = -0.035 (never forward of ears)
-  const sideTuftGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.048, 12, 10));
-  for (const side of [-1, 1] as const) {
-    const tuft = new THREE.Mesh(sideTuftGeo, hairMat);
-    tuft.position.set(side * 0.118, headCenterY + 0.012, -0.042);
-    tuft.scale.set(0.62, 1.48, 1.02);
-    headGroup.add(tuft);
-  }
+  // DOF 1: Rotary Azimuth Turret (local +Z always points straight at active motor gyrus)
+  const robotTurretGroup = new THREE.Group();
+  robotTurretGroup.name = 'surgical-robot-turret-dof1';
+  robotTurretGroup.position.set(0, ROBOT_TURRET_LOCAL_Y, 0);
+  robotGroup.add(robotTurretGroup);
 
-  // Distinct 3D Eyes: White Sclera + Dark Iris + Pupil + Bright White Catchlight + Animated Eyelids
-  const scleraGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.0175, 14, 12));
-  const irisGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.0108, 12, 10));
-  const pupilGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.0058, 10, 8));
-  const catchGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.0034, 8, 8));
-  const eyelidGeo = createTrackGeo(
-    registry,
-    new THREE.SphereGeometry(0.0195, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  const turretDeck = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.148, 0.152, 0.075, 24)),
+    ceramicWhiteMat,
   );
-  const browGeo = createTrackGeo(registry, new THREE.CapsuleGeometry(0.0044, 0.034, 6, 10));
-  browGeo.rotateZ(Math.PI / 2);
+  turretDeck.position.set(0, 0.038, 0);
+  turretDeck.castShadow = true;
+  robotTurretGroup.add(turretDeck);
 
-  const eyelids: THREE.Mesh[] = [];
+  // Twin Sculpted Titanium-Ceramic Shoulder Yoke Cheeks
+  const yokeCheekGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.044, 0.21, 0.16));
   for (const side of [-1, 1] as const) {
-    const ex = side * 0.044;
-    const ey = headCenterY + 0.014;
-    const ez = 0.116;
-
-    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-    sclera.position.set(ex, ey, ez);
-    sclera.scale.set(1.15, 0.92, 0.62);
-    headGroup.add(sclera);
-
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(ex, ey, ez + 0.0085);
-    iris.scale.set(1.0, 1.0, 0.55);
-    headGroup.add(iris);
-
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.set(ex, ey, ez + 0.012);
-    pupil.scale.set(1.0, 1.0, 0.5);
-    headGroup.add(pupil);
-
-    const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-    catchlight.position.set(ex + 0.0045, ey + 0.0048, ez + 0.0148);
-    headGroup.add(catchlight);
-
-    const lid = new THREE.Mesh(eyelidGeo, skinMat);
-    lid.position.set(ex, ey + 0.003, ez + 0.002);
-    lid.scale.set(1.18, 0.12, 0.78);
-    headGroup.add(lid);
-    eyelids.push(lid);
-
-    // Arched expressive eyebrows
-    const brow = new THREE.Mesh(browGeo, hairMat);
-    brow.position.set(ex, ey + 0.03, ez + 0.003);
-    brow.rotation.z = side * -0.14;
-    brow.rotation.y = side * -0.22;
-    headGroup.add(brow);
+    const cheek = new THREE.Mesh(yokeCheekGeo, shared.titaniumMat);
+    cheek.position.set(side * 0.095, 0.125, 0);
+    cheek.castShadow = true;
+    robotTurretGroup.add(cheek);
   }
 
-  // Light Optical Glasses (ultra-slim titanium frames + bridge + side temples; transparent openings)
-  const glassesGroup = new THREE.Group();
-  glassesGroup.position.set(0, headCenterY + 0.014, 0.134);
-  const rimGeo = createTrackGeo(registry, new THREE.TorusGeometry(0.028, 0.0025, 8, 22));
-  const templeGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.0018, 0.0018, 0.132, 6));
-  templeGeo.rotateX(Math.PI / 2);
-  for (const side of [-1, 1] as const) {
-    const rim = new THREE.Mesh(rimGeo, shared.titaniumMat);
-    rim.position.set(side * 0.045, 0, 0);
-    rim.scale.set(1.15, 0.88, 1.0);
-    rim.rotation.y = side * -0.12;
-    glassesGroup.add(rim);
+  // DOF 2: Shoulder Pitch Harmonic Drive Joint
+  const robotShoulderGroup = new THREE.Group();
+  robotShoulderGroup.name = 'surgical-robot-shoulder-dof2';
+  robotShoulderGroup.position.set(0, ROBOT_SHOULDER_OFFSET_Y, 0);
+  robotTurretGroup.add(robotShoulderGroup);
 
-    const temple = new THREE.Mesh(templeGeo, shared.titaniumMat);
-    temple.position.set(side * 0.088, 0.003, -0.068);
-    temple.rotation.y = side * 0.22;
-    glassesGroup.add(temple);
+  const shoulderDrumGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.088, 0.088, 0.25, 20));
+  shoulderDrumGeo.rotateZ(Math.PI / 2);
+  const shoulderDrum = new THREE.Mesh(shoulderDrumGeo, obsidianMat);
+  shoulderDrum.castShadow = true;
+  robotShoulderGroup.add(shoulderDrum);
+
+  const jointGoldRingGeo = createTrackGeo(registry, new THREE.TorusGeometry(0.076, 0.01, 8, 24));
+  jointGoldRingGeo.rotateY(Math.PI / 2);
+  const jointLedRingGeo = createTrackGeo(registry, new THREE.TorusGeometry(0.052, 0.0075, 8, 22));
+  jointLedRingGeo.rotateY(Math.PI / 2);
+  for (const side of [-1, 1] as const) {
+    const gRing = new THREE.Mesh(jointGoldRingGeo, shared.goldMat);
+    gRing.position.set(side * 0.128, 0, 0);
+    robotShoulderGroup.add(gRing);
+
+    const lRing = new THREE.Mesh(jointLedRingGeo, robotStatusMat);
+    lRing.position.set(side * 0.132, 0, 0);
+    robotShoulderGroup.add(lRing);
   }
-  const bridge = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.CylinderGeometry(0.002, 0.002, 0.026, 6)),
+
+  // Upper Precision Ceramic-Titanium Boom (spans local y = 0 .. ROBOT_L1)
+  const upperBoomShroud = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.115, ROBOT_L1 - 0.14, 0.128)),
+    ceramicWhiteMat,
+  );
+  upperBoomShroud.position.set(0, ROBOT_L1 * 0.5, 0);
+  upperBoomShroud.castShadow = true;
+  robotShoulderGroup.add(upperBoomShroud);
+
+  const upperBoomSpine = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.052, ROBOT_L1 - 0.08, 0.146)),
+    obsidianMat,
+  );
+  upperBoomSpine.position.set(0, ROBOT_L1 * 0.5, 0);
+  robotShoulderGroup.add(upperBoomSpine);
+
+  const upperStrutGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.015, 0.015, ROBOT_L1 - 0.1, 10));
+  for (const side of [-1, 1] as const) {
+    const strut = new THREE.Mesh(upperStrutGeo, shared.titaniumMat);
+    strut.position.set(side * 0.072, ROBOT_L1 * 0.5, 0.028);
+    strut.castShadow = true;
+    robotShoulderGroup.add(strut);
+  }
+
+  const upperBeaconStrip = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.124, ROBOT_L1 * 0.62, 0.016)),
+    cyanGlowMat,
+  );
+  upperBeaconStrip.position.set(0, ROBOT_L1 * 0.52, -0.058);
+  robotShoulderGroup.add(upperBeaconStrip);
+
+  // DOF 3: Elbow Harmonic Servo Actuator (mounted at tip of Upper Boom)
+  const robotElbowGroup = new THREE.Group();
+  robotElbowGroup.name = 'surgical-robot-elbow-dof3';
+  robotElbowGroup.position.set(0, ROBOT_L1, 0);
+  robotShoulderGroup.add(robotElbowGroup);
+
+  const elbowDrumGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.074, 0.074, 0.21, 18));
+  elbowDrumGeo.rotateZ(Math.PI / 2);
+  const elbowDrum = new THREE.Mesh(elbowDrumGeo, obsidianMat);
+  elbowDrum.castShadow = true;
+  robotElbowGroup.add(elbowDrum);
+
+  const elbowGoldRingGeo = createTrackGeo(registry, new THREE.TorusGeometry(0.064, 0.0085, 8, 22));
+  elbowGoldRingGeo.rotateY(Math.PI / 2);
+  const elbowLedRingGeo = createTrackGeo(registry, new THREE.TorusGeometry(0.042, 0.0065, 8, 20));
+  elbowLedRingGeo.rotateY(Math.PI / 2);
+  for (const side of [-1, 1] as const) {
+    const egRing = new THREE.Mesh(elbowGoldRingGeo, shared.goldMat);
+    egRing.position.set(side * 0.108, 0, 0);
+    robotElbowGroup.add(egRing);
+
+    const elRing = new THREE.Mesh(elbowLedRingGeo, cyanGlowMat);
+    elRing.position.set(side * 0.112, 0, 0);
+    robotElbowGroup.add(elRing);
+  }
+
+  // Sleek Counterweight Cap extending cleanly behind elbow joint
+  const elbowCounterCap = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.056, 0.068, 0.14, 16)),
+    ceramicWhiteMat,
+  );
+  elbowCounterCap.position.set(0, -0.06, -0.02);
+  robotElbowGroup.add(elbowCounterCap);
+
+  // Forearm Cantilever Boom (forged carbon twin rods + ceramic aerodynamic dorsal fairing)
+  const forearmFairing = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.088, ROBOT_L2 - 0.12, 0.092)),
+    ceramicWhiteMat,
+  );
+  forearmFairing.position.set(0, ROBOT_L2 * 0.5, 0);
+  forearmFairing.castShadow = true;
+  robotElbowGroup.add(forearmFairing);
+
+  const forearmRodGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.016, 0.014, ROBOT_L2 - 0.06, 10));
+  for (const side of [-1, 1] as const) {
+    const rod = new THREE.Mesh(forearmRodGeo, shared.carbonMat);
+    rod.position.set(side * 0.052, ROBOT_L2 * 0.5, -0.022);
+    rod.castShadow = true;
+    robotElbowGroup.add(rod);
+  }
+
+  const forearmGlowRail = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.094, ROBOT_L2 * 0.64, 0.014)),
+    robotStatusMat,
+  );
+  forearmGlowRail.position.set(0, ROBOT_L2 * 0.5, 0.044);
+  robotElbowGroup.add(forearmGlowRail);
+
+  // DOF 4 & 5: Self-Leveling Stereotactic Wrist Gimbal & Coaxial Optical Micro-Head
+  const robotWristGroup = new THREE.Group();
+  robotWristGroup.name = 'surgical-robot-wrist-dof45';
+  robotWristGroup.position.set(0, ROBOT_L2, 0);
+  robotElbowGroup.add(robotWristGroup);
+
+  const wristJointDrumGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.052, 0.052, 0.145, 16));
+  wristJointDrumGeo.rotateZ(Math.PI / 2);
+  const wristJointDrum = new THREE.Mesh(wristJointDrumGeo, shared.titaniumMat);
+  wristJointDrum.castShadow = true;
+  robotWristGroup.add(wristJointDrum);
+
+  const wristGoldTrim = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.056, 0.007, 8, 20)),
+    shared.goldMat,
+  );
+  wristGoldTrim.rotation.x = Math.PI / 2;
+  wristGoldTrim.position.set(0, -0.052, 0);
+  robotWristGroup.add(wristGoldTrim);
+
+  // Vertical Optical Stereomicroscope Turret (hangs straight -Y from wrist pivot)
+  const opticalHeadGroup = new THREE.Group();
+  opticalHeadGroup.position.set(0, -0.055, 0);
+  robotWristGroup.add(opticalHeadGroup);
+
+  const headUpperHousing = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.072, 0.088, 0.115, 20)),
+    ceramicWhiteMat,
+  );
+  headUpperHousing.position.set(0, -0.058, 0);
+  headUpperHousing.castShadow = true;
+  opticalHeadGroup.add(headUpperHousing);
+
+  const headOpticRing = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.092, 0.076, 0.068, 22)),
+    obsidianMat,
+  );
+  headOpticRing.position.set(0, -0.142, 0);
+  headOpticRing.castShadow = true;
+  opticalHeadGroup.add(headOpticRing);
+
+  const headStatusHalo = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.088, 0.0075, 8, 28)),
+    violetGlowMat,
+  );
+  headStatusHalo.rotation.x = Math.PI / 2;
+  headStatusHalo.position.set(0, -0.112, 0);
+  opticalHeadGroup.add(headStatusHalo);
+
+  // 4 Coaxial Blood-Vessel-Avoidance Optical Micro-Cameras angled around central needle bore
+  const microCamBarrelGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.015, 0.019, 0.056, 10));
+  const microCamLensGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.013, 10, 8));
+  for (let i = 0; i < 4; i += 1) {
+    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+    const camGroup = new THREE.Group();
+    camGroup.position.set(Math.cos(ang) * 0.064, -0.172, Math.sin(ang) * 0.064);
+    camGroup.rotation.z = -Math.cos(ang) * 0.34;
+    camGroup.rotation.x = Math.sin(ang) * 0.34;
+    const barrel = new THREE.Mesh(microCamBarrelGeo, shared.titaniumMat);
+    const lens = new THREE.Mesh(microCamLensGeo, opticalLensMat);
+    lens.position.set(0, -0.026, 0);
+    camGroup.add(barrel, lens);
+    opticalHeadGroup.add(camGroup);
+  }
+
+  // DOF 6: Piezo Linear Z-Stage + Tungsten-Gold Micro-Thread Sewing Needle
+  const robotPiezoStage = new THREE.Group();
+  robotPiezoStage.name = 'surgical-robot-piezo-dof6';
+  robotPiezoStage.position.set(0, -0.175, 0);
+  opticalHeadGroup.add(robotPiezoStage);
+
+  const piezoCollar = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.032, 0.022, 0.072, 16)),
     shared.titaniumMat,
   );
-  bridge.rotation.z = Math.PI / 2;
-  bridge.position.set(0, 0.005, 0.003);
-  glassesGroup.add(bridge);
-  headGroup.add(glassesGroup);
+  piezoCollar.position.set(0, -0.036, 0);
+  robotPiezoStage.add(piezoCollar);
 
-  // Sculpted Nose, Warm Cheeks & Genuine Upward-Curving Smile
-  const nose = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.SphereGeometry(0.014, 10, 8)),
-    skinMat,
+  const microNeedleShaft = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.0085, 0.0032, 0.165, 10)),
+    shared.goldMat,
   );
-  nose.position.set(0, headCenterY - 0.012, 0.132);
-  nose.scale.set(0.82, 1.24, 0.95);
-  headGroup.add(nose);
+  microNeedleShaft.position.set(0, -0.148, 0);
+  robotPiezoStage.add(microNeedleShaft);
 
-  const cheekGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.024, 10, 8));
-  for (const side of [-1, 1] as const) {
-    const cheek = new THREE.Mesh(cheekGeo, blushMat);
-    cheek.position.set(side * 0.066, headCenterY - 0.024, 0.104);
-    cheek.scale.set(1.0, 0.72, 0.42);
-    headGroup.add(cheek);
+  const needleTipBeacon = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.SphereGeometry(0.012, 10, 8)),
+    opticalRingCyanMat,
+  );
+  needleTipBeacon.position.set(0, -0.232, 0);
+  robotPiezoStage.add(needleTipBeacon);
+
+  // Pulsing Violet-Cyan Micron-Precision Optical Guidance Rings & Coaxial Laser Guide Cone
+  const opticalGuidanceGroup = new THREE.Group();
+  opticalGuidanceGroup.name = 'micron-optical-guidance-rings';
+  opticalGuidanceGroup.position.set(0, -0.22, 0);
+  opticalHeadGroup.add(opticalGuidanceGroup);
+
+  const outerVioletRingGroup = new THREE.Group();
+  const outerVioletRing = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.245, 0.012, 10, 40)),
+    opticalRingVioletMat,
+  );
+  outerVioletRing.rotation.x = Math.PI / 2;
+  outerVioletRingGroup.add(outerVioletRing);
+
+  const reticleTickGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.015, 0.01, 0.058));
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i * Math.PI) / 2;
+    const tick = new THREE.Mesh(reticleTickGeo, opticalRingVioletMat);
+    tick.position.set(Math.sin(a) * 0.245, 0, Math.cos(a) * 0.245);
+    tick.rotation.y = a;
+    outerVioletRingGroup.add(tick);
   }
+  opticalGuidanceGroup.add(outerVioletRingGroup);
 
-  // Upward-curving smile arc (midpoint rotated cleanly to -PI/2 -> friendly smile!)
-  const smileGeo = createTrackGeo(
-    registry,
-    new THREE.TorusGeometry(0.024, 0.0044, 8, 16, Math.PI * 0.72),
+  const innerCyanRingGroup = new THREE.Group();
+  innerCyanRingGroup.position.set(0, -0.055, 0);
+  const innerCyanRing = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.16, 0.0095, 8, 36)),
+    opticalRingCyanMat,
   );
-  const smile = new THREE.Mesh(smileGeo, lipMat);
-  smile.position.set(0, headCenterY - 0.036, 0.118);
-  smile.rotation.z = -Math.PI * 0.86;
-  headGroup.add(smile);
+  innerCyanRing.rotation.x = Math.PI / 2;
+  innerCyanRingGroup.add(innerCyanRing);
 
-  // ---------------------------------------------------------------------------
-  // Articulated Scientist Arms (Left operates Console, Right gestures to Cortex/Hand)
-  // ---------------------------------------------------------------------------
-  const upperArmGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.052, 0.046, 0.3, 12));
-  const forearmGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.044, 0.036, 0.27, 12));
-  const handGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.036, 12, 10));
-  const jointCapGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.05, 10, 10));
+  const innerArcGeo = createTrackGeo(
+    registry,
+    new THREE.TorusGeometry(0.192, 0.007, 6, 18, Math.PI * 0.36),
+  );
+  innerArcGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < 3; i += 1) {
+    const arc = new THREE.Mesh(innerArcGeo, opticalRingCyanMat);
+    arc.rotation.y = (i * Math.PI * 2) / 3;
+    innerCyanRingGroup.add(arc);
+  }
+  opticalGuidanceGroup.add(innerCyanRingGroup);
 
-  // Left Arm (+X side, reaching smoothly to the illuminated Telemetry Console)
-  const leftShoulder = new THREE.Group();
-  leftShoulder.position.set(0.215, 0.415, 0.01);
-  torsoGroup.add(leftShoulder);
+  const micronFocusRing = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TorusGeometry(0.072, 0.007, 8, 24)),
+    opticalRingVioletMat,
+  );
+  micronFocusRing.rotation.x = Math.PI / 2;
+  micronFocusRing.position.set(0, -0.105, 0);
+  opticalGuidanceGroup.add(micronFocusRing);
 
-  const lShoulderCap = new THREE.Mesh(jointCapGeo, labCoatMat);
-  const lUpperArm = new THREE.Mesh(upperArmGeo, labCoatMat);
-  lUpperArm.position.set(0, -0.15, 0);
-  lUpperArm.castShadow = true;
-  leftShoulder.add(lShoulderCap, lUpperArm);
-
-  const leftElbow = new THREE.Group();
-  leftElbow.position.set(0, -0.295, 0);
-  leftShoulder.add(leftElbow);
-
-  const lForearm = new THREE.Mesh(forearmGeo, labCoatMat);
-  lForearm.position.set(0, -0.135, 0);
-  lForearm.castShadow = true;
-  const lHand = new THREE.Mesh(handGeo, skinMat);
-  lHand.position.set(0, -0.285, 0.015);
-  lHand.scale.set(0.85, 1.15, 0.65);
-  leftElbow.add(lForearm, lHand);
-
-  // Right Arm (-X side, gesturing expressively toward live motor-cortex & bionic hand)
-  const rightShoulder = new THREE.Group();
-  rightShoulder.position.set(-0.215, 0.415, 0.01);
-  torsoGroup.add(rightShoulder);
-
-  const rShoulderCap = new THREE.Mesh(jointCapGeo, labCoatMat);
-  const rUpperArm = new THREE.Mesh(upperArmGeo, labCoatMat);
-  rUpperArm.position.set(0, -0.15, 0);
-  rUpperArm.castShadow = true;
-  rightShoulder.add(rShoulderCap, rUpperArm);
-
-  const rightElbow = new THREE.Group();
-  rightElbow.position.set(0, -0.295, 0);
-  rightShoulder.add(rightElbow);
-
-  const rForearm = new THREE.Mesh(forearmGeo, labCoatMat);
-  rForearm.position.set(0, -0.135, 0);
-  rForearm.castShadow = true;
-  const rHand = new THREE.Mesh(handGeo, skinMat);
-  rHand.position.set(0, -0.285, 0.015);
-  rHand.scale.set(0.85, 1.15, 0.65);
-  rightElbow.add(rForearm, rHand);
+  const opticalAlignmentCone = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.02, 0.185, 0.25, 24, 1, true)),
+    opticalConeMat,
+  );
+  opticalAlignmentCone.position.set(0, -0.095, 0);
+  opticalGuidanceGroup.add(opticalAlignmentCone);
 
   // ===========================================================================
-  // 2. ILLUMINATED SPIKE-SORTING & KALMAN BCI TELEMETRY STATION
+  // 2. ILLUMINATED CORTICAL SPIKE-SORTING & KALMAN TELEMETRY CONSOLE
   // ===========================================================================
   const consoleGroup = new THREE.Group();
   consoleGroup.name = 'bci-telemetry-console';
-  consoleGroup.position.set(-1.68, FLOOR_Y, 0.96);
-  consoleGroup.rotation.y = 0.64;
+  consoleGroup.position.set(-2.06, FLOOR_Y, 1.72);
+  consoleGroup.rotation.y = 0.72;
   root.add(consoleGroup);
 
-  const consoleShadowGeo = createTrackGeo(registry, new THREE.CircleGeometry(0.4, 24));
+  const consoleShadowGeo = createTrackGeo(registry, new THREE.CircleGeometry(0.38, 24));
   consoleShadowGeo.rotateX(-Math.PI / 2);
   const consoleShadow = new THREE.Mesh(consoleShadowGeo, contactShadowMat);
   consoleShadow.position.set(0, 0.005, 0);
   consoleGroup.add(consoleShadow);
 
   const consoleBase = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.CylinderGeometry(0.28, 0.34, 0.065, 24)),
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.26, 0.32, 0.062, 24)),
     shared.porcelainMat,
   );
-  consoleBase.position.set(0, 0.032, 0);
+  consoleBase.position.set(0, 0.031, 0);
   consoleBase.receiveShadow = true;
   consoleBase.castShadow = true;
   consoleGroup.add(consoleBase);
 
   const consoleBaseRing = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TorusGeometry(0.295, 0.01, 8, 32)),
+    createTrackGeo(registry, new THREE.TorusGeometry(0.278, 0.01, 8, 32)),
     cyanGlowMat,
   );
   consoleBaseRing.rotation.x = Math.PI / 2;
-  consoleBaseRing.position.set(0, 0.068, 0);
+  consoleBaseRing.position.set(0, 0.065, 0);
   consoleGroup.add(consoleBaseRing);
 
   const consoleSpine = new THREE.Mesh(
@@ -772,7 +761,7 @@ export function buildLivingNeuroActors(
   consoleStripe.rotation.x = 0.08;
   consoleGroup.add(consoleStripe);
 
-  // Angled touch-deck keyboard/calibration console at scientist hand height (y = 0.88)
+  // Angled Tactile Calibration Touch-Deck
   const deckGroup = new THREE.Group();
   deckGroup.position.set(0, 0.88, 0.07);
   deckGroup.rotation.x = 0.36;
@@ -786,9 +775,9 @@ export function buildLivingNeuroActors(
   deckGroup.add(deckBody);
 
   const deckPadGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.08, 0.012, 0.05));
-  const deckPadColors = [cyanGlowMat, badgeAccentMat, goldGlowMat, emeraldLockMat] as const;
+  const deckPadMats = [cyanGlowMat, violetGlowMat, goldGlowMat, emeraldLockMat] as const;
   for (let i = 0; i < 4; i += 1) {
-    const pad = new THREE.Mesh(deckPadGeo, deckPadColors[i]);
+    const pad = new THREE.Mesh(deckPadGeo, deckPadMats[i]);
     pad.position.set(-0.165 + i * 0.11, 0.026, 0.045);
     deckGroup.add(pad);
   }
@@ -800,14 +789,14 @@ export function buildLivingNeuroActors(
   consoleGroup.add(monitorGroup);
 
   const monitorChassis = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.62, 0.38, 0.038)),
+    createTrackGeo(registry, new THREE.BoxGeometry(0.64, 0.39, 0.038)),
     shared.titaniumMat,
   );
   monitorChassis.castShadow = true;
   monitorGroup.add(monitorChassis);
 
   const monitorScreen = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.PlaneGeometry(0.56, 0.32)),
+    createTrackGeo(registry, new THREE.PlaneGeometry(0.58, 0.33)),
     consoleScreenBgMat,
   );
   monitorScreen.position.set(0, 0, 0.021);
@@ -824,7 +813,7 @@ export function buildLivingNeuroActors(
     }),
   );
   const rasterBars = new THREE.InstancedMesh(rasterBarGeo, rasterBarMat, RASTER_BAR_COUNT);
-  rasterBars.position.set(-0.24, -0.01, 0.025);
+  rasterBars.position.set(-0.245, -0.01, 0.025);
   monitorGroup.add(rasterBars);
 
   // Mini Kalman 2D Velocity Ring + Animated Cursor Bead on right half of display
@@ -832,23 +821,43 @@ export function buildLivingNeuroActors(
     createTrackGeo(registry, new THREE.TorusGeometry(0.088, 0.006, 8, 28)),
     cyanGlowMat,
   );
-  miniKalmanRing.position.set(0.145, 0.0, 0.025);
+  miniKalmanRing.position.set(0.148, 0.0, 0.025);
   monitorGroup.add(miniKalmanRing);
 
   const miniKalmanCursor = new THREE.Mesh(
     createTrackGeo(registry, new THREE.SphereGeometry(0.016, 10, 8)),
     goldGlowMat,
   );
-  miniKalmanCursor.position.set(0.145, 0.0, 0.03);
+  miniKalmanCursor.position.set(0.148, 0.0, 0.03);
   monitorGroup.add(miniKalmanCursor);
 
+  // Armored Floor Telemetry Fiber Bus connecting Spike-Sorting Console directly to 6-DOF Surgical Robot
+  const robotConsoleBusCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-2.02, FLOOR_Y + 0.04, 1.5),
+    new THREE.Vector3(-1.94, FLOOR_Y + 0.025, 1.24),
+    new THREE.Vector3(ROBOT_BASE_X, FLOOR_Y + 0.04, ROBOT_BASE_Z + 0.24),
+  ]);
+  const robotConsoleBus = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TubeGeometry(robotConsoleBusCurve, 18, 0.022, 8, false)),
+    obsidianMat,
+  );
+  robotConsoleBus.castShadow = true;
+  root.add(robotConsoleBus);
+
+  const robotConsoleBusGlow = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.TubeGeometry(robotConsoleBusCurve, 18, 0.008, 6, false)),
+    violetGlowMat,
+  );
+  robotConsoleBusGlow.position.y = 0.02;
+  root.add(robotConsoleBusGlow);
+
   // ===========================================================================
-  // 3. SCULPTED 3D ARTICULATED BIONIC ROBOTIC HAND PROSTHESIS (Camera-Right Wing)
+  // 3. EXPRESSIVE ARTICULATED BIONIC PROSTHETIC HAND & CLOSED-LOOP HAPTIC SPHERE
   // ===========================================================================
   const bionicGroup = new THREE.Group();
   bionicGroup.name = 'bionic-hand-prosthesis';
   bionicGroup.position.set(1.86, FLOOR_Y, -1.22);
-  // Orient 3/4 open toward BOTH Hero Camera (+X,+Z) & Cortex so all 5 articulated fingers + sphere read clearly!
+  // Orient 3/4 open toward BOTH Hero Camera (+X,+Z) & Cortex so all 5 fingers + emerald haptic orb shine!
   bionicGroup.rotation.y = 0.28;
   root.add(bionicGroup);
 
@@ -858,15 +867,15 @@ export function buildLivingNeuroActors(
   bionicShadow.position.set(0, 0.005, 0);
   bionicGroup.add(bionicShadow);
 
-  // Brushed-Titanium & Porcelain Stepped Lab Pedestal (grounded flush at FLOOR_Y)
+  // Instrumented Haptic Calibration Pedestal (Titanium + Porcelain + Obsidian Load-Cell Ribs)
   const bionicPedProfile: THREE.Vector2[] = [
     new THREE.Vector2(0.01, 0.0),
     new THREE.Vector2(0.42, 0.0),
     new THREE.Vector2(0.43, 0.035),
     new THREE.Vector2(0.36, 0.095),
     new THREE.Vector2(0.24, 0.13),
-    new THREE.Vector2(0.17, 0.2),
-    new THREE.Vector2(0.145, 0.72),
+    new THREE.Vector2(0.168, 0.2),
+    new THREE.Vector2(0.142, 0.72),
     new THREE.Vector2(0.195, 0.78),
     new THREE.Vector2(0.18, 0.86),
     new THREE.Vector2(0.01, 0.86),
@@ -887,6 +896,17 @@ export function buildLivingNeuroActors(
   bionicBasePlinth.receiveShadow = true;
   bionicGroup.add(bionicBasePlinth);
 
+  // 4 Obsidian Carbon Load-Cell Stabilization Fins mounted cleanly proud on Instrumented Haptic Pedestal
+  const pedFinGeo = createTrackGeo(registry, new THREE.BoxGeometry(0.03, 0.44, 0.068));
+  for (let i = 0; i < 4; i += 1) {
+    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+    const fin = new THREE.Mesh(pedFinGeo, obsidianMat);
+    fin.position.set(Math.sin(ang) * 0.172, 0.46, Math.cos(ang) * 0.172);
+    fin.rotation.y = ang;
+    fin.castShadow = true;
+    bionicGroup.add(fin);
+  }
+
   const bionicStatusRing = new THREE.Mesh(
     createTrackGeo(registry, new THREE.TorusGeometry(0.37, 0.012, 8, 36)),
     cyanGlowMat,
@@ -895,28 +915,36 @@ export function buildLivingNeuroActors(
   bionicStatusRing.position.set(0, 0.098, 0);
   bionicGroup.add(bionicStatusRing);
 
-  // Telescoping Carbon-Titanium Wrist Actuator Column (elevates smoothly during Grasp!)
+  // Telescoping Obsidian-Titanium Haptic Wrist Actuator Column (elevates cleanly during Grasp)
   const wristLiftGroup = new THREE.Group();
   wristLiftGroup.position.set(0, 0.86, 0);
   bionicGroup.add(wristLiftGroup);
 
   const forearmCuff = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.CylinderGeometry(0.115, 0.138, 0.24, 24)),
-    shared.carbonMat,
+    createTrackGeo(registry, new THREE.CylinderGeometry(0.118, 0.14, 0.24, 24)),
+    obsidianMat,
   );
   forearmCuff.position.set(0, 0.08, 0);
   forearmCuff.castShadow = true;
   wristLiftGroup.add(forearmCuff);
 
+  // Twin Titanium Tendon Actuator Struts flanking the Wrist Cuff
+  const wristPistonGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.015, 0.015, 0.24, 10));
+  for (const side of [-1, 1] as const) {
+    const piston = new THREE.Mesh(wristPistonGeo, shared.titaniumMat);
+    piston.position.set(side * 0.125, 0.105, 0.02);
+    wristLiftGroup.add(piston);
+  }
+
   const wristLockHalo = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TorusGeometry(0.155, 0.013, 10, 32)),
+    createTrackGeo(registry, new THREE.TorusGeometry(0.162, 0.014, 10, 32)),
     emeraldLockMat,
   );
   wristLockHalo.rotation.x = Math.PI / 2;
   wristLockHalo.position.set(0, 0.16, 0);
   wristLiftGroup.add(wristLockHalo);
 
-  // 2-DOF Gimbal Wrist Pivot
+  // 2-DOF Gimbal Wrist Pivot (pitch + yaw + MI laterality roll)
   const wristPivot = new THREE.Group();
   wristPivot.position.set(0, 0.21, 0);
   wristLiftGroup.add(wristPivot);
@@ -927,48 +955,57 @@ export function buildLivingNeuroActors(
   );
   wristPivot.add(wristJointBall);
 
-  // Sculpted Bionic Palm Chassis (faces +Z toward hero camera & cortex, hero-proportioned 1.24x scale!)
+  // Sleek Titanium-and-Obsidian Bionic Palm Chassis (hero-proportioned 1.26x scale)
   const palmGroup = new THREE.Group();
   palmGroup.position.set(0, 0.04, 0);
-  palmGroup.scale.setScalar(1.24);
+  palmGroup.scale.setScalar(1.26);
   wristPivot.add(palmGroup);
 
-  const palmMain = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.28, 0.29, 0.088)),
+  const palmObsidianCore = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.285, 0.288, 0.084)),
+    obsidianMat,
+  );
+  palmObsidianCore.position.set(0, 0.16, 0);
+  palmObsidianCore.castShadow = true;
+  palmGroup.add(palmObsidianCore);
+
+  // Sculpted Brushed-Titanium Lateral & Dorsal Armor Plates over Obsidian Core
+  const palmArmorPlate = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.242, 0.23, 0.098)),
     shared.titaniumMat,
   );
-  palmMain.position.set(0, 0.16, 0);
-  palmMain.castShadow = true;
-  palmGroup.add(palmMain);
+  palmArmorPlate.position.set(0, 0.162, -0.002);
+  palmArmorPlate.castShadow = true;
+  palmGroup.add(palmArmorPlate);
 
-  const palmCarbonPlate = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.23, 0.22, 0.098)),
+  const palmCarbonInlay = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.19, 0.175, 0.104)),
     shared.carbonMat,
   );
-  palmCarbonPlate.position.set(0, 0.155, 0);
-  palmGroup.add(palmCarbonPlate);
+  palmCarbonInlay.position.set(0, 0.16, 0);
+  palmGroup.add(palmCarbonInlay);
 
-  // Glowing Palm Neural Receiver Core
+  // Glowing Emerald-Cyan Palm Haptic Telemetry Receiver Core
   const palmCoreRing = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TorusGeometry(0.056, 0.0085, 8, 22)),
-    cyanGlowMat,
+    createTrackGeo(registry, new THREE.TorusGeometry(0.058, 0.009, 8, 24)),
+    emeraldLockMat,
   );
-  palmCoreRing.position.set(0, 0.165, 0.052);
+  palmCoreRing.position.set(0, 0.165, 0.055);
   palmGroup.add(palmCoreRing);
 
   const palmCoreLens = new THREE.Mesh(
     createTrackGeo(registry, new THREE.CircleGeometry(0.042, 18)),
     sphereCoreMat,
   );
-  palmCoreLens.position.set(0, 0.165, 0.051);
+  palmCoreLens.position.set(0, 0.165, 0.054);
   palmGroup.add(palmCoreLens);
 
-  // 4 Articulated Multi-Phalanx Fingers (Index, Middle, Ring, Pinky)
-  const knuckleDrumGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.022, 0.022, 0.05, 12));
+  // 4 Articulated Titanium-and-Obsidian Multi-Phalanx Fingers (Index, Middle, Ring, Pinky)
+  const knuckleDrumGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.023, 0.023, 0.052, 12));
   knuckleDrumGeo.rotateZ(Math.PI / 2);
-  const jointPinGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.015, 0.015, 0.044, 10));
+  const jointPinGeo = createTrackGeo(registry, new THREE.CylinderGeometry(0.0155, 0.0155, 0.046, 10));
   jointPinGeo.rotateZ(Math.PI / 2);
-  const tipLedGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.017, 10, 8));
+  const tipLedGeo = createTrackGeo(registry, new THREE.SphereGeometry(0.0175, 10, 8));
 
   const fingerSpecs: ReadonlyArray<{
     readonly x: number;
@@ -979,10 +1016,10 @@ export function buildLivingNeuroActors(
     readonly seg3: number;
     readonly width: number;
   }> = [
-    { x: -0.105, y: 0.31, splayZ: 0.11, seg1: 0.138, seg2: 0.098, seg3: 0.072, width: 0.042 },
-    { x: -0.035, y: 0.322, splayZ: 0.035, seg1: 0.152, seg2: 0.108, seg3: 0.076, width: 0.044 },
-    { x: 0.035, y: 0.316, splayZ: -0.04, seg1: 0.142, seg2: 0.102, seg3: 0.072, width: 0.042 },
-    { x: 0.104, y: 0.296, splayZ: -0.12, seg1: 0.118, seg2: 0.086, seg3: 0.064, width: 0.038 },
+    { x: -0.106, y: 0.312, splayZ: 0.115, seg1: 0.14, seg2: 0.1, seg3: 0.074, width: 0.042 },
+    { x: -0.036, y: 0.324, splayZ: 0.035, seg1: 0.154, seg2: 0.11, seg3: 0.078, width: 0.044 },
+    { x: 0.036, y: 0.318, splayZ: -0.04, seg1: 0.144, seg2: 0.104, seg3: 0.074, width: 0.042 },
+    { x: 0.106, y: 0.298, splayZ: -0.12, seg1: 0.12, seg2: 0.088, seg3: 0.066, width: 0.038 },
   ];
 
   const fingers: FingerRig[] = [];
@@ -995,26 +1032,37 @@ export function buildLivingNeuroActors(
     const kDrum = new THREE.Mesh(knuckleDrumGeo, shared.goldMat);
     mcp.add(kDrum);
 
-    const p1Mesh = new THREE.Mesh(
-      createTrackGeo(registry, new THREE.BoxGeometry(spec.width, spec.seg1, 0.044)),
+    // Proximal phalanx: obsidian inner frame + brushed-titanium dorsal cap
+    const p1Core = new THREE.Mesh(
+      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 0.92, spec.seg1, 0.042)),
+      obsidianMat,
+    );
+    p1Core.position.set(0, spec.seg1 * 0.5, 0);
+    p1Core.castShadow = true;
+    const p1Cap = new THREE.Mesh(
+      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 1.04, spec.seg1 * 0.82, 0.022)),
       shared.titaniumMat,
     );
-    p1Mesh.position.set(0, spec.seg1 * 0.5, 0);
-    p1Mesh.castShadow = true;
-    mcp.add(p1Mesh);
+    p1Cap.position.set(0, spec.seg1 * 0.5, -0.015);
+    mcp.add(p1Core, p1Cap);
 
     const pip = new THREE.Group();
     pip.position.set(0, spec.seg1, 0);
     mcp.add(pip);
 
     const pipPin = new THREE.Mesh(jointPinGeo, shared.goldMat);
-    const p2Mesh = new THREE.Mesh(
-      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 0.9, spec.seg2, 0.038)),
-      shared.carbonMat,
+    const p2Core = new THREE.Mesh(
+      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 0.86, spec.seg2, 0.038)),
+      obsidianMat,
     );
-    p2Mesh.position.set(0, spec.seg2 * 0.5, 0);
-    p2Mesh.castShadow = true;
-    pip.add(pipPin, p2Mesh);
+    p2Core.position.set(0, spec.seg2 * 0.5, 0);
+    p2Core.castShadow = true;
+    const p2Cap = new THREE.Mesh(
+      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 0.94, spec.seg2 * 0.78, 0.018)),
+      slateTrimMat,
+    );
+    p2Cap.position.set(0, spec.seg2 * 0.5, -0.013);
+    pip.add(pipPin, p2Core, p2Cap);
 
     const dip = new THREE.Group();
     dip.position.set(0, spec.seg2, 0);
@@ -1022,7 +1070,7 @@ export function buildLivingNeuroActors(
 
     const dipPin = new THREE.Mesh(jointPinGeo, shared.goldMat);
     const p3Mesh = new THREE.Mesh(
-      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 0.82, spec.seg3, 0.034)),
+      createTrackGeo(registry, new THREE.BoxGeometry(spec.width * 0.8, spec.seg3, 0.034)),
       shared.titaniumMat,
     );
     p3Mesh.position.set(0, spec.seg3 * 0.5, 0);
@@ -1031,11 +1079,11 @@ export function buildLivingNeuroActors(
     const tipLedMat = createTrackMat(
       registry,
       new THREE.MeshStandardMaterial({
-        color: '#38bdf8',
-        emissive: new THREE.Color('#0ea5e9'),
-        emissiveIntensity: 0.9,
-        roughness: 0.2,
-        metalness: 0.1,
+        color: '#34d399',
+        emissive: new THREE.Color('#10b981'),
+        emissiveIntensity: 0.95,
+        roughness: 0.18,
+        metalness: 0.12,
       }),
     );
     const tipLed = new THREE.Mesh(tipLedGeo, tipLedMat);
@@ -1045,56 +1093,61 @@ export function buildLivingNeuroActors(
     fingers.push({ mcp, pip, dip, tipLedMat });
   }
 
-  // Opposable Articulated Bionic Thumb (CMC saddle + MCP + IP + tactile LED)
+  // Opposable Articulated Titanium-Obsidian Bionic Thumb (CMC + MCP + IP + tactile LED)
   const thumbCmc = new THREE.Group();
-  thumbCmc.position.set(-0.155, 0.125, 0.032);
+  thumbCmc.position.set(-0.158, 0.125, 0.032);
   palmGroup.add(thumbCmc);
 
   const thumbSaddle = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.SphereGeometry(0.032, 12, 10)),
+    createTrackGeo(registry, new THREE.SphereGeometry(0.033, 12, 10)),
     shared.goldMat,
   );
   const thumbMeta = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.048, 0.115, 0.048)),
-    shared.titaniumMat,
+    createTrackGeo(registry, new THREE.BoxGeometry(0.048, 0.116, 0.046)),
+    obsidianMat,
   );
   thumbMeta.position.set(0, 0.058, 0);
   thumbMeta.castShadow = true;
-  thumbCmc.add(thumbSaddle, thumbMeta);
+  const thumbMetaCap = new THREE.Mesh(
+    createTrackGeo(registry, new THREE.BoxGeometry(0.052, 0.092, 0.022)),
+    shared.titaniumMat,
+  );
+  thumbMetaCap.position.set(0, 0.058, -0.015);
+  thumbCmc.add(thumbSaddle, thumbMeta, thumbMetaCap);
 
   const thumbMcp = new THREE.Group();
-  thumbMcp.position.set(0, 0.115, 0);
+  thumbMcp.position.set(0, 0.116, 0);
   thumbCmc.add(thumbMcp);
 
   const thumbMcpPin = new THREE.Mesh(jointPinGeo, shared.goldMat);
   const thumbProx = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.044, 0.095, 0.042)),
-    shared.carbonMat,
+    createTrackGeo(registry, new THREE.BoxGeometry(0.044, 0.096, 0.04)),
+    obsidianMat,
   );
   thumbProx.position.set(0, 0.048, 0);
   thumbMcp.add(thumbMcpPin, thumbProx);
 
   const thumbIp = new THREE.Group();
-  thumbIp.position.set(0, 0.095, 0);
+  thumbIp.position.set(0, 0.096, 0);
   thumbMcp.add(thumbIp);
 
   const thumbDistal = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.BoxGeometry(0.038, 0.072, 0.036)),
+    createTrackGeo(registry, new THREE.BoxGeometry(0.038, 0.074, 0.036)),
     shared.titaniumMat,
   );
-  thumbDistal.position.set(0, 0.036, 0);
+  thumbDistal.position.set(0, 0.037, 0);
   const thumbTipLedMat = createTrackMat(
     registry,
     new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      emissive: new THREE.Color('#0ea5e9'),
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-      metalness: 0.1,
+      color: '#34d399',
+      emissive: new THREE.Color('#10b981'),
+      emissiveIntensity: 0.95,
+      roughness: 0.18,
+      metalness: 0.12,
     }),
   );
   const thumbTipLed = new THREE.Mesh(tipLedGeo, thumbTipLedMat);
-  thumbTipLed.position.set(0, 0.076, 0.008);
+  thumbTipLed.position.set(0, 0.078, 0.008);
   thumbIp.add(thumbDistal, thumbTipLed);
 
   const thumbRig: ThumbRig = {
@@ -1104,25 +1157,56 @@ export function buildLivingNeuroActors(
     tipLedMat: thumbTipLedMat,
   };
 
-  // Luminous Calibration Sphere cradled inside the Bionic Hand grasp cavity
+  // Glowing Emerald Closed-Loop Haptic Calibration Sphere + 3 Pulsing Haptic Feedback Rings
   const calibrationSphereGroup = new THREE.Group();
+  calibrationSphereGroup.name = 'haptic-calibration-sphere';
   calibrationSphereGroup.position.set(0.0, 0.275, 0.175);
   palmGroup.add(calibrationSphereGroup);
 
   const calibrationSphereCore = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.SphereGeometry(0.092, 22, 18)),
+    createTrackGeo(registry, new THREE.SphereGeometry(0.094, 22, 18)),
     sphereCoreMat,
   );
   const calibrationRingA = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TorusGeometry(0.118, 0.006, 8, 28)),
+    createTrackGeo(registry, new THREE.TorusGeometry(0.12, 0.0065, 8, 28)),
     sphereHaloMat,
   );
   const calibrationRingB = new THREE.Mesh(
-    createTrackGeo(registry, new THREE.TorusGeometry(0.118, 0.0055, 8, 28)),
+    createTrackGeo(registry, new THREE.TorusGeometry(0.12, 0.0055, 8, 28)),
     cyanGlowMat,
   );
   calibrationRingB.rotation.x = Math.PI / 2;
   calibrationSphereGroup.add(calibrationSphereCore, calibrationRingA, calibrationRingB);
+
+  const hapticFeedbackRings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }> = [
+    {
+      mesh: new THREE.Mesh(
+        createTrackGeo(registry, new THREE.TorusGeometry(0.145, 0.0085, 8, 32)),
+        hapticRingMatA,
+      ),
+      mat: hapticRingMatA,
+      phase: 0.0,
+    },
+    {
+      mesh: new THREE.Mesh(
+        createTrackGeo(registry, new THREE.TorusGeometry(0.145, 0.0075, 8, 32)),
+        hapticRingMatB,
+      ),
+      mat: hapticRingMatB,
+      phase: 0.33,
+    },
+    {
+      mesh: new THREE.Mesh(
+        createTrackGeo(registry, new THREE.TorusGeometry(0.145, 0.0068, 8, 32)),
+        hapticRingMatC,
+      ),
+      mat: hapticRingMatC,
+      phase: 0.66,
+    },
+  ];
+  for (const hr of hapticFeedbackRings) {
+    calibrationSphereGroup.add(hr.mesh);
+  }
 
   // ===========================================================================
   // 4. DYNAMIC 3D NEURAL-MOTOR BRIDGE, KALMAN RING, EMG RING & 12ms LOCK CROWN
@@ -1148,12 +1232,12 @@ export function buildLivingNeuroActors(
     new THREE.Vector3(1.56, 0.16, -0.98),
     new THREE.Vector3(1.82, -0.08, -1.2),
   ]);
-  // Diagnostic Telemetry Conduit (Left Motor Cortex C3 -> Scientist Telemetry Console)
+  // Diagnostic Optical-Spike Telemetry Conduit (Left Motor Cortex C3 -> Spike-Sorting Console)
   const consoleCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.62, 0.94, 0.06),
-    new THREE.Vector3(-1.06, 0.68, 0.42),
-    new THREE.Vector3(-1.46, 0.28, 0.72),
-    new THREE.Vector3(-1.64, -0.04, 0.9),
+    new THREE.Vector3(-1.14, 0.64, 0.66),
+    new THREE.Vector3(-1.66, 0.28, 1.24),
+    new THREE.Vector3(-1.98, -0.02, 1.62),
   ]);
 
   const mainBeamMesh = new THREE.Mesh(
@@ -1177,7 +1261,6 @@ export function buildLivingNeuroActors(
   decoderAssembly.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), bridgeTangent);
   bridgeGroup.add(decoderAssembly);
 
-  // Outer Cyan Holographic Kalman Decoder Ring
   const kalmanOuterGroup = new THREE.Group();
   const kalmanOuterRing = new THREE.Mesh(
     createTrackGeo(registry, new THREE.TorusGeometry(0.28, 0.013, 10, 36)),
@@ -1194,7 +1277,6 @@ export function buildLivingNeuroActors(
   }
   decoderAssembly.add(kalmanOuterGroup);
 
-  // Inner Gold State-Covariance Vernier Ring
   const kalmanInnerGroup = new THREE.Group();
   const kalmanInnerRing = new THREE.Mesh(
     createTrackGeo(registry, new THREE.TorusGeometry(0.205, 0.009, 8, 30)),
@@ -1212,7 +1294,6 @@ export function buildLivingNeuroActors(
   }
   decoderAssembly.add(kalmanInnerGroup);
 
-  // Amber EMG Artifact / Impedance Drift Ring (jitters when EMG noise active, filtered out cleanly!)
   const emgArtifactGroup = new THREE.Group();
   const emgRingA = new THREE.Mesh(
     createTrackGeo(registry, new THREE.TorusGeometry(0.36, 0.0095, 8, 28, Math.PI * 0.85)),
@@ -1234,7 +1315,6 @@ export function buildLivingNeuroActors(
   emgArtifactGroup.add(emgRingA, emgRingB);
   decoderAssembly.add(emgArtifactGroup);
 
-  // Emerald Closed-Loop 12ms Decoder Lock Crown (3 precision locking crown arcs that snap tight!)
   const lockCrownGroup = new THREE.Group();
   const lockArcGeo = createTrackGeo(
     registry,
@@ -1257,7 +1337,6 @@ export function buildLivingNeuroActors(
   decoderAssembly.add(lockCrownGroup);
 
   // Glowing Cyan-Gold Action-Potential Spike Trains + Emerald Closed-Loop Return Pulses
-  // Single InstancedMesh (30 instances = 1 draw call, zero per-frame allocation!)
   const SPIKE_COUNT = 30;
   const spikeGeo = createTrackGeo(registry, new THREE.CapsuleGeometry(0.018, 0.075, 5, 10));
   const spikeMat = createTrackMat(
@@ -1281,50 +1360,159 @@ export function buildLivingNeuroActors(
 
   const colCyan = new THREE.Color('#22d3ee');
   const colGold = new THREE.Color('#fbbf24');
-  const colViolet = new THREE.Color('#818cf8');
+  const colViolet = new THREE.Color('#8b5cf6');
   const colEmerald = new THREE.Color('#10b981');
+  const colEmeraldBright = new THREE.Color('#34d399');
   const colTipIdle = new THREE.Color('#0ea5e9');
   const colTipGrasp = new THREE.Color('#10b981');
 
   let darkFieldBoost = 1.0;
   let kalmanSpinAccum = 0;
+  let currentMentalState: MentalState = 'left_hand';
+  let smoothedTargetX = -0.34;
+  let smoothedTargetY = 1.06;
+  let smoothedTargetZ = 0.04;
+  let smoothedHandRoll = 0.08;
 
   const setLightingMode = (mode: NeuroLightingMode): void => {
     const isDark = mode === 'darkfield';
     darkFieldBoost = isDark ? 1.38 : 1.0;
-    labCoatMat.color.set(isDark ? '#dbe4f0' : '#e8eef7');
+    ceramicWhiteMat.color.set(isDark ? '#cbd5e1' : '#f1f5fb');
+    obsidianMat.color.set(isDark ? '#0f172a' : '#111827');
     contactShadowMat.opacity = isDark ? 0.34 : 0.18;
     consoleScreenBgMat.emissiveIntensity = isDark ? 0.9 : 0.55;
     beamFiberMat.opacity = isDark ? 0.58 : 0.4;
-    consoleLinkMat.opacity = isDark ? 0.5 : 0.34;
+    consoleLinkMat.opacity = isDark ? 0.5 : 0.36;
+  };
+
+  const setMentalState = (mentalState: MentalState): void => {
+    currentMentalState = mentalState;
   };
 
   const update = (kin: NeuroLivingKinematics, simTime: number, dt: number): void => {
-    // 1. Chief Computational Neuroscientist: breathing, head tracking, blinking, natural expressive arms
-    torsoGroup.position.y = 0.94 + kin.breathCycle * 0.008;
-    headGroup.rotation.y = kin.scientistHeadYaw;
-    headGroup.rotation.x = kin.scientistHeadPitch;
+    // -------------------------------------------------------------------------
+    // 1. 6-DOF Micro-Thread Surgical Insertion Robot — Exact Analytical 2-Link IK
+    // -------------------------------------------------------------------------
+    let baseTargetX = -0.34;
+    let baseTargetY = 1.08;
+    let baseTargetZ = 0.04;
+    let targetHandRoll = 0.08;
 
-    const lidScaleY = 0.12 + kin.blinkCloseAmount * 0.98;
-    for (let i = 0; i < eyelids.length; i += 1) {
-      eyelids[i].scale.y = lidScaleY;
+    if (currentMentalState === 'right_hand') {
+      // Contralateral Left Motor Cortex C3 engagement
+      baseTargetX = -0.56;
+      baseTargetY = 1.02;
+      baseTargetZ = 0.05;
+      targetHandRoll = -0.14;
+    } else if (currentMentalState === 'left_hand') {
+      // Superior C3-C4 motor strip tracking toward Right Motor Cortex C4
+      baseTargetX = -0.18;
+      baseTargetY = 1.1;
+      baseTargetZ = 0.04;
+      targetHandRoll = 0.12;
+    } else if (currentMentalState === 'p300_target') {
+      baseTargetX = -0.3;
+      baseTargetY = 1.08;
+      baseTargetZ = -0.26;
+      targetHandRoll = 0.02;
+    } else if (currentMentalState === 'focus_gamma') {
+      baseTargetX = -0.32;
+      baseTargetY = 1.04;
+      baseTargetZ = 0.34;
+      targetHandRoll = -0.04;
+    } else {
+      // Resting alpha gentle observation standby
+      baseTargetX = -0.52;
+      baseTargetY = 1.08;
+      baseTargetZ = -0.12;
+      targetHandRoll = 0.0;
     }
 
-    // Left arm (+X) reaching forward-inward onto the illuminated telemetry console touch-deck
-    const tapWave = Math.sin(simTime * (3.2 + kin.scientistLeftArmActivity * 2.4));
-    leftShoulder.rotation.x = -0.68 - kin.scientistLeftArmActivity * 0.16 + tapWave * 0.04;
-    leftShoulder.rotation.y = -0.18;
-    leftShoulder.rotation.z = 0.28 + kin.scientistLeftArmActivity * 0.08;
-    leftElbow.rotation.x = -0.78 + tapWave * 0.09 * kin.scientistLeftArmActivity;
+    // Layer live stereotactic sweep & insertion standoff from NeuroActivityDirector
+    const sweepOffsetX = kin.robotSweepAzimuth * 0.14;
+    const sweepOffsetZ = Math.sin(simTime * 1.25) * 0.055 * kin.robotOpticalRingPulse;
+    const standoffLiftY = (1.0 - kin.robotInsertionDepth) * 0.24;
 
-    // Right arm (-X) tucked naturally near torso & gesturing forward-inward toward live cortex/bionic hand
-    const gestureWave = Math.sin(simTime * 1.9);
-    rightShoulder.rotation.x = -0.32 - kin.scientistRightArmLift * 0.62 + gestureWave * 0.05;
-    rightShoulder.rotation.y = 0.28 + kin.scientistRightArmLift * 0.22;
-    rightShoulder.rotation.z = 0.08 + kin.scientistRightArmLift * 0.06;
-    rightElbow.rotation.x = -0.68 - kin.scientistRightArmLift * 0.48 + gestureWave * 0.06;
+    const goalX = baseTargetX + sweepOffsetX;
+    const goalY = baseTargetY + standoffLiftY;
+    const goalZ = baseTargetZ + sweepOffsetZ;
 
+    const ikAlpha = dt > 0 ? 1 - Math.exp(-7.5 * dt) : 1.0;
+    smoothedTargetX += (goalX - smoothedTargetX) * ikAlpha;
+    smoothedTargetY += (goalY - smoothedTargetY) * ikAlpha;
+    smoothedTargetZ += (goalZ - smoothedTargetZ) * ikAlpha;
+    smoothedHandRoll += (targetHandRoll - smoothedHandRoll) * ikAlpha;
+
+    // DOF 1: Base Turret Azimuth Yaw aiming +Z straight at target motor cortex gyrus
+    const dx = smoothedTargetX - ROBOT_BASE_X;
+    const dz = smoothedTargetZ - ROBOT_BASE_Z;
+    const turretYaw = Math.atan2(dx, dz);
+    robotTurretGroup.rotation.y = turretYaw;
+
+    // DOF 2 & DOF 3: Exact Analytical Elbow-Up 2-Link Planar IK in turret (r, h) plane
+    const rawR = Math.hypot(dx, dz);
+    const r = Math.max(0.55, rawR - (1.0 - kin.robotInsertionDepth) * 0.12);
+    const wristWorldY = smoothedTargetY + ROBOT_HEAD_DROP_Y;
+    const h = wristWorldY - ROBOT_SHOULDER_WORLD_Y;
+
+    const maxReach = ROBOT_L1 + ROBOT_L2 - 0.06;
+    const minReach = Math.abs(ROBOT_L1 - ROBOT_L2) + 0.15;
+    const rawDist = Math.hypot(r, h);
+    const d = Math.min(maxReach, Math.max(minReach, rawDist));
+
+    const phi = Math.atan2(r, h);
+    const cosBeta = Math.max(
+      -1,
+      Math.min(1, (ROBOT_L1 * ROBOT_L1 + d * d - ROBOT_L2 * ROBOT_L2) / (2 * ROBOT_L1 * d)),
+    );
+    const beta = Math.acos(cosBeta);
+    const theta1 = phi - beta; // Elbow-up surgical gantry arch!
+
+    const cosGamma = Math.max(
+      -1,
+      Math.min(1, (ROBOT_L1 * ROBOT_L1 + ROBOT_L2 * ROBOT_L2 - d * d) / (2 * ROBOT_L1 * ROBOT_L2)),
+    );
+    const theta2 = Math.PI - Math.acos(cosGamma);
+
+    robotShoulderGroup.rotation.x = theta1;
+    robotElbowGroup.rotation.x = theta2;
+
+    // DOF 4 & 5: Compensate wrist pitch so optical microscope & piezo needle stay perfectly vertical!
+    robotWristGroup.rotation.x = -(theta1 + theta2);
+    opticalHeadGroup.rotation.y = simTime * (0.45 + kin.robotOpticalRingPulse * 0.65);
+
+    // DOF 6: Piezo Linear Z-Needle Micro-Sewing Oscillation
+    const piezoOsc = Math.sin(simTime * kin.robotPiezoFeedHz * 0.55) * 0.016 * kin.robotInsertionDepth;
+    robotPiezoStage.position.y = -0.155 - kin.robotInsertionDepth * 0.052 + piezoOsc;
+
+    // Pulsing Violet-Cyan Micron-Precision Optical Guidance Rings & Coaxial Alignment Cone
+    const ringPulse = kin.robotOpticalRingPulse;
+    const strobe = kin.opticalPulseEnvelope;
+    outerVioletRingGroup.rotation.y = simTime * (0.9 + ringPulse * 1.4);
+    innerCyanRingGroup.rotation.y = -simTime * (1.45 + ringPulse * 1.8);
+
+    const outerScale = 0.88 + ringPulse * 0.24 + strobe * 0.12 + 0.05 * Math.sin(simTime * 4.2);
+    const innerScale = 0.82 + ringPulse * 0.22 + 0.06 * Math.cos(simTime * 5.1);
+    const focusScale = 0.78 + strobe * 0.36 + 0.08 * Math.sin(simTime * 6.8);
+    outerVioletRingGroup.scale.setScalar(outerScale);
+    innerCyanRingGroup.scale.setScalar(innerScale);
+    micronFocusRing.scale.setScalar(focusScale);
+
+    opticalRingVioletMat.opacity = Math.min(0.96, 0.24 + ringPulse * 0.68 + strobe * 0.12);
+    opticalRingCyanMat.opacity = Math.min(0.98, 0.28 + ringPulse * 0.66 + strobe * 0.12);
+    opticalConeMat.opacity = Math.min(0.32, (0.04 + ringPulse * 0.17 + strobe * 0.06) * darkFieldBoost);
+    opticalAlignmentCone.scale.set(0.84 + ringPulse * 0.24, 0.85 + kin.robotInsertionDepth * 0.25, 0.84 + ringPulse * 0.24);
+
+    // Shift robot chassis telemetry beacons smoothly from Violet-Cyan (insertion/decode) to Emerald (12ms closed-loop)
+    scratchColor.copy(colViolet).lerp(colEmerald, kin.closedLoopLockLevel * 0.88);
+    robotStatusMat.color.copy(scratchColor);
+    robotStatusMat.emissive.copy(scratchColor);
+    robotStatusMat.emissiveIntensity = (0.78 + ringPulse * 0.65 + strobe * 0.4) * darkFieldBoost;
+    violetGlowMat.emissiveIntensity = (0.75 + ringPulse * 0.8 + strobe * 0.35) * darkFieldBoost;
+
+    // -------------------------------------------------------------------------
     // 2. Telemetry Console: animated 12-ch spike-sorting raster & Kalman 2D cursor
+    // -------------------------------------------------------------------------
     const firingFactor = kin.decodedFiringHz / 95.0;
     for (let i = 0; i < RASTER_BAR_COUNT; i += 1) {
       const wave =
@@ -1355,20 +1543,38 @@ export function buildLivingNeuroActors(
 
     const cursorOrbitR = 0.068 * (1.0 - kin.kalmanFocusGain * 0.55);
     miniKalmanCursor.position.set(
-      0.145 + Math.cos(simTime * 2.2) * cursorOrbitR,
+      0.148 + Math.cos(simTime * 2.2) * cursorOrbitR,
       Math.sin(simTime * 2.2) * cursorOrbitR,
       0.032,
     );
 
-    // 3. Sculpted 3D Articulated Bionic Robotic Hand Kinematics
-    wristLiftGroup.position.y = 0.86 + kin.sphereLiftOffset * 0.72;
+    // -------------------------------------------------------------------------
+    // 3. Expressive Articulated Bionic Prosthetic Hand & Closed-Loop Haptic Sphere
+    // -------------------------------------------------------------------------
+    wristLiftGroup.position.y = 0.86 + kin.sphereLiftOffset * 0.72 + kin.servoHarmonicCycle * 0.008;
     wristPivot.rotation.x = kin.wristPitchRad;
     wristPivot.rotation.y = kin.wristYawRad;
+    wristPivot.rotation.z = smoothedHandRoll;
+
+    // Mental-state grasp nuance modifiers (all bounded in [0.05, 0.98])
+    const isRest = currentMentalState === 'rest';
+    const isP300 = currentMentalState === 'p300_target';
+    const isFocus = currentMentalState === 'focus_gamma';
 
     // 4 Fingers (index=1, middle=2, ring=3, pinky=4 in kin.fingerCurls)
     for (let i = 0; i < fingers.length; i += 1) {
       const f = fingers[i];
-      const curl = kin.fingerCurls[i + 1];
+      let curl = kin.fingerCurls[i + 1];
+      if (isRest) {
+        curl *= 0.65;
+      } else if (isP300) {
+        // Precision index tactile calibration pose
+        curl = i === 0 ? Math.max(0.12, curl * 0.45) : Math.min(0.96, curl * 1.08);
+      } else if (isFocus) {
+        // Precision tripod grip (index + middle engaged, ring + pinky tucked)
+        curl = i <= 1 ? Math.min(0.96, curl * 1.04) : Math.min(0.98, curl * 1.12);
+      }
+
       f.mcp.rotation.x = 0.14 + curl * 1.06;
       f.pip.rotation.x = 0.12 + curl * 0.98;
       f.dip.rotation.x = 0.08 + curl * 0.68;
@@ -1376,13 +1582,14 @@ export function buildLivingNeuroActors(
       scratchColor.copy(colTipIdle).lerp(colTipGrasp, kin.tactileContactLevel);
       f.tipLedMat.color.copy(scratchColor);
       f.tipLedMat.emissive.copy(scratchColor);
-      f.tipLedMat.emissiveIntensity = (0.75 + kin.tactileContactLevel * 1.25) * darkFieldBoost;
+      f.tipLedMat.emissiveIntensity = (0.78 + kin.tactileContactLevel * 1.3) * darkFieldBoost;
     }
 
     // Opposable Bionic Thumb (index 0 in kin.fingerCurls)
-    const thumbCurl = kin.fingerCurls[0];
-    thumbRig.cmc.rotation.z = 0.64 - kin.thumbOpposition * 0.54;
-    thumbRig.cmc.rotation.y = 0.42 + kin.thumbOpposition * 0.88;
+    const thumbCurl = isRest ? kin.fingerCurls[0] * 0.65 : kin.fingerCurls[0];
+    const thumbOpp = isRest ? kin.thumbOpposition * 0.7 : kin.thumbOpposition;
+    thumbRig.cmc.rotation.z = 0.64 - thumbOpp * 0.54;
+    thumbRig.cmc.rotation.y = 0.42 + thumbOpp * 0.88;
     thumbRig.cmc.rotation.x = 0.18 + thumbCurl * 0.48;
     thumbRig.mcp.rotation.x = 0.12 + thumbCurl * 0.72;
     thumbRig.ip.rotation.x = 0.08 + thumbCurl * 0.64;
@@ -1390,29 +1597,44 @@ export function buildLivingNeuroActors(
     scratchColor.copy(colTipIdle).lerp(colTipGrasp, kin.tactileContactLevel);
     thumbRig.tipLedMat.color.copy(scratchColor);
     thumbRig.tipLedMat.emissive.copy(scratchColor);
-    thumbRig.tipLedMat.emissiveIntensity = (0.75 + kin.tactileContactLevel * 1.25) * darkFieldBoost;
+    thumbRig.tipLedMat.emissiveIntensity = (0.78 + kin.tactileContactLevel * 1.3) * darkFieldBoost;
 
-    // Luminous Calibration Sphere inside palm cavity
+    // Glowing Emerald Calibration Sphere + Concentric Closed-Loop Haptic Feedback Rings
     const floatBob = (1.0 - kin.tactileContactLevel * 0.75) * 0.016 * Math.sin(simTime * 2.8);
     calibrationSphereGroup.position.set(
       0.0,
       0.275 + kin.sphereLiftOffset * 0.25 + floatBob,
       0.172 - kin.tactileContactLevel * 0.022,
     );
-    const sScale = 0.96 + kin.sphereGlowIntensity * 0.1;
+    const sScale = 0.96 + kin.sphereGlowIntensity * 0.11;
     calibrationSphereCore.scale.setScalar(sScale);
     calibrationRingA.rotation.y = simTime * (0.9 + kin.kalmanFocusGain * 1.4);
     calibrationRingA.rotation.x = simTime * 0.55;
     calibrationRingB.rotation.z = -simTime * (1.1 + kin.closedLoopLockLevel * 1.2);
 
-    sphereCoreMat.color.copy(colCyan).lerp(colGold, kin.tactileContactLevel * 0.55);
-    sphereCoreMat.emissive.copy(colTipIdle).lerp(colEmerald, kin.tactileContactLevel * 0.75);
-    sphereCoreMat.emissiveIntensity = (0.55 + kin.sphereGlowIntensity * 1.35) * darkFieldBoost;
-    sphereHaloMat.opacity = 0.35 + kin.sphereGlowIntensity * 0.62;
-    calibrationRingA.scale.setScalar(1.0 + kin.tactileContactLevel * 0.22);
-    calibrationRingB.scale.setScalar(1.0 + kin.tactileContactLevel * 0.16);
+    sphereCoreMat.color.copy(colCyan).lerp(colEmeraldBright, 0.45 + kin.tactileContactLevel * 0.55);
+    sphereCoreMat.emissive.copy(colTipIdle).lerp(colEmerald, 0.35 + kin.tactileContactLevel * 0.65);
+    sphereCoreMat.emissiveIntensity = (0.62 + kin.sphereGlowIntensity * 1.38) * darkFieldBoost;
+    sphereHaloMat.opacity = 0.38 + kin.sphereGlowIntensity * 0.6;
+    calibrationRingA.scale.setScalar(1.0 + kin.tactileContactLevel * 0.2);
+    calibrationRingB.scale.setScalar(1.0 + kin.tactileContactLevel * 0.15);
 
+    // Expanding concentric Haptic Feedback Rings radiating smoothly from the emerald orb!
+    const hapticStrength = kin.hapticRingExpansion;
+    for (let i = 0; i < hapticFeedbackRings.length; i += 1) {
+      const hr = hapticFeedbackRings[i];
+      const waveU = (simTime * (0.55 + hapticStrength * 0.75) + hr.phase) % 1.0;
+      const ringScale = 0.88 + waveU * (0.62 + hapticStrength * 0.72);
+      hr.mesh.scale.setScalar(ringScale);
+      hr.mesh.rotation.x = Math.PI * 0.32 + i * 0.48 + simTime * 0.35;
+      hr.mesh.rotation.y = i * 0.75 - simTime * 0.42;
+      hr.mat.opacity = Math.max(0.0, (1.0 - waveU) * (0.14 + hapticStrength * 0.78));
+      hr.mesh.visible = hapticStrength > 0.06;
+    }
+
+    // -------------------------------------------------------------------------
     // 4. Holographic Kalman Decoder Ring, Amber EMG Artifact Ring & Emerald 12ms Lock Crown
+    // -------------------------------------------------------------------------
     kalmanSpinAccum += dt * kin.kalmanRingSpinSpeed;
     kalmanOuterGroup.rotation.z = kalmanSpinAccum * 0.95;
     kalmanInnerGroup.rotation.z = -kalmanSpinAccum * 1.55;
@@ -1421,7 +1643,6 @@ export function buildLivingNeuroActors(
     cyanGlowMat.emissiveIntensity = (0.78 + kin.kalmanFocusGain * 0.85) * darkFieldBoost;
     goldGlowMat.emissiveIntensity = (0.65 + kin.kalmanFocusGain * 0.85) * darkFieldBoost;
 
-    // Amber EMG Artifact / Impedance Drift Ring: jitters visibly when EMG artifact > 0, filtered cleanly out!
     const emg = kin.emgArtifactLevel;
     emgArtifactGroup.visible = emg > 0.05;
     if (emgArtifactGroup.visible) {
@@ -1433,7 +1654,6 @@ export function buildLivingNeuroActors(
       amberArtifactMat.emissiveIntensity = (0.6 + emg * 1.4) * darkFieldBoost;
     }
 
-    // Emerald Closed-Loop 12ms Decoder Lock Crown: snaps inward and illuminates emerald in Phase 4!
     const lock = kin.closedLoopLockLevel;
     lockCrownGroup.visible = lock > 0.08;
     if (lockCrownGroup.visible) {
@@ -1449,11 +1669,12 @@ export function buildLivingNeuroActors(
     wristLockHalo.scale.setScalar(1.16 - lock * 0.16);
     wristLockHalo.rotation.z = simTime * 1.4;
 
-    // 5. Action-Potential Spike Trains (18 Efferent Cyan-Gold + 6 Console + 6 Emerald Closed-Loop Return)
+    // -------------------------------------------------------------------------
+    // 5. Action-Potential Spike Trains (18 Efferent + 6 Console/Robot + 6 Emerald Return)
+    // -------------------------------------------------------------------------
     const flowPhase = simTime * (0.42 * kin.spikeFlowSpeed);
     for (let i = 0; i < SPIKE_COUNT; i += 1) {
       if (i < 18) {
-        // Efferent Action-Potential Spike Trains: Cortex -> Kalman Ring -> Bionic Hand
         const isMain = i < 12;
         const curve = isMain ? mainMotorCurve : auxMotorCurve;
         const u = (flowPhase + (i * 1.0) / (isMain ? 12 : 6)) % 1.0;
@@ -1470,13 +1691,12 @@ export function buildLivingNeuroActors(
         scratchColor.copy(i % 2 === 0 ? colCyan : colGold);
         spikeInstanced.setColorAt(i, scratchColor);
       } else if (i < 24) {
-        // Diagnostic Cortical Spikes flowing to Scientist Telemetry Console
         const idx = i - 18;
         const u = (flowPhase * 0.85 + idx / 6) % 1.0;
         consoleCurve.getPoint(u, scratchPos);
         consoleCurve.getTangent(u, scratchTan);
         scratchQuat.setFromUnitVectors(scratchUp, scratchTan);
-        const s = 0.65 + 0.35 * kin.scientistLeftArmActivity;
+        const s = 0.65 + 0.35 * kin.consoleTelemetryLoad;
         scratchScale.set(s, s * 1.15, s);
         scratchMat4.compose(scratchPos, scratchQuat, scratchScale);
         spikeInstanced.setMatrixAt(i, scratchMat4);
@@ -1484,7 +1704,6 @@ export function buildLivingNeuroActors(
         scratchColor.copy(idx % 2 === 0 ? colCyan : colViolet);
         spikeInstanced.setColorAt(i, scratchColor);
       } else {
-        // Emerald Closed-Loop Somatosensory Return Feedback Pulses (Bionic Hand -> Cortex!)
         const idx = i - 24;
         const ret = kin.somatosensoryReturnLevel;
         if (ret < 0.08) {
@@ -1513,6 +1732,7 @@ export function buildLivingNeuroActors(
   return {
     group: root,
     setLightingMode,
+    setMentalState,
     update,
   };
 }

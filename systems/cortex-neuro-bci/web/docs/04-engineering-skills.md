@@ -12,7 +12,7 @@
 | **Song Sinh Số Học 1:1** | Cross-Language Deterministic Parity (Python <-> TypeScript) | Triển khai đồng bộ `dsp_engine.py` & `neuroDsp.ts` không phụ thuộc thư viện hộp đen | `tests/golden_vectors.json` (`v11.0.0`), 100% khớp tới `1e-9` |
 | **Toán Ứng Dụng & DSP** | IIR Filter Design, FFT, Linear Algebra, State-Space Estimation | RBJ `filtfilt`, Radix-2 Welch FFT, Jacobi `8x8` CSP, ReFIT-Kalman, Quiroga MAD | 86 `pytest` + 111 `Vitest` kiểm định bất biến vật lý |
 | **Đồ Họa 3D & Shaders** | Three.js WebGL2, Custom GLSL, Procedural PBR, PMREM IBL | 4 Custom GLSL shaders, 6 chuỗi PBR (`>= 22` `DataTexture`), 2 giàn PMREM | `corticalShaders.ts`, `proceduralPbrFoundry.ts`, `proceduralPmrem.ts` |
-| **Hoạt Ảnh & Động Học** | State Machine Choreography, Hierarchical Skeletal Rigging | `NeuroActivityDirector` 4 pha + tay sinh học 5 ngón đa đốt + nhân vật 3D | `neuroActivityDirector.ts`, `livingNeuroActors.ts` |
+| **Hoạt Ảnh & Động Học** | State Machine Choreography, Analytical 6-DOF IK Rigging | `NeuroActivityDirector` 4 pha + robot vi sợi 6-DOF + tay sinh học 5 ngón | `neuroActivityDirector.ts`, `livingNeuroActors.ts` |
 | **Tối Ưu Hiệu Năng Web** | GPU/SwiftShader Tiering, WebGL2 Sync, Code Splitting | `fenceSync` backpressure, `0 PointLight`, `0 backdrop-filter`, lazy chunks | `studioStageRuntime.ts`, `vite.config.ts`, `wave9Smoothness.test.ts` |
 | **Bảo Mật & DevSecOps** | OWASP CSP, SAST Guardrails, Non-Root Docker, CI/CD | Strict CSP, SAST scanner trong Vitest, non-root UID `10001`, GitHub Actions | `index.html`, `Dockerfile`, `.github/workflows/ci-and-deploy.yml` |
 

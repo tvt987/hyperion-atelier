@@ -104,39 +104,42 @@ describe('Wave 18 ConsensusActivityDirector & LivingConsensusActorsRig', () => {
   it('drives distinct actor kinematics across all 4 phases and respects manual pause & reduced-motion', () => {
     const director = new ConsensusActivityDirector({ initialPhase: 'LEADER_PROPOSE', autoCycle: true });
 
-    // Phase 1: Leader Propose -> golden baton in flight
+    // Phase 1: Leader Propose -> Brass Leader-Baton Carriage projecting emerald-gold QC beams
     for (let i = 0; i < 20; i++) director.step(0.05);
     const p1 = director.getSnapshot();
     expect(p1.weights.proposeWeight).toBeGreaterThan(0.95);
     expect(p1.weights.batonFlightU).toBeGreaterThan(0.1);
-    expect(p1.weights.architectGesture).toBe('PROPOSE');
+    expect(p1.weights.automatonMode).toBe('PROPOSE');
+    expect(p1.weights.relayBeamIntensity).toBeGreaterThan(0.8);
 
-    // Phase 2: 2f+1 Vote -> highest shuttle speed multiplier
+    // Phase 2: 2f+1 Vote -> highest shuttle speed multiplier & carriage full-ring sweep
     director.setPhase('QUORUM_VOTE', { pauseAutoCycle: true });
     expect(director.isAutoCycleEnabled).toBe(false);
     for (let i = 0; i < 30; i++) director.step(0.05);
     const p2 = director.getSnapshot();
     expect(p2.weights.voteWeight).toBeGreaterThan(0.95);
     expect(p2.weights.shuttleSpeedMultiplier).toBeGreaterThan(1.4);
-    expect(p2.weights.architectGesture).toBe('COORDINATE');
+    expect(p2.weights.carriageOrbitSpeed).toBeGreaterThan(1.0);
+    expect(p2.weights.automatonMode).toBe('COORDINATE');
 
-    // Phase 3: Byzantine Trap -> containment cage locks & honest 2f+1 shields peak
+    // Phase 3: Byzantine Trap -> mechanical brass-and-crimson slashing cages lock & 2f+1 shields peak
     director.setPhase('BYZANTINE_TRAP', { pauseAutoCycle: true });
     for (let i = 0; i < 30; i++) director.step(0.05);
     const p3 = director.getSnapshot();
     expect(p3.weights.trapWeight).toBeGreaterThan(0.95);
     expect(p3.weights.cageLockProgress).toBeGreaterThan(0.92);
     expect(p3.weights.honestShieldIntensity).toBeGreaterThan(0.92);
-    expect(p3.weights.architectGesture).toBe('CONTAIN');
+    expect(p3.weights.automatonMode).toBe('CONTAIN');
 
-    // Phase 4: Finality Lock -> Emerald Crown Seal descends & baton docks at u=1
+    // Phase 4: Finality Lock -> Emerald Crown Seal descends & carriage aligns symmetrically
     director.setPhase('FINALITY_LOCK', { pauseAutoCycle: true });
     for (let i = 0; i < 30; i++) director.step(0.05);
     const p4 = director.getSnapshot();
     expect(p4.weights.finalityWeight).toBeGreaterThan(0.95);
     expect(p4.weights.crownSealDescent).toBeGreaterThan(0.92);
     expect(p4.weights.batonFlightU).toBe(1.0);
-    expect(p4.weights.architectGesture).toBe('CELEBRATE');
+    expect(p4.weights.turretElevation).toBeGreaterThan(0.45);
+    expect(p4.weights.automatonMode).toBe('CELEBRATE');
 
     // Re-enable autoCycle then turn on reducedMotion -> autoCycle safely disables
     director.setAutoCycle(true);
@@ -145,9 +148,17 @@ describe('Wave 18 ConsensusActivityDirector & LivingConsensusActorsRig', () => {
     expect(director.isAutoCycleEnabled).toBe(false);
   });
 
-  it('constructs LivingConsensusActorsRig with zero PointLights, animates all 4 phases cleanly, and disposes cleanly', () => {
+  it('constructs non-human horological LivingConsensusActorsRig with zero cartoon human geometry, zero PointLights, and clean disposal', () => {
     const actorsSrc = readFileSync(join(SRC_ROOT, 'graphics', 'livingConsensusActors.ts'), 'utf-8');
     expect(actorsSrc).not.toContain('new THREE.PointLight');
+    // Wave 21C: strictly context-authentic horological automata (zero human figure remnants!)
+    expect(actorsSrc).not.toContain('architectGroup');
+    expect(actorsSrc).not.toContain('skinMat');
+    expect(actorsSrc).not.toContain('hairCrown');
+    expect(actorsSrc).not.toContain('glassesBridge');
+    expect(actorsSrc).toContain('carriageGroup');
+    expect(actorsSrc).toContain('relaySatellites');
+    expect(actorsSrc).toContain('slashingCages');
 
     const round = runRound({
       validatorCount: 13,

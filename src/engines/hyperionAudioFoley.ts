@@ -1,9 +1,10 @@
 /**
- * HYPERION ATELIER v20.0 — Wave 19 Opt-In Procedural Web Audio Command Bridge Foley
+ * HYPERION ATELIER v20.0 — Wave 21D Opt-In Procedural Web Audio Command Bridge Foley
  * Muted by default (enabled = false). Zero external audio assets.
- * Generates clean tactile Web Audio chimes on choreography phase changes,
- * domain satellite hover/click, guided tour toggles, and a soft breathing
- * harmonic bridge pad that auto-silences on document.hidden or tvt:pause-bg-webgl.
+ * Generates tactile harmonic Web Audio chimes for the Neural-Core Gyroscope ignition,
+ * 6-Probe Telemetry Fleet sweep, Articulated HUD Wing calibration, 68-System equilibrium lock,
+ * live probe hover/click, guided tour toggles, and a soft breathing harmonic bridge pad
+ * that auto-silences on document.hidden or tvt:pause-bg-webgl.
  */
 
 interface PhaseChimeRecipe {
@@ -15,36 +16,36 @@ interface PhaseChimeRecipe {
 }
 
 const PHASE_CHIME_RECIPES: readonly PhaseChimeRecipe[] = [
-  // 01 Architect Twin — warm architectural fifth shimmer
+  // 01 Neural Core — warm champagne-brass & crystal gyroscope fifth shimmer
   {
     notes: [293.66, 440.0, 587.33],
     waveform: 'sine',
     spacingSec: 0.045,
-    decaySec: 0.32,
+    decaySec: 0.34,
     gain: 0.036,
   },
-  // 02 68-App Mesh — crystalline telemetry constellation cascade
+  // 02 6-Probe Sweep — agile crystalline orbital probe telemetry cascade
   {
     notes: [392.0, 493.88, 587.33, 783.99],
     waveform: 'triangle',
-    spacingSec: 0.038,
+    spacingSec: 0.036,
     decaySec: 0.28,
     gain: 0.032,
   },
-  // 03 5K RPS Burst — energetic load-balancer surge lock
+  // 03 HUD Calibration — articulated servo unfold & dual optical scan lock
   {
     notes: [220.0, 329.63, 440.0, 659.25],
     waveform: 'triangle',
     spacingSec: 0.024,
-    decaySec: 0.24,
+    decaySec: 0.25,
     gain: 0.04,
   },
-  // 04 68/68 Verified — radiant emerald-gold harmonic resolution
+  // 04 68/68 Equilibrium — radiant emerald-gold harmonic convergence resolution
   {
     notes: [261.63, 329.63, 392.0, 523.25, 659.25],
     waveform: 'sine',
     spacingSec: 0.036,
-    decaySec: 0.42,
+    decaySec: 0.44,
     gain: 0.034,
   },
 ] as const;

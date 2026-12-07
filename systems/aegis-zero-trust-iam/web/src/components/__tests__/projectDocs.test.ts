@@ -29,14 +29,21 @@ describe("Wave 18 Project Docs Dossier & Pure JSX Reader (aegis-zero-trust-iam)"
   it("grounds all 4 standalone markdown docs in factual Aegis Zero-Trust IAM architecture & telemetry", () => {
     const [overview, guide, tech, skills] = PROJECT_DOCS.map((d) => d.markdown);
 
-    // 01 Project Overview
+    // 01 Project Overview — Wave 21D Non-Human Cryptographic Hardware Actors
     expect(overview).toContain("Aegis Zero-Trust IAM");
     expect(overview).toContain("Zanzibar");
     expect(overview).toContain("SPIFFE");
     expect(overview).toContain("-90.9%");
     expect(overview).toContain("8,640x");
     expect(overview).toContain("CitadelActivityDirector");
-    expect(overview).toContain("Chief Zero-Trust Security Architect");
+    expect(overview).toContain("Twin Automated Hex-Laser Gatekeeper Turrets");
+    expect(overview).toContain("Autonomous SPIFFE SVID Key-Courier Shuttles");
+    expect(overview).toContain("Drop-Down Magnetic Quarantine Vault Cage");
+    for (const md of [overview, guide, tech, skills]) {
+      expect(md).not.toMatch(
+        /Chief\s+Zero-Trust\s+Security\s+Architect|Chief\s+Security\s+Architect|Kiến Trúc Sư An Ninh|Kiến trúc sư trưởng|nhân vật 3D/i,
+      );
+    }
 
     // 02 User Guide
     expect(guide).toContain("Citadel Hero");
