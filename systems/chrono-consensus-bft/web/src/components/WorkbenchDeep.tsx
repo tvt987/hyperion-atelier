@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { startTransition, useDeferredValue, useMemo, useState } from 'react';
 import { computeCorrelatedSlashPercent } from '../engine/bftEngine';
 import { exportEvidenceBundle } from '../engine/evidenceExport';
 import {
@@ -74,6 +74,9 @@ export default function WorkbenchDeep({
   const [exportMode, setExportMode] = useState<'genesis' | 'evidence' | 'full'>('genesis');
   const [copied, setCopied] = useState<boolean>(false);
 
+  const deferredSkewMs = useDeferredValue(remoteSkewMs);
+  const deferredExportMode = useDeferredValue(exportMode);
+
   const n = round.protocolInvariant.validatorCount;
   const f = round.protocolInvariant.maxFaultsF;
   const view = round.pacemaker.effectiveView;
@@ -125,7 +128,7 @@ export default function WorkbenchDeep({
   const hlcProbe = useMemo(() => {
     const wallNowMs = hlcHead.physicalMs;
     const remoteTs: HlcTimestamp = {
-      physicalMs: wallNowMs + remoteSkewMs,
+      physicalMs: wallNowMs + deferredSkewMs,
       logical: 5,
       nodeId: selectedValidator?.validatorId ?? 'VLD-02'
     };
@@ -144,13 +147,13 @@ export default function WorkbenchDeep({
         error: err instanceof Error ? err.message : 'Clock skew rejected'
       };
     }
-  }, [hlcHead, remoteSkewMs, selectedValidator?.validatorId]);
+  }, [hlcHead, deferredSkewMs, selectedValidator?.validatorId]);
 
   const formattedJson = useMemo(() => {
-    if (exportMode === 'genesis') {
+    if (deferredExportMode === 'genesis') {
       return JSON.stringify(exportBundle.cometBftGenesis, null, 2);
     }
-    if (exportMode === 'evidence') {
+    if (deferredExportMode === 'evidence') {
       return JSON.stringify(
         {
           format_version: exportBundle.formatVersion,
@@ -162,7 +165,7 @@ export default function WorkbenchDeep({
       );
     }
     return JSON.stringify(exportBundle, null, 2);
-  }, [exportBundle, exportMode]);
+  }, [exportBundle, deferredExportMode]);
 
   const handleCopy = async () => {
     try {
@@ -317,7 +320,7 @@ export default function WorkbenchDeep({
             role="tab"
             aria-selected={section === 'pipeline'}
             className={`wb-tab ${section === 'pipeline' ? 'active' : ''}`}
-            onClick={() => setSection('pipeline')}
+            onClick={() => startTransition(() => setSection('pipeline'))}
           >
             {t.secPipeline}
           </button>
@@ -326,7 +329,7 @@ export default function WorkbenchDeep({
             role="tab"
             aria-selected={section === 'scaling_hlc'}
             className={`wb-tab ${section === 'scaling_hlc' ? 'active' : ''}`}
-            onClick={() => setSection('scaling_hlc')}
+            onClick={() => startTransition(() => setSection('scaling_hlc'))}
           >
             {t.secScalingHlc}
           </button>
@@ -335,7 +338,7 @@ export default function WorkbenchDeep({
             role="tab"
             aria-selected={section === 'slashing'}
             className={`wb-tab ${section === 'slashing' ? 'active' : ''}`}
-            onClick={() => setSection('slashing')}
+            onClick={() => startTransition(() => setSection('slashing'))}
           >
             {t.secSlashing}
           </button>
@@ -344,7 +347,7 @@ export default function WorkbenchDeep({
             role="tab"
             aria-selected={section === 'partition_export'}
             className={`wb-tab ${section === 'partition_export' ? 'active' : ''}`}
-            onClick={() => setSection('partition_export')}
+            onClick={() => startTransition(() => setSection('partition_export'))}
           >
             {t.secPartitionExport}
           </button>

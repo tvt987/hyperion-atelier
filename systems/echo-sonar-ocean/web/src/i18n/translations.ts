@@ -186,6 +186,8 @@ export interface TranslationBundle {
     resetCam: string;
     language: string;
     lighting: string;
+    guidedTour: string;
+    toggleAudio: string;
     toggleLegend: string;
     close: string;
   };
@@ -200,6 +202,17 @@ export interface TranslationBundle {
     statusMultibeam: string;
     statusBioContact: string;
     statusSeabedLock: string;
+  };
+  cinema: {
+    tourPill: string;
+    tourAria: string;
+    soundOff: string;
+    soundOn: string;
+    soundAria: string;
+    stopBathysphere: string;
+    stopAuvSwath: string;
+    stopMantaBio: string;
+    stopBlackSmokers: string;
   };
 }
 
@@ -385,6 +398,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       resetCam: "Reset 3D Camera",
       language: "Toggle EN / VI",
       lighting: "Toggle Pelagic / Backscatter",
+      guidedTour: "Toggle 4-Stop Camera Tour",
+      toggleAudio: "Toggle Abyssal Sonar Audio",
       toggleLegend: "Toggle Shortcuts",
       close: "Close",
     },
@@ -399,6 +414,17 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       statusMultibeam: "02 Multibeam Ping — Active 128-beam sonar sweep & waterfall telemetry",
       statusBioContact: "03 Bio Contact — Bioluminescent manta ray & lantern fish acoustic echo",
       statusSeabedLock: "04 Seabed Lock — Emerald beacon precision lock & vent plume surge",
+    },
+    cinema: {
+      tourPill: "Tour",
+      tourAria: "Toggle 4-stop guided cinematic camera tour",
+      soundOff: "Sound: OFF",
+      soundOn: "Sound: ON",
+      soundAria: "Toggle procedural abyssal submarine and sonar audio foley",
+      stopBathysphere: "Tour 1/4 — Panoramic Bathysphere & Marine Scientist",
+      stopAuvSwath: "Tour 2/4 — HUGIN-6000 AUV Multibeam Sonar Swath",
+      stopMantaBio: "Tour 3/4 — Bioluminescent Manta Ray & Lantern Fish",
+      stopBlackSmokers: "Tour 4/4 — Hydrothermal Black Smokers & Mariana Trench",
     },
   },
   vi: {
@@ -582,6 +608,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       resetCam: "Đặt Lại Góc Nhìn 3D",
       language: "Đổi Ngôn Ngữ EN / VI",
       lighting: "Đổi Biển Sâu / Tán Xạ",
+      guidedTour: "Bật / Tắt Tour 4 Điểm 3D",
+      toggleAudio: "Bật / Tắt Âm Thanh Sonar",
       toggleLegend: "Ẩn / Hiện Phím Tắt",
       close: "Đóng",
     },
@@ -596,6 +624,17 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       statusMultibeam: "Quét Sonar Đa Chùm Tia — Phát xung 128 tia MBES quét địa hình đáy biển",
       statusBioContact: "Phát Hiện Sinh Vật Biển Sâu — Cá đuối Manta phát quang & đàn cá đèn lồng",
       statusSeabedLock: "Khóa Bản Đồ Đáy Đại Dương — Khóa chuẩn phao thủy âm ngọc lục bảo & ống khói đen",
+    },
+    cinema: {
+      tourPill: "Tour",
+      tourAria: "Bật hoặc tắt hành trình máy quay 4 điểm biển sâu",
+      soundOff: "Âm: TẮT",
+      soundOn: "Âm: BẬT",
+      soundAria: "Bật hoặc tắt âm thanh tàu ngầm và xung sonar biển sâu",
+      stopBathysphere: "Tour 1/4 — Khoang Cầu Toàn Cảnh & Chuyên Gia Thủy Âm",
+      stopAuvSwath: "Tour 2/4 — Tàu Ngầm AUV & Dải Quét Đa Tia 128 Chùm",
+      stopMantaBio: "Tour 3/4 — Cá Đuối Manta Phát Quang & Đàn Cá Đèn Lồng",
+      stopBlackSmokers: "Tour 4/4 — Ống Khói Đen Thủy Nhiệt 380C & Vực Mariana",
     },
   },
 };

@@ -532,16 +532,24 @@ body {
   background: #FFFFFF;
 }
 
+.director-utility-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
 .director-auto-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--ink-secondary);
   font-size: 0.7rem;
   font-weight: 700;
-  padding: 5px 10px;
+  padding: 5px 9px;
   border-radius: 7px;
   cursor: pointer;
   white-space: nowrap;
@@ -555,10 +563,45 @@ body {
   color: #CBD5E1;
 }
 
+.director-auto-btn:hover {
+  border-color: var(--ecb-blue);
+  color: var(--ink-primary);
+}
+
+.stage-hero-card.is-night .director-auto-btn:hover {
+  border-color: #60A5FA;
+  color: #F8FAFC;
+}
+
 .director-auto-btn.is-on {
   background: #0F172A;
   border-color: #1D4ED8;
   color: #F8FAFC;
+}
+
+.director-tour-btn.is-on {
+  background: var(--ecb-blue);
+  border-color: var(--ecb-blue);
+  color: #FFFFFF;
+}
+
+.director-sound-btn.is-on {
+  background: var(--emerald);
+  border-color: var(--emerald);
+  color: #FFFFFF;
+}
+
+.stage-boot-shell {
+  min-height: 706px;
+}
+
+.stage-boot-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .director-auto-dot {
@@ -1380,9 +1423,20 @@ body {
     font-size: 0.68rem;
     padding: 5px 7px;
   }
+  .director-utility-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 5px;
+  }
   .director-auto-btn {
     width: 100%;
     justify-content: center;
+    font-size: 0.65rem;
+    padding: 5px 4px;
+  }
+  .stage-boot-shell {
+    min-height: 440px;
   }
 }
 

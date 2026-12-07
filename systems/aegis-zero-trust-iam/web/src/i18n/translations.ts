@@ -69,6 +69,14 @@ export interface TranslationPack {
     phaseCitadelLock: string;
     autoCycleOn: string;
     autoCycleOff: string;
+    tourBtn: string;
+    tourStopBtn: string;
+    tourStop01: string;
+    tourStop02: string;
+    tourStop03: string;
+    tourStop04: string;
+    soundOff: string;
+    soundOn: string;
   };
   rebac: {
     title: string;
@@ -150,6 +158,8 @@ export interface TranslationPack {
     toggleCutaway: string;
     toggleLighting: string;
     resetCamera: string;
+    toggleTour: string;
+    toggleSound: string;
     toggleLang: string;
     openHelp: string;
     closeHelp: string;
@@ -232,6 +242,14 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       phaseCitadelLock: "04 Citadel Lock",
       autoCycleOn: "Auto-Cycle: ON",
       autoCycleOff: "Auto-Cycle: OFF",
+      tourBtn: "Tour",
+      tourStopBtn: "Stop Tour",
+      tourStop01: "01 Chief Security Architect & SOC Console",
+      tourStop02: "02 SPIFFE CA Vault & mTLS Mesh Core",
+      tourStop03: "03 Rogue Workload Quarantine Airlock",
+      tourStop04: "04 Full Zero-Trust Citadel Overview",
+      soundOff: "Sound: OFF",
+      soundOn: "Sound: ON",
     },
     rebac: {
       title: "Google Zanzibar / OpenFGA ReBAC Evaluator",
@@ -317,6 +335,8 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       toggleCutaway: "Toggle Architectural Bulkhead Cutaway",
       toggleLighting: "Toggle Daylight / Audit Dusk Lighting",
       resetCamera: "Reset 3D Citadel Camera",
+      toggleTour: "Toggle 4-Stop Guided Camera Tour",
+      toggleSound: "Toggle Procedural Citadel Audio Foley",
       toggleLang: "Switch Language (EN / VI)",
       openHelp: "Toggle Shortcut Overlay",
       closeHelp: "Close Active Dialog",
@@ -398,6 +418,14 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       phaseCitadelLock: "04 Khóa Chuẩn Zero-Trust",
       autoCycleOn: "Tự Động: BẬT",
       autoCycleOff: "Tự Động: TẮT",
+      tourBtn: "Tham Quan",
+      tourStopBtn: "Dừng Tour",
+      tourStop01: "01 Kiến Trúc Sư An Ninh & Bàn SOC",
+      tourStop02: "02 Kho SPIFFE CA & Lõi Lưới mTLS",
+      tourStop03: "03 Khoang Cách Ly Tác Nhân Lạ",
+      tourStop04: "04 Toàn Cảnh Pháo Đài Zero-Trust",
+      soundOff: "Âm Thanh: TẮT",
+      soundOn: "Âm Thanh: BẬT",
     },
     rebac: {
       title: "Bộ đánh giá Google Zanzibar / OpenFGA ReBAC",
@@ -483,6 +511,8 @@ export const TRANSLATIONS: Record<Locale, TranslationPack> = {
       toggleCutaway: "Bật / Tắt Mặt cắt Vách chặn",
       toggleLighting: "Đổi Ánh sáng Ban ngày / Kiểm toán tối",
       resetCamera: "Đặt lại Camera 3D",
+      toggleTour: "Bật / Tắt Tham Quan Camera 4 Điểm",
+      toggleSound: "Bật / Tắt Âm Thanh Pháo Đài",
       toggleLang: "Đổi Ngôn ngữ (EN / VI)",
       openHelp: "Mở / Đóng Phím tắt",
       closeHelp: "Đóng Hộp thoại",

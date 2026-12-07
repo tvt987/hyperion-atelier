@@ -1,4 +1,14 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AVAILABLE_SCENARIOS, DEFAULT_SCENARIO_ID } from "./engine/clusterPresets";
 import { consolidateCluster } from "./engine/gangConsolidatorTwin";
 import { computeStrandingMetrics, evaluateNodeDrain } from "./engine/pdbDrainTwin";
@@ -7,6 +17,8 @@ import {
   CLUSTER_ACTIVITY_PHASES,
   type ClusterActivityPhaseId,
 } from "./engines/clusterActivityDirector";
+import { ClusterAudioFoleyEngine } from "./engines/clusterAudioFoley";
+import { GUIDED_TOUR_STOPS, getGuidedTourStop } from "./engines/clusterGuidedTour";
 import { TRANSLATIONS, type Locale } from "./i18n/translations";
 import type {
   CameraPreset,
@@ -36,6 +48,9 @@ export default function App() {
   const [activityPhase, setActivityPhase] = useState<ClusterActivityPhaseId>("intake");
   const [activityResetToken, setActivityResetToken] = useState<number>(0);
   const [autoCycleActivity, setAutoCycleActivity] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [drainState, setDrainState] = useState<EvaluateNodeDrainResponse | null>(null);
   const [activeLab, setActiveLab] = useState<WorkbenchLabId>("filter");
   const [workbenchReady, setWorkbenchReady] = useState<boolean>(false);
@@ -45,8 +60,11 @@ export default function App() {
 
   const fpsRef = useRef<HTMLSpanElement | null>(null);
   const controlsApiRef = useRef<ClusterSceneControlsApi | null>(null);
+  const audioEngineRef = useRef<ClusterAudioFoleyEngine | null>(null);
   const docsOpenRef = useRef<boolean>(false);
   docsOpenRef.current = docsOpen;
+  const activityPhaseRef = useRef<ClusterActivityPhaseId>(activityPhase);
+  activityPhaseRef.current = activityPhase;
 
   // Rule 5: Defer below-the-fold workbench-deep chunk by +200ms so T=0 <= 4 chunks
   useEffect(() => {
@@ -56,9 +74,75 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Wave 19E: Auto-silence procedural Web Audio foley on Docs open, tab hide, bg-webgl pause, or unmount
+  useEffect(() => {
+    audioEngineRef.current?.setSilenceReason("docs-open", docsOpen);
+  }, [docsOpen]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      audioEngineRef.current?.setSilenceReason("tab-hidden", document.hidden);
+    };
+    const onBgWebgl = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ paused?: boolean } | boolean | undefined>).detail;
+      if (typeof detail === "boolean") {
+        audioEngineRef.current?.setSilenceReason("bg-webgl", detail);
+      } else if (typeof detail === "object" && detail !== null && typeof detail.paused === "boolean") {
+        audioEngineRef.current?.setSilenceReason("bg-webgl", detail.paused);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("tvt:pause-bg-webgl", onBgWebgl);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("tvt:pause-bg-webgl", onBgWebgl);
+      audioEngineRef.current?.dispose();
+      audioEngineRef.current = null;
+    };
+  }, []);
+
   const handleResetCamera = useCallback(() => {
+    setTourActive(false);
     setCameraPreset("HERO");
     controlsApiRef.current?.resetCamera();
+  }, []);
+
+  const handleTourStateChange = useCallback((active: boolean, stopIndex: number) => {
+    setTourActive(active);
+    setTourStopIndex(stopIndex);
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    if (tourActive) {
+      controlsApiRef.current?.stopTour();
+      setTourActive(false);
+    } else {
+      setAutoOrbit(false);
+      setIsPlaying(true);
+      controlsApiRef.current?.startTour(0);
+      setTourActive(true);
+      setTourStopIndex(0);
+    }
+  }, [tourActive]);
+
+  const handleNextTourStop = useCallback(() => {
+    setAutoOrbit(false);
+    setIsPlaying(true);
+    controlsApiRef.current?.nextTourStop();
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new ClusterAudioFoleyEngine();
+    }
+    const nextEnabled = audioEngineRef.current.toggle();
+    if (docsOpenRef.current) {
+      audioEngineRef.current.setSilenceReason("docs-open", true);
+    }
+    setSoundEnabled(nextEnabled);
+    if (nextEnabled && !docsOpenRef.current) {
+      audioEngineRef.current.playPhaseCue(activityPhaseRef.current);
+    }
   }, []);
 
   useEffect(() => {
@@ -79,6 +163,8 @@ export default function App() {
       if (e.key === "Escape") {
         setShowShortcuts(false);
         setDocsOpen(false);
+        controlsApiRef.current?.stopTour();
+        setTourActive(false);
         return;
       }
       if (docsOpenRef.current) {
@@ -90,6 +176,8 @@ export default function App() {
         return;
       }
       if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        controlsApiRef.current?.stopTour();
+        setTourActive(false);
         setCameraPreset(CAMERA_KEYS[Number(e.key) - 1]);
         return;
       }
@@ -102,27 +190,40 @@ export default function App() {
         handleResetCamera();
         return;
       }
+      if (e.key === "t" || e.key === "T") {
+        handleToggleTour();
+        return;
+      }
+      if (e.key === "m" || e.key === "M") {
+        handleToggleSound();
+        return;
+      }
       if (e.key === "l" || e.key === "L") {
         setLocale((prev) => (prev === "en" ? "vi" : "en"));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleResetCamera]);
+  }, [handleResetCamera, handleToggleTour, handleToggleSound]);
 
   const t = TRANSLATIONS[locale];
+
+  // Wave 19E: Defer heavy deterministic bin-packing & stranding math so UI stays <16ms INP
+  const deferredScenarioId = useDeferredValue(scenarioId);
+  const deferredSpotRightSizing = useDeferredValue(enableSpotRightSizing);
+  const deferredConsolidatedMode = useDeferredValue(isConsolidatedMode);
 
   const consolidation = useMemo(
     () =>
       consolidateCluster({
-        scenarioId,
-        enableSpotRightSizing,
+        scenarioId: deferredScenarioId,
+        enableSpotRightSizing: deferredSpotRightSizing,
         enforceNvLinkTopology: true,
       }),
-    [scenarioId, enableSpotRightSizing]
+    [deferredScenarioId, deferredSpotRightSizing]
   );
 
-  const activeCluster = isConsolidatedMode
+  const activeCluster = deferredConsolidatedMode
     ? consolidation.afterConsolidated
     : consolidation.beforeFragmented;
 
@@ -137,7 +238,9 @@ export default function App() {
 
   const handleSelectNode = useCallback((nodeId: string) => {
     setSelectedNodeId(nodeId);
-    setDrainState((prev) => (prev && prev.targetNodeId === nodeId ? prev : null));
+    startTransition(() => {
+      setDrainState((prev) => (prev && prev.targetNodeId === nodeId ? prev : null));
+    });
   }, []);
 
   const handleSelectActivityPhase = useCallback((phase: ClusterActivityPhaseId) => {
@@ -154,27 +257,33 @@ export default function App() {
   const handleTriggerNodeDrain = useCallback(
     (nodeId: string) => {
       setSelectedNodeId(nodeId);
-      const res = evaluateNodeDrain({
-        scenarioId,
-        targetNodeId: nodeId,
-        strategy: isConsolidatedMode ? "MostAllocated" : "LeastAllocated",
-        enableGangScheduling: isConsolidatedMode,
-        enableMigPacking: isConsolidatedMode,
-        enforceNvLinkTopology: true,
+      startTransition(() => {
+        const res = evaluateNodeDrain({
+          scenarioId,
+          targetNodeId: nodeId,
+          strategy: isConsolidatedMode ? "MostAllocated" : "LeastAllocated",
+          enableGangScheduling: isConsolidatedMode,
+          enableMigPacking: isConsolidatedMode,
+          enforceNvLinkTopology: true,
+        });
+        setDrainState(res);
       });
-      setDrainState(res);
     },
     [scenarioId, isConsolidatedMode]
   );
 
   const handleOpenWorkbench = () => {
-    setWorkbenchReady(true);
-    setActiveLab("gangPdb");
+    startTransition(() => {
+      setWorkbenchReady(true);
+      setActiveLab("gangPdb");
+    });
     const el = document.getElementById("engineering-workbench");
     el?.scrollIntoView({ behavior: "smooth" });
   };
 
   const summary = activeCluster.summary;
+  const activeTourStop = getGuidedTourStop(tourStopIndex);
+  const activeTourCopy = t.tour.stops[activeTourStop.id];
   const lightingLabel =
     lightingPreset === "daylight"
       ? t.controls.lightDaylight
@@ -223,7 +332,13 @@ export default function App() {
             type="button"
             className="docs-launcher-btn"
             data-testid="project-docs-launcher"
+            onPointerEnter={() => {
+              void import("./components/ProjectDocsDrawer");
+            }}
             onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: true } })
+              );
               setDocsMounted(true);
               setDocsOpen(true);
             }}
@@ -279,19 +394,90 @@ export default function App() {
       {/* Primary Above-the-Fold 3D Daylight Multi-AZ Observatory + Right Control Rail */}
       <main className="hero-stage-grid">
         <section className="stage-viewport-card" aria-label="3D Multi-AZ Kubernetes Sled Observatory">
-          {/* Top-Left HUD Overlay: Mode Telemetry + Single Unified FPS Pill */}
+          {/* Top-Left HUD Overlay: Mode / Tour Telemetry + Single Unified FPS Pill */}
           <div className="hud-top-left">
-            <span className="hud-pill strong mono">
-              {cameraLabel} · {lightingLabel}
-            </span>
+            {tourActive ? (
+              <span className="hud-pill tour-live mono" data-testid="guided-tour-status">
+                <i className="tour-dot" aria-hidden="true" />
+                <span>
+                  {t.tour.eyebrow} {tourStopIndex + 1}/{GUIDED_TOUR_STOPS.length} ·{" "}
+                  {activeTourCopy.shortLabel}
+                </span>
+              </span>
+            ) : (
+              <span className="hud-pill strong mono">
+                {cameraLabel} · {lightingLabel}
+              </span>
+            )}
             <span className="hud-pill fps mono" aria-label="WebGL Frame Telemetry">
               <i className={isPlaying ? "live-dot on" : "live-dot"} />
               <span ref={fpsRef}>60 FPS · 2.4ms | SW</span>
             </span>
           </div>
 
-          {/* Top-Right HUD Controls: Explicit + / - Zoom (Rule 12), Pause, Reset */}
+          {/* Top-Right HUD Controls: Guided Tour, Opt-In Audio Foley, + / - Zoom, Orbit, Pause, Reset */}
           <div className="hud-top-right">
+            <button
+              type="button"
+              className={tourActive ? "hud-btn hud-icon-btn tour-pill active" : "hud-btn hud-icon-btn tour-pill"}
+              onClick={handleToggleTour}
+              aria-pressed={tourActive}
+              data-testid="guided-tour-btn"
+              title={tourActive ? activeTourCopy.label : t.tour.eyebrow}
+            >
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                <polygon points="6.5,5.2 11.4,8 6.5,10.8" fill="currentColor" />
+              </svg>
+              <span>
+                {tourActive
+                  ? `${t.controls.tourBtn} ${tourStopIndex + 1}/${GUIDED_TOUR_STOPS.length}`
+                  : t.controls.tourBtn}
+              </span>
+            </button>
+            {tourActive && (
+              <button
+                type="button"
+                className="hud-btn mono"
+                onClick={handleNextTourStop}
+                aria-label={t.controls.tourNextBtn}
+                data-testid="guided-tour-next"
+              >
+                {t.controls.tourNextBtn}
+              </button>
+            )}
+            <button
+              type="button"
+              className={soundEnabled ? "hud-btn hud-icon-btn sound-pill active" : "hud-btn hud-icon-btn sound-pill"}
+              onClick={handleToggleSound}
+              aria-pressed={soundEnabled}
+              data-testid="sound-foley-btn"
+            >
+              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                <path
+                  d="M2.5 6.2h2.4l3.2-2.7v9L4.9 9.8H2.5z"
+                  fill="currentColor"
+                />
+                {soundEnabled ? (
+                  <path
+                    d="M10.4 5.4a3.6 3.6 0 0 1 0 5.2M12.4 3.6a6.2 6.2 0 0 1 0 8.8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                ) : (
+                  <path
+                    d="M10.6 5.8l3.2 4.4M13.8 5.8l-3.2 4.4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+              <span>{soundEnabled ? t.controls.soundOnBtn : t.controls.soundOffBtn}</span>
+            </button>
             <button
               type="button"
               className="hud-btn mono"
@@ -311,7 +497,13 @@ export default function App() {
             <button
               type="button"
               className={autoOrbit ? "hud-btn active" : "hud-btn"}
-              onClick={() => setAutoOrbit((v) => !v)}
+              onClick={() => {
+                if (!autoOrbit) {
+                  controlsApiRef.current?.stopTour();
+                  setTourActive(false);
+                }
+                setAutoOrbit((v) => !v);
+              }}
             >
               {t.controls.orbitBtn}
             </button>
@@ -340,7 +532,7 @@ export default function App() {
                 nodes={activeCluster.nodes}
                 selectedNodeId={selectedNodeId}
                 onSelectNode={handleSelectNode}
-                isConsolidatedMode={isConsolidatedMode}
+                isConsolidatedMode={deferredConsolidatedMode}
                 showTaintFields={showTaintFields}
                 showHeatmap={showHeatmap}
                 drainState={drainState}
@@ -352,6 +544,8 @@ export default function App() {
                 activityResetToken={activityResetToken}
                 autoCycleActivity={autoCycleActivity}
                 onActivityPhaseChange={handleAutoActivityPhaseChange}
+                onTourStateChange={handleTourStateChange}
+                audioEngineRef={audioEngineRef}
                 fpsRef={fpsRef}
                 controlsApiRef={controlsApiRef}
                 fallbackTitle={t.hud.fallbackTitle}
@@ -487,8 +681,11 @@ export default function App() {
               className="rail-select"
               value={scenarioId}
               onChange={(e) => {
-                setScenarioId(e.target.value);
-                setDrainState(null);
+                const next = e.target.value;
+                startTransition(() => {
+                  setScenarioId(next);
+                  setDrainState(null);
+                });
               }}
             >
               {AVAILABLE_SCENARIOS.map((sc) => (
@@ -507,7 +704,10 @@ export default function App() {
                 <input
                   type="checkbox"
                   checked={enableSpotRightSizing}
-                  onChange={(e) => setEnableSpotRightSizing(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    startTransition(() => setEnableSpotRightSizing(checked));
+                  }}
                 />
                 <span>{t.controls.spotToggle}</span>
               </label>
@@ -517,8 +717,10 @@ export default function App() {
                 type="button"
                 className={isConsolidatedMode ? "rail-btn active emerald" : "rail-btn"}
                 onClick={() => {
-                  setIsConsolidatedMode(true);
-                  setDrainState(null);
+                  startTransition(() => {
+                    setIsConsolidatedMode(true);
+                    setDrainState(null);
+                  });
                 }}
               >
                 {t.controls.modeConsolidated}
@@ -527,8 +729,10 @@ export default function App() {
                 type="button"
                 className={!isConsolidatedMode ? "rail-btn active crimson" : "rail-btn"}
                 onClick={() => {
-                  setIsConsolidatedMode(false);
-                  setDrainState(null);
+                  startTransition(() => {
+                    setIsConsolidatedMode(false);
+                    setDrainState(null);
+                  });
                 }}
               >
                 {t.controls.modeFragmented}
@@ -551,8 +755,12 @@ export default function App() {
                 <button
                   key={preset}
                   type="button"
-                  className={cameraPreset === preset ? "rail-btn active azure" : "rail-btn"}
-                  onClick={() => setCameraPreset(preset)}
+                  className={!tourActive && cameraPreset === preset ? "rail-btn active azure" : "rail-btn"}
+                  onClick={() => {
+                    controlsApiRef.current?.stopTour();
+                    setTourActive(false);
+                    setCameraPreset(preset);
+                  }}
                 >
                   {label}
                 </button>
@@ -629,14 +837,14 @@ export default function App() {
               <button
                 type="button"
                 className={showTaintFields ? "rail-btn active azure" : "rail-btn"}
-                onClick={() => setShowTaintFields((v) => !v)}
+                onClick={() => startTransition(() => setShowTaintFields((v) => !v))}
               >
                 {t.controls.taintFieldsBtn}
               </button>
               <button
                 type="button"
                 className={showHeatmap ? "rail-btn active amber" : "rail-btn"}
-                onClick={() => setShowHeatmap((v) => !v)}
+                onClick={() => startTransition(() => setShowHeatmap((v) => !v))}
               >
                 {t.controls.heatmapBtn}
               </button>
@@ -735,6 +943,8 @@ export default function App() {
           </div>
           <ul className="shortcut-items">
             <li><kbd>1-4</kbd><span>{t.shortcuts.cameras}</span></li>
+            <li><kbd>T</kbd><span>{t.shortcuts.guidedTour}</span></li>
+            <li><kbd>M</kbd><span>{t.shortcuts.toggleSound}</span></li>
             <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
             <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
             <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>

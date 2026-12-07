@@ -236,6 +236,23 @@ body {
   height: 100%;
 }
 
+.stage-viewport-frame--loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-loading-copy {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
 /* HUD Overlays — Rule 11: ZERO backdrop-filter / backdrop-blur! Crisp semi-opaque fills */
 .stage-hud-top {
   position: absolute;
@@ -244,7 +261,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-width: calc(100% - 260px);
+  max-width: calc(100% - 210px);
   pointer-events: none;
   z-index: 5;
 }
@@ -277,6 +294,139 @@ body {
   border-radius: 5px;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.hud-btn--pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-btn--sound.active {
+  background: var(--accent-teal);
+  color: #ffffff;
+}
+
+.stage-card--dark .hud-btn--sound.active {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+/* Wave 19E 4-Stop Guided Tour Floating Stop Banner (ZERO backdrop-filter) */
+.tour-stop-banner {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 10px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--accent-violet-border);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.09);
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.stage-card--dark .tour-stop-banner {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: #7c3aed;
+}
+
+.tour-stop-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-violet-dark);
+  letter-spacing: 0.02em;
+}
+
+.stage-card--dark .tour-stop-title {
+  color: #ede9fe;
+}
+
+.tour-stop-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tour-dot-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tour-dot-btn.active {
+  background: var(--accent-violet);
+  border-color: var(--accent-violet);
+  color: #ffffff;
+}
+
+.stage-card--dark .tour-dot-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+.stage-card--dark .tour-dot-btn.active {
+  background: #7c3aed;
+  border-color: #8b5cf6;
+  color: #ffffff;
+}
+
+.tour-next-btn {
+  border: 1px solid var(--accent-violet-border);
+  background: var(--accent-violet-soft);
+  color: var(--accent-violet-dark);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tour-next-btn:hover {
+  background: var(--accent-violet);
+  border-color: var(--accent-violet);
+  color: #ffffff;
+}
+
+.stage-card--dark .tour-next-btn {
+  background: #2e1065;
+  border-color: #7c3aed;
+  color: #ede9fe;
+}
+
+.tour-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--border-hairline);
+}
+
+.stage-card--dark .tour-progress-track {
+  background: #1e293b;
+}
+
+.tour-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #5b21b6 0%, #0f766e 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 .stage-card--dark .hud-btn {
@@ -1420,6 +1570,11 @@ body {
   .hud-cluster {
     flex-wrap: wrap;
     max-width: 100%;
+    box-shadow: none;
+  }
+  .tour-stop-banner {
+    width: 100%;
+    justify-content: space-between;
     box-shadow: none;
   }
   .viewport-canvas-wrap {

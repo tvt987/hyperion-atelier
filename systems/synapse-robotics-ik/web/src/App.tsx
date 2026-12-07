@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   ROBOTICS_PRESETS,
   SELECTABLE_WAYPOINTS,
@@ -157,119 +157,130 @@ export function App() {
 
   const t = TRANSLATIONS[locale];
 
+  // Wave 19E Zero-Lag INP Hardening: defer heavy IK/trajectory/dynamics solves so slider & button paints stay <16ms
+  const deferredInput = useDeferredValue(input);
+  const deferredShowSolverDiff = useDeferredValue(showSolverDiff);
+
   const solverComparison = useMemo(
     () =>
       compareIkSolvers({
-        targetPosition: input.targetPosition,
-        targetEulerDeg: input.targetEulerDeg,
-        damping: input.damping,
-        orientationWeight: input.orientationWeight,
+        targetPosition: deferredInput.targetPosition,
+        targetEulerDeg: deferredInput.targetEulerDeg,
+        damping: deferredInput.damping,
+        orientationWeight: deferredInput.orientationWeight,
       }),
-    [input.targetPosition, input.targetEulerDeg, input.damping, input.orientationWeight]
+    [
+      deferredInput.targetPosition,
+      deferredInput.targetEulerDeg,
+      deferredInput.damping,
+      deferredInput.orientationWeight,
+    ]
   );
 
   const ikResult = useMemo(
     () =>
-      input.solverMode === 'dls' ? solverComparison.dls : solverComparison.fabrikHybrid,
-    [input.solverMode, solverComparison]
+      deferredInput.solverMode === 'dls' ? solverComparison.dls : solverComparison.fabrikHybrid,
+    [deferredInput.solverMode, solverComparison]
   );
 
   const ghostIkResult = useMemo(
     () =>
-      input.solverMode === 'dls' ? solverComparison.fabrikHybrid : solverComparison.dls,
-    [input.solverMode, solverComparison]
+      deferredInput.solverMode === 'dls' ? solverComparison.fabrikHybrid : solverComparison.dls,
+    [deferredInput.solverMode, solverComparison]
   );
 
   const trajectory = useMemo(
     () =>
       planTrajectory({
-        startPosition: input.startPosition,
-        goalPosition: input.goalPosition,
-        obstacleCenter: input.obstacleCenter,
-        obstacleRadiusM: input.obstacleRadiusM,
-        safetyMarginM: input.safetyMarginM,
-        durationS: input.durationS,
-        samples: input.samples,
-        profile: input.profile,
-        payloadKg: input.payloadKg,
-        solverMode: input.solverMode,
-        damping: input.damping,
-        ambientTempC: input.ambientTempC,
+        startPosition: deferredInput.startPosition,
+        goalPosition: deferredInput.goalPosition,
+        obstacleCenter: deferredInput.obstacleCenter,
+        obstacleRadiusM: deferredInput.obstacleRadiusM,
+        safetyMarginM: deferredInput.safetyMarginM,
+        durationS: deferredInput.durationS,
+        samples: deferredInput.samples,
+        profile: deferredInput.profile,
+        payloadKg: deferredInput.payloadKg,
+        solverMode: deferredInput.solverMode,
+        damping: deferredInput.damping,
+        ambientTempC: deferredInput.ambientTempC,
       }),
     [
-      input.startPosition,
-      input.goalPosition,
-      input.obstacleCenter,
-      input.obstacleRadiusM,
-      input.safetyMarginM,
-      input.durationS,
-      input.samples,
-      input.profile,
-      input.payloadKg,
-      input.solverMode,
-      input.damping,
-      input.ambientTempC,
+      deferredInput.startPosition,
+      deferredInput.goalPosition,
+      deferredInput.obstacleCenter,
+      deferredInput.obstacleRadiusM,
+      deferredInput.safetyMarginM,
+      deferredInput.durationS,
+      deferredInput.samples,
+      deferredInput.profile,
+      deferredInput.payloadKg,
+      deferredInput.solverMode,
+      deferredInput.damping,
+      deferredInput.ambientTempC,
     ]
   );
 
   const ghostTrajectory = useMemo(() => {
-    if (!showSolverDiff) return null;
-    const altSolver = input.solverMode === 'dls' ? 'fabrik_hybrid' : 'dls';
+    if (!deferredShowSolverDiff) return null;
+    const altSolver = deferredInput.solverMode === 'dls' ? 'fabrik_hybrid' : 'dls';
     return planTrajectory({
-      startPosition: input.startPosition,
-      goalPosition: input.goalPosition,
-      obstacleCenter: input.obstacleCenter,
-      obstacleRadiusM: input.obstacleRadiusM,
-      safetyMarginM: input.safetyMarginM,
-      durationS: input.durationS,
+      startPosition: deferredInput.startPosition,
+      goalPosition: deferredInput.goalPosition,
+      obstacleCenter: deferredInput.obstacleCenter,
+      obstacleRadiusM: deferredInput.obstacleRadiusM,
+      safetyMarginM: deferredInput.safetyMarginM,
+      durationS: deferredInput.durationS,
       samples: 25,
-      profile: input.profile,
-      payloadKg: input.payloadKg,
+      profile: deferredInput.profile,
+      payloadKg: deferredInput.payloadKg,
       solverMode: altSolver,
-      damping: input.damping,
-      ambientTempC: input.ambientTempC,
+      damping: deferredInput.damping,
+      ambientTempC: deferredInput.ambientTempC,
     });
   }, [
-    showSolverDiff,
-    input.solverMode,
-    input.startPosition,
-    input.goalPosition,
-    input.obstacleCenter,
-    input.obstacleRadiusM,
-    input.safetyMarginM,
-    input.durationS,
-    input.profile,
-    input.payloadKg,
-    input.damping,
-    input.ambientTempC,
+    deferredShowSolverDiff,
+    deferredInput.solverMode,
+    deferredInput.startPosition,
+    deferredInput.goalPosition,
+    deferredInput.obstacleCenter,
+    deferredInput.obstacleRadiusM,
+    deferredInput.safetyMarginM,
+    deferredInput.durationS,
+    deferredInput.profile,
+    deferredInput.payloadKg,
+    deferredInput.damping,
+    deferredInput.ambientTempC,
   ]);
 
   const dynamics = useMemo(
     () =>
       computeJointDynamics(
         ikResult.jointsDeg,
-        input.payloadKg,
+        deferredInput.payloadKg,
         undefined,
         undefined,
-        input.ambientTempC
+        deferredInput.ambientTempC
       ),
-    [ikResult.jointsDeg, input.payloadKg, input.ambientTempC]
+    [ikResult.jointsDeg, deferredInput.payloadKg, deferredInput.ambientTempC]
   );
 
   const exportBundle = useMemo(
-    () => exportUrdfAndRos2(ikResult.jointsDeg, input.payloadKg, trajectory, input.robotName),
-    [ikResult.jointsDeg, input.payloadKg, trajectory, input.robotName]
+    () => exportUrdfAndRos2(ikResult.jointsDeg, deferredInput.payloadKg, trajectory, deferredInput.robotName),
+    [ikResult.jointsDeg, deferredInput.payloadKg, trajectory, deferredInput.robotName]
   );
 
   const handleSelectPreset = useCallback((preset: RoboticsPreset) => {
-    setActivePresetId(preset.id);
-    setInput({
-      ...preset.input,
-      targetPosition: [...preset.input.targetPosition],
-      targetEulerDeg: [...preset.input.targetEulerDeg],
-      startPosition: [...preset.input.startPosition],
-      goalPosition: [...preset.input.goalPosition],
-      obstacleCenter: [...preset.input.obstacleCenter],
+    startTransition(() => {
+      setActivePresetId(preset.id);
+      setInput({
+        ...preset.input,
+        targetPosition: [...preset.input.targetPosition],
+        targetEulerDeg: [...preset.input.targetEulerDeg],
+        startPosition: [...preset.input.startPosition],
+        goalPosition: [...preset.input.goalPosition],
+        obstacleCenter: [...preset.input.obstacleCenter],
+      });
     });
   }, []);
 
@@ -278,13 +289,15 @@ export function App() {
   }, []);
 
   const handleSelectWaypoint = useCallback((wp: SelectableWaypoint) => {
-    setActiveWaypointId(wp.id);
-    setPlaybackMode('target');
-    setInput((prev) => ({
-      ...prev,
-      targetPosition: [...wp.position],
-      targetEulerDeg: [...wp.eulerDeg],
-    }));
+    startTransition(() => {
+      setActiveWaypointId(wp.id);
+      setPlaybackMode('target');
+      setInput((prev) => ({
+        ...prev,
+        targetPosition: [...wp.position],
+        targetEulerDeg: [...wp.eulerDeg],
+      }));
+    });
   }, []);
 
   const handleStepNextWaypoint = useCallback(() => {
@@ -294,13 +307,17 @@ export function App() {
   }, [activeWaypointId, handleSelectWaypoint]);
 
   const handleMoveTarget3D = useCallback((pos: Vec3) => {
-    setActiveWaypointId(null);
-    setPlaybackMode('target');
-    setInput((prev) => ({ ...prev, targetPosition: pos }));
+    startTransition(() => {
+      setActiveWaypointId(null);
+      setPlaybackMode('target');
+      setInput((prev) => ({ ...prev, targetPosition: pos }));
+    });
   }, []);
 
   const handleMoveObstacle3D = useCallback((pos: Vec3) => {
-    setInput((prev) => ({ ...prev, obstacleCenter: pos }));
+    startTransition(() => {
+      setInput((prev) => ({ ...prev, obstacleCenter: pos }));
+    });
   }, []);
 
   const handleProbeApi = useCallback(() => {
@@ -516,6 +533,7 @@ export function App() {
             onMoveTarget3D={handleMoveTarget3D}
             onMoveObstacle3D={handleMoveObstacle3D}
             onSelectCameraPreset={setCameraPreset}
+            docsOpen={docsOpen}
             t={t}
           />
         </Suspense>
@@ -526,10 +544,12 @@ export function App() {
             onToggleCollapse={() => setRightCollapsed((v) => !v)}
             activeSection={inspectorSection}
             onChangeSection={(sec) => {
-              setInspectorSection(sec);
-              if (sec === 'ikDiff') {
-                setShowSolverDiff(true);
-              }
+              startTransition(() => {
+                setInspectorSection(sec);
+                if (sec === 'ikDiff') {
+                  setShowSolverDiff(true);
+                }
+              });
             }}
             input={input}
             onUpdateInput={handleUpdateInput}

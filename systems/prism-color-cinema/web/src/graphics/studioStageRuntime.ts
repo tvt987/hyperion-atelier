@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import {
+  DiscretePostBloomHandle,
+  loadDiscretePostBloom,
+  shouldEnableDiscretePostBloom,
+} from "./discretePostBloom";
 import { DisposableRegistry } from "./proceduralPbrFoundry";
 
 export type RenderTier = "high-gpu" | "balanced-swiftshader";
@@ -88,7 +93,7 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2.0,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
   };
@@ -253,14 +258,16 @@ export type StageFrameCallback = (
   dt: number,
   elapsedSec: number,
   scratch: StageScratchPool,
+  wallDtSec: number,
 ) => void;
 
 /**
- * Wave 11 Field-Hardened WebGL2 Stage Runtime:
+ * Wave 11 + Wave 19E Field-Hardened WebGL2 Stage Runtime:
  * - Rule 3: Clamped <= 60 FPS + real CPU render ms, skipping first 2 shader-compile warmup frames
  * - Rule 9: Zero React setState inside rAF; direct DOM ref stats callback; 145ms SW pacing @ DPR 1.0
  * - Rule 10: preserveDrawingBuffer: false, shadowMap.autoUpdate = false on SW, dirty-checked shadows
  * - Rule 11: WebGL2 fenceSync + setTimeout compositor yield slices on balanced-swiftshader
+ * - Wave 19E: <=1024 shadows (512 BasicShadowMap on SW), lazy dynamic bloom strictly on discrete GPU
  */
 export class StudioStageRuntime {
   public readonly container: HTMLElement;
@@ -294,12 +301,14 @@ export class StudioStageRuntime {
   private isDisposed = false;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
-  // Wave 15 v2: Real-GPU Adaptive Smoothness
+  // Wave 15 v2 + Wave 19E: Real-GPU Adaptive Smoothness & Lazy Discrete Post-Bloom
   private hwDprScale = 1.0;
   private isModalPaused = false;
   private resizeRafId: number | null = null;
   private scrollingUntilMs = 0;
   private hwSlowStreak = 0;
+  private postProcessor: DiscretePostBloomHandle | null = null;
+  private postBloomLoadRequested = false;
 
   public constructor(options: StudioStageRuntimeOptions) {
     this.container = options.container;
@@ -334,7 +343,7 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === "high-gpu" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === "high-gpu" ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     this.renderer.shadowMap.autoUpdate = this.activeTier === "high-gpu";
     this.renderer.shadowMap.needsUpdate = true;
 
@@ -346,6 +355,31 @@ export class StudioStageRuntime {
 
     this.resize();
     this.attachLifecycleObservers();
+    this.maybeInitDiscretePostBloom();
+  }
+
+  private maybeInitDiscretePostBloom(): void {
+    if (this.postBloomLoadRequested || this.isDisposed) return;
+    if (!shouldEnableDiscretePostBloom(this.activeTier, this.tierProfile.rendererString)) {
+      return;
+    }
+    this.postBloomLoadRequested = true;
+    const rect = this.container.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(rect.width || this.container.clientWidth || 1040));
+    const height = Math.max(1, Math.floor(rect.height || this.container.clientHeight || 600));
+    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5);
+
+    void loadDiscretePostBloom(this.renderer, this.scene, this.camera, width, height, dpr)
+      .then((handle) => {
+        if (this.isDisposed) {
+          handle.dispose();
+          return;
+        }
+        this.postProcessor = handle;
+      })
+      .catch(() => {
+        // Fallback silently to direct renderer.render()
+      });
   }
 
   public get renderTier(): RenderTier {
@@ -375,6 +409,7 @@ export class StudioStageRuntime {
     this.renderer.setPixelRatio(effectiveDpr);
     // Squad 11E Section 0 Law 1: always pass updateStyle=false
     this.renderer.setSize(width, height, false);
+    this.postProcessor?.setSize(width, height, effectiveDpr);
     this.invalidateShadows();
 
     this.camera.aspect = width / height;
@@ -409,7 +444,7 @@ export class StudioStageRuntime {
   }
 
   private isIntegratedHardwareGpu(): boolean {
-    return /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i.test(
+    return /intel|uhd|iris|radeon(?:\(tm\))?\s+(?:graphics|vega)|vega\s+\d|mali|adreno|powervr/i.test(
       this.tierProfile.rendererString || '',
     );
   }
@@ -426,10 +461,9 @@ export class StudioStageRuntime {
   private stepDownHardwareQuality(): void {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    const selfAny = this as unknown as { postProcessor?: { dispose(): void } | null };
-    if (selfAny.postProcessor) {
-      selfAny.postProcessor.dispose();
-      selfAny.postProcessor = null;
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
       return;
     }
     const nextScale = this.hwDprScale > 0.86 ? 0.85 : this.hwDprScale > 0.73 ? 0.72 : this.hwDprScale;
@@ -561,7 +595,8 @@ export class StudioStageRuntime {
     }
     if (this.frameCounter >= 2 && nowMs < this.scrollingUntilMs) {
       this.lastTimestampMs = nowMs;
-      this.scheduleNextFrame(nowMs);
+      const remainingMs = Math.min(120, Math.max(24, Math.ceil(this.scrollingUntilMs - nowMs)));
+      this.scheduleNextFrame(remainingMs);
       return;
     }
     if (this.isDisposed || this.isDocumentHidden || !this.isInViewport) return;
@@ -575,12 +610,17 @@ export class StudioStageRuntime {
     const rawDtMs = Math.max(0, nowMs - this.lastTimestampMs);
     this.lastTimestampMs = nowMs;
     const dt = clampDeltaTime(rawDtMs * 0.001, 0.05);
+    const wallDtSec = Math.min(0.25, rawDtMs * 0.001);
     this.elapsedSec += dt;
 
-    this.frameCallback?.(dt, this.elapsedSec, this.scratch);
+    this.frameCallback?.(dt, this.elapsedSec, this.scratch, wallDtSec);
 
     const t0 = performance.now();
-    this.renderer.render(this.scene, this.camera);
+    if (this.postProcessor) {
+      this.postProcessor.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     const cpuRenderMs = Math.max(0.4, performance.now() - t0);
 
     this.insertWebgl2Fence(nowMs);
@@ -638,6 +678,11 @@ export class StudioStageRuntime {
     this.resizeObserver = null;
     this.intersectionObserver?.disconnect();
     this.intersectionObserver = null;
+
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
+    }
 
     this.registry.disposeAll();
 

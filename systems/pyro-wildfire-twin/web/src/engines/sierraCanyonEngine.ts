@@ -55,6 +55,18 @@ import {
   type WildfireChoreographyFrame,
   type WildfireDirectorState,
 } from './wildfireActivityDirector';
+import {
+  createGuidedTourCameraBuffer,
+  createGuidedTourState,
+  evaluateGuidedTourCamera,
+  getGuidedTourStopSpec,
+  startGuidedTour,
+  stepGuidedTourInPlace,
+  stopGuidedTour,
+  type GuidedTourCameraSample,
+  type GuidedTourState,
+} from './wildfireGuidedTour';
+import { WildfireAudioFoleyController } from './wildfireAudioFoley';
 
 export type TacticalCameraPreset = 'hero' | 'tanker' | 'ridge' | 'flir';
 export type TerrainClickTool = 'retardant' | 'ignition' | 'wind';
@@ -81,6 +93,10 @@ export interface SierraCanyonState {
   readonly isPlaying: boolean;
   readonly activityPhase: WildfireActivityPhaseId;
   readonly autoCycle: boolean;
+  readonly tourActive: boolean;
+  readonly tourStopIndex: number;
+  readonly soundEnabled: boolean;
+  readonly docsOpen: boolean;
 }
 
 export interface SierraCanyonCallbacks {
@@ -88,6 +104,7 @@ export interface SierraCanyonCallbacks {
   readonly onHoverCallout?: (pins: ProjectedCalloutPin[]) => void;
   readonly onMetrics?: (metrics: TvtStageMetrics) => void;
   readonly onActivityPhaseChange?: (phase: WildfireActivityPhaseId) => void;
+  readonly onTourStateChange?: (active: boolean, stopIndex: number) => void;
 }
 
 interface ConiferSite {
@@ -453,6 +470,34 @@ export class SierraCanyonEngine {
   private state: SierraCanyonState;
   private directorState: WildfireDirectorState;
   private readonly choreoFrame: WildfireChoreographyFrame = createChoreographyFrameBuffer();
+  private tourState: GuidedTourState;
+  private readonly tourSample: GuidedTourCameraSample = createGuidedTourCameraBuffer();
+  private readonly tourCtx = {
+    commandPostXZ: COMMAND_POST_XZ,
+    slopeDeg: 16,
+    terrainHalfSize: TERRAIN_HALF_SIZE,
+    sampleElevation: sampleSierraElevation,
+  };
+  private readonly audioFoley = new WildfireAudioFoleyController();
+  private readonly audioTelemetry = {
+    windSpeedKmh: 24,
+    windBoostFactor: 1,
+    flameScale: 1,
+    byramNorm: 0.65,
+    extinguishBlend: 0,
+    retardantDropStrength: 0,
+    phase: 'recon' as WildfireActivityPhaseId,
+    vlatX: 0,
+    vlatY: 16,
+    vlatZ: 0,
+    vlatVx: 1,
+    vlatVz: 0,
+    camX: -43,
+    camY: 18,
+    camZ: 42,
+    camRightX: 1,
+    camRightZ: 0,
+  };
   private readonly prefersReducedMotion: boolean;
   private lastSlopeRendered = -999;
   private lastFireSignature = '';
@@ -526,6 +571,11 @@ export class SierraCanyonEngine {
       initialState.activityPhase,
       this.prefersReducedMotion ? false : initialState.autoCycle,
     );
+    this.tourState = createGuidedTourState(
+      initialState.tourActive,
+      initialState.tourStopIndex,
+    );
+    this.audioFoley.setExternalPaused(initialState.docsOpen || !initialState.isPlaying);
 
     this.scene = new THREE.Scene();
     const initW = Math.max(container.clientWidth || 1100, 320);
@@ -563,7 +613,7 @@ export class SierraCanyonEngine {
     this.sunLight = new THREE.DirectionalLight('#ffb464', 2.85);
     this.sunLight.position.set(-72, 34, -52);
     this.sunLight.castShadow = true;
-    const shadowSize = this.runtime.tierProfile.shadowMapSize; // 512 SW / 2048 GPU
+    const shadowSize = this.runtime.tierProfile.shadowMapSize; // 512 SW / 1024 GPU
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 220;
@@ -945,7 +995,22 @@ export class SierraCanyonEngine {
     const prevAnchor = this.state.retardantAnchorXZ;
     const prevPhase = this.state.activityPhase;
     const prevAuto = this.state.autoCycle;
+    const prevTourActive = this.state.tourActive;
+    const prevSound = this.state.soundEnabled;
+    const prevDocsOpen = this.state.docsOpen;
+    const prevPlaying = this.state.isPlaying;
     this.state = next;
+
+    if (next.docsOpen !== prevDocsOpen || next.isPlaying !== prevPlaying) {
+      this.audioFoley.setExternalPaused(next.docsOpen || !next.isPlaying);
+    }
+
+    if (next.soundEnabled !== prevSound) {
+      const enabledNow = this.audioFoley.setEnabled(next.soundEnabled);
+      if (enabledNow) {
+        this.audioFoley.triggerRadioChime('phase');
+      }
+    }
 
     if (next.activityPhase !== prevPhase && next.activityPhase !== this.directorState.phase) {
       this.directorState = setWildfireDirectorPhase(
@@ -954,6 +1019,12 @@ export class SierraCanyonEngine {
         next.autoCycle,
       );
       this.directorState.phaseBlend = 0.65;
+      if (next.activityPhase === 'airtanker') {
+        this.audioFoley.triggerRadioChime('drop');
+        this.audioFoley.triggerRetardantDropCue();
+      } else {
+        this.audioFoley.triggerRadioChime('phase');
+      }
     }
     if (next.autoCycle !== prevAuto) {
       this.directorState = toggleWildfireAutoCycle(
@@ -962,7 +1033,15 @@ export class SierraCanyonEngine {
       );
     }
 
-    if (next.cameraPreset !== prevPreset && next.cameraPreset !== 'tanker') {
+    if (next.tourActive && (!prevTourActive || next.tourStopIndex !== this.tourState.stopIndex)) {
+      this.tourState = startGuidedTour(this.tourState, next.tourStopIndex);
+      this.isCameraLerping = false;
+      this.audioFoley.triggerRadioChime('tour');
+    } else if (!next.tourActive && prevTourActive) {
+      this.tourState = stopGuidedTour(this.tourState);
+    }
+
+    if (!next.tourActive && next.cameraPreset !== prevPreset && next.cameraPreset !== 'tanker') {
       const cfg = STATIC_CAMERA_PRESETS[next.cameraPreset];
       this.targetCamPos.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
       this.targetCamLook.set(cfg.target[0], cfg.target[1], cfg.target[2]);
@@ -978,12 +1057,17 @@ export class SierraCanyonEngine {
 
     if (next.retardantAnchorXZ !== prevAnchor && next.retardantAnchorXZ !== null) {
       this.dropPulseAge = 1.0;
+      this.audioFoley.triggerRetardantDropCue();
     }
 
     this.syncStateToScene(next, false);
   }
 
   public resetCamera(): void {
+    if (this.tourState.active) {
+      this.tourState = stopGuidedTour(this.tourState);
+      this.callbacks.onTourStateChange?.(false, this.tourState.stopIndex);
+    }
     const cfg = STATIC_CAMERA_PRESETS.hero;
     this.targetCamPos.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
     this.targetCamLook.set(cfg.target[0], cfg.target[1], cfg.target[2]);
@@ -1005,6 +1089,7 @@ export class SierraCanyonEngine {
     dom.removeEventListener('pointerleave', this.handlePointerLeave);
     this.controls.removeEventListener('start', this.handleOrbitStart);
     this.controls.dispose();
+    this.audioFoley.dispose();
     this.livingActors.dispose();
     this.pmrem.dispose();
     this.runtime.dispose();
@@ -1012,6 +1097,10 @@ export class SierraCanyonEngine {
 
   private readonly handleOrbitStart = (): void => {
     this.isCameraLerping = false;
+    if (this.tourState.active) {
+      this.tourState = stopGuidedTour(this.tourState);
+      this.callbacks.onTourStateChange?.(false, this.tourState.stopIndex);
+    }
   };
 
   private readonly handlePointerDown = (ev: PointerEvent): void => {
@@ -1722,6 +1811,25 @@ export class SierraCanyonEngine {
     );
     if (phaseAdvanced) {
       this.callbacks.onActivityPhaseChange?.(this.directorState.phase);
+      this.audioFoley.triggerRadioChime(this.directorState.phase === 'airtanker' ? 'drop' : 'phase');
+    }
+
+    // 0b. Advance Wave 19E 4-Stop Guided Cinematic Camera Tour (zero alloc!)
+    const tourAdvanced = stepGuidedTourInPlace(this.tourState, effectiveDt, st.isPlaying);
+    if (tourAdvanced) {
+      const stopSpec = getGuidedTourStopSpec(this.tourState.stopIndex);
+      this.callbacks.onTourStateChange?.(true, this.tourState.stopIndex);
+      this.audioFoley.triggerRadioChime('tour');
+      if (stopSpec.id === 'airtanker_drop' && this.directorState.phase !== 'airtanker') {
+        this.directorState = setWildfireDirectorPhase(this.directorState, 'airtanker', false);
+        this.directorState.phaseBlend = 0.55;
+        this.callbacks.onActivityPhaseChange?.('airtanker');
+        this.audioFoley.triggerRetardantDropCue();
+      } else if (stopSpec.id === 'heli_lidar' && this.directorState.phase === 'line_held') {
+        this.directorState = setWildfireDirectorPhase(this.directorState, 'recon', false);
+        this.directorState.phaseBlend = 0.55;
+        this.callbacks.onActivityPhaseChange?.('recon');
+      }
     }
 
     // Mutate pre-allocated choreography context & evaluate all actor kinematics in place
@@ -1899,8 +2007,19 @@ export class SierraCanyonEngine {
       this.dropReticle.scale.set(idleS, idleS, idleS);
     }
 
-    // 7. Exponentially Damped Camera Preset / VLAT Tanker Chase Cam
-    if (st.cameraPreset === 'tanker') {
+    // 7. Exponentially Damped 4-Stop Guided Cinematic Tour / VLAT Chase Cam / Preset Lerp
+    if (this.tourState.active) {
+      this.tourCtx.slopeDeg = slope;
+      const sample = evaluateGuidedTourCamera(this.tourState, frame, this.tourCtx, this.tourSample);
+      this.targetCamPos.set(sample.posX, sample.posY, sample.posZ);
+      this.targetCamLook.set(sample.targetX, sample.targetY, sample.targetZ);
+      const tourAlpha =
+        this.runtime.tierProfile.tier === 'balanced-swiftshader'
+          ? 0.58
+          : dampFactor(sample.dampingSpeed, dt);
+      this.camera.position.lerp(this.targetCamPos, tourAlpha);
+      this.controls.target.lerp(this.targetCamLook, tourAlpha);
+    } else if (st.cameraPreset === 'tanker') {
       const speedLen = Math.hypot(vx, vz) || 1;
       const nx = vx / speedLen;
       const nz = vz / speedLen;
@@ -1930,5 +2049,28 @@ export class SierraCanyonEngine {
     }
 
     this.controls.update();
+
+    // 8. Feed zero-alloc live telemetry to opt-in Procedural Web Audio Foley (no-op when muted)
+    if (this.audioFoley.getStatus().effectivelyAudible) {
+      const m = this.camera.matrixWorld.elements;
+      this.audioTelemetry.windSpeedKmh = st.params.wind_speed_kmh;
+      this.audioTelemetry.windBoostFactor = env.windBoostFactor;
+      this.audioTelemetry.flameScale = env.flameScale;
+      this.audioTelemetry.byramNorm = this.cachedByramNorm;
+      this.audioTelemetry.extinguishBlend = effectiveExtinguished;
+      this.audioTelemetry.retardantDropStrength = dropActive ? ak.retardantDropStrength : 0;
+      this.audioTelemetry.phase = frame.phase;
+      this.audioTelemetry.vlatX = vlatX;
+      this.audioTelemetry.vlatY = vlatY;
+      this.audioTelemetry.vlatZ = vlatZ;
+      this.audioTelemetry.vlatVx = vx;
+      this.audioTelemetry.vlatVz = vz;
+      this.audioTelemetry.camX = this.camera.position.x;
+      this.audioTelemetry.camY = this.camera.position.y;
+      this.audioTelemetry.camZ = this.camera.position.z;
+      this.audioTelemetry.camRightX = m[0];
+      this.audioTelemetry.camRightZ = m[2];
+      this.audioFoley.updateTelemetry(this.audioTelemetry);
+    }
   };
 }

@@ -8,6 +8,22 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 700,
+    modulePreload: {
+      resolveDependencies(_filename, deps, context) {
+        return deps.filter((dep) => {
+          if (dep.includes('ProjectDocsDrawer') || dep.includes('workbench-deep')) {
+            return false;
+          }
+          if (
+            context.hostType === 'html' &&
+            (dep.includes('three-vendor') || dep.includes('graphics-aaa'))
+          ) {
+            return false;
+          }
+          return true;
+        });
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -22,10 +38,15 @@ export default defineConfig({
           ) {
             return 'react-vendor';
           }
+          if (n.includes('/src/engine/etcsEngine')) {
+            return 'etcs-core';
+          }
           if (
             n.includes('/src/graphics/') ||
             n.includes('/src/engine/alpineCorridor3dEngine') ||
             n.includes('/src/engine/railActivityDirector') ||
+            n.includes('/src/engine/railAudioFoley') ||
+            n.includes('/src/engine/railCinematicTour') ||
             n.includes('/src/components/CorridorScene3D') ||
             n.includes('/src/components/EtcsCabDmiOverlay')
           ) {

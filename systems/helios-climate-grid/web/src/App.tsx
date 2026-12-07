@@ -18,8 +18,10 @@ import type {
   CameraPreset,
   LightingPreset,
   PickHitResult,
+  TourSyncEvent,
 } from "./engines/heliosSceneEngine";
 import type { ClimateActivityPhase } from "./engines/climateActivityDirector";
+import type { ClimateTourStopId } from "./engines/climateTourDirector";
 import type { DrawerTabId } from "./components/AnalyticsDrawer";
 import {
   DocsIcon,
@@ -50,6 +52,10 @@ export default function App() {
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>("noon");
   const [activityPhase, setActivityPhase] = useState<ClimateActivityPhase>("approach");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [tourStopId, setTourStopId] = useState<ClimateTourStopId>("hvdc_engineer");
+  const [audioEnabled, setAudioEnabled] = useState<boolean>(false);
   const [scrubberMode, setScrubberMode] = useState<ScrubberMode>("24h");
   const [dispatchHour, setDispatchHour] = useState<number>(12);
   const [forecastDay, setForecastDay] = useState<number>(5);
@@ -141,9 +147,18 @@ export default function App() {
     };
   }, []);
 
-  const handleUpdateWake = useCallback((next: WakeArrayParams) => {
-    setWakeParams(next);
+  const handleUpdateAtmosphere = useCallback((patch: Partial<AtmosphereParams>) => {
     startTransition(() => {
+      setAtmosphereParams((prev) => ({
+        ...prev,
+        ...patch,
+      }));
+    });
+  }, []);
+
+  const handleUpdateWake = useCallback((next: WakeArrayParams) => {
+    startTransition(() => {
+      setWakeParams(next);
       const nextWake = solveWakeArrayTwin(next);
       setGridParams((prev) => ({
         ...prev,
@@ -157,8 +172,10 @@ export default function App() {
       setDrawerTab(tab);
       setDrawerOpen(true);
       if (tab === "wake") {
+        setTourActive(false);
         setCameraPreset("offshore");
       } else if (tab === "dispatch") {
+        setTourActive(false);
         setCameraPreset("gridflow");
       }
     });
@@ -173,6 +190,9 @@ export default function App() {
       setLightingPreset("noon");
       setActivityPhase("approach");
       setAutoCycle(true);
+      setTourActive(false);
+      setTourStopIndex(0);
+      setTourStopId("hvdc_engineer");
       setDispatchHour(12);
       setForecastDay(5);
       setShowWakeDiff(false);
@@ -185,6 +205,7 @@ export default function App() {
 
   const handleSelectActivityPhase = useCallback((phase: ClimateActivityPhase) => {
     startTransition(() => {
+      setTourActive(false);
       setActivityPhase(phase);
       setAutoCycle(false);
       setIsPlaying(true);
@@ -201,6 +222,34 @@ export default function App() {
     setAutoCycle((prev) => !prev);
   }, []);
 
+  const handleToggleTour = useCallback(() => {
+    startTransition(() => {
+      setTourActive((prev) => {
+        const next = !prev;
+        if (next) {
+          setCameraPreset("offshore");
+          setActivityPhase("approach");
+          setAutoCycle(false);
+          setIsPlaying(true);
+          setTourStopIndex(0);
+          setTourStopId("hvdc_engineer");
+        }
+        return next;
+      });
+    });
+  }, []);
+
+  const handleTourStateChange = useCallback((ev: TourSyncEvent) => {
+    startTransition(() => {
+      setTourActive(ev.active);
+      setTourStopIndex(ev.stopIndex);
+      setTourStopId(ev.stopId);
+      if (ev.active) {
+        setActivityPhase(ev.recommendedPhase);
+      }
+    });
+  }, []);
+
   const handleAutoPhaseAdvance = useCallback((nextPhase: ClimateActivityPhase) => {
     startTransition(() => {
       setActivityPhase(nextPhase);
@@ -208,36 +257,40 @@ export default function App() {
   }, []);
 
   const handlePickHit = useCallback((hit: PickHitResult) => {
-    if (hit.kind === "cyclone") {
-      setSelectedOrbitalTarget("cyclone");
-      setAtmosphereParams((prev) => ({
-        ...prev,
-        cycloneCentralPressureHpa:
-          prev.cycloneCentralPressureHpa <= 900 ? 948 : prev.cycloneCentralPressureHpa - 12,
-      }));
-      setCameraPreset("cyclone");
-      setDrawerTab("ensemble");
-      setDrawerOpen(true);
-    } else if (hit.kind === "north-sea-hub") {
-      setSelectedOrbitalTarget("north-sea-hub");
-      setCameraPreset("offshore");
-      setDrawerTab("wake");
-      setDrawerOpen(true);
-    } else if (hit.kind === "turbine") {
-      setSelectedTurbineId(hit.id);
-      setDrawerTab("wake");
-      setDrawerOpen(true);
-    } else if (hit.kind === "hvdc-substation") {
-      setCameraPreset("gridflow");
-      setDrawerTab("dispatch");
-      setDrawerOpen(true);
-    }
+    startTransition(() => {
+      setTourActive(false);
+      if (hit.kind === "cyclone") {
+        setSelectedOrbitalTarget("cyclone");
+        setAtmosphereParams((prev) => ({
+          ...prev,
+          cycloneCentralPressureHpa:
+            prev.cycloneCentralPressureHpa <= 900 ? 948 : prev.cycloneCentralPressureHpa - 12,
+        }));
+        setCameraPreset("cyclone");
+        setDrawerTab("ensemble");
+        setDrawerOpen(true);
+      } else if (hit.kind === "north-sea-hub") {
+        setSelectedOrbitalTarget("north-sea-hub");
+        setCameraPreset("offshore");
+        setDrawerTab("wake");
+        setDrawerOpen(true);
+      } else if (hit.kind === "turbine") {
+        setSelectedTurbineId(hit.id);
+        setDrawerTab("wake");
+        setDrawerOpen(true);
+      } else if (hit.kind === "hvdc-substation") {
+        setCameraPreset("gridflow");
+        setDrawerTab("dispatch");
+        setDrawerOpen(true);
+      }
+    });
   }, []);
 
   const applyScenarioPreset = useCallback(
     (preset: "nominal" | "cat5" | "retrograde" | "staggered") => {
       if (preset === "nominal") {
         startTransition(() => {
+          setTourActive(false);
           setAtmosphereParams(DEFAULT_ATMOSPHERE_PARAMS);
           handleUpdateWake(DEFAULT_WAKE_PARAMS);
           setGridParams(DEFAULT_GRID_PARAMS);
@@ -245,45 +298,54 @@ export default function App() {
           setLightingPreset("noon");
         });
       } else if (preset === "cat5") {
-        setAtmosphereParams({
-          ...DEFAULT_ATMOSPHERE_PARAMS,
-          latitudeDeg: 24.0,
-          pressureGradientHpaPer100km: 3.1,
-          cycloneCentralPressureHpa: 890.0,
-          jetBaseSpeedMs: 56.0,
+        startTransition(() => {
+          setTourActive(false);
+          setAtmosphereParams({
+            ...DEFAULT_ATMOSPHERE_PARAMS,
+            latitudeDeg: 24.0,
+            pressureGradientHpaPer100km: 3.1,
+            cycloneCentralPressureHpa: 890.0,
+            jetBaseSpeedMs: 56.0,
+          });
+          setSelectedOrbitalTarget("cyclone");
+          setCameraPreset("cyclone");
+          setDrawerTab("ensemble");
+          setDrawerOpen(true);
         });
-        setSelectedOrbitalTarget("cyclone");
-        setCameraPreset("cyclone");
-        setDrawerTab("ensemble");
-        setDrawerOpen(true);
       } else if (preset === "retrograde") {
-        setAtmosphereParams({
-          ...DEFAULT_ATMOSPHERE_PARAMS,
-          latitudeDeg: 45.0,
-          rossbyWavenumber: 2,
-          meridionalWavenumber: 0.4,
-          jetBaseSpeedMs: 16.0,
+        startTransition(() => {
+          setTourActive(false);
+          setAtmosphereParams({
+            ...DEFAULT_ATMOSPHERE_PARAMS,
+            latitudeDeg: 45.0,
+            rossbyWavenumber: 2,
+            meridionalWavenumber: 0.4,
+            jetBaseSpeedMs: 16.0,
+          });
+          setCameraPreset("horizon");
+          setDrawerTab("ensemble");
+          setDrawerOpen(true);
         });
-        setCameraPreset("horizon");
-        setDrawerTab("ensemble");
-        setDrawerOpen(true);
       } else if (preset === "staggered") {
-        handleUpdateWake({
-          ...DEFAULT_WAKE_PARAMS,
-          layout: "staggered",
-          yawSteeringEnabled: true,
-          yawAngleDeg: 18.5,
+        startTransition(() => {
+          setTourActive(false);
+          handleUpdateWake({
+            ...DEFAULT_WAKE_PARAMS,
+            layout: "staggered",
+            yawSteeringEnabled: true,
+            yawAngleDeg: 18.5,
+          });
+          setShowWakeDiff(true);
+          setCameraPreset("offshore");
+          setDrawerTab("wake");
+          setDrawerOpen(true);
         });
-        setShowWakeDiff(true);
-        setCameraPreset("offshore");
-        setDrawerTab("wake");
-        setDrawerOpen(true);
       }
     },
     [handleUpdateWake]
   );
 
-  // Input-guarded VIP keyboard shortcuts: 1-4, Space, D, R, L, ?, Esc
+  // Input-guarded VIP keyboard shortcuts: 1-4, T, Space, D, R, L, ?, Esc
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -296,13 +358,27 @@ export default function App() {
       if (isTypingTarget(event.target)) return;
 
       if (event.key === "1") {
-        setCameraPreset("horizon");
+        startTransition(() => {
+          setTourActive(false);
+          setCameraPreset("horizon");
+        });
       } else if (event.key === "2") {
-        setCameraPreset("offshore");
+        startTransition(() => {
+          setTourActive(false);
+          setCameraPreset("offshore");
+        });
       } else if (event.key === "3") {
-        setCameraPreset("cyclone");
+        startTransition(() => {
+          setTourActive(false);
+          setCameraPreset("cyclone");
+        });
       } else if (event.key === "4") {
-        setCameraPreset("gridflow");
+        startTransition(() => {
+          setTourActive(false);
+          setCameraPreset("gridflow");
+        });
+      } else if (event.key === "t" || event.key === "T") {
+        handleToggleTour();
       } else if (event.code === "Space") {
         event.preventDefault();
         setIsPlaying((p) => !p);
@@ -320,7 +396,7 @@ export default function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleResetAll]);
+  }, [handleResetAll, handleToggleTour]);
 
   return (
     <div className="helios-workbench" data-locale={locale}>
@@ -487,12 +563,7 @@ export default function App() {
                   max={65}
                   step={1}
                   value={atmosphereParams.latitudeDeg}
-                  onChange={(e) =>
-                    setAtmosphereParams({
-                      ...atmosphereParams,
-                      latitudeDeg: Number(e.target.value),
-                    })
-                  }
+                  onChange={(e) => handleUpdateAtmosphere({ latitudeDeg: Number(e.target.value) })}
                 />
               </div>
 
@@ -508,8 +579,7 @@ export default function App() {
                   step={0.1}
                   value={atmosphereParams.pressureGradientHpaPer100km}
                   onChange={(e) =>
-                    setAtmosphereParams({
-                      ...atmosphereParams,
+                    handleUpdateAtmosphere({
                       pressureGradientHpaPer100km: Number(e.target.value),
                     })
                   }
@@ -528,10 +598,7 @@ export default function App() {
                   step={1}
                   value={atmosphereParams.rossbyWavenumber}
                   onChange={(e) =>
-                    setAtmosphereParams({
-                      ...atmosphereParams,
-                      rossbyWavenumber: Number(e.target.value),
-                    })
+                    handleUpdateAtmosphere({ rossbyWavenumber: Number(e.target.value) })
                   }
                 />
               </div>
@@ -548,10 +615,7 @@ export default function App() {
                   step={1}
                   value={atmosphereParams.jetBaseSpeedMs}
                   onChange={(e) =>
-                    setAtmosphereParams({
-                      ...atmosphereParams,
-                      jetBaseSpeedMs: Number(e.target.value),
-                    })
+                    handleUpdateAtmosphere({ jetBaseSpeedMs: Number(e.target.value) })
                   }
                 />
               </div>
@@ -568,8 +632,7 @@ export default function App() {
                   step={1}
                   value={atmosphereParams.cycloneCentralPressureHpa}
                   onChange={(e) =>
-                    setAtmosphereParams({
-                      ...atmosphereParams,
+                    handleUpdateAtmosphere({
                       cycloneCentralPressureHpa: Number(e.target.value),
                     })
                   }
@@ -588,10 +651,7 @@ export default function App() {
                   step={1}
                   value={atmosphereParams.ensembleMembers}
                   onChange={(e) =>
-                    setAtmosphereParams({
-                      ...atmosphereParams,
-                      ensembleMembers: Number(e.target.value),
-                    })
+                    handleUpdateAtmosphere({ ensembleMembers: Number(e.target.value) })
                   }
                 />
               </div>
@@ -702,6 +762,11 @@ export default function App() {
               lightingPreset={lightingPreset}
               activityPhase={activityPhase}
               autoCycle={autoCycle}
+              tourActive={tourActive}
+              tourStopIndex={tourStopIndex}
+              tourStopId={tourStopId}
+              audioEnabled={audioEnabled}
+              audioPaused={shortcutsOpen || docsOpen}
               dispatchHour={deferredDispatchHour}
               forecastDay={deferredForecastDay}
               showWakeDiff={showWakeDiff}
@@ -719,7 +784,10 @@ export default function App() {
               onPickHit={handlePickHit}
               onSelectPhase={handleSelectActivityPhase}
               onToggleAutoCycle={handleToggleAutoCycle}
+              onToggleTour={handleToggleTour}
+              onAudioEnabledChange={setAudioEnabled}
               onAutoPhaseAdvance={handleAutoPhaseAdvance}
+              onTourStateChange={handleTourStateChange}
             />
           </Suspense>
 
@@ -778,8 +846,13 @@ export default function App() {
               key={cam}
               type="button"
               data-testid={`cam-${cam}`}
-              className={`dock-btn ${cameraPreset === cam ? "dock-btn-active" : ""}`}
-              onClick={() => startTransition(() => setCameraPreset(cam))}
+              className={`dock-btn ${cameraPreset === cam && !tourActive ? "dock-btn-active" : ""}`}
+              onClick={() =>
+                startTransition(() => {
+                  setTourActive(false);
+                  setCameraPreset(cam);
+                })
+              }
             >
               {copy.camera[cam]}
             </button>
@@ -815,7 +888,10 @@ export default function App() {
                 max={23}
                 step={1}
                 value={dispatchHour}
-                onChange={(e) => setDispatchHour(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  startTransition(() => setDispatchHour(val));
+                }}
               />
             </div>
           ) : (
@@ -832,7 +908,10 @@ export default function App() {
                 max={10}
                 step={1}
                 value={forecastDay}
-                onChange={(e) => setForecastDay(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  startTransition(() => setForecastDay(val));
+                }}
               />
             </div>
           )}

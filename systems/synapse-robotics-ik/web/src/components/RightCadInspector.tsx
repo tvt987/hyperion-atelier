@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   optimizeCycleSafetyMargin,
   type JointDynamicsResult,
@@ -55,37 +55,42 @@ const RightCadInspector: React.FC<RightCadInspectorProps> = ({
   const [exportTab, setExportTab] = useState<ExportSubTab>('urdf');
   const [copied, setCopied] = useState(false);
 
+  const deferredInput = useDeferredValue(input);
+  const deferredMaxUtil = useDeferredValue(maxUtilLimitPct);
+  const deferredMaxTemp = useDeferredValue(maxWindingTempC);
+  const deferredMinClearance = useDeferredValue(minClearanceMm);
+
   const optimizerResult = useMemo(
     () =>
       optimizeCycleSafetyMargin({
-        startPosition: input.startPosition,
-        goalPosition: input.goalPosition,
-        obstacleCenter: input.obstacleCenter,
-        obstacleRadiusM: input.obstacleRadiusM,
-        safetyMarginM: input.safetyMarginM,
-        payloadKg: input.payloadKg,
-        ambientTempC: input.ambientTempC,
-        profile: input.profile,
-        solverMode: input.solverMode,
-        damping: input.damping,
-        maxUtilLimitPct,
-        maxWindingTempC,
-        minClearanceMm,
+        startPosition: deferredInput.startPosition,
+        goalPosition: deferredInput.goalPosition,
+        obstacleCenter: deferredInput.obstacleCenter,
+        obstacleRadiusM: deferredInput.obstacleRadiusM,
+        safetyMarginM: deferredInput.safetyMarginM,
+        payloadKg: deferredInput.payloadKg,
+        ambientTempC: deferredInput.ambientTempC,
+        profile: deferredInput.profile,
+        solverMode: deferredInput.solverMode,
+        damping: deferredInput.damping,
+        maxUtilLimitPct: deferredMaxUtil,
+        maxWindingTempC: deferredMaxTemp,
+        minClearanceMm: deferredMinClearance,
       }),
     [
-      input.startPosition,
-      input.goalPosition,
-      input.obstacleCenter,
-      input.obstacleRadiusM,
-      input.safetyMarginM,
-      input.payloadKg,
-      input.ambientTempC,
-      input.profile,
-      input.solverMode,
-      input.damping,
-      maxUtilLimitPct,
-      maxWindingTempC,
-      minClearanceMm,
+      deferredInput.startPosition,
+      deferredInput.goalPosition,
+      deferredInput.obstacleCenter,
+      deferredInput.obstacleRadiusM,
+      deferredInput.safetyMarginM,
+      deferredInput.payloadKg,
+      deferredInput.ambientTempC,
+      deferredInput.profile,
+      deferredInput.solverMode,
+      deferredInput.damping,
+      deferredMaxUtil,
+      deferredMaxTemp,
+      deferredMinClearance,
     ]
   );
 

@@ -29,6 +29,10 @@ export interface Translations {
     playBtn: string;
     resetBtn: string;
     orbitBtn: string;
+    tourBtn: string;
+    tourNextBtn: string;
+    soundOffBtn: string;
+    soundOnBtn: string;
     ctrlZoomHint: string;
     workbenchBtn: string;
   };
@@ -65,6 +69,15 @@ export interface Translations {
       binpack: { label: string; status: string };
       evict: { label: string; status: string };
       optimal: { label: string; status: string };
+    };
+  };
+  tour: {
+    eyebrow: string;
+    stops: {
+      "sre-console": { label: string; shortLabel: string };
+      "pod-crane": { label: string; shortLabel: string };
+      "worker-evict": { label: string; shortLabel: string };
+      "hall-overview": { label: string; shortLabel: string };
     };
   };
   workbench: {
@@ -153,6 +166,8 @@ export interface Translations {
     resetCam: string;
     toggleLang: string;
     cameras: string;
+    guidedTour: string;
+    toggleSound: string;
     closeHint: string;
   };
   footer: {
@@ -208,6 +223,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       playBtn: "Play",
       resetBtn: "Reset",
       orbitBtn: "Orbit",
+      tourBtn: "Tour",
+      tourNextBtn: "Next",
+      soundOffBtn: "Sound: OFF",
+      soundOnBtn: "Sound: ON",
       ctrlZoomHint: "Ctrl+Wheel Zoom",
       workbenchBtn: "Engineering Workbench",
     },
@@ -255,6 +274,27 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         optimal: {
           label: "04 Optimal Pack",
           status: "99.2% GPU bin-packing density — emerald balance seal active",
+        },
+      },
+    },
+    tour: {
+      eyebrow: "GUIDED TOUR",
+      stops: {
+        "sre-console": {
+          label: "01 Principal SRE & Control-Plane Console",
+          shortLabel: "01 SRE & Console",
+        },
+        "pod-crane": {
+          label: "02 Overhead Pod-Crane & Live Bin-Packing",
+          shortLabel: "02 Pod-Crane",
+        },
+        "worker-evict": {
+          label: "03 GPU/Worker Node Racks & Eviction Zone",
+          shortLabel: "03 Eviction Zone",
+        },
+        "hall-overview": {
+          label: "04 Full Kubernetes Cluster Hall Overview",
+          shortLabel: "04 Hall Overview",
         },
       },
     },
@@ -344,6 +384,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       resetCam: "Reset Aisle Hero camera",
       toggleLang: "Switch EN / VI locale",
       cameras: "Switch 4 camera cutaways",
+      guidedTour: "Start / stop 4-stop guided tour",
+      toggleSound: "Toggle K8s datacenter audio",
       closeHint: "Press Esc to close",
     },
     footer: {
@@ -397,6 +439,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       playBtn: "Chạy",
       resetBtn: "Đặt Lại",
       orbitBtn: "Xoay",
+      tourBtn: "Tham Quan",
+      tourNextBtn: "Tiếp",
+      soundOffBtn: "Âm Thanh: TẮT",
+      soundOnBtn: "Âm Thanh: BẬT",
       ctrlZoomHint: "Ctrl+Cuộn Phóng",
       workbenchBtn: "Bàn Kỹ Thuật",
     },
@@ -444,6 +490,27 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         optimal: {
           label: "04 Tối Ưu Hóa Cụm 99%",
           status: "Đạt mật độ GPU 99.2% — ấn cân bằng ngọc lục bảo kích hoạt",
+        },
+      },
+    },
+    tour: {
+      eyebrow: "THAM QUAN 3D",
+      stops: {
+        "sre-console": {
+          label: "01 Kỹ Sư SRE & Bàn Điều Phối Cụm",
+          shortLabel: "01 SRE & Điều Phối",
+        },
+        "pod-crane": {
+          label: "02 Cần Trục Xếp Pod & Đóng Gói GPU",
+          shortLabel: "02 Cần Trục Pod",
+        },
+        "worker-evict": {
+          label: "03 Dãy Rack GPU & Vùng Di Tản Node",
+          shortLabel: "03 Vùng Di Tản",
+        },
+        "hall-overview": {
+          label: "04 Toàn Cảnh Trung Tâm Dữ Liệu K8s",
+          shortLabel: "04 Toàn Cảnh Cụm",
         },
       },
     },
@@ -533,6 +600,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       resetCam: "Đặt lại góc máy Toàn Cảnh",
       toggleLang: "Đổi ngôn ngữ EN / VI",
       cameras: "Chuyển 4 góc máy cắt lớp",
+      guidedTour: "Bật / tắt tham quan 4 góc máy",
+      toggleSound: "Bật / tắt âm thanh trung tâm dữ liệu",
       closeHint: "Nhấn Esc để đóng",
     },
     footer: {

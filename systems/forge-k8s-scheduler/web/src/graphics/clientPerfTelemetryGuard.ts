@@ -30,12 +30,17 @@ export interface RenderTierProfile {
   readonly rendererString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: "basic" | "pcf-soft";
   readonly shadowAutoUpdate: boolean;
   readonly minFrameIntervalMs: number;
+  readonly allowPostProcessing: boolean;
 }
 
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
+
+const INTEGRATED_GPU_PATTERN =
+  /intel(?:\(r\))?\s+(?:uhd|hd|iris|arc\s+graphics)|radeon(?:\(tm\))?\s+graphics|vega\s+\d|mali-|adreno|powervr/i;
 
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null
@@ -73,18 +78,24 @@ export function detectRenderTier(
       rendererString,
       maxDpr: 1.0,
       shadowMapSize: 512,
+      shadowMapType: "basic",
       shadowAutoUpdate: false,
       minFrameIntervalMs: 48,
+      allowPostProcessing: false,
     };
   }
+
+  const isIntegrated = INTEGRATED_GPU_PATTERN.test(rendererString);
 
   return {
     tier: "high-gpu",
     rendererString,
-    maxDpr: 2.0,
-    shadowMapSize: 2048,
+    maxDpr: isIntegrated ? 1.5 : 2.0,
+    shadowMapSize: 1024,
+    shadowMapType: "pcf-soft",
     shadowAutoUpdate: true,
     minFrameIntervalMs: 0,
+    allowPostProcessing: !isIntegrated,
   };
 }
 

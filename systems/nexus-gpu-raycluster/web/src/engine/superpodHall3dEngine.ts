@@ -28,6 +28,11 @@ import {
   SuperPodActivityDirector,
   type SuperPodActivityPhase,
 } from "./superpodActivityDirector";
+import { SuperPodAudioFoley } from "./superpodAudioFoley";
+import {
+  SuperPodGuidedTourController,
+  type GuidedTourStatus,
+} from "./superpodGuidedTour";
 import {
   BLADES_PER_RACK,
   formatBladeId,
@@ -54,6 +59,7 @@ export interface SuperPodSceneSyncState {
   replay: StepReplaySnapshot;
   activityPhase: SuperPodActivityPhase;
   autoCycleActivity: boolean;
+  docsOpen?: boolean;
 }
 
 export interface PickedHardwareTarget {
@@ -69,6 +75,8 @@ export interface SuperPodStageCallbacks {
   onHoverChange?: (hoveredId: string | null, pins: ProjectedCalloutPin[]) => void;
   onFpsSample?: (fps: number, avgMs: number, tierLabel?: string) => void;
   onActivityPhaseChange?: (phase: SuperPodActivityPhase) => void;
+  onTourStatusChange?: (status: GuidedTourStatus) => void;
+  onAudioStateChange?: (enabled: boolean) => void;
 }
 
 export const RACK_WORLD_XS: readonly [number, number, number, number] = SUPERPOD_RACK_XS;
@@ -164,6 +172,9 @@ const CAMERA_PRESETS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.V
 export interface SuperPodHallController {
   syncState: (next: SuperPodSceneSyncState) => void;
   setCameraPreset: (preset: CameraPreset, focusBladeId?: string | null) => void;
+  toggleGuidedTour: () => boolean;
+  stopGuidedTour: () => void;
+  toggleAudioFoley: () => boolean;
   getProjectedPins: () => ProjectedCalloutPin[];
   dispose: () => void;
 }
@@ -189,7 +200,7 @@ export function mountSuperPodHall3D(
     hasRaycast: true,
     enablePostBloomOnHighGpu: true,
     bloomOptions: { strength: 0.26, radius: 0.42, threshold: 1.05, resolutionScale: 0.5 },
-    swiftshaderMinFrameIntervalMs: 260,
+    swiftshaderMinFrameIntervalMs: 140,
     swiftshaderMaxDpr: 0.8,
     antialias: true,
   });
@@ -214,10 +225,36 @@ export function mountSuperPodHall3D(
   const camTargetLook = CAMERA_PRESETS.SUPERPOD.target.clone();
   let camTransitionActive = false;
 
+  // Wave 19E: Opt-in Procedural Web Audio SuperPOD Foley (muted by default; 0 AudioContext until click)
+  const audioFoley = new SuperPodAudioFoley();
+  audioFoley.setExternalPause(Boolean(initialState.docsOpen));
+
+  // Wave 19E: 4-Stop C2 Smoothstep Guided Cinematic Camera Tour
+  const guidedTour = new SuperPodGuidedTourController({
+    onStatusChange: (status) => {
+      callbacks.onTourStatusChange?.(status);
+    },
+    onStopEnter: (stop) => {
+      activityDirector.setPhase(stop.phase, false);
+      callbacks.onActivityPhaseChange?.(stop.phase);
+      audioFoley.triggerPhaseCue(stop.phase);
+    },
+  });
+
   const onControlStart = () => {
     camTransitionActive = false;
+    if (guidedTour.isActive()) {
+      guidedTour.cancel("user_input");
+    }
   };
   controls.addEventListener("start", onControlStart);
+
+  const onCanvasWheel = () => {
+    if (guidedTour.isActive()) {
+      guidedTour.cancel("user_input");
+    }
+  };
+  renderer.domElement.addEventListener("wheel", onCanvasWheel, { passive: true });
 
   // -------------------------------------------------------------------------
   // 1. Procedural PBR Foundry Stacks (18+ unique GPU DataTextures)
@@ -278,7 +315,11 @@ export function mountSuperPodHall3D(
   const keyLight = new THREE.DirectionalLight(0xffd29d, 2.85);
   keyLight.position.copy(new THREE.Vector3(-7.5, 13.5, 12.5));
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(runtime.tierProfile.shadowMapSize, runtime.tierProfile.shadowMapSize);
+  const clampedShadowSize = Math.min(
+    runtime.renderTier === "balanced-swiftshader" ? 512 : 1024,
+    runtime.tierProfile.shadowMapSize
+  );
+  keyLight.shadow.mapSize.set(clampedShadowSize, clampedShadowSize);
   keyLight.shadow.camera.near = 1;
   keyLight.shadow.camera.far = 42;
   keyLight.shadow.camera.left = -13;
@@ -1042,6 +1083,7 @@ export function mountSuperPodHall3D(
     autoCycle: initialState.autoCycleActivity,
     onPhaseAutoAdvance: (nextPhase) => {
       callbacks.onActivityPhaseChange?.(nextPhase);
+      audioFoley.triggerPhaseCue(nextPhase);
     },
   });
   const livingWorld = createLivingSuperPodWorld(registry);
@@ -1254,8 +1296,27 @@ export function mountSuperPodHall3D(
   let fpsFrames = 0;
   let fpsAccumMs = 0;
   let fpsLastStamp = performance.now();
+  let lastTourWallMs = performance.now();
+  let lastAudioSyncMs = 0;
 
-  const updateInstancesAndShaders = (dt: number) => {
+  // Pre-allocated scratch containers (strictly ZERO per-frame allocations)
+  const scratchPulseOrigin: [number, number, number] = [0, 2.8, 0];
+  const scratchPulseOpts = { pulseOrigin: scratchPulseOrigin, pulseRadius: 0 };
+  const scratchFoleyTelemetry: {
+    rackLoad: number;
+    avgTempC: number;
+    droneIntensity: number;
+    phase: SuperPodActivityPhase;
+    isPlaying: boolean;
+  } = {
+    rackLoad: 0.55,
+    avgTempC: 52,
+    droneIntensity: 0,
+    phase: initialState.activityPhase,
+    isPlaying: initialState.isPlaying,
+  };
+
+  const updateInstancesAndShaders = (dt: number, nowMs: number) => {
     const st = liveState;
     const isThermalIr = st.lightingMode === "THERMAL_IR";
     const motionScale = reducedMotion ? 0.15 : st.isPlaying ? 1.0 : 0.0;
@@ -1264,8 +1325,18 @@ export function mountSuperPodHall3D(
       : Math.max(0.22, 1.0 / (1.0 + st.replay.effectiveStragglerSeverityPct / 85.0));
     animTime += dt * motionScale;
 
-    // Smooth camera preset lerp (1 - Math.exp(-k * dt))
-    if (camTransitionActive) {
+    const wallDtSec = Math.max(0, (nowMs - lastTourWallMs) * 0.001);
+    lastTourWallMs = nowMs;
+
+    // Wave 19E: 4-Stop C2 Smoothstep Guided Tour OR smooth camera preset lerp
+    if (guidedTour.isActive()) {
+      const tourDt =
+        runtime.renderTier === "balanced-swiftshader"
+          ? Math.min(1.5, Math.max(dt, wallDtSec))
+          : dt;
+      const tourMaxDt = runtime.renderTier === "balanced-swiftshader" ? 1.5 : 0.05;
+      guidedTour.step(tourDt, camera.position, controls.target, reducedMotion, tourMaxDt);
+    } else if (camTransitionActive) {
       const alpha = reducedMotion ? 1.0 : dampFactor(5.8, dt);
       camera.position.lerp(camTargetPos, alpha);
       controls.target.lerp(camTargetLook, alpha);
@@ -1428,10 +1499,9 @@ export function mountSuperPodHall3D(
       faultShieldMesh.position.x = RACK_WORLD_XS[worstRackIdx];
       (faultShieldMat.uniforms.uPrimaryColor.value as THREE.Color).setHex(0xf43f5e);
       (faultShieldMat.uniforms.uAccentColor.value as THREE.Color).setHex(0xf59e0b);
-      updateVolumetricFieldUniforms(faultShieldMat, animTime, {
-        pulseOrigin: [RACK_WORLD_XS[worstRackIdx], 2.8, 0],
-        pulseRadius: (animTime * 2.2) % 3.4,
-      });
+      scratchPulseOrigin[0] = RACK_WORLD_XS[worstRackIdx];
+      scratchPulseOpts.pulseRadius = (animTime * 2.2) % 3.4;
+      updateVolumetricFieldUniforms(faultShieldMat, animTime, scratchPulseOpts);
     } else if (st.selectedRackIndex !== null) {
       faultShieldMesh.visible = true;
       faultShieldMesh.position.x = RACK_WORLD_XS[st.selectedRackIndex];
@@ -1439,10 +1509,9 @@ export function mountSuperPodHall3D(
         showBypass ? 0x10b981 : 0x06b6d4
       );
       (faultShieldMat.uniforms.uAccentColor.value as THREE.Color).setHex(0xf59e0b);
-      updateVolumetricFieldUniforms(faultShieldMat, animTime, {
-        pulseOrigin: [RACK_WORLD_XS[st.selectedRackIndex], 2.8, 0],
-        pulseRadius: (animTime * 1.5) % 3.2,
-      });
+      scratchPulseOrigin[0] = RACK_WORLD_XS[st.selectedRackIndex];
+      scratchPulseOpts.pulseRadius = (animTime * 1.5) % 3.2;
+      updateVolumetricFieldUniforms(faultShieldMat, animTime, scratchPulseOpts);
     } else {
       faultShieldMesh.visible = false;
     }
@@ -1485,11 +1554,30 @@ export function mountSuperPodHall3D(
       reducedMotion,
     });
     livingWorld.update(kin, st.lightingMode === "SERVICE_BAY");
+
+    // Throttled procedural Web Audio telemetry sync (zero work when muted)
+    if (audioFoley.isEnabled() && nowMs - lastAudioSyncMs >= 120) {
+      lastAudioSyncMs = nowMs;
+      let tempSum = 0;
+      for (let r = 0; r < st.replay.racks.length; r++) {
+        tempSum += st.replay.racks[r].maxTempC;
+      }
+      const avgRackTemp = st.replay.racks.length > 0 ? tempSum / st.replay.racks.length : 52;
+      scratchFoleyTelemetry.rackLoad = Math.max(
+        0.2,
+        Math.min(1, (avgRackTemp - 36) / 52 + (kin.phase === "ring_allreduce" ? 0.18 : 0))
+      );
+      scratchFoleyTelemetry.avgTempC = avgRackTemp;
+      scratchFoleyTelemetry.droneIntensity = kin.droneScanIntensity;
+      scratchFoleyTelemetry.phase = kin.phase;
+      scratchFoleyTelemetry.isPlaying = st.isPlaying;
+      audioFoley.updateTelemetry(scratchFoleyTelemetry);
+    }
   };
 
   runtime.start((dt) => {
     const now = performance.now();
-    updateInstancesAndShaders(dt);
+    updateInstancesAndShaders(dt, now);
     const simWorkMs = Math.max(0.1, performance.now() - now);
 
     // Throttled 500ms telemetry callback (zero React churn):
@@ -1521,9 +1609,11 @@ export function mountSuperPodHall3D(
       const cutawayChanged = next.cutawayEnabled !== liveState.cutawayEnabled;
       const phaseChanged = next.activityPhase !== activityDirector.getPhase();
       liveState = next;
+      audioFoley.setExternalPause(Boolean(next.docsOpen));
       activityDirector.setAutoCycle(next.autoCycleActivity);
       if (phaseChanged) {
         activityDirector.setPhase(next.activityPhase, false);
+        audioFoley.triggerPhaseCue(next.activityPhase);
       }
       if (lightingChanged) {
         applyLightingMode(next.lightingMode);
@@ -1531,23 +1621,31 @@ export function mountSuperPodHall3D(
       if (cutawayChanged) {
         runtime.invalidateShadows();
       }
-      // Update projected pins immediately when selection mutates
-      const w = renderer.domElement.clientWidth || initW;
-      const h = renderer.domElement.clientHeight || initH;
-      lastProjectedPins = calloutManager.projectVisiblePins(
-        buildAnchors(),
-        {
-          hoveredId: hoveredTargetId,
-          selectedId: liveState.selectedBladeId ?? liveState.selectedLinkId,
-        },
-        camera,
-        w,
-        h
-      );
-      callbacks.onHoverChange?.(hoveredTargetId, lastProjectedPins);
+      // Update projected pins immediately when selection mutates (hide during cinematic Guided Tour)
+      if (guidedTour.isActive()) {
+        lastProjectedPins = [];
+        callbacks.onHoverChange?.(null, lastProjectedPins);
+      } else {
+        const w = renderer.domElement.clientWidth || initW;
+        const h = renderer.domElement.clientHeight || initH;
+        lastProjectedPins = calloutManager.projectVisiblePins(
+          buildAnchors(),
+          {
+            hoveredId: hoveredTargetId,
+            selectedId: liveState.selectedBladeId ?? liveState.selectedLinkId,
+          },
+          camera,
+          w,
+          h
+        );
+        callbacks.onHoverChange?.(hoveredTargetId, lastProjectedPins);
+      }
     },
 
     setCameraPreset(preset: CameraPreset, focusBladeId?: string | null) {
+      if (guidedTour.isActive()) {
+        guidedTour.cancel("preset_change");
+      }
       if (preset === "BLADE-MACRO" && focusBladeId) {
         const blade = liveState.replay.blades.find((b) => b.id === focusBladeId);
         if (blade) {
@@ -1565,14 +1663,43 @@ export function mountSuperPodHall3D(
       camTransitionActive = true;
     },
 
+    toggleGuidedTour() {
+      if (guidedTour.isActive()) {
+        guidedTour.cancel("toggle_off");
+        return false;
+      }
+      camTransitionActive = false;
+      lastTourWallMs = performance.now();
+      guidedTour.start(camera.position, controls.target, 0);
+      lastProjectedPins = [];
+      callbacks.onHoverChange?.(null, lastProjectedPins);
+      audioFoley.triggerTourCue();
+      return true;
+    },
+
+    stopGuidedTour() {
+      if (guidedTour.isActive()) {
+        guidedTour.cancel("toggle_off");
+      }
+    },
+
+    toggleAudioFoley() {
+      const enabled = audioFoley.toggle();
+      callbacks.onAudioStateChange?.(enabled);
+      return enabled;
+    },
+
     getProjectedPins() {
       return lastProjectedPins;
     },
 
     dispose() {
+      guidedTour.cancel("disposed");
+      audioFoley.dispose();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("wheel", onCanvasWheel);
       reducedMotionQuery.removeEventListener("change", onReducedMotionChange);
       controls.removeEventListener("start", onControlStart);
       livingWorld.dispose();

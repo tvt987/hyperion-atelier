@@ -91,6 +91,24 @@ export interface TranslationDictionary {
     clearBlock: string;
     autoCycle: string;
   };
+  tour: {
+    button: string;
+    activePrefix: string;
+    stopLabel: string;
+    nextLabel: string;
+    ariaLabel: string;
+    stops: {
+      viaductBullet: string;
+      engineerConsole: string;
+      dronePortal: string;
+      corridorPanorama: string;
+    };
+  };
+  audio: {
+    soundOff: string;
+    soundOn: string;
+    ariaLabel: string;
+  };
   shortcuts: {
     buttonLabel: string;
     title: string;
@@ -281,6 +299,24 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       clearBlock: '04 Clear Block',
       autoCycle: 'Auto',
     },
+    tour: {
+      button: 'Tour',
+      activePrefix: 'Tour',
+      stopLabel: 'Stop',
+      nextLabel: 'Next',
+      ariaLabel: '4-Stop Guided Cinematic Camera Tour',
+      stops: {
+        viaductBullet: 'Gotthard Viaduct & Frecciarossa Bullet Train',
+        engineerConsole: 'SBB Chief Signalling Engineer & ETCS Console',
+        dronePortal: 'Alpine Inspection Heli-Drone & Tunnel Portal',
+        corridorPanorama: 'Full Swiss Corridor Panorama',
+      },
+    },
+    audio: {
+      soundOff: 'Sound: OFF',
+      soundOn: 'Sound: ON',
+      ariaLabel: 'Toggle procedural 25 kV rail traction and ETCS cab foley audio',
+    },
     shortcuts: {
       buttonLabel: 'Keys',
       title: 'Dispatch Keyboard Shortcuts',
@@ -468,6 +504,24 @@ export const TRANSLATIONS: Record<Locale, TranslationDictionary> = {
       autoBrake: '03 Phanh Khẩn Cấp ETCS-3',
       clearBlock: '04 Mở Luồng An Toàn',
       autoCycle: 'Tự Động',
+    },
+    tour: {
+      button: 'Tham Quan',
+      activePrefix: 'Tour',
+      stopLabel: 'Dừng',
+      nextLabel: 'Tiếp',
+      ariaLabel: 'Hành trình góc quay 4 điểm tự động quanh tuyến Gotthard',
+      stops: {
+        viaductBullet: 'Cầu Cạn Gotthard & Tàu Cao Tốc Frecciarossa',
+        engineerConsole: 'Kỹ Sư Tín Hiệu SBB & Bàn Điều Khiển ETCS',
+        dronePortal: 'Flycam Tuần Tra Alpine & Cửa Hầm Gotthard',
+        corridorPanorama: 'Toàn Cảnh Hành Lang Cao Tốc Thụy Sĩ',
+      },
+    },
+    audio: {
+      soundOff: 'Âm: TẮT',
+      soundOn: 'Âm: BẬT',
+      ariaLabel: 'Bật hoặc tắt âm thanh mô phỏng lưới 25 kV và còi ETCS',
     },
     shortcuts: {
       buttonLabel: 'Phím',

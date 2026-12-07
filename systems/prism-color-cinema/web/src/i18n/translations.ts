@@ -127,6 +127,15 @@ export interface TranslationStrings {
   directorAutoOff: string;
   docsLauncherLabel: string;
   docsLauncherTitle: string;
+  tourStartLabel: string;
+  tourActivePrefix: string;
+  tourTitle: string;
+  soundOffLabel: string;
+  soundOnLabel: string;
+  soundTitle: string;
+  shortcutTour: string;
+  shortcutSound: string;
+  loadingStage: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
@@ -257,6 +266,15 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     directorAutoOff: "Manual",
     docsLauncherLabel: "Docs & Tech",
     docsLauncherTitle: "Open Project Dossier & User Guide",
+    tourStartLabel: "Tour",
+    tourActivePrefix: "Tour",
+    tourTitle: "4-Stop Guided Cinematic Camera Tour (T)",
+    soundOffLabel: "Sound: OFF",
+    soundOnLabel: "Sound: ON",
+    soundTitle: "Toggle Procedural DI Theater Foley (M)",
+    shortcutTour: "Toggle 4-Stop Guided Tour",
+    shortcutSound: "Toggle DI Theater Sound",
+    loadingStage: "Initializing 3D DI Mastering Theater...",
   },
   vi: {
     brandTitle: "PRISM COLOR CINEMA",
@@ -385,5 +403,14 @@ export const TRANSLATIONS: Record<Lang, TranslationStrings> = {
     directorAutoOff: "Th\u1EE7 C\u00F4ng",
     docsLauncherLabel: "T\u00E0i Li\u1EC7u D\u1EF1 \u00C1n",
     docsLauncherTitle: "M\u1EDF T\u00E0i Li\u1EC7u K\u1EF9 Thu\u1EADt & H\u01B0\u1EDBng D\u1EABn",
+    tourStartLabel: "Tour 3D",
+    tourActivePrefix: "Tour",
+    tourTitle: "Chuy\u1EBFn Tham Quan 4 G\u00F3c M\u00E1y \u0110i\u1EC7n \u1EA2nh (T)",
+    soundOffLabel: "\u00C2m Thanh: T\u1EAET",
+    soundOnLabel: "\u00C2m Thanh: B\u1EACT",
+    soundTitle: "B\u1EADt / T\u1EAFt \u00C2m Thanh Ph\u00F2ng Chi\u1EBFu DI (M)",
+    shortcutTour: "B\u1EADt / T\u1EAFt Tour 4 G\u00F3c M\u00E1y",
+    shortcutSound: "B\u1EADt / T\u1EAFt \u00C2m Thanh DI",
+    loadingStage: "\u0110ang kh\u1EDFi t\u1EA1o R\u1EA1p Ch\u1EC9nh M\u00E0u DI 3D...",
   },
 };

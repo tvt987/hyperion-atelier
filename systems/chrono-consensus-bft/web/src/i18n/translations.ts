@@ -125,6 +125,16 @@ export interface Translations {
   autoCycleOff: string;
   docsLauncherLabel: string;
   docsLauncherTitle: string;
+  tourLabel: string;
+  tourStopBadge: string;
+  tourPrev: string;
+  tourNext: string;
+  tourStopExit: string;
+  soundOff: string;
+  soundOn: string;
+  stageLoading: string;
+  shortcutTour: string;
+  shortcutSound: string;
 }
 
 const EN: Translations = {
@@ -251,7 +261,17 @@ const EN: Translations = {
   autoCycleOn: 'Auto On',
   autoCycleOff: 'Auto Off',
   docsLauncherLabel: 'Docs & Tech',
-  docsLauncherTitle: 'Open Project Documentation & Engineering Dossier'
+  docsLauncherTitle: 'Open Project Documentation & Engineering Dossier',
+  tourLabel: 'Tour',
+  tourStopBadge: 'TOUR',
+  tourPrev: 'Prev',
+  tourNext: 'Next',
+  tourStopExit: 'Exit',
+  soundOff: 'Sound: OFF',
+  soundOn: 'Sound: ON',
+  stageLoading: 'INITIALIZING 3D BFT OBSERVATORY...',
+  shortcutTour: 'Toggle 4-Stop Tour',
+  shortcutSound: 'Toggle Observatory Sound'
 };
 
 const VI: Translations = {
@@ -378,7 +398,17 @@ const VI: Translations = {
   autoCycleOn: 'Tự Động: Bật',
   autoCycleOff: 'Tự Động: Tắt',
   docsLauncherLabel: 'Tài Liệu',
-  docsLauncherTitle: 'Mở Tài Liệu & Hồ Sơ Kỹ Thuật Dự Án'
+  docsLauncherTitle: 'Mở Tài Liệu & Hồ Sơ Kỹ Thuật Dự Án',
+  tourLabel: 'Tham Quan',
+  tourStopBadge: 'CHẶNG',
+  tourPrev: 'Trước',
+  tourNext: 'Tiếp',
+  tourStopExit: 'Thoát',
+  soundOff: 'Âm Thanh: TẮT',
+  soundOn: 'Âm Thanh: BẬT',
+  stageLoading: 'ĐANG KHỞI TẠO ĐÀI QUAN SÁT BFT 3D...',
+  shortcutTour: 'Bật / Tắt Tham Quan 4 Chặng',
+  shortcutSound: 'Bật / Tắt Âm Thanh Đài Quan Sát'
 };
 
 export function getTranslations(lang: Language): Translations {

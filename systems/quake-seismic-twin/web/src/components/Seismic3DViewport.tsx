@@ -21,6 +21,12 @@ import {
   getRecommendedClockForPhase,
   type SeismicActivityPhaseId,
 } from '../engine/seismicActivityDirector';
+import { SeismicAudioFoley } from '../engine/seismicAudioFoley';
+import {
+  SEISMIC_GUIDED_TOUR_STOPS,
+  SeismicGuidedTourController,
+  type SeismicTourStopId,
+} from '../engine/seismicGuidedTour';
 import type {
   BuildingIsolationResult,
   EarlyWarningResult,
@@ -43,6 +49,7 @@ export interface Seismic3DViewportProps {
   dockClockRef: React.RefObject<HTMLSpanElement | null>;
   dockScrubberRef: React.RefObject<HTMLInputElement | null>;
   paused: boolean;
+  docsOpen?: boolean;
   resetCameraToken: number;
   activeDrawer: DrawerPanelId | null;
   onCrustInject: (patch: Partial<SeismicScenarioInput>, restartWave?: boolean) => void;
@@ -65,6 +72,7 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   dockClockRef,
   dockScrubberRef,
   paused,
+  docsOpen = false,
   resetCameraToken,
   activeDrawer,
   onCrustInject,
@@ -83,38 +91,52 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activityPhase, setActivityPhase] = useState<SeismicActivityPhaseId>('transit');
   const [autoCycle, setAutoCycle] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIndex, setTourStopIndex] = useState(0);
+  const [tourStopId, setTourStopId] = useState<SeismicTourStopId>('operator');
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   const engineRef = useRef<SeismicBasin3DEngine | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const directorRef = useRef<SeismicActivityDirector>(new SeismicActivityDirector('transit', false));
+  const tourRef = useRef<SeismicGuidedTourController>(new SeismicGuidedTourController());
+  const audioRef = useRef<SeismicAudioFoley | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const camTargetPosRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.pos));
   const camTargetLookRef = useRef(new THREE.Vector3().fromArray(SEISMIC_CAMERA_PRESETS.basin.target));
+  const tourOutPosRef = useRef(new THREE.Vector3());
+  const tourOutTargetRef = useRef(new THREE.Vector3());
+  const lastTourWallMsRef = useRef(0);
   const camAnimatingRef = useRef(false);
+  const didMountCamPresetRef = useRef(false);
   const lastShadowKeyRef = useRef('');
 
   const pausedRef = useRef(paused);
+  const docsOpenRef = useRef(docsOpen);
   const probeModeRef = useRef(probeMode);
   const hoveredIdRef = useRef(hoveredId);
   const selectedIdRef = useRef(selectedId);
   const eewRef = useRef(eew);
+  const rupturePgaRef = useRef(rupture.pgaG);
   const tViewportRef = useRef(t.viewport);
   const onCrustInjectRef = useRef(onCrustInject);
   const onOpenDrawerRef = useRef(onOpenDrawer);
   const onDirectorPhaseClockRef = useRef(onDirectorPhaseClock);
 
   pausedRef.current = paused;
+  docsOpenRef.current = docsOpen;
   probeModeRef.current = probeMode;
   hoveredIdRef.current = hoveredId;
   selectedIdRef.current = selectedId;
   eewRef.current = eew;
+  rupturePgaRef.current = rupture.pgaG;
   tViewportRef.current = t.viewport;
   onCrustInjectRef.current = onCrustInject;
   onOpenDrawerRef.current = onOpenDrawer;
   onDirectorPhaseClockRef.current = onDirectorPhaseClock;
 
-  const handleSelectPhase = useCallback((phase: SeismicActivityPhaseId) => {
+  const syncPhaseAndClock = useCallback((phase: SeismicActivityPhaseId, triggerCue = true) => {
     const director = directorRef.current;
     director.setPhase(phase, true);
     setActivityPhase(phase);
@@ -127,13 +149,71 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
     liveClockRef.current = nextClock;
     engineRef.current?.setRuptureClock(nextClock);
     onDirectorPhaseClockRef.current(nextClock);
+    if (triggerCue) {
+      audioRef.current?.triggerPhaseCue(phase);
+    }
     runtimeRef.current?.requestImmediateFrame();
   }, [liveClockRef]);
+
+  const handleSelectPhase = useCallback((phase: SeismicActivityPhaseId) => {
+    syncPhaseAndClock(phase, true);
+  }, [syncPhaseAndClock]);
 
   const handleToggleAutoCycle = useCallback(() => {
     const next = directorRef.current.toggleAutoCycle();
     setAutoCycle(next);
+    if (next && tourRef.current.isActive()) {
+      tourRef.current.stop();
+      setTourActive(false);
+    }
     runtimeRef.current?.requestImmediateFrame();
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    const tour = tourRef.current;
+    if (tour.isActive()) {
+      tour.stop();
+      setTourActive(false);
+      runtimeRef.current?.requestImmediateFrame();
+      return;
+    }
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    const startPos = camera
+      ? camera.position
+      : camTargetPosRef.current;
+    const startTarget = controls
+      ? controls.target
+      : camTargetLookRef.current;
+    camAnimatingRef.current = false;
+    const stop = tour.start(startPos, startTarget, 0);
+    lastTourWallMsRef.current = performance.now();
+    setTourActive(true);
+    setTourStopIndex(stop.index);
+    setTourStopId(stop.id);
+    syncPhaseAndClock(stop.phase, true);
+  }, [syncPhaseAndClock]);
+
+  const handleNextTourStop = useCallback(() => {
+    const tour = tourRef.current;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    const startPos = camera ? camera.position : camTargetPosRef.current;
+    const startTarget = controls ? controls.target : camTargetLookRef.current;
+    camAnimatingRef.current = false;
+    const stop = tour.nextStop(startPos, startTarget);
+    lastTourWallMsRef.current = performance.now();
+    setTourActive(true);
+    setTourStopIndex(stop.index);
+    setTourStopId(stop.id);
+    syncPhaseAndClock(stop.phase, true);
+  }, [syncPhaseAndClock]);
+
+  const handleToggleSound = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = audio.toggle(directorRef.current.phase);
+    setSoundEnabled(next);
   }, []);
 
   const reprojectCallouts = useCallback(() => {
@@ -153,9 +233,15 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
   const handleDollyZoom = useCallback((factor: number) => {
     const camera = cameraRef.current;
     const controls = controlsRef.current;
+    const runtime = runtimeRef.current;
     if (!camera || !controls) return;
     camAnimatingRef.current = false;
-    const offset = camera.position.clone().sub(controls.target);
+    if (tourRef.current.cancelOnUserInput()) {
+      setTourActive(false);
+    }
+    const offset = runtime
+      ? runtime.scratch.vec3A.copy(camera.position).sub(controls.target)
+      : camera.position.clone().sub(controls.target);
     const nextLen = Math.max(
       controls.minDistance,
       Math.min(controls.maxDistance, offset.length() * factor),
@@ -165,8 +251,21 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
     controls.update();
   }, []);
 
-  // Trigger silky camera lerp whenever preset or reset token changes
+  // Auto-silence procedural audio when Docs drawer or simulation pause activates
   useEffect(() => {
+    audioRef.current?.setSilenceReason('docs', Boolean(docsOpen));
+  }, [docsOpen]);
+
+  useEffect(() => {
+    audioRef.current?.setSilenceReason('sim', paused);
+  }, [paused]);
+
+  // Trigger silky camera lerp whenever preset or reset token changes (cancels active tour cleanly)
+  useEffect(() => {
+    if (didMountCamPresetRef.current && tourRef.current.cancelOnUserInput()) {
+      setTourActive(false);
+    }
+    didMountCamPresetRef.current = true;
     const spec = SEISMIC_CAMERA_PRESETS[cameraPreset];
     camTargetPosRef.current.fromArray(spec.pos);
     camTargetLookRef.current.fromArray(spec.target);
@@ -259,14 +358,22 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
       // scrolls the page natively; zoom 3D camera only on Ctrl/Meta/Alt+Wheel or +/- buttons.
       controls.enableZoom = false;
       controls.maxPolarAngle = Math.PI * 0.49;
-      controls.minDistance = 8.5;
+      controls.minDistance = 6.2;
       controls.maxDistance = 115;
       controls.update();
+
+      const audioFoley = new SeismicAudioFoley({ autoAttachLifecycle: true });
+      audioFoley.setSilenceReason('docs', docsOpenRef.current);
+      audioFoley.setSilenceReason('sim', pausedRef.current);
+      audioRef.current = audioFoley;
 
       let lastOrbitPinMs = 0;
       let isOrbitDragging = false;
       const stopCamAnim = () => {
         camAnimatingRef.current = false;
+        if (tourRef.current.cancelOnUserInput()) {
+          setTourActive(false);
+        }
         isOrbitDragging = true;
       };
       const endOrbitDrag = () => {
@@ -374,6 +481,9 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
         if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
         ev.preventDefault();
         camAnimatingRef.current = false;
+        if (tourRef.current.cancelOnUserInput()) {
+          setTourActive(false);
+        }
         const zoomFactor = ev.deltaY > 0 ? 1.09 : 0.92;
         const offset = runtime.scratch.vec3A.copy(camera.position).sub(controls.target);
         const nextLen = Math.max(
@@ -435,7 +545,40 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
           }
         }
 
-        if (camAnimatingRef.current) {
+        if (tourRef.current.isActive()) {
+          const nowWallMs = performance.now();
+          const wallDt =
+            lastTourWallMsRef.current > 0
+              ? Math.max(0, (nowWallMs - lastTourWallMsRef.current) * 0.001)
+              : dt;
+          lastTourWallMsRef.current = nowWallMs;
+
+          const tourStep = tourRef.current.step(
+            wallDt,
+            tourOutPosRef.current,
+            tourOutTargetRef.current,
+            prefersReducedMotion,
+          );
+          camera.position.copy(tourOutPosRef.current);
+          controls.target.copy(tourOutTargetRef.current);
+
+          if (tourStep.stopChangedThisStep) {
+            setTourStopIndex(tourStep.stopIndex);
+            setTourStopId(tourStep.stop.id);
+            if (directorRef.current.phase !== tourStep.stop.phase) {
+              directorRef.current.setPhase(tourStep.stop.phase, true);
+              const stopClock = getRecommendedClockForPhase(
+                tourStep.stop.phase,
+                eewRef.current.pArrivalS,
+                eewRef.current.sArrivalS,
+              );
+              liveClockRef.current = stopClock;
+              setActivityPhase(tourStep.stop.phase);
+              onDirectorPhaseClockRef.current(stopClock);
+              audioFoley.triggerPhaseCue(tourStep.stop.phase);
+            }
+          }
+        } else if (camAnimatingRef.current) {
           const alpha = 1 - Math.exp(-6.5 * dt);
           camera.position.lerp(camTargetPosRef.current, alpha);
           controls.target.lerp(camTargetLookRef.current, alpha);
@@ -460,7 +603,20 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
           liveClockRef.current = autoClock;
           setActivityPhase(directorSnapshot.phase);
           onDirectorPhaseClockRef.current(autoClock);
+          audioFoley.triggerPhaseCue(directorSnapshot.phase);
         }
+
+        audioFoley.update({
+          phase: directorSnapshot.phase,
+          pgaG: rupturePgaRef.current,
+          ruptureClockS: liveClockRef.current,
+          pArrivalS: eewRef.current.pArrivalS,
+          sArrivalS: eewRef.current.sArrivalS,
+          shinkansenSpeedKmh: directorSnapshot.train.shinkansenSpeedKmh,
+          brakeIntensity: directorSnapshot.train.brakeIntensity,
+          safeStopAchieved: directorSnapshot.train.safeStopAchieved,
+          elapsedSec,
+        });
 
         controls.update();
         engine.updateFrame(elapsedSec, liveClockRef.current, directorSnapshot);
@@ -474,6 +630,8 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
         domEl.removeEventListener('pointermove', onPointerMove);
         domEl.removeEventListener('pointerup', onPointerUp);
         domEl.removeEventListener('wheel', onCanvasWheel);
+        audioFoley.dispose();
+        audioRef.current = null;
         controls.dispose();
         engine.dispose();
         runtime.dispose();
@@ -572,6 +730,23 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
           <span className="obs-hud-sep">|</span>
           <span>{t.viewport.probeHint[probeMode]}</span>
         </div>
+        {tourActive && (
+          <div className="obs-tour-caption" data-testid="guided-tour-caption">
+            <span>
+              {t.viewport.tour.activeLabel} {tourStopIndex + 1}/{SEISMIC_GUIDED_TOUR_STOPS.length}
+            </span>
+            <span className="obs-hud-sep">|</span>
+            <span>{t.viewport.tour.stops[tourStopId]}</span>
+            <button
+              type="button"
+              data-testid="btn-tour-next"
+              className="obs-tour-caption-next"
+              onClick={handleNextTourStop}
+            >
+              {t.viewport.tour.nextStop}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Top-Right Quick Deep Workbench Launch Strip */}
@@ -661,6 +836,61 @@ export const Seismic3DViewport: React.FC<Seismic3DViewportProps> = React.memo(({
           onClick={handleToggleAutoCycle}
         >
           {autoCycle ? t.viewport.livingWorld.autoOn : t.viewport.livingWorld.autoOff}
+        </button>
+        <button
+          type="button"
+          data-testid="btn-guided-tour"
+          className={`obs-tour-btn ${tourActive ? 'active' : ''}`}
+          aria-pressed={tourActive}
+          onClick={handleToggleTour}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M3 7h4l2-2h6l2 2h4v12H3V7Z"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            <circle cx="12" cy="13" r="3.2" stroke="currentColor" strokeWidth="2" />
+          </svg>
+          <span>
+            {tourActive
+              ? `${t.viewport.tour.activeLabel} ${tourStopIndex + 1}/${SEISMIC_GUIDED_TOUR_STOPS.length}`
+              : t.viewport.tour.start}
+          </span>
+        </button>
+        <button
+          type="button"
+          data-testid="btn-audio-toggle"
+          className={`obs-sound-btn ${soundEnabled ? 'active' : ''}`}
+          aria-pressed={soundEnabled}
+          title={t.viewport.sound.ariaToggle}
+          onClick={handleToggleSound}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M4 9v6h4l5 4V5L8 9H4Z"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {soundEnabled ? (
+              <path
+                d="M16.5 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            ) : (
+              <path
+                d="M17 9l4 6M21 9l-4 6"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            )}
+          </svg>
+          <span>{soundEnabled ? t.viewport.sound.on : t.viewport.sound.off}</span>
         </button>
       </div>
 

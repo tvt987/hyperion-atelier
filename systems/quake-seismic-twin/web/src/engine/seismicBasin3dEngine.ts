@@ -8,6 +8,7 @@ import {
   OVERLAY_MODE_INDEX,
   SkyDiurnalPMREM,
   bakeCrustalTerrainDataTextures,
+  clampShadowMapSize,
   createArchitecturalConcretePbr,
   createAtmosphericSkyMaterial,
   createBayWaterCutawayMaterial,
@@ -102,6 +103,12 @@ const TOWER_LRB_Z = -4.2;
 const STATION_MID_Z = (TOWER_FIXED_Z + TOWER_LRB_Z) * 0.5;
 const MAX_STORIES_SLOTS = 24;
 const KM_PER_WORLD_UNIT = 2.0;
+const TOWER_CORNER_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [-2.08, -2.08],
+  [2.08, -2.08],
+  [2.08, 2.08],
+  [-2.08, 2.08],
+];
 
 export class SeismicBasin3DEngine {
   public readonly scene: THREE.Scene;
@@ -233,7 +240,10 @@ export class SeismicBasin3DEngine {
 
     this.sunLight = new THREE.DirectionalLight('#ffebd2', 3.45);
     this.sunLight.castShadow = true;
-    const shadowSize = isSwiftShader ? 512 : 1024;
+    const shadowSize = clampShadowMapSize(
+      isSwiftShader ? 512 : 1024,
+      isSwiftShader ? 'balanced-swiftshader' : 'high-gpu',
+    );
     this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 220;
@@ -1000,7 +1010,6 @@ export class SeismicBasin3DEngine {
     const hStep = this.storyStepH;
     const baseOffsetY = 0.74;
     const lrbBaseOffsetY = 0.38;
-    const cornerOff = 2.08;
     const glassScaleY = hStep / 0.68;
 
     this.fixedFloorSlabs.count = n;
@@ -1068,12 +1077,8 @@ export class SeismicBasin3DEngine {
       this.tmpMat4.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
       this.lrbGlassShafts.setMatrixAt(s, this.tmpMat4);
 
-      const corners: ReadonlyArray<readonly [number, number]> = [
-        [-cornerOff, -cornerOff], [cornerOff, -cornerOff],
-        [cornerOff, cornerOff], [-cornerOff, cornerOff],
-      ];
       for (let c = 0; c < 4; c++) {
-        const [cx, cz] = corners[c];
+        const [cx, cz] = TOWER_CORNER_OFFSETS[c];
         this.tmpEuler.set(0, 0, tiltFixed);
         this.tmpQuat.setFromEuler(this.tmpEuler);
         this.tmpPos.set(dxFixed + cx, yGlass, dzFixed + cz);

@@ -47,6 +47,19 @@ export interface RenderTierProfile {
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
 
+const INTEGRATED_GPU_PATTERN =
+  /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i;
+
+export function isIntegratedGpuRenderer(rendererString: string): boolean {
+  return INTEGRATED_GPU_PATTERN.test(rendererString || '');
+}
+
+export function shouldEnablePostprocessing(profile: RenderTierProfile): boolean {
+  if (profile.tier === 'balanced-swiftshader') return false;
+  if (isIntegratedGpuRenderer(profile.rendererString)) return false;
+  return true;
+}
+
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null
 ): RenderTierProfile {
@@ -94,9 +107,9 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     minFrameIntervalMs: 0,
-    shadowAutoUpdate: true
+    shadowAutoUpdate: !isIntegratedGpuRenderer(rendererString)
   };
 }
 
@@ -334,11 +347,9 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'balanced-swiftshader' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+      this.activeTier === 'balanced-swiftshader' ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = this.tierProfile.shadowAutoUpdate;
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -548,17 +559,20 @@ export class StudioStageRuntime {
   }
 
   private isIntegratedHardwareGpu(): boolean {
-    return /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i.test(
-      this.tierProfile.rendererString || '',
-    );
+    return isIntegratedGpuRenderer(this.tierProfile.rendererString);
   }
 
   private readonly handleModalPause = (ev: Event): void => {
     const paused = Boolean((ev as CustomEvent<{ paused?: boolean }>).detail?.paused);
     if (paused === this.isModalPaused) return;
     this.isModalPaused = paused;
-    if (!paused && !this.isDisposed) {
-      this.handleVisibilityChange();
+    if (paused) {
+      this.perfGuard.setPaused(true);
+      this.cancelScheduled();
+    } else if (!this.isDisposed && !this.isDocumentHidden && this.isInViewport && !this.isUserPaused && this.frameCallback) {
+      this.perfGuard.setPaused(false);
+      this.lastTimestampMs = performance.now();
+      this.scheduleNextFrame();
     }
   };
 
@@ -649,7 +663,7 @@ export class StudioStageRuntime {
 
   private scheduleNextFrame(): void {
     if (this.isDisposed || this.rafId !== null || this.paceTimerId !== null) return;
-    if (this.isDocumentHidden || !this.isInViewport) return;
+    if (this.isDocumentHidden || !this.isInViewport || this.isModalPaused) return;
 
     if (this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 10) {
       this.paceTimerId = window.setTimeout(() => {

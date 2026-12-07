@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import {
   acescctDecodeRgb,
   acescctEncodeRgb,
@@ -32,9 +32,11 @@ const AcescctTrilinearProbe: React.FC<{
   t: TranslationStrings;
 }> = ({ grade, t }) => {
   const [probeRgb, setProbeRgb] = useState<[number, number, number]>([0.73, 0.41, 0.22]);
+  const deferredProbeRgb = useDeferredValue(probeRgb);
+  const deferredGrade = useDeferredValue(grade);
 
   const probeStats = useMemo(() => {
-    const linSample: Vec3 = [probeRgb[0], probeRgb[1], probeRgb[2]];
+    const linSample: Vec3 = [deferredProbeRgb[0], deferredProbeRgb[1], deferredProbeRgb[2]];
     const cct = acescctEncodeRgb(linSample);
     const decoded = acescctDecodeRgb(cct);
     const rtErr = Math.max(
@@ -44,10 +46,10 @@ const AcescctTrilinearProbe: React.FC<{
     );
     const ap0 = mat3MulVec(AP1_TO_AP0, linSample);
 
-    const exported17 = exportCubeLut("Probe_17", 17, grade);
+    const exported17 = exportCubeLut("Probe_17", 17, deferredGrade);
     const parsed = parseCubeLut(exported17.cubeContent);
     const tri = trilinearLutEval(parsed.table, parsed.lutSize, linSample);
-    const ana = evaluateAnalyticalDisplayRgb(linSample, grade);
+    const ana = evaluateAnalyticalDisplayRgb(linSample, deferredGrade);
     const lutErr = Math.max(
       Math.abs(tri[0] - ana[0]),
       Math.abs(tri[1] - ana[1]),
@@ -55,7 +57,7 @@ const AcescctTrilinearProbe: React.FC<{
     );
 
     return { cct, rtErr, ap0, tri, ana, lutErr };
-  }, [probeRgb, grade]);
+  }, [deferredProbeRgb, deferredGrade]);
 
   return (
     <section className="studio-card" id="wb-probe">

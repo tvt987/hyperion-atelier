@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -35,13 +31,21 @@ declare global {
 
 export interface RenderTierProfile {
   readonly tier: RenderTier;
+  readonly isIntegratedGpu: boolean;
   readonly rendererString: string;
   readonly vendorString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: THREE.ShadowMapType;
   readonly enableBloom: boolean;
   readonly minFrameIntervalMs: number;
   readonly shadowAutoUpdate: boolean;
+}
+
+export function clampShadowMapSize(requestedSize: number, tier: RenderTier): number {
+  const safeRequested = Number.isFinite(requestedSize) ? Math.max(256, Math.round(requestedSize)) : 512;
+  const maxAllowed = tier === 'balanced-swiftshader' ? 512 : 1024;
+  return Math.min(maxAllowed, safeRequested);
 }
 
 const SOFTWARE_GPU_PATTERN =
@@ -85,10 +89,12 @@ export function detectRenderTier(
   if (isSoftware) {
     return {
       tier: 'balanced-swiftshader',
+      isIntegratedGpu: false,
       rendererString,
       vendorString,
       maxDpr: 0.5,
-      shadowMapSize: 512,
+      shadowMapSize: clampShadowMapSize(512, 'balanced-swiftshader'),
+      shadowMapType: THREE.BasicShadowMap,
       enableBloom: false,
       minFrameIntervalMs: 380,
       shadowAutoUpdate: false,
@@ -101,11 +107,13 @@ export function detectRenderTier(
 
   return {
     tier: 'high-gpu',
+    isIntegratedGpu: isIntegrated,
     rendererString,
     vendorString,
     maxDpr: isIntegrated ? 1.25 : 1.5,
-    shadowMapSize: 1024,
-    enableBloom: false,
+    shadowMapSize: clampShadowMapSize(1024, 'high-gpu'),
+    shadowMapType: THREE.PCFSoftShadowMap,
+    enableBloom: !isIntegrated,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: false,
   };
@@ -206,12 +214,20 @@ export interface HalfResBloomOptions {
   readonly resolutionScale?: number;
 }
 
-export function createHalfResBloomPipeline(
+export async function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] =
+    await Promise.all([
+      import('three/examples/jsm/postprocessing/EffectComposer.js'),
+      import('three/examples/jsm/postprocessing/RenderPass.js'),
+      import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+      import('three/examples/jsm/postprocessing/OutputPass.js'),
+    ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -571,7 +587,7 @@ export class StudioStageRuntime {
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     // Cached directional shadow map on ALL tiers (v2 runtime anti-lag mandate)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
@@ -586,15 +602,27 @@ export class StudioStageRuntime {
 
     if (
       this.activeTier === 'high-gpu' &&
+      !this.tierProfile.isIntegratedGpu &&
       this.tierProfile.enableBloom &&
       options.enablePostBloomOnHighGpu === true
     ) {
-      this.postProcessor = createHalfResBloomPipeline(
+      void createHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      )
+        .then((pipeline) => {
+          if (this.isDisposed) {
+            pipeline.dispose();
+            return;
+          }
+          this.postProcessor = pipeline;
+          this.postProcessor.setSize(this.cachedWidth, this.cachedHeight);
+        })
+        .catch(() => {
+          // Safe fallback to direct WebGLRenderer pass if lazy postprocessing fails
+        });
     }
 
     this.resize();
@@ -642,8 +670,8 @@ export class StudioStageRuntime {
 
   public requestImmediateFrame(): void {
     if (this.isDisposed || !this.frameCallback || this.isExternalPaused) return;
-    if (this.activeTier === 'balanced-swiftshader') {
-      // Yield 460ms on software WebGL so rapid multi-click & slider bursts complete in <18ms on rAF #1/#2
+    if (this.activeTier === 'balanced-swiftshader' && this.frameCounter > 0) {
+      // Yield 460ms on software WebGL after first paint so rapid multi-click & slider bursts stay <18ms
       this.uiYieldUntilMs = Math.max(this.uiYieldUntilMs, performance.now() + 460);
       this.cancelScheduledWork();
       this.scheduleNextFrame(465);
@@ -784,7 +812,7 @@ export class StudioStageRuntime {
   };
 
   private readonly handleDomUiInteraction = (ev: Event): void => {
-    if (this.activeTier !== 'balanced-swiftshader') return;
+    if (this.activeTier !== 'balanced-swiftshader' || this.frameCounter === 0) return;
     if (ev.target === this.renderer.domElement) {
       if (ev.type === 'pointerup') {
         this.uiYieldUntilMs = Math.max(this.uiYieldUntilMs, performance.now() + 380);

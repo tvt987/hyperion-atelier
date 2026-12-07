@@ -23,11 +23,23 @@ import {
   createTipsPaymentArcMaterial,
   createVaultSectionCutawayMaterial,
 } from './sepaShaders';
-import { dampValue, dampVector3, type StageScratchPool } from './studioStageRuntime';
+import {
+  dampValue,
+  dampVector3,
+  resolveShadowTierConfig,
+  type StageScratchPool,
+} from './studioStageRuntime';
 import {
   ClearingActivityDirector,
   type ClearingActivityPhase,
+  type ClearingChoreographySnapshot,
 } from '../engines/clearingActivityDirector';
+import {
+  SepaGuidedTour,
+  type TourCancelReason,
+  type TourSnapshot,
+  type TourStopSpec,
+} from '../engines/sepaGuidedTour';
 import { LivingClearingActors } from './livingClearingActors';
 
 export interface SepaSceneSyncState {
@@ -68,6 +80,10 @@ export const SEPA_CAMERA_POSES: Readonly<Record<CameraPreset, CameraPose>> = {
 
 const VAULT_POS = new THREE.Vector3(0, 0, -9.6);
 const AML_BAY_POS = new THREE.Vector3(8.95, 0, 0.6);
+const DAY_ZENITH_COLOR = new THREE.Color('#acc9ee');
+const NIGHT_ZENITH_COLOR = new THREE.Color('#040915');
+const DAY_HORIZON_COLOR = new THREE.Color('#e5eef9');
+const NIGHT_HORIZON_COLOR = new THREE.Color('#091326');
 
 export function getPavilionWorldCoords(pav: EuroCorridorPavilion): [number, number, number] {
   const x = pav.wing === 'NORTH' ? -5.65 : 5.65;
@@ -281,8 +297,17 @@ export class FrankfurtSepaStageScene {
   private readonly activeBenefFrame: THREE.Mesh;
   private readonly livingActors: LivingClearingActors;
   private readonly activityDirector = new ClearingActivityDirector('PACS008_INGEST', true);
+  private readonly guidedTour = new SepaGuidedTour();
+  private readonly isSoftwareTier: boolean;
   private lastSyncedActivityPhase: ClearingActivityPhase = 'PACS008_INGEST';
   private onActivityPhaseChange?: (phase: ClearingActivityPhase) => void;
+  private onTourStopChange?: (stop: TourStopSpec) => void;
+  private onTourCancel?: (reason: TourCancelReason) => void;
+  private onChoreographyTick?: (
+    dt: number,
+    snap: Readonly<ClearingChoreographySnapshot>,
+    lighting: StageLightingMode,
+  ) => void;
 
   private currentLighting: StageLightingMode | null = null;
   private lastCameraPreset: CameraPreset = 'PROMENADE';
@@ -292,16 +317,21 @@ export class FrankfurtSepaStageScene {
   private targetNettingBlend = 0;
   private amlBlend = 0;
   private targetAmlBlend = 0;
+  private lastTourWallMs = 0;
 
   private camPos = new THREE.Vector3(...SEPA_CAMERA_POSES.PROMENADE.pos);
   private camTarget = new THREE.Vector3(...SEPA_CAMERA_POSES.PROMENADE.target);
   private desiredPos = new THREE.Vector3(...SEPA_CAMERA_POSES.PROMENADE.pos);
   private desiredTarget = new THREE.Vector3(...SEPA_CAMERA_POSES.PROMENADE.target);
+  private readonly tourPosScratch = new THREE.Vector3();
+  private readonly tourTargetScratch = new THREE.Vector3();
+  private readonly syncColorScratch = new THREE.Color();
   private orbitAzimuthOffset = 0;
   private orbitPolarOffset = 0;
   private zoomScale = 1.0;
 
   public constructor(renderer: THREE.WebGLRenderer, registry: DisposableRegistry, isSoftwareTier: boolean) {
+    this.isSoftwareTier = isSoftwareTier;
     this.daylightPmrem = new ClinicalDaylightPMREM(renderer);
     this.nightPmrem = new ObsidianLabPMREM(renderer);
     registry.track(this.daylightPmrem);
@@ -319,7 +349,11 @@ export class FrankfurtSepaStageScene {
     this.sunLight = new THREE.DirectionalLight('#fffdf8', 2.45);
     this.sunLight.position.set(14, 21, 11);
     this.sunLight.castShadow = true;
-    const shadowRes = isSoftwareTier ? 512 : 2048;
+    const shadowCfg = resolveShadowTierConfig(
+      isSoftwareTier ? 'balanced-swiftshader' : 'high-gpu',
+      false,
+    );
+    const shadowRes = shadowCfg.mapSize;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 52;
@@ -843,63 +877,105 @@ export class FrankfurtSepaStageScene {
     this.scene.add(this.livingActors.root);
 
     this.applyLightingMode('DAYLIGHT', renderer);
+
+    this.guidedTour.setCallbacks({
+      onStopChange: (stop) => {
+        this.lastSyncedActivityPhase = stop.linkedPhase;
+        this.activityDirector.setPhaseImmediate(stop.linkedPhase, true);
+        this.onActivityPhaseChange?.(stop.linkedPhase);
+        this.onTourStopChange?.(stop);
+      },
+      onCancel: (reason) => {
+        this.onTourCancel?.(reason);
+      },
+    });
   }
 
   public setOnActivityPhaseChange(cb: ((phase: ClearingActivityPhase) => void) | undefined): void {
     this.onActivityPhaseChange = cb;
   }
 
+  public setOnTourCallbacks(callbacks: {
+    onStopChange?: (stop: TourStopSpec) => void;
+    onCancel?: (reason: TourCancelReason) => void;
+  }): void {
+    this.onTourStopChange = callbacks.onStopChange;
+    this.onTourCancel = callbacks.onCancel;
+  }
+
+  public setOnChoreographyTick(
+    cb:
+      | ((
+          dt: number,
+          snap: Readonly<ClearingChoreographySnapshot>,
+          lighting: StageLightingMode,
+        ) => void)
+      | undefined,
+  ): void {
+    this.onChoreographyTick = cb;
+  }
+
+  public startGuidedTour(startStopIndex = 0): TourStopSpec {
+    this.orbitAzimuthOffset = 0;
+    this.orbitPolarOffset = 0;
+    this.zoomScale = 1.0;
+    this.lastTourWallMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    return this.guidedTour.start(this.camPos, this.camTarget, startStopIndex);
+  }
+
+  public stopGuidedTour(reason: TourCancelReason = 'user_toggle'): boolean {
+    return this.guidedTour.cancel(reason);
+  }
+
+  public isGuidedTourActive(): boolean {
+    return this.guidedTour.isActive();
+  }
+
+  public getGuidedTourSnapshot(): Readonly<TourSnapshot> {
+    return this.guidedTour.getSnapshot();
+  }
+
   private syncAtmosphereUniforms(): void {
-    const zenithHex = this.nightFactor >= 0.5 ? '#040915' : '#acc9ee';
-    const horizonHex = this.nightFactor >= 0.5 ? '#091326' : '#e5eef9';
-
-    const cDayZ = new THREE.Color('#acc9ee');
-    const cNightZ = new THREE.Color('#040915');
-    const cDayH = new THREE.Color('#e5eef9');
-    const cNightH = new THREE.Color('#091326');
-    void zenithHex;
-    void horizonHex;
-
     (this.skyDomeMat.uniforms.uZenithColor.value as THREE.Color).lerpColors(
-      cDayZ,
-      cNightZ,
+      DAY_ZENITH_COLOR,
+      NIGHT_ZENITH_COLOR,
       this.nightFactor,
     );
     (this.skyDomeMat.uniforms.uHorizonColor.value as THREE.Color).lerpColors(
-      cDayH,
-      cNightH,
+      DAY_HORIZON_COLOR,
+      NIGHT_HORIZON_COLOR,
       this.nightFactor,
     );
     this.skyDomeMat.uniforms.uNightFactor.value = this.nightFactor;
 
     this.promenadeMat.uniforms.uNightFactor.value = this.nightFactor;
     (this.promenadeMat.uniforms.uHorizonColor.value as THREE.Color).lerpColors(
-      cDayH,
-      cNightH,
+      DAY_HORIZON_COLOR,
+      NIGHT_HORIZON_COLOR,
       this.nightFactor,
     );
 
     this.pavilionGlassMat.uniforms.uNightFactor.value = this.nightFactor;
     (this.pavilionGlassMat.uniforms.uSkyZenith.value as THREE.Color).lerpColors(
-      cDayZ,
-      cNightZ,
+      DAY_ZENITH_COLOR,
+      NIGHT_ZENITH_COLOR,
       this.nightFactor,
     );
     (this.pavilionGlassMat.uniforms.uSkyHorizon.value as THREE.Color).lerpColors(
-      cDayH,
-      cNightH,
+      DAY_HORIZON_COLOR,
+      NIGHT_HORIZON_COLOR,
       this.nightFactor,
     );
 
     this.vaultCutawayMat.uniforms.uNightFactor.value = this.nightFactor;
     (this.vaultCutawayMat.uniforms.uSkyZenith.value as THREE.Color).lerpColors(
-      cDayZ,
-      cNightZ,
+      DAY_ZENITH_COLOR,
+      NIGHT_ZENITH_COLOR,
       this.nightFactor,
     );
     (this.vaultCutawayMat.uniforms.uSkyHorizon.value as THREE.Color).lerpColors(
-      cDayH,
-      cNightH,
+      DAY_HORIZON_COLOR,
+      NIGHT_HORIZON_COLOR,
       this.nightFactor,
     );
   }
@@ -1006,6 +1082,9 @@ export class FrankfurtSepaStageScene {
 
     if (state.cameraPreset !== this.lastCameraPreset) {
       this.lastCameraPreset = state.cameraPreset;
+      if (this.guidedTour.isActive()) {
+        this.guidedTour.cancel('preset_select');
+      }
       this.orbitAzimuthOffset = 0;
       this.orbitPolarOffset = 0;
       this.zoomScale = 1.0;
@@ -1028,7 +1107,7 @@ export class FrankfurtSepaStageScene {
       isRejected ? '#dc2626' : '#059669',
     );
 
-    const cTemp = new THREE.Color();
+    const cTemp = this.syncColorScratch;
     EURO_CORRIDOR_BANKS.forEach((pav, idx) => {
       if (pav.bic === state.debtorBic) {
         cTemp.set('#1d4ed8');
@@ -1049,15 +1128,24 @@ export class FrankfurtSepaStageScene {
   }
 
   public addOrbitDelta(deltaAzimuthRad: number, deltaPolarRad: number): void {
+    if (this.guidedTour.isActive()) {
+      this.guidedTour.cancel('manual_drag');
+    }
     this.orbitAzimuthOffset = Math.max(-0.85, Math.min(0.85, this.orbitAzimuthOffset + deltaAzimuthRad));
     this.orbitPolarOffset = Math.max(-0.32, Math.min(0.38, this.orbitPolarOffset + deltaPolarRad));
   }
 
   public addZoomSteps(deltaZoom: number): void {
+    if (this.guidedTour.isActive()) {
+      this.guidedTour.cancel('manual_wheel');
+    }
     this.zoomScale = Math.max(0.62, Math.min(1.48, this.zoomScale + deltaZoom));
   }
 
   public resetView(): void {
+    if (this.guidedTour.isActive()) {
+      this.guidedTour.cancel('reset');
+    }
     this.orbitAzimuthOffset = 0;
     this.orbitPolarOffset = 0;
     this.zoomScale = 1.0;
@@ -1124,23 +1212,46 @@ export class FrankfurtSepaStageScene {
     this.nettingBlend = dampValue(this.nettingBlend, effectiveNettingTarget, 8.5, dt);
     this.amlBlend = dampValue(this.amlBlend, effectiveAmlTarget, 8.5, dt);
 
-    dampVector3(this.camTarget, this.desiredTarget, 10.5, dt);
-    const offset = scratch.vec3A.copy(this.desiredPos).sub(this.desiredTarget);
-    const radius = offset.length() * this.zoomScale;
-    const baseAz = Math.atan2(offset.x, offset.z) + this.orbitAzimuthOffset;
-    const basePol = Math.max(
-      0.18,
-      Math.min(
-        1.38,
-        Math.acos(Math.max(-1, Math.min(1, offset.y / Math.max(offset.length(), 1e-4)))) +
-          this.orbitPolarOffset,
-      ),
-    );
-    const goalX = this.camTarget.x + radius * Math.sin(basePol) * Math.sin(baseAz);
-    const goalY = Math.max(1.4, this.camTarget.y + radius * Math.cos(basePol));
-    const goalZ = this.camTarget.z + radius * Math.sin(basePol) * Math.cos(baseAz);
-    scratch.vec3B.set(goalX, goalY, goalZ);
-    dampVector3(this.camPos, scratch.vec3B, 10.5, dt);
+    if (this.guidedTour.isActive()) {
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+      const wallDtSec =
+        this.isSoftwareTier && this.lastTourWallMs > 0
+          ? Math.min(0.55, Math.max(dt, (nowMs - this.lastTourWallMs) * 0.001))
+          : dt;
+      this.lastTourWallMs = nowMs;
+      const tourMaxDt = this.isSoftwareTier ? 0.55 : 0.05;
+      if (
+        this.guidedTour.step(
+          dt > 0 ? wallDtSec : 0,
+          this.tourPosScratch,
+          this.tourTargetScratch,
+          tourMaxDt,
+        )
+      ) {
+        this.camPos.copy(this.tourPosScratch);
+        this.camTarget.copy(this.tourTargetScratch);
+        this.desiredPos.copy(this.tourPosScratch);
+        this.desiredTarget.copy(this.tourTargetScratch);
+      }
+    } else {
+      dampVector3(this.camTarget, this.desiredTarget, 10.5, dt);
+      const offset = scratch.vec3A.copy(this.desiredPos).sub(this.desiredTarget);
+      const radius = offset.length() * this.zoomScale;
+      const baseAz = Math.atan2(offset.x, offset.z) + this.orbitAzimuthOffset;
+      const basePol = Math.max(
+        0.18,
+        Math.min(
+          1.38,
+          Math.acos(Math.max(-1, Math.min(1, offset.y / Math.max(offset.length(), 1e-4)))) +
+            this.orbitPolarOffset,
+        ),
+      );
+      const goalX = this.camTarget.x + radius * Math.sin(basePol) * Math.sin(baseAz);
+      const goalY = Math.max(1.4, this.camTarget.y + radius * Math.cos(basePol));
+      const goalZ = this.camTarget.z + radius * Math.sin(basePol) * Math.cos(baseAz);
+      scratch.vec3B.set(goalX, goalY, goalZ);
+      dampVector3(this.camPos, scratch.vec3B, 10.5, dt);
+    }
 
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
@@ -1187,6 +1298,7 @@ export class FrankfurtSepaStageScene {
     if (this.finalityGimbals[2]) this.finalityGimbals[2].rotation.z = -0.36 + elapsedSec * (0.45 + choreoSnap.finalityWeight * 0.35);
 
     this.livingActors.update(choreoSnap, elapsedSec, scratch);
+    this.onChoreographyTick?.(dt, choreoSnap, this.currentLighting ?? 'DAYLIGHT');
   }
 
   public disposeExtra(): void {

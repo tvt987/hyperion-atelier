@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -38,6 +34,7 @@ declare global {
 
 export interface RenderTierProfile {
   readonly tier: RenderTier;
+  readonly isIntegrated: boolean;
   readonly rendererString: string;
   readonly vendorString: string;
   readonly maxDpr: number;
@@ -92,6 +89,7 @@ export function detectRenderTier(
   if (isSoftware) {
     return {
       tier: 'balanced-swiftshader',
+      isIntegrated: true,
       rendererString,
       vendorString,
       maxDpr: 1.0,
@@ -108,6 +106,7 @@ export function detectRenderTier(
 
   return {
     tier: 'high-gpu',
+    isIntegrated,
     rendererString,
     vendorString,
     maxDpr: isIntegrated ? 1.25 : 1.5,
@@ -197,12 +196,28 @@ export interface HalfResBloomOptions {
   readonly resolutionScale?: number;
 }
 
-export function createHalfResBloomPipeline(
+/**
+ * Lazily loads Three.js postprocessing passes ONLY on discrete high-GPU tiers.
+ * Completely bypassed on SwiftShader and integrated GPUs (0 B eager bundle impact!).
+ */
+export async function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [
+    { EffectComposer },
+    { RenderPass },
+    { UnrealBloomPass },
+    { OutputPass },
+  ] = await Promise.all([
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -593,7 +608,11 @@ export class StudioStageRuntime {
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu'
+        ? this.tierProfile.isIntegrated
+          ? THREE.PCFShadowMap
+          : THREE.PCFSoftShadowMap
+        : THREE.BasicShadowMap;
     // Enforce cached on-demand shadows across ALL tiers (zero 60x/sec shadow map re-rasterization!)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
@@ -608,15 +627,27 @@ export class StudioStageRuntime {
 
     if (
       this.activeTier === 'high-gpu' &&
+      !this.tierProfile.isIntegrated &&
       this.tierProfile.enableBloom &&
       options.enablePostBloomOnHighGpu === true
     ) {
-      this.postProcessor = createHalfResBloomPipeline(
+      void createHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      )
+        .then((pp) => {
+          if (this.isDisposed) {
+            pp.dispose();
+            return;
+          }
+          this.postProcessor = pp;
+          pp.setSize(this.cachedWidth, this.cachedHeight);
+        })
+        .catch(() => {
+          // Gracefully remain on direct WebGLRenderer pass if postprocessing chunk fails
+        });
     }
 
     this.resize();

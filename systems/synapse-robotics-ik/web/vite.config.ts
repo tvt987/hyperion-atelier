@@ -16,9 +16,29 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 600,
+    modulePreload: {
+      polyfill: true,
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !/project-docs|ProjectDocsDrawer|workbench-deep|postprocessing|three-postprocessing/i.test(dep)
+        );
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) {
+            return 'react-vendor';
+          }
+          if (
+            id.includes('three/examples/jsm/postprocessing') ||
+            id.includes('three\\examples\\jsm\\postprocessing') ||
+            id.includes('three/examples/jsm/shaders') ||
+            id.includes('three\\examples\\jsm\\shaders')
+          ) {
+            return 'three-postprocessing';
+          }
           if (id.includes('node_modules/three') || id.includes('node_modules\\three')) {
             return 'three-vendor';
           }
@@ -39,7 +59,12 @@ export default defineConfig({
           ) {
             return 'project-docs';
           }
-          if (id.includes('/src/graphics/') || id.includes('\\src\\graphics\\')) {
+          if (
+            id.includes('/src/graphics/') ||
+            id.includes('\\src\\graphics\\') ||
+            id.includes('/src/engines/') ||
+            id.includes('\\src\\engines\\')
+          ) {
             return 'graphics-aaa';
           }
           if (id.includes('/src/components/') || id.includes('\\src\\components\\')) {

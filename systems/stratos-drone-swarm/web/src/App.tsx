@@ -203,6 +203,12 @@ export default function App() {
     setConfig((prev) => ({ ...prev, ...patch }));
   };
 
+  const handlePresetConfigPatch = (patch: Partial<SwarmSimulationRequest>) => {
+    startTransition(() => {
+      setConfig((prev) => ({ ...prev, ...patch }));
+    });
+  };
+
   const handleJammingPatch = (patch: Partial<SwarmSimulationRequest['jamming']>) => {
     setConfig((prev) => ({
       ...prev,
@@ -212,6 +218,37 @@ export default function App() {
         center: patch.center ? { ...patch.center } : prev.jamming.center,
       },
     }));
+  };
+
+  const handlePresetJammingPatch = (patch: Partial<SwarmSimulationRequest['jamming']>) => {
+    startTransition(() => {
+      setConfig((prev) => ({
+        ...prev,
+        jamming: {
+          ...prev.jamming,
+          ...patch,
+          center: patch.center ? { ...patch.center } : prev.jamming.center,
+        },
+      }));
+    });
+  };
+
+  const handleCameraPresetChange = (preset: CameraPreset) => {
+    startTransition(() => {
+      setCameraPreset(preset);
+    });
+  };
+
+  const handleAtmosphereChange = (preset: AlpineAtmospherePreset) => {
+    startTransition(() => {
+      setAtmospherePreset(preset);
+    });
+  };
+
+  const handleVioCutawayToggle = () => {
+    startTransition(() => {
+      setVioCutawayActive((v) => !v);
+    });
   };
 
   const handleRepositionJammer = (center: Vec3) => {
@@ -427,9 +464,10 @@ export default function App() {
               cameraPreset={cameraPreset}
               selectedDroneIdx={selectedDroneIdx}
               cameraResetSignal={cameraResetSignal}
-              onCameraPresetChange={setCameraPreset}
-              onAtmosphereChange={setAtmospherePreset}
-              onVioCutawayToggle={() => setVioCutawayActive((v) => !v)}
+              externalPaused={showShortcuts || docsOpen}
+              onCameraPresetChange={handleCameraPresetChange}
+              onAtmosphereChange={handleAtmosphereChange}
+              onVioCutawayToggle={handleVioCutawayToggle}
               onRepositionJammer={handleRepositionJammer}
               onToggleDroneByzantine={handleToggleDroneByzantine}
               t={t}
@@ -456,7 +494,7 @@ export default function App() {
                     key={f}
                     type="button"
                     className={`formation-btn ${config.formation === f ? 'active' : ''}`}
-                    onClick={() => handleConfigPatch({ formation: f })}
+                    onClick={() => handlePresetConfigPatch({ formation: f })}
                   >
                     <span className="formation-code">{t.formations[f].short}</span>
                     <span className="formation-name">{t.formations[f].label}</span>
@@ -519,7 +557,7 @@ export default function App() {
                 <button
                   type="button"
                   className={`tac-btn ${config.jamming.enabled ? 'red' : 'lime'}`}
-                  onClick={() => handleJammingPatch({ enabled: !config.jamming.enabled })}
+                  onClick={() => handlePresetJammingPatch({ enabled: !config.jamming.enabled })}
                 >
                   {config.jamming.enabled ? t.controls.jammingActive : t.controls.jammingStandby}
                 </button>
@@ -590,7 +628,7 @@ export default function App() {
                     type="button"
                     className={`mini-pill ${activeSector === sec.id ? 'active' : ''}`}
                     onClick={() =>
-                      handleJammingPatch({ enabled: true, center: { x: sec.x, y: sec.y, z: sec.z } })
+                      handlePresetJammingPatch({ enabled: true, center: { x: sec.x, y: sec.y, z: sec.z } })
                     }
                   >
                     {sec.id === 'center'

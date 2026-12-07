@@ -36,6 +36,17 @@ import {
   type RailActivityPhaseId,
   type RailDirectorState,
 } from './railActivityDirector';
+import { RailAudioFoleyEngine } from './railAudioFoley';
+import {
+  advanceRailTourStopInPlace,
+  createInitialRailTourState,
+  evaluateRailTourCamera,
+  getRailTourStop,
+  stepRailTourInPlace,
+  type RailTourCameraTarget,
+  type RailTourState,
+  type RailTourStopId,
+} from './railCinematicTour';
 import type {
   BrakingCurveResponse,
   CameraPreset,
@@ -52,6 +63,8 @@ export interface AlpineStageCallbacks {
   readonly onCallouts?: (pins: ProjectedCalloutPin[]) => void;
   readonly onCabSpeedTick?: (speedKmh: number, distEoaM: number, regenMw: number) => void;
   readonly onActivityPhaseChange?: (phase: RailActivityPhaseId) => void;
+  readonly onTourStateChange?: (active: boolean, stopIndex: number, stopId: RailTourStopId) => void;
+  readonly onAudioStateChange?: (enabled: boolean) => void;
 }
 
 export interface AlpineSceneState {
@@ -64,6 +77,7 @@ export interface AlpineSceneState {
   readonly selectedEntityId: string | null;
   readonly activityPhase?: RailActivityPhaseId;
   readonly autoCycleActivity?: boolean;
+  readonly audioSuppressed?: boolean;
 }
 
 interface LiveryColors {
@@ -724,6 +738,16 @@ export class AlpineCorridor3DEngine {
   private readonly l2GatesMesh: THREE.InstancedMesh;
   private readonly livingActors: LivingRailActorsRig;
   private readonly directorState: RailDirectorState;
+  private readonly audioFoley = new RailAudioFoleyEngine();
+  private readonly tourState: RailTourState = createInitialRailTourState(false, 0);
+  private readonly tourCamOut: RailTourCameraTarget = {
+    posX: -28,
+    posY: 9.0,
+    posZ: 42,
+    lookX: 17,
+    lookY: 5.4,
+    lookZ: -5,
+  };
   private readonly clickableMeshes: THREE.Object3D[] = [];
   private readonly entityRegistry = new Map<string, SelectedSceneEntity>();
   private readonly calloutAnchors: CalloutAnchor[] = [];
@@ -754,6 +778,9 @@ export class AlpineCorridor3DEngine {
   private readonly tmpScale = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpColor = new THREE.Color();
+  private readonly tmpTourPos = new THREE.Vector3();
+  private readonly tmpTourLook = new THREE.Vector3();
+  private readonly tmpDronePos = new THREE.Vector3();
 
   public constructor(
     container: HTMLElement,
@@ -802,7 +829,7 @@ export class AlpineCorridor3DEngine {
     this.controls.dampingFactor = 0.06;
     // Rule 12 (Anti-Scroll-Trap): never swallow bare mouse wheel over 3D canvas; zoom via Ctrl/Alt/Meta+Wheel or +/- buttons
     this.controls.enableZoom = false;
-    this.controls.minDistance = 8;
+    this.controls.minDistance = 5.5;
     this.controls.maxDistance = 170;
     this.controls.maxPolarAngle = Math.PI * 0.485;
     this.controls.target.copy(this.cameraTargetLook);
@@ -810,6 +837,9 @@ export class AlpineCorridor3DEngine {
     this.controls.addEventListener('start', () => {
       this.cameraTransitioning = false;
       this.isOrbitDragging = true;
+      if (this.tourState.active) {
+        this.setTourActive(false);
+      }
     });
     this.controls.addEventListener('end', () => {
       this.isOrbitDragging = false;
@@ -2077,6 +2107,9 @@ export class AlpineCorridor3DEngine {
     if (next.autoCycleActivity !== undefined) {
       this.directorState.autoCycle = next.autoCycleActivity;
     }
+    if (next.audioSuppressed !== undefined) {
+      this.audioFoley.setSuppressed(next.audioSuppressed);
+    }
 
     const sig = [
       config.trainId,
@@ -2268,6 +2301,9 @@ export class AlpineCorridor3DEngine {
   }
 
   public applyCameraPreset(preset: CameraPreset, instant = false): void {
+    if (!instant && this.tourState.active) {
+      this.setTourActive(false);
+    }
     if (preset === 'viaduct') {
       this.controls.enabled = true;
       this.cameraTargetPos.set(-28, 9.0, 42);
@@ -2322,7 +2358,62 @@ export class AlpineCorridor3DEngine {
   }
 
   public resetCamera(): void {
+    if (this.tourState.active) {
+      this.setTourActive(false);
+    }
     this.applyCameraPreset(this.state.cameraPreset, false);
+  }
+
+  public setTourActive(active: boolean): void {
+    if (this.isDisposed) return;
+    if (!active) {
+      if (!this.tourState.active) return;
+      this.tourState.active = false;
+      const stop = getRailTourStop(this.tourState.stopIndex);
+      this.callbacks.onTourStateChange?.(false, this.tourState.stopIndex, stop.id);
+      return;
+    }
+
+    this.tourState.active = true;
+    this.tourState.stopIndex = 0;
+    this.tourState.stopElapsedSec = 0;
+    this.controls.enabled = true;
+    this.cameraTransitioning = false;
+
+    const stop = getRailTourStop(0);
+    if (this.directorState.phase !== stop.suggestedPhase) {
+      this.directorState.phase = stop.suggestedPhase;
+      this.directorState.phaseElapsedSec = 0;
+      this.callbacks.onActivityPhaseChange?.(stop.suggestedPhase);
+    }
+    this.callbacks.onTourStateChange?.(true, 0, stop.id);
+    this.runtime.requestImmediateFrame();
+  }
+
+  public nextTourStop(): void {
+    if (this.isDisposed) return;
+    this.controls.enabled = true;
+    this.cameraTransitioning = false;
+    if (!this.tourState.active) {
+      this.tourState.active = true;
+      this.tourState.stopIndex = 0;
+      this.tourState.stopElapsedSec = 0;
+    }
+    const stop = advanceRailTourStopInPlace(this.tourState);
+    if (this.directorState.phase !== stop.suggestedPhase) {
+      this.directorState.phase = stop.suggestedPhase;
+      this.directorState.phaseElapsedSec = 0;
+      this.callbacks.onActivityPhaseChange?.(stop.suggestedPhase);
+    }
+    this.callbacks.onTourStateChange?.(true, this.tourState.stopIndex, stop.id);
+    this.runtime.requestImmediateFrame();
+  }
+
+  public setSoundEnabled(enabled: boolean): boolean {
+    if (this.isDisposed) return false;
+    const actual = this.audioFoley.setEnabled(enabled);
+    this.callbacks.onAudioStateChange?.(actual);
+    return actual;
   }
 
   private readonly onFrame = (dt: number, elapsedSec: number): void => {
@@ -2344,6 +2435,18 @@ export class AlpineCorridor3DEngine {
     });
     if (nextPhase !== prevPhase) {
       this.callbacks.onActivityPhaseChange?.(nextPhase);
+    }
+
+    if (this.tourState.active) {
+      const tourStep = stepRailTourInPlace(this.tourState, dt, this.reducedMotion);
+      if (tourStep.stopChanged) {
+        if (this.directorState.phase !== tourStep.stop.suggestedPhase) {
+          this.directorState.phase = tourStep.stop.suggestedPhase;
+          this.directorState.phaseElapsedSec = 0;
+          this.callbacks.onActivityPhaseChange?.(tourStep.stop.suggestedPhase);
+        }
+        this.callbacks.onTourStateChange?.(true, this.tourState.stopIndex, tourStep.stop.id);
+      }
     }
 
     const phaseSpec = getRailPhaseSpec(this.directorState.phase);
@@ -2454,7 +2557,33 @@ export class AlpineCorridor3DEngine {
       elapsedSec,
     });
 
-    if (cameraPreset === 'cab' && lead) {
+    // Update opt-in procedural Web Audio 25 kV traction hum, regen sweep & Swiss ETCS cab chimes
+    this.audioFoley.updateTelemetry({
+      cruiseSpeedKmh: config.cruiseSpeedKmh,
+      speedRatio: this.directorState.speedRatio,
+      brakingIntensity: isEbiPhase ? Math.max(0.85, this.directorState.brakingIntensity) : this.directorState.brakingIntensity,
+      phase: this.directorState.phase,
+      isPlaying,
+      balisePulseEnergy: this.directorState.balisePulseEnergy,
+    });
+
+    if (this.tourState.active) {
+      this.controls.enabled = true;
+      this.livingActors.getDroneWorldPosition(this.tmpDronePos);
+      evaluateRailTourCamera(
+        this.tourState,
+        lead?.x ?? -18,
+        this.tmpDronePos.x,
+        this.tmpDronePos.y,
+        this.tmpDronePos.z,
+        this.tourCamOut,
+      );
+      this.tmpTourPos.set(this.tourCamOut.posX, this.tourCamOut.posY, this.tourCamOut.posZ);
+      this.tmpTourLook.set(this.tourCamOut.lookX, this.tourCamOut.lookY, this.tourCamOut.lookZ);
+      dampVector3(this.camera.position, this.tmpTourPos, 3.4, dt);
+      dampVector3(this.controls.target, this.tmpTourLook, 3.8, dt);
+      this.controls.update();
+    } else if (cameraPreset === 'cab' && lead) {
       // Locked 1:1 to lead EMU front windshield at driver eye level (y=2.48m), bypassing OrbitControls clamp!
       this.camera.position.set(lead.x + 15.65, 2.48, TRACK_1_Z);
       this.camera.lookAt(PORTAL_X + 16, 2.38, TRACK_1_Z);
@@ -2536,6 +2665,7 @@ export class AlpineCorridor3DEngine {
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
     dom.removeEventListener('wheel', this.handleModifierWheel);
+    this.audioFoley.dispose();
     this.livingActors.dispose();
     this.controls.dispose();
     this.runtime.dispose();

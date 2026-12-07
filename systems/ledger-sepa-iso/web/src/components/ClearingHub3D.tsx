@@ -4,6 +4,7 @@ import type {
   CameraPreset,
   ClearingStageMode,
   EuroCorridorPavilion,
+  Lang,
   StageLightingMode,
 } from '../engine/types';
 import type { Dictionary } from '../i18n/translations';
@@ -12,10 +13,14 @@ import {
   CLEARING_PHASE_ORDER,
   type ClearingActivityPhase,
 } from '../engines/clearingActivityDirector';
+import { SEPA_GUIDED_TOUR_STOPS } from '../engines/sepaGuidedTour';
+import { SepaAudioFoley } from '../engines/sepaAudioFoley';
 import { FrankfurtSepaStageScene } from '../graphics/frankfurtSepaScene';
 import { StudioStageRuntime } from '../graphics/studioStageRuntime';
 
 export interface ClearingHub3DProps {
+  lang: Lang;
+  docsOpen: boolean;
   stageMode: ClearingStageMode;
   onSelectStageMode: (mode: ClearingStageMode) => void;
   activityPhase: ClearingActivityPhase;
@@ -23,6 +28,13 @@ export interface ClearingHub3DProps {
   onAutoAdvancePhase: (phase: ClearingActivityPhase) => void;
   autoCycle: boolean;
   onToggleAutoCycle: () => void;
+  tourActive: boolean;
+  tourStopIndex: number;
+  onToggleTour: () => void;
+  onTourSync: (next: { active: boolean; stopIndex: number }) => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  paymentCueToken: number;
   lightingMode: StageLightingMode;
   onToggleLighting: () => void;
   cutawayActive: boolean;
@@ -47,6 +59,8 @@ export interface ClearingHub3DProps {
 }
 
 export default function ClearingHub3D({
+  lang,
+  docsOpen,
   stageMode,
   onSelectStageMode,
   activityPhase,
@@ -54,6 +68,13 @@ export default function ClearingHub3D({
   onAutoAdvancePhase,
   autoCycle,
   onToggleAutoCycle,
+  tourActive,
+  tourStopIndex,
+  onToggleTour,
+  onTourSync,
+  soundEnabled,
+  onToggleSound,
+  paymentCueToken,
   lightingMode,
   onToggleLighting,
   cutawayActive,
@@ -80,6 +101,8 @@ export default function ClearingHub3D({
   const fpsSpanRef = useRef<HTMLSpanElement | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const stageSceneRef = useRef<FrankfurtSepaStageScene | null>(null);
+  const audioFoleyRef = useRef<SepaAudioFoley | null>(null);
+  const prevPhaseForAudioRef = useRef<ClearingActivityPhase>(activityPhase);
 
   const dragStateRef = useRef<{
     active: boolean;
@@ -105,6 +128,7 @@ export default function ClearingHub3D({
     onSelectCamera,
     onToggleCutaway,
     onAutoAdvancePhase,
+    onTourSync,
   });
   callbacksRef.current = {
     onPickPavilion,
@@ -112,11 +136,16 @@ export default function ClearingHub3D({
     onSelectCamera,
     onToggleCutaway,
     onAutoAdvancePhase,
+    onTourSync,
   };
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
+
+    // Opt-in foley engine: muted by default, creates ZERO AudioContext until user toggles Sound: ON
+    const foley = new SepaAudioFoley();
+    audioFoleyRef.current = foley;
 
     // Boot temporary placeholder scene/camera then attach FrankfurtSepaStageScene
     const bootRuntime = new StudioStageRuntime({
@@ -135,7 +164,21 @@ export default function ClearingHub3D({
       bootRuntime.renderTier === 'balanced-swiftshader',
     );
     sepaScene.setOnActivityPhaseChange((nextPhase) => {
+      prevPhaseForAudioRef.current = nextPhase;
+      audioFoleyRef.current?.onPhaseTransition(nextPhase);
       callbacksRef.current.onAutoAdvancePhase(nextPhase);
+    });
+    sepaScene.setOnTourCallbacks({
+      onStopChange: (stop) => {
+        audioFoleyRef.current?.triggerTourStopCue(stop.index);
+        callbacksRef.current.onTourSync({ active: true, stopIndex: stop.index });
+      },
+      onCancel: () => {
+        callbacksRef.current.onTourSync({ active: false, stopIndex: 0 });
+      },
+    });
+    sepaScene.setOnChoreographyTick((dt, snap, lighting) => {
+      audioFoleyRef.current?.update(dt, snap, lighting);
     });
 
     bootRuntime.scene = sepaScene.scene;
@@ -152,8 +195,12 @@ export default function ClearingHub3D({
     });
 
     // Rule 12: modifier-gated wheel zoom ONLY (bare wheel NEVER calls preventDefault!)
+    // Also cancels active Guided Tour gracefully on manual wheel interaction.
     const canvasEl = bootRuntime.renderer.domElement;
     const onWheel = (e: WheelEvent) => {
+      if (sepaScene.isGuidedTourActive()) {
+        sepaScene.stopGuidedTour('manual_wheel');
+      }
       if (!(e.ctrlKey || e.metaKey || e.altKey)) {
         return;
       }
@@ -165,6 +212,8 @@ export default function ClearingHub3D({
 
     return () => {
       canvasEl.removeEventListener('wheel', onWheel);
+      foley.dispose();
+      audioFoleyRef.current = null;
       sepaScene.disposeExtra();
       bootRuntime.dispose();
       runtimeRef.current = null;
@@ -213,9 +262,43 @@ export default function ClearingHub3D({
     autoCycle,
   ]);
 
+  // Synchronize 4-Stop Guided Cinematic Camera Tour state
+  useEffect(() => {
+    const sc = stageSceneRef.current;
+    if (!sc) return;
+    if (tourActive && !sc.isGuidedTourActive()) {
+      sc.startGuidedTour(tourStopIndex);
+    } else if (!tourActive && sc.isGuidedTourActive()) {
+      sc.stopGuidedTour('user_toggle');
+    }
+  }, [tourActive, tourStopIndex]);
+
+  // Synchronize opt-in Web Audio Foley playback & auto-silence gates
+  useEffect(() => {
+    audioFoleyRef.current?.setEnabled(soundEnabled);
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    audioFoleyRef.current?.setDocsOpen(docsOpen);
+  }, [docsOpen]);
+
   useEffect(() => {
     runtimeRef.current?.setPaused(!isPlaying);
+    audioFoleyRef.current?.setSimulationPaused(!isPlaying);
   }, [isPlaying]);
+
+  useEffect(() => {
+    if (prevPhaseForAudioRef.current !== activityPhase) {
+      prevPhaseForAudioRef.current = activityPhase;
+      audioFoleyRef.current?.onPhaseTransition(activityPhase);
+    }
+  }, [activityPhase]);
+
+  useEffect(() => {
+    if (paymentCueToken > 0) {
+      audioFoleyRef.current?.triggerPaymentCue(lastStatus === 'ACSC');
+    }
+  }, [paymentCueToken, lastStatus]);
 
   useEffect(() => {
     if (resetCameraToken > 0) {
@@ -291,6 +374,16 @@ export default function ClearingHub3D({
 
   const lightingStatusLabel =
     lightingMode === 'DAYLIGHT' ? t.stageHud.statusDaylight : t.stageHud.statusNight;
+
+  const activeTourStop =
+    SEPA_GUIDED_TOUR_STOPS[
+      ((tourStopIndex % SEPA_GUIDED_TOUR_STOPS.length) + SEPA_GUIDED_TOUR_STOPS.length) %
+        SEPA_GUIDED_TOUR_STOPS.length
+    ];
+  const activeTourStopLabel = lang === 'vi' ? activeTourStop.labelVi : activeTourStop.labelEn;
+  const tourButtonLabel = tourActive
+    ? `${t.stageHud.btnTourActivePrefix} ${activeTourStop.index + 1}/${SEPA_GUIDED_TOUR_STOPS.length}`
+    : t.stageHud.btnTour;
 
   return (
     <div className={`stage-hero-card ${lightingMode === 'NIGHT_AUDIT' ? 'is-night' : ''}`}>
@@ -427,27 +520,85 @@ export default function ClearingHub3D({
             );
           })}
         </div>
-        <button
-          type="button"
-          data-testid="director-auto-toggle"
-          aria-pressed={autoCycle}
-          className={`director-auto-btn mono ${autoCycle ? 'is-on' : ''}`}
-          onClick={onToggleAutoCycle}
-        >
-          <span className={`director-auto-dot ${autoCycle ? 'live' : ''}`} aria-hidden="true" />
-          <span>{autoCycle ? t.director.autoOn : t.director.autoOff}</span>
-        </button>
+        <div className="director-utility-group" role="group" aria-label="Tour, Audio & Auto-Cycle Controls">
+          <button
+            type="button"
+            data-testid="guided-tour-toggle"
+            aria-pressed={tourActive}
+            className={`director-auto-btn director-tour-btn mono ${tourActive ? 'is-on' : ''}`}
+            onClick={onToggleTour}
+            title={tourActive ? activeTourStopLabel : `${t.stageHud.btnTour} (T)`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+              <path d="M15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5Z" fill="currentColor" />
+            </svg>
+            <span>{tourButtonLabel}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="audio-foley-toggle"
+            aria-pressed={soundEnabled}
+            className={`director-auto-btn director-sound-btn mono ${soundEnabled ? 'is-on' : ''}`}
+            onClick={onToggleSound}
+            title={`${soundEnabled ? t.stageHud.btnSoundOn : t.stageHud.btnSoundOff} (M)`}
+          >
+            {soundEnabled ? (
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4 9.5h4l5-4v13l-5-4H4v-5Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4 9.5h4l5-4v13l-5-4H4v-5Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M16.5 9.5 21 14M21 9.5 16.5 14"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+            <span>{soundEnabled ? t.stageHud.btnSoundOn : t.stageHud.btnSoundOff}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="director-auto-toggle"
+            aria-pressed={autoCycle}
+            className={`director-auto-btn mono ${autoCycle ? 'is-on' : ''}`}
+            onClick={onToggleAutoCycle}
+          >
+            <span className={`director-auto-dot ${autoCycle ? 'live' : ''}`} aria-hidden="true" />
+            <span>{autoCycle ? t.director.autoOn : t.director.autoOff}</span>
+          </button>
+        </div>
       </div>
 
       {/* Bottom Architectural Status, Dynamic Pavilion Callout & Camera Strip */}
       <div className="stage-hud-bottombar">
         <div className="callout-readout mono">
           <span className="callout-tag">
-            {activePavilion.countryCode} · {activePavilion.shortCode}
+            {tourActive ? `TOUR ${activeTourStop.code}/04` : `${activePavilion.countryCode} · ${activePavilion.shortCode}`}
           </span>
           <span data-testid="hud-active-state-pill">
-            {lightingStatusLabel} · {modeBadgeLabel} · {cutawayActive ? 'CUT:ON' : 'CUT:OFF'} |{' '}
-            {debtorPav.shortCode} {'->'} {creditorPav.shortCode} ({lastLatencyMs.toFixed(0)}ms)
+            {tourActive
+              ? `${activeTourStopLabel} · ${lightingStatusLabel} · ${modeBadgeLabel}`
+              : `${lightingStatusLabel} · ${modeBadgeLabel} · ${cutawayActive ? 'CUT:ON' : 'CUT:OFF'} | ${debtorPav.shortCode} -> ${creditorPav.shortCode} (${lastLatencyMs.toFixed(0)}ms)`}
           </span>
         </div>
 

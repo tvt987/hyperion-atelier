@@ -10,18 +10,31 @@ export default defineConfig({
     chunkSizeWarningLimit: 650,
     modulePreload: {
       resolveDependencies: (_filename, deps) =>
-        deps.filter((dep) => !dep.includes('workbench-deep') && !dep.includes('project-docs')),
+        deps.filter(
+          (dep) =>
+            !dep.includes('workbench-deep') &&
+            !dep.includes('project-docs') &&
+            !dep.includes('ProjectDocsDrawer') &&
+            !dep.includes('postprocessing') &&
+            !dep.includes('three-postprocessing') &&
+            !dep.includes('vendor-three') &&
+            !dep.includes('stage-webgl'),
+        ),
     },
     rollupOptions: {
       output: {
         manualChunks(id) {
           const n = id.split('\\').join('/');
           if (
+            n.includes('vite/preload-helper') ||
             n.includes('node_modules/react/') ||
             n.includes('node_modules/react-dom/') ||
             n.includes('node_modules/scheduler/')
           ) {
             return 'vendor-react';
+          }
+          if (n.includes('three/examples/jsm/postprocessing/')) {
+            return 'three-postprocessing';
           }
           if (n.includes('node_modules/three/')) {
             return 'vendor-three';

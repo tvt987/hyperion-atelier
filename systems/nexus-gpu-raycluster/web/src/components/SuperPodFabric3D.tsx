@@ -10,12 +10,15 @@ import {
 import type { ExtendedCollectiveAlgo } from "../engine/fabricEngine";
 import type { StepReplaySnapshot } from "../engine/clusterTopologyEngine";
 import type { SuperPodActivityPhase } from "../engine/superpodActivityDirector";
-import type { TranslationCatalog } from "../i18n/translations";
+import type { GuidedTourStatus } from "../engine/superpodGuidedTour";
+import type { Lang, TranslationCatalog } from "../i18n/translations";
 
 export type { CameraPreset, HallLightingMode, PickedHardwareTarget };
 
 interface SuperPodFabric3DProps {
   t: TranslationCatalog;
+  lang: Lang;
+  docsOpen: boolean;
   isPlaying: boolean;
   onTogglePlay: () => void;
   cameraPreset: CameraPreset;
@@ -41,6 +44,8 @@ interface SuperPodFabric3DProps {
 
 export default function SuperPodFabric3D({
   t,
+  lang,
+  docsOpen,
   isPlaying,
   onTogglePlay,
   cameraPreset,
@@ -73,6 +78,8 @@ export default function SuperPodFabric3D({
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [pins, setPins] = useState<ProjectedCalloutPin[]>([]);
+  const [tourStatus, setTourStatus] = useState<GuidedTourStatus | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   // Mount persistent WebGL SuperPOD Hall ONCE (never unmounted on drawer switches!)
   useEffect(() => {
@@ -94,11 +101,14 @@ export default function SuperPodFabric3D({
           replay,
           activityPhase,
           autoCycleActivity,
+          docsOpen,
         },
         {
           onPick: (target) => onPickRef.current(target),
           onHoverChange: (_hoveredId, nextPins) => setPins(nextPins),
           onActivityPhaseChange: (nextPhase) => onPhaseAdvanceRef.current(nextPhase),
+          onTourStatusChange: (status) => setTourStatus(status),
+          onAudioStateChange: (enabled) => setSoundEnabled(enabled),
           onFpsSample: (fps, avgMs, tierLabel) => {
             if (fpsRef.current) {
               fpsRef.current.textContent = tierLabel
@@ -136,6 +146,7 @@ export default function SuperPodFabric3D({
       replay,
       activityPhase,
       autoCycleActivity,
+      docsOpen,
     });
   }, [
     isPlaying,
@@ -149,6 +160,7 @@ export default function SuperPodFabric3D({
     replay,
     activityPhase,
     autoCycleActivity,
+    docsOpen,
   ]);
 
   // Smooth exponential camera preset transitions
@@ -157,9 +169,13 @@ export default function SuperPodFabric3D({
   }, [cameraPreset, resetSignal, selectedBladeId]);
 
   const activeFaultBlade = replay.blades.find((b) => b.fault !== "NONE" && !b.isDrained);
+  const tourActive = Boolean(tourStatus?.active);
 
-  const livingStatusText =
-    activityPhase === "ring_allreduce"
+  const livingStatusText = tourActive && tourStatus
+    ? `${t.livingWorld.tourActivePrefix.toUpperCase()} ${tourStatus.stop.stepNumber}/${tourStatus.totalStops}: ${
+        lang === "vi" ? tourStatus.stop.labelVi : tourStatus.stop.labelEn
+      }`
+    : activityPhase === "ring_allreduce"
       ? t.livingWorld.status2
       : activityPhase === "hot_spare_swap"
         ? t.livingWorld.status3
@@ -350,15 +366,79 @@ export default function SuperPodFabric3D({
           })}
         </div>
 
-        <button
-          type="button"
-          aria-pressed={autoCycleActivity}
-          className={`living-auto-btn ${autoCycleActivity ? "is-on" : "is-off"}`}
-          onClick={onToggleAutoCycle}
-        >
-          <span className="status-dot" aria-hidden="true" />
-          <span>{autoCycleActivity ? t.livingWorld.autoCycleOn : t.livingWorld.autoCycleOff}</span>
-        </button>
+        <div className="living-director-actions">
+          <button
+            type="button"
+            data-testid="superpod-tour-btn"
+            aria-pressed={tourActive}
+            className={`living-action-pill pill-tour ${tourActive ? "is-on" : ""}`}
+            onClick={() => {
+              controllerRef.current?.toggleGuidedTour();
+            }}
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M2.5 11.5C4.5 7 7 10 9.5 6C11 3.6 12.5 4.2 13.5 3"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <circle cx="2.5" cy="11.5" r="1.6" fill="currentColor" />
+              <circle cx="13.5" cy="3" r="1.6" fill="currentColor" />
+            </svg>
+            <span>
+              {tourActive && tourStatus
+                ? `${t.livingWorld.tourActivePrefix} ${tourStatus.stop.stepNumber}/${tourStatus.totalStops}`
+                : t.livingWorld.tourBtn}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="superpod-sound-btn"
+            aria-pressed={soundEnabled}
+            className={`living-action-pill pill-sound ${soundEnabled ? "is-on" : ""}`}
+            onClick={() => {
+              const next = controllerRef.current?.toggleAudioFoley() ?? false;
+              setSoundEnabled(next);
+            }}
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M2.5 6H5.4L8.8 3.2V12.8L5.4 10H2.5V6Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              {soundEnabled ? (
+                <path
+                  d="M11 5.6C12.1 6.7 12.1 9.3 11 10.4M12.9 4C14.8 6 14.8 10 12.9 12"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              ) : (
+                <path
+                  d="M11 6L14 10M14 6L11 10"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              )}
+            </svg>
+            <span>{soundEnabled ? t.livingWorld.soundOn : t.livingWorld.soundOff}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={autoCycleActivity}
+            className={`living-auto-btn ${autoCycleActivity ? "is-on" : "is-off"}`}
+            onClick={onToggleAutoCycle}
+          >
+            <span className="status-dot" aria-hidden="true" />
+            <span>{autoCycleActivity ? t.livingWorld.autoCycleOn : t.livingWorld.autoCycleOff}</span>
+          </button>
+        </div>
       </div>
     </section>
   );

@@ -276,9 +276,9 @@ select {
   background: transparent;
   color: var(--steel);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 3px;
   cursor: pointer;
   white-space: nowrap;
@@ -296,27 +296,56 @@ select {
 .stage-action-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .stage-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid var(--border-active);
   background: var(--bg-well);
   color: var(--ink);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 4px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.stage-tool-btn:hover {
+  border-color: var(--kodak-amber);
+  color: var(--kodak-amber);
 }
 
 .stage-tool-btn.active {
   border-color: var(--d65-cyan);
   color: var(--d65-cyan);
   background: rgba(56, 189, 248, 0.12);
+}
+
+.stage-tour-btn {
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--kodak-amber);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.stage-tour-btn.active {
+  border-color: var(--kodak-amber);
+  background: var(--kodak-amber);
+  color: #101114;
+  font-weight: 700;
+}
+
+.stage-sound-btn.active {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
 }
 
 .zoom-btn-group {
@@ -380,6 +409,16 @@ select {
   height: 100%;
 }
 
+.di-stage-loading-inner {
+  display: grid;
+  place-items: center;
+  background: #141518;
+  color: var(--steel);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
 .webgl-fallback-box {
   height: 520px;
   display: grid;
@@ -432,6 +471,15 @@ select {
   gap: 5px;
   color: var(--ink);
   border-color: rgba(245, 158, 11, 0.45);
+}
+
+.chip-tour {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--d65-cyan);
+  border-color: rgba(56, 189, 248, 0.52);
+  background: rgba(12, 18, 28, 0.92);
 }
 
 /* Wave 18 Compact 4-Phase Living World Activity Director Bar (Zero blur, Zero overflow) */

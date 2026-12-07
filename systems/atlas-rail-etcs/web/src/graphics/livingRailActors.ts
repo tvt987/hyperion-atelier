@@ -1200,6 +1200,10 @@ export class LivingRailActorsRig {
     }
   }
 
+  public getDroneWorldPosition(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.drone.root.position);
+  }
+
   public dispose(): void {
     if (this.isDisposed) return;
     this.isDisposed = true;

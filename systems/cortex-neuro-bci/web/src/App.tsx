@@ -1,5 +1,13 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import CorticalViewport3D from "./components/CorticalViewport3D";
+import React, {
+  Suspense,
+  lazy,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { WorkbenchModuleId } from "./components/WorkbenchDeep";
 import {
   analyzeEeg,
@@ -16,6 +24,8 @@ import type { NeuroCameraPreset } from "./graphics/buildNeuroCortexScene";
 import type { NeuroLightingMode } from "./graphics/proceduralPmrem";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
 
+// Wave 19E: Lazy 3D stage keeps T=0 eager parse-blocking JS lean while mounting cleanly at frame 0
+const CorticalViewport3D = lazy(() => import("./components/CorticalViewport3D"));
 // Single consolidated lazy chunk for ALL below-the-fold labs (Rule 5: <= 5 T=0 chunks)
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
 // On-demand lazy Engineering Dossier & Markdown reader (zero T=0 eager fetches)
@@ -39,6 +49,9 @@ export const App: React.FC = () => {
   const [cameraPreset, setCameraPreset] = useState<NeuroCameraPreset>("hero");
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
+  const [tourToggleSignal, setTourToggleSignal] = useState<number>(0);
+  const [soundToggleSignal, setSoundToggleSignal] = useState<number>(0);
+  const [tourCancelSignal, setTourCancelSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [docsMounted, setDocsMounted] = useState<boolean>(false);
@@ -66,18 +79,16 @@ export const App: React.FC = () => {
 
   const t = TRANSLATIONS[lang];
 
-  // Defer mounting below-the-fold WorkbenchDeep cleanly past T=0 hero burst
-  // so T=0 fires <= 4 JS fetches and never trips TCP backlog refusal.
+  // Wave 19E: Defer mounting below-the-fold WorkbenchDeep cleanly past T=0 hero burst;
+  // ProjectDocsDrawer stays 100% on-demand (hover/focus/click) with zero T=0 preload!
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setWorkbenchReady(true);
+      startTransition(() => {
+        setWorkbenchReady(true);
+      });
     }, 180);
-    const docsWarmTimer = window.setTimeout(() => {
-      void import("./components/ProjectDocsDrawer");
-    }, 450);
     return () => {
       window.clearTimeout(timer);
-      window.clearTimeout(docsWarmTimer);
     };
   }, []);
 
@@ -97,18 +108,22 @@ export const App: React.FC = () => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       if (event.key === "1") {
-        setWorkbenchModule("spectral");
+        startTransition(() => setWorkbenchModule("spectral"));
       } else if (event.key === "2") {
-        setWorkbenchModule("kalman");
+        startTransition(() => setWorkbenchModule("kalman"));
       } else if (event.key === "3") {
-        setWorkbenchModule("decoders");
+        startTransition(() => setWorkbenchModule("decoders"));
       } else if (event.key === "4") {
-        setWorkbenchModule("calibration");
+        startTransition(() => setWorkbenchModule("calibration"));
       } else if (event.code === "Space" || event.key === " ") {
         event.preventDefault();
         setIsPlaying((prev) => !prev);
       } else if (event.key === "r" || event.key === "R") {
         setCameraResetSignal((n) => n + 1);
+      } else if (event.key === "t" || event.key === "T") {
+        setTourToggleSignal((n) => n + 1);
+      } else if (event.key === "m" || event.key === "M") {
+        setSoundToggleSignal((n) => n + 1);
       } else if (event.key === "l" || event.key === "L") {
         setLang((prev) => (prev === "en" ? "vi" : "en"));
       } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
@@ -116,6 +131,7 @@ export const App: React.FC = () => {
         setShowShortcuts((prev) => !prev);
       } else if (event.key === "Escape") {
         setShowShortcuts(false);
+        setTourCancelSignal((n) => n + 1);
       }
     };
 
@@ -124,111 +140,146 @@ export const App: React.FC = () => {
   }, []);
 
   const handleStateSelect = (next: MentalState) => {
-    setMentalState(next);
-    if (next === "left_hand") {
-      setIntendedClass("left_hand");
-      setSelectedChannel("C4");
-      setTargetAngleDeg(135);
-    } else if (next === "right_hand") {
-      setIntendedClass("right_hand");
-      setSelectedChannel("C3");
-      setTargetAngleDeg(45);
-    } else if (next === "p300_target") {
-      setSelectedChannel("Pz");
-      setTargetAngleDeg(90);
-    } else if (next === "focus_gamma") {
-      setSelectedChannel("Fz");
-      setTargetAngleDeg(0);
-    } else {
-      setIntendedClass("rest");
-      setSelectedChannel("Oz");
-      setTargetAngleDeg(270);
-    }
+    startTransition(() => {
+      setMentalState(next);
+      if (next === "left_hand") {
+        setIntendedClass("left_hand");
+        setSelectedChannel("C4");
+        setTargetAngleDeg(135);
+      } else if (next === "right_hand") {
+        setIntendedClass("right_hand");
+        setSelectedChannel("C3");
+        setTargetAngleDeg(45);
+      } else if (next === "p300_target") {
+        setSelectedChannel("Pz");
+        setTargetAngleDeg(90);
+      } else if (next === "focus_gamma") {
+        setSelectedChannel("Fz");
+        setTargetAngleDeg(0);
+      } else {
+        setIntendedClass("rest");
+        setSelectedChannel("Oz");
+        setTargetAngleDeg(270);
+      }
+    });
   };
 
   const handleToggleArtifact = (channelName: string) => {
-    setArtifactChannels((prev) =>
-      prev.includes(channelName) ? prev.filter((c) => c !== channelName) : [...prev, channelName],
-    );
+    startTransition(() => {
+      setArtifactChannels((prev) =>
+        prev.includes(channelName) ? prev.filter((c) => c !== channelName) : [...prev, channelName],
+      );
+    });
   };
+
+  // Wave 19E Concurrent Scheduling: defer heavy DSP, Kalman, Utah/1024-ch Spike & EEG band recomputations
+  // so slider drags and button presses paint in <16ms INP without main-thread stutter.
+  const deferredMentalState = useDeferredValue(mentalState);
+  const deferredBandpassHighHz = useDeferredValue(bandpassHighHz);
+  const deferredNotchHz = useDeferredValue(notchHz);
+  const deferredEnableFilters = useDeferredValue(enableFilters);
+  const deferredNoiseLevel = useDeferredValue(noiseLevel);
+  const deferredSeed = useDeferredValue(seed);
+  const deferredArtifactChannels = useDeferredValue(artifactChannels);
+  const deferredIntendedClass = useDeferredValue(intendedClass);
+  const deferredTrialDurationSec = useDeferredValue(trialDurationSec);
+  const deferredTargetSymbol = useDeferredValue(targetSymbol);
+  const deferredFlashRepetitions = useDeferredValue(flashRepetitions);
+  const deferredStimulusSoaMs = useDeferredValue(stimulusSoaMs);
+  const deferredTargetAngleDeg = useDeferredValue(targetAngleDeg);
 
   const eeg = useMemo(
     () =>
       analyzeEeg({
-        mental_state: mentalState,
+        mental_state: deferredMentalState,
         sampling_rate_hz: 256,
         duration_sec: 2.0,
         bandpass_low_hz: 0.5,
-        bandpass_high_hz: bandpassHighHz,
-        notch_hz: notchHz,
-        enable_filters: enableFilters,
-        noise_level: noiseLevel,
+        bandpass_high_hz: deferredBandpassHighHz,
+        notch_hz: deferredNotchHz,
+        enable_filters: deferredEnableFilters,
+        noise_level: deferredNoiseLevel,
         line_noise_uv: lineNoiseUv,
-        seed,
-        artifact_channels: artifactChannels,
+        seed: deferredSeed,
+        artifact_channels: deferredArtifactChannels,
       }),
-    [mentalState, bandpassHighHz, notchHz, enableFilters, noiseLevel, lineNoiseUv, seed, artifactChannels],
+    [
+      deferredMentalState,
+      deferredBandpassHighHz,
+      deferredNotchHz,
+      deferredEnableFilters,
+      deferredNoiseLevel,
+      lineNoiseUv,
+      deferredSeed,
+      deferredArtifactChannels,
+    ],
   );
 
   const miResult = useMemo(
     () =>
       decodeMotorImagery({
-        intended_class: intendedClass,
-        trial_duration_sec: trialDurationSec,
-        noise_level: noiseLevel,
+        intended_class: deferredIntendedClass,
+        trial_duration_sec: deferredTrialDurationSec,
+        noise_level: deferredNoiseLevel,
         bandpass_low_hz: 8.0,
         bandpass_high_hz: 30.0,
-        seed: seed + 66,
+        seed: deferredSeed + 66,
       }),
-    [intendedClass, trialDurationSec, noiseLevel, seed],
+    [deferredIntendedClass, deferredTrialDurationSec, deferredNoiseLevel, deferredSeed],
   );
 
   const p300Result = useMemo(
     () =>
       runP300Speller({
-        target_symbol: targetSymbol,
-        flash_repetitions: flashRepetitions,
-        stimulus_soa_ms: stimulusSoaMs,
-        noise_level: Math.max(0.2, noiseLevel + 0.1),
-        seed: seed + 258,
+        target_symbol: deferredTargetSymbol,
+        flash_repetitions: deferredFlashRepetitions,
+        stimulus_soa_ms: deferredStimulusSoaMs,
+        noise_level: Math.max(0.2, deferredNoiseLevel + 0.1),
+        seed: deferredSeed + 258,
       }),
-    [targetSymbol, flashRepetitions, stimulusSoaMs, noiseLevel, seed],
+    [
+      deferredTargetSymbol,
+      deferredFlashRepetitions,
+      deferredStimulusSoaMs,
+      deferredNoiseLevel,
+      deferredSeed,
+    ],
   );
 
   const kalmanResult = useMemo(
     () =>
       decodeKalmanCursor({
-        target_angle_deg: targetAngleDeg,
+        target_angle_deg: deferredTargetAngleDeg,
         target_radius_mm: 80.0,
         steps: 40,
         dt_sec: 0.05,
-        noise_level: noiseLevel,
-        seed: seed + 1984,
+        noise_level: deferredNoiseLevel,
+        seed: deferredSeed + 1984,
       }),
-    [targetAngleDeg, noiseLevel, seed],
+    [deferredTargetAngleDeg, deferredNoiseLevel, deferredSeed],
   );
 
   const spikeResult = useMemo(
     () =>
       analyzeSpikeSorting({
-        mental_state: mentalState,
-        noise_level: noiseLevel,
+        mental_state: deferredMentalState,
+        noise_level: deferredNoiseLevel,
         thread_count: 64,
         sites_per_thread: 16,
-        seed: seed + 982,
+        seed: deferredSeed + 982,
       }),
-    [mentalState, noiseLevel, seed],
+    [deferredMentalState, deferredNoiseLevel, deferredSeed],
   );
 
   const butterworthResult = useMemo(
     () =>
       butterworthBandpassResponse({
         low_hz: 8.0,
-        high_hz: Math.min(bandpassHighHz, 45),
+        high_hz: Math.min(deferredBandpassHighHz, 45),
         sampling_rate_hz: 256,
-        notch_hz: enableFilters ? notchHz : null,
+        notch_hz: deferredEnableFilters ? deferredNotchHz : null,
       }),
-    [bandpassHighHz, notchHz, enableFilters],
+    [deferredBandpassHighHz, deferredNotchHz, deferredEnableFilters],
   );
 
   const corticalMarkerText = useMemo(() => {
@@ -347,25 +398,39 @@ export const App: React.FC = () => {
       <main className="main-workspace">
         {/* Persistent Above-the-Fold Hero Split: AAA 3D Cortex (>=66% width x >=610px) + Studio Rail */}
         <section className="hero-studio-grid" aria-label="3D Cortical Neuro-BCI Observatory">
-          <CorticalViewport3D
-            channels={eeg.channels}
-            arcs={eeg.neural_arcs}
-            mentalState={mentalState}
-            selectedChannel={selectedChannel}
-            artifactChannels={artifactChannels}
-            onSelectChannel={setSelectedChannel}
-            onToggleArtifact={handleToggleArtifact}
-            lightingMode={lightingMode}
-            onToggleLighting={() =>
-              setLightingMode((prev) => (prev === "daylight" ? "darkfield" : "daylight"))
+          <Suspense
+            fallback={
+              <div className="stage-card stage-card--loading">
+                <div className="stage-viewport-frame stage-viewport-frame--loading" data-testid="hero-3d-stage">
+                  <div className="stage-loading-copy">Initializing 3D Cortical Neuro-BCI Observatory...</div>
+                </div>
+              </div>
             }
-            cameraPreset={cameraPreset}
-            onChangeCameraPreset={setCameraPreset}
-            isPlaying={isPlaying}
-            onTogglePlay={() => setIsPlaying((prev) => !prev)}
-            cameraResetSignal={cameraResetSignal}
-            t={t}
-          />
+          >
+            <CorticalViewport3D
+              channels={eeg.channels}
+              arcs={eeg.neural_arcs}
+              mentalState={mentalState}
+              selectedChannel={selectedChannel}
+              artifactChannels={artifactChannels}
+              onSelectChannel={setSelectedChannel}
+              onToggleArtifact={handleToggleArtifact}
+              lightingMode={lightingMode}
+              onToggleLighting={() =>
+                setLightingMode((prev) => (prev === "daylight" ? "darkfield" : "daylight"))
+              }
+              cameraPreset={cameraPreset}
+              onChangeCameraPreset={setCameraPreset}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((prev) => !prev)}
+              cameraResetSignal={cameraResetSignal}
+              docsOpen={docsOpen}
+              tourToggleSignal={tourToggleSignal}
+              soundToggleSignal={soundToggleSignal}
+              tourCancelSignal={tourCancelSignal}
+              t={t}
+            />
+          </Suspense>
 
           <aside className="inspector-rail" aria-label={t.controls.paradigmConsole}>
             {/* 1. Paradigm Console */}
@@ -377,7 +442,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="action-btn action-btn--compact"
-                onClick={() => setSeed((s) => (s % 900) + 17)}
+                onClick={() => startTransition(() => setSeed((s) => (s % 900) + 17))}
               >
                 {t.controls.randomizeSeed} #{seed}
               </button>
@@ -434,21 +499,21 @@ export const App: React.FC = () => {
                   type="button"
                   className={`action-btn action-btn--compact ${enableFilters ? "action-btn--primary" : ""}`}
                   style={{ flex: 1 }}
-                  onClick={() => setEnableFilters((prev) => !prev)}
+                  onClick={() => startTransition(() => setEnableFilters((prev) => !prev))}
                 >
                   {enableFilters ? t.controls.filtersOn : t.controls.filtersOff}
                 </button>
                 <button
                   type="button"
                   className={`action-btn action-btn--compact ${notchHz === 50 ? "action-btn--teal" : ""}`}
-                  onClick={() => setNotchHz(50)}
+                  onClick={() => startTransition(() => setNotchHz(50))}
                 >
                   50 Hz
                 </button>
                 <button
                   type="button"
                   className={`action-btn action-btn--compact ${notchHz === 60 ? "action-btn--teal" : ""}`}
-                  onClick={() => setNotchHz(60)}
+                  onClick={() => startTransition(() => setNotchHz(60))}
                 >
                   60 Hz
                 </button>
@@ -503,8 +568,10 @@ export const App: React.FC = () => {
                   type="button"
                   className="rail-jump-btn"
                   onClick={() => {
-                    setWorkbenchModule("kalman");
-                    setWorkbenchReady(true);
+                    startTransition(() => {
+                      setWorkbenchModule("kalman");
+                      setWorkbenchReady(true);
+                    });
                     const el = document.getElementById("clinical-workbench");
                     el?.scrollIntoView({ behavior: "smooth", block: "start" });
                   }}
@@ -548,12 +615,12 @@ export const App: React.FC = () => {
           <Suspense fallback={<div className="loading-box">Initializing Clinical Neuro-DSP Workbench...</div>}>
             <WorkbenchDeep
               activeModule={workbenchModule}
-              onChangeModule={setWorkbenchModule}
+              onChangeModule={(mod) => startTransition(() => setWorkbenchModule(mod))}
               eeg={eeg}
               selectedChannel={selectedChannel}
-              onSelectChannel={setSelectedChannel}
+              onSelectChannel={(ch) => startTransition(() => setSelectedChannel(ch))}
               enableFilters={enableFilters}
-              onToggleFilters={() => setEnableFilters((prev) => !prev)}
+              onToggleFilters={() => startTransition(() => setEnableFilters((prev) => !prev))}
               notchHz={notchHz}
               bandpassHighHz={bandpassHighHz}
               mentalState={mentalState}
@@ -561,16 +628,20 @@ export const App: React.FC = () => {
               miResult={miResult}
               intendedClass={intendedClass}
               onChangeIntendedClass={(cls) => {
-                setIntendedClass(cls);
-                setMentalState(cls);
+                startTransition(() => {
+                  setIntendedClass(cls);
+                  setMentalState(cls);
+                });
               }}
               trialDurationSec={trialDurationSec}
               onChangeTrialDuration={setTrialDurationSec}
               p300Result={p300Result}
               targetSymbol={targetSymbol}
               onChangeTargetSymbol={(sym) => {
-                setTargetSymbol(sym);
-                setMentalState("p300_target");
+                startTransition(() => {
+                  setTargetSymbol(sym);
+                  setMentalState("p300_target");
+                });
               }}
               flashRepetitions={flashRepetitions}
               onChangeFlashReps={setFlashRepetitions}
@@ -613,6 +684,8 @@ export const App: React.FC = () => {
             <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></div>
             <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></div>
             <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></div>
+            <div className="shortcut-item"><kbd>T</kbd><span>{t.shortcuts.tour}</span></div>
+            <div className="shortcut-item"><kbd>M</kbd><span>{t.shortcuts.sound}</span></div>
             <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcuts.language}</span></div>
             <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcuts.toggleLegend}</span></div>
           </div>

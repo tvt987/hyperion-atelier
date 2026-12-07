@@ -200,9 +200,29 @@ export interface Translations {
     tabs: string;
     playPause: string;
     resetCam: string;
+    tour: string;
+    sound: string;
     language: string;
     toggleLegend: string;
     close: string;
+  };
+  tour: {
+    btnIdle: string;
+    btnActivePrefix: string;
+    nextStop: string;
+    ariaLabel: string;
+    cancelHint: string;
+    stops: {
+      scientist_console: string;
+      motor_cortex: string;
+      bionic_hand: string;
+      studio_overview: string;
+    };
+  };
+  audio: {
+    soundOff: string;
+    soundOn: string;
+    ariaLabel: string;
   };
   director: {
     ariaLabel: string;
@@ -435,9 +455,29 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       tabs: "Switch Workbench Lab",
       playPause: "Play / Pause Waves",
       resetCam: "Reset 3D Camera",
+      tour: "4-Stop Guided Tour",
+      sound: "Toggle BCI Sound",
       language: "Toggle EN / VI",
       toggleLegend: "Toggle Legend",
       close: "Close",
+    },
+    tour: {
+      btnIdle: "Tour",
+      btnActivePrefix: "Tour",
+      nextStop: "Next",
+      ariaLabel: "4-Stop Guided Cinematic Camera Tour",
+      cancelHint: "Drag orbit to exit tour",
+      stops: {
+        scientist_console: "01 Neuroscientist & Cortical Console",
+        motor_cortex: "02 Translucent Motor Cortex & Micro-Thread Array",
+        bionic_hand: "03 Bionic Hand Actuator & Closed-Loop Grasp",
+        studio_overview: "04 Full Neuro-BCI Studio Overview",
+      },
+    },
+    audio: {
+      soundOff: "Sound: OFF",
+      soundOn: "Sound: ON",
+      ariaLabel: "Procedural Cortical BCI Foley Audio",
     },
     director: {
       ariaLabel: "Living Neuro-BCI Activity Choreography",
@@ -668,9 +708,29 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       tabs: "Chuyển Mô-Đun Phòng Lab",
       playPause: "Chạy / Dừng Sóng",
       resetCam: "Đặt Lại Góc Nhìn 3D",
+      tour: "Tham Quan 4 Góc Nhìn",
+      sound: "Bật / Tắt Âm Thanh BCI",
       language: "Đổi Ngôn Ngữ EN / VI",
       toggleLegend: "Ẩn / Hiện Phím Tắt",
       close: "Đóng",
+    },
+    tour: {
+      btnIdle: "Tour 3D",
+      btnActivePrefix: "Tour",
+      nextStop: "Tiếp",
+      ariaLabel: "Tham Quan Camera 3D 4 Điểm Dừng",
+      cancelHint: "Kéo xoay để thoát tour",
+      stops: {
+        scientist_console: "01 Nhà Thần Kinh & Bàn Điều Khiển",
+        motor_cortex: "02 Vỏ Não Vận Động & Mảng Vi Sợi 1024 Kênh",
+        bionic_hand: "03 Tay Sinh Học & Vòng Kín Xúc Giác 12ms",
+        studio_overview: "04 Toàn Cảnh Đài Quan Sát Neuro-BCI",
+      },
+    },
+    audio: {
+      soundOff: "Âm Thanh: TẮT",
+      soundOn: "Âm Thanh: BẬT",
+      ariaLabel: "Âm Thanh Sinh Học Mô Phỏng BCI",
     },
     director: {
       ariaLabel: "Đạo Diễn Vòng Kín Thần Kinh - Tay Sinh Học",

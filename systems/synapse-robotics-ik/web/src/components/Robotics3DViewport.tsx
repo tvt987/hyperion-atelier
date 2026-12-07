@@ -39,6 +39,15 @@ import {
   stepRoboticsActivityInPlace,
   type RoboticsActivityPhaseId,
 } from '../engines/roboticsActivityDirector';
+import {
+  ROBOTICS_GUIDED_TOUR_STOPS,
+  cancelGuidedTourInPlace,
+  createInitialGuidedTourState,
+  startGuidedTourInPlace,
+  stepGuidedTourInPlace,
+  type GuidedTourStopSpec,
+} from '../engines/roboticsGuidedTour';
+import { RoboticsAudioFoley } from '../engines/roboticsAudioFoley';
 import type { Translations } from '../i18n/translations';
 
 export type ViewportInteractionTool = 'orbit' | 'drag-target' | 'drag-obstacle' | 'ruler';
@@ -74,6 +83,7 @@ export interface Robotics3DViewportProps {
   onMoveTarget3D: (pos: Vec3) => void;
   onMoveObstacle3D: (pos: Vec3) => void;
   onSelectCameraPreset: (preset: CameraPreset) => void;
+  docsOpen?: boolean;
   t: Translations;
 }
 
@@ -108,6 +118,7 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
   onMoveTarget3D,
   onMoveObstacle3D,
   onSelectCameraPreset,
+  docsOpen = false,
   t,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -119,16 +130,48 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
   const [rulerMeasurements, setRulerMeasurements] = useState<ProjectedMeasurement[]>([]);
   const [activePhaseId, setActivePhaseId] = useState<RoboticsActivityPhaseId>('conveyor_feed');
   const [autoCycle, setAutoCycle] = useState(true);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIndex, setTourStopIndex] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   // Imperative refs so the 60 FPS WebGL stage NEVER tears down on state/slider edits
   const workcellRef = useRef<CleanroomWorkcellScene | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const camTargetPosRef = useRef(new THREE.Vector3(1.62, 0.94, 1.54));
   const camTargetLookRef = useRef(new THREE.Vector3(0.30, 0.30, -0.14));
   const camTransitioningRef = useRef(false);
   const activityStateRef = useRef(createInitialActivityState('conveyor_feed', true));
   const syncedPhaseRef = useRef<RoboticsActivityPhaseId>('conveyor_feed');
+  const tourStateRef = useRef(createInitialGuidedTourState(true));
+  const syncedTourActiveRef = useRef(false);
+  const syncedTourStopIdxRef = useRef(0);
+  const tourTcpScratchRef = useRef({ x: 0.46, y: 0.42, z: 0.0 });
+  const tourTcpVecRef = useRef(new THREE.Vector3(0.46, 0.42, 0.0));
+  const audioFoleyRef = useRef<RoboticsAudioFoley | null>(null);
+  const prevJointsRef = useRef<[number, number, number, number, number, number]>([0, 0, 0, 0, 0, 0]);
+  const prevGripperClosedRef = useRef(false);
+  const prevWaferLockedRef = useRef(false);
+  const camEffectMountedRef = useRef(false);
+
+  const syncPhaseForTourStop = (stop: GuidedTourStopSpec) => {
+    selectActivityPhaseInPlace(activityStateRef.current, stop.linkedPhase, false);
+    syncedPhaseRef.current = stop.linkedPhase;
+    setActivePhaseId(stop.linkedPhase);
+    stepRoboticsActivityInPlace(activityStateRef.current, 0.05, true);
+    stepRoboticsActivityInPlace(activityStateRef.current, 0.05, true);
+    const workcell = workcellRef.current;
+    if (workcell) {
+      workcell.applyLivingActivity(
+        activityStateRef.current,
+        activityStateRef.current.totalElapsedSec,
+        stateRef.current.dynamics.maxUtilizationPct
+      );
+    }
+    runtimeRef.current?.invalidateShadows();
+    audioFoleyRef.current?.triggerPhaseChime(stop.linkedPhase);
+  };
 
   const handleSelectActivityPhase = (phaseId: RoboticsActivityPhaseId) => {
     selectActivityPhaseInPlace(activityStateRef.current, phaseId, true);
@@ -147,6 +190,7 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       );
     }
     runtimeRef.current?.invalidateShadows();
+    audioFoleyRef.current?.triggerPhaseChime(phaseId);
   };
 
   const handleToggleAutoCycle = () => {
@@ -155,6 +199,57 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       activityStateRef.current.autoCycle = next;
       return next;
     });
+  };
+
+  const startTourAtStop = (stopIdx: number) => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    const workcell = workcellRef.current;
+    const curPos = cam ? cam.position : camTargetPosRef.current;
+    const curTarget = ctrl ? ctrl.target : camTargetLookRef.current;
+    if (workcell) {
+      workcell.getTcpWorldPositionThree(tourTcpVecRef.current);
+      tourTcpScratchRef.current.x = tourTcpVecRef.current.x;
+      tourTcpScratchRef.current.y = tourTcpVecRef.current.y;
+      tourTcpScratchRef.current.z = tourTcpVecRef.current.z;
+    }
+    camTransitioningRef.current = false;
+    const stop = startGuidedTourInPlace(
+      tourStateRef.current,
+      curPos,
+      curTarget,
+      tourTcpScratchRef.current,
+      stopIdx
+    );
+    syncedTourActiveRef.current = true;
+    syncedTourStopIdxRef.current = stop.index;
+    setTourActive(true);
+    setTourStopIndex(stop.index);
+    syncPhaseForTourStop(stop);
+  };
+
+  const handleToggleTour = () => {
+    if (tourStateRef.current.active) {
+      cancelGuidedTourInPlace(tourStateRef.current);
+      syncedTourActiveRef.current = false;
+      setTourActive(false);
+      return;
+    }
+    startTourAtStop(0);
+  };
+
+  const handleJumpTourStop = (stopIdx: number) => {
+    startTourAtStop(stopIdx);
+  };
+
+  const handleToggleSound = () => {
+    const foley = audioFoleyRef.current;
+    if (!foley) return;
+    const next = foley.toggle();
+    setSoundEnabled(next);
+    if (next) {
+      foley.triggerPhaseChime(activityStateRef.current.phaseId);
+    }
   };
 
   const stateRef = useRef({
@@ -233,8 +328,18 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
     return () => mq.removeEventListener('change', listener);
   }, []);
 
+  // Auto-silence procedural Web Audio foley immediately when Docs drawer opens or simulation pauses
+  useEffect(() => {
+    audioFoleyRef.current?.setExternallyPaused(Boolean(docsOpen) || paused);
+  }, [docsOpen, paused]);
+
   // Smooth exponential camera preset transitions (never hard .set() snaps!)
   useEffect(() => {
+    if (camEffectMountedRef.current && cancelGuidedTourInPlace(tourStateRef.current)) {
+      syncedTourActiveRef.current = false;
+      setTourActive(false);
+    }
+    camEffectMountedRef.current = true;
     const pose = getCameraPose(cameraPreset, stateRef.current.ikResult.endEffectorPosition);
     camTargetPosRef.current.set(pose.pos[0], pose.pos[1], pose.pos[2]);
     camTargetLookRef.current.set(pose.target[0], pose.target[1], pose.target[2]);
@@ -301,6 +406,7 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
     container.replaceChildren(renderer.domElement);
 
     const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.04, 24);
+    cameraRef.current = camera;
     const initialPose = getCameraPose(stateRef.current.cameraPreset ?? 'cell', stateRef.current.ikResult.endEffectorPosition);
     const initCamVec = new THREE.Vector3(initialPose.pos[0], initialPose.pos[1], initialPose.pos[2]);
     const initLookVec = new THREE.Vector3(initialPose.target[0], initialPose.target[1], initialPose.target[2]);
@@ -310,8 +416,12 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
 
     const isSoftware =
       /swiftshader|llvmpipe|softpipe/i.test(String(renderer.getContext().getParameter(renderer.getContext().RENDERER) ?? ''));
-    const workcell = new CleanroomWorkcellScene(renderer, isSoftware ? 512 : 2048);
+    const workcell = new CleanroomWorkcellScene(renderer, isSoftware ? 512 : 1024);
     workcellRef.current = workcell;
+
+    const audioFoley = new RoboticsAudioFoley();
+    audioFoley.setExternallyPaused(Boolean(docsOpen) || stateRef.current.paused);
+    audioFoleyRef.current = audioFoley;
 
     const runtime = new StudioStageRuntime({
       container,
@@ -351,6 +461,10 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
 
     const handleControlStart = () => {
       camTransitioningRef.current = false;
+      if (cancelGuidedTourInPlace(tourStateRef.current)) {
+        syncedTourActiveRef.current = false;
+        setTourActive(false);
+      }
     };
     controls.addEventListener('start', handleControlStart);
 
@@ -550,8 +664,25 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       const dt = Math.min(rawDt, 0.05);
       const st = stateRef.current;
 
-      // Smooth exponential camera preset lerp (1 - Math.exp(-7.5 * dt))
-      if (camTransitioningRef.current) {
+      // Smooth exponential camera preset lerp (1 - Math.exp(-7.5 * dt)) or 4-Stop C2 Guided Camera Tour
+      if (tourStateRef.current.active) {
+        workcell.getTcpWorldPositionThree(scratchProj);
+        tourTcpScratchRef.current.x = scratchProj.x;
+        tourTcpScratchRef.current.y = scratchProj.y;
+        tourTcpScratchRef.current.z = scratchProj.z;
+        const tourStep = stepGuidedTourInPlace(
+          tourStateRef.current,
+          dt,
+          tourTcpScratchRef.current,
+          camera.position,
+          controls.target
+        );
+        if (tourStep.stopChanged) {
+          selectActivityPhaseInPlace(activityStateRef.current, tourStep.stop.linkedPhase, false);
+          audioFoley.triggerPhaseChime(tourStep.stop.linkedPhase);
+          runtime.invalidateShadows();
+        }
+      } else if (camTransitioningRef.current) {
         const alpha = 1 - Math.exp(-7.5 * dt);
         camera.position.lerp(camTargetPosRef.current, alpha);
         controls.target.lerp(camTargetLookRef.current, alpha);
@@ -659,6 +790,36 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
 
       workcell.tickShaders(elapsedSec, dt, canAnimate);
       workcell.applyLivingActivity(activityStateRef.current, elapsedSec, activeDyn.maxUtilizationPct);
+
+      // Zero-allocation procedural Web Audio telemetry modulation (strictly no-op while muted)
+      let jointAngVelDegS = 0;
+      if (dt > 1e-4) {
+        for (let j = 0; j < 6; j++) {
+          jointAngVelDegS += Math.abs(activeJoints[j] - prevJointsRef.current[j]) / dt;
+          prevJointsRef.current[j] = activeJoints[j];
+        }
+      }
+      if (!audioFoley.isSilenced()) {
+        const actState = activityStateRef.current;
+        const isGripperClosed = gripperOpen < 0.5;
+        if (canAnimate && isGripperClosed !== prevGripperClosedRef.current) {
+          prevGripperClosedRef.current = isGripperClosed;
+          audioFoley.triggerGripperClick(isGripperClosed);
+        }
+        const hasLockedWafer = actState.workpieceSlots.some((s) => s.laserLocked);
+        if (canAnimate && hasLockedWafer && !prevWaferLockedRef.current) {
+          audioFoley.triggerConveyorTick();
+        }
+        prevWaferLockedRef.current = hasLockedWafer;
+        audioFoley.updateTelemetry({
+          angularVelocityDegPerSec: canAnimate ? jointAngVelDegS : 0,
+          cobotSpeedScale: actState.cobotSpeedScale,
+          torqueUtilPct: activeDyn.maxUtilizationPct,
+          conveyorSpeed: actState.phaseId === 'conveyor_feed' ? 0.24 : 0.08,
+          phaseId: actState.phaseId,
+        });
+      }
+
       controls.update();
 
       // Throttle HUD FPS & Hover/Ruler 2D overlay projections to keep React idle
@@ -689,6 +850,15 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
         if (activityStateRef.current.phaseId !== syncedPhaseRef.current) {
           syncedPhaseRef.current = activityStateRef.current.phaseId;
           setActivePhaseId(activityStateRef.current.phaseId);
+          audioFoley.triggerPhaseChime(activityStateRef.current.phaseId);
+        }
+        if (tourStateRef.current.active !== syncedTourActiveRef.current) {
+          syncedTourActiveRef.current = tourStateRef.current.active;
+          setTourActive(tourStateRef.current.active);
+        }
+        if (tourStateRef.current.stopIndex !== syncedTourStopIdxRef.current) {
+          syncedTourStopIdxRef.current = tourStateRef.current.stopIndex;
+          setTourStopIndex(tourStateRef.current.stopIndex);
         }
         if (!st.paused && !reducedMotionRef.current && st.playbackMode === 'sweep') {
           const ph =
@@ -766,6 +936,7 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       controls.dispose();
+      audioFoley.dispose();
       workcell.dispose();
       runtime.dispose();
       workcell.scene.traverse(() => {
@@ -774,12 +945,15 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
       container.replaceChildren();
       workcellRef.current = null;
       runtimeRef.current = null;
+      cameraRef.current = null;
       controlsRef.current = null;
+      audioFoleyRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const singStatus = ikResult.manipulability.singularityStatus;
+  const activeTourStop = ROBOTICS_GUIDED_TOUR_STOPS[tourStopIndex] ?? ROBOTICS_GUIDED_TOUR_STOPS[0];
 
   return (
     <section className="cad-viewport-stage" aria-label={t.viewport.title}>
@@ -822,61 +996,159 @@ const Robotics3DViewport: React.FC<Robotics3DViewportProps> = ({
         <div ref={mountRef} className="cad-webgl-canvas-host" />
       )}
 
-      {/* Top-Left High-Contrast Frosted HUD Telemetry & 3D Overlay Toggles */}
+      {/* Top-Left High-Contrast HUD Telemetry & Active Guided Tour Caption */}
       <div className="cad-hud-top-left">
-        <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
-          <span className={`telemetry-dot ${paused ? 'paused' : 'live'}`} />
-          <span ref={fpsRef}>{paused ? '0 FPS | PAUSED' : '60 FPS | 16.7ms | LIVE'}</span>
+        <div className="cad-hud-top-left-row">
+          <div className="stage-telemetry-pill" aria-label="WebGL Frame Telemetry">
+            <span className={`telemetry-dot ${paused ? 'paused' : 'live'}`} />
+            <span ref={fpsRef}>{paused ? '0 FPS | PAUSED' : '60 FPS | 16.7ms | LIVE'}</span>
+          </div>
+
+          <span className={`cad-hud-status status-${singStatus}`}>
+            {t.singularityLabels[singStatus]} | w={ikResult.manipulability.yoshikawaW.toFixed(3)} | k=
+            {ikResult.manipulability.conditionNumber.toFixed(1)}
+          </span>
+
+          <span ref={hudSweepRef} className="cad-hud-time-badge">
+            T+{(scrubProgress * trajectory.durationS).toFixed(2)}/{trajectory.durationS.toFixed(1)}s
+          </span>
         </div>
 
-        <span className={`cad-hud-status status-${singStatus}`}>
-          {t.singularityLabels[singStatus]} | w={ikResult.manipulability.yoshikawaW.toFixed(3)} | k=
-          {ikResult.manipulability.conditionNumber.toFixed(1)}
-        </span>
-
-        <span ref={hudSweepRef} className="cad-hud-time-badge">
-          T+{(scrubProgress * trajectory.durationS).toFixed(2)}/{trajectory.durationS.toFixed(1)}s
-        </span>
+        {tourActive && (
+          <div className="cad-tour-caption-pill" data-testid="guided-tour-caption">
+            <span className="cad-tour-live-dot" aria-hidden="true" />
+            <span>{t.viewport.tourStops[activeTourStop.id]}</span>
+          </div>
+        )}
       </div>
 
-      {/* Top-Right 3D Layer & Cutaway Quick-Toggles */}
+      {/* Top-Right 3D Layer, Guided Tour & Procedural Audio Toolbar */}
       <div className="cad-hud-top-right" role="toolbar" aria-label="3D Overlay Toggles">
-        <button
-          type="button"
-          className={`cad-hud-pill-btn ${thermalCutaway ? 'active-thermal' : ''}`}
-          onClick={() => {
-            onToggleThermalCutaway();
-            if (!thermalCutaway) onSelectCameraPreset('wrist');
-          }}
-          data-testid="toggle-thermal-cutaway"
-        >
-          {t.viewport.thermalCutawayBtn}
-        </button>
+        <div className="cad-hud-top-right-row">
+          <button
+            type="button"
+            className={`cad-hud-pill-btn ${thermalCutaway ? 'active-thermal' : ''}`}
+            onClick={() => {
+              onToggleThermalCutaway();
+              if (!thermalCutaway) onSelectCameraPreset('wrist');
+            }}
+            data-testid="toggle-thermal-cutaway"
+          >
+            {t.viewport.thermalCutawayBtn}
+          </button>
 
-        <button
-          type="button"
-          className={`cad-hud-pill-btn ${showSolverDiff ? 'active-diff' : ''}`}
-          onClick={onToggleSolverDiff}
-          data-testid="toggle-solver-diff"
-        >
-          {t.viewport.solverDiffBtn}
-        </button>
+          <button
+            type="button"
+            className={`cad-hud-pill-btn ${showSolverDiff ? 'active-diff' : ''}`}
+            onClick={onToggleSolverDiff}
+            data-testid="toggle-solver-diff"
+          >
+            {t.viewport.solverDiffBtn}
+          </button>
 
-        <button
-          type="button"
-          className={`cad-hud-pill-btn ${showEllipsoid ? 'active' : ''}`}
-          onClick={onToggleEllipsoid}
-        >
-          {t.viewport.ellipsoidBtn}
-        </button>
+          <button
+            type="button"
+            className={`cad-hud-pill-btn ${showEllipsoid ? 'active' : ''}`}
+            onClick={onToggleEllipsoid}
+          >
+            {t.viewport.ellipsoidBtn}
+          </button>
 
-        <button
-          type="button"
-          className={`cad-hud-pill-btn ${showSdfShell ? 'active' : ''}`}
-          onClick={onToggleSdfShell}
-        >
-          {t.viewport.sdfBtn}
-        </button>
+          <button
+            type="button"
+            className={`cad-hud-pill-btn ${showSdfShell ? 'active' : ''}`}
+            onClick={onToggleSdfShell}
+          >
+            {t.viewport.sdfBtn}
+          </button>
+        </div>
+
+        <div className="cad-hud-top-right-row cad-hud-experience-row">
+          <button
+            type="button"
+            className={`cad-hud-pill-btn cad-hud-icon-pill ${tourActive ? 'active-tour' : ''}`}
+            aria-pressed={tourActive}
+            aria-label={tourActive ? t.viewport.tourStopBtn : t.viewport.tourBtn}
+            title={t.viewport.tourLabel}
+            onClick={handleToggleTour}
+            data-testid="toggle-guided-tour"
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M2.2 4.5h7.6a1.2 1.2 0 0 1 1.2 1.2v4.6a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.3V5.7a1.2 1.2 0 0 1 1.2-1.2Z"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <path
+                d="M11 6.8 14.5 5v6L11 9.2"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>{tourActive ? t.viewport.tourStopBtn : t.viewport.tourBtn}</span>
+          </button>
+
+          {tourActive && (
+            <div className="cad-tour-stops-inline" role="group" aria-label={t.viewport.tourLabel}>
+              {ROBOTICS_GUIDED_TOUR_STOPS.map((stop) => (
+                <button
+                  key={stop.id}
+                  type="button"
+                  className={`cad-tour-step-dot ${tourStopIndex === stop.index ? 'active' : ''}`}
+                  aria-pressed={tourStopIndex === stop.index}
+                  title={t.viewport.tourStops[stop.id]}
+                  onClick={() => handleJumpTourStop(stop.index)}
+                  data-testid={`tour-stop-${stop.code}`}
+                >
+                  {stop.code}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className={`cad-hud-pill-btn cad-hud-icon-pill ${soundEnabled ? 'active-sound' : ''}`}
+            aria-pressed={soundEnabled}
+            title={t.viewport.soundLabel}
+            onClick={handleToggleSound}
+            data-testid="toggle-audio-foley"
+          >
+            {soundEnabled ? (
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 6.2H5l3.2-2.7v9L5 9.8H2.5V6.2Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M10.8 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.8a5.8 5.8 0 0 1 0 8.4"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 6.2H5l3.2-2.7v9L5 9.8H2.5V6.2Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="m10.8 6 3.2 4M14 6l-3.2 4"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+            <span>{soundEnabled ? t.viewport.soundOn : t.viewport.soundOff}</span>
+          </button>
+        </div>
       </div>
 
       {/* Wave 18 Living World 4-Phase Interactive Choreography Director Bar */}

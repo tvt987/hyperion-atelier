@@ -643,11 +643,19 @@ body {
   top: 10px;
   left: 10px;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: calc(100% - 20px);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.cad-hud-top-left-row {
+  display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  pointer-events: none;
-  z-index: 6;
 }
 
 .stage-telemetry-pill,
@@ -693,10 +701,19 @@ body {
   top: 10px;
   right: 10px;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: calc(100% - 20px);
+  z-index: 6;
+}
+
+.cad-hud-top-right-row {
+  display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 5px;
   flex-wrap: wrap;
-  z-index: 6;
 }
 
 .cad-hud-pill-btn {
@@ -707,9 +724,18 @@ body {
   border-radius: 6px;
   font-size: 10.5px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 
   transition: background-color 160ms var(--ease-pro), border-color 160ms var(--ease-pro);
+}
+
+.cad-hud-icon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
 }
 
 .cad-hud-pill-btn.active {
@@ -725,6 +751,74 @@ body {
 .cad-hud-pill-btn.active-diff {
   background: rgba(217, 119, 6, 0.94);
   border-color: #fde047;
+}
+
+.cad-hud-pill-btn.active-tour {
+  background: rgba(14, 165, 233, 0.94);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.cad-hud-pill-btn.active-sound {
+  background: rgba(5, 150, 105, 0.94);
+  border-color: #6ee7b7;
+  color: #ffffff;
+}
+
+.cad-tour-stops-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(11, 22, 40, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.cad-tour-step-dot {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-pro), color 140ms var(--ease-pro);
+}
+
+.cad-tour-step-dot:hover {
+  background: rgba(148, 163, 184, 0.22);
+  color: #ffffff;
+}
+
+.cad-tour-step-dot.active {
+  background: #0ea5e9;
+  color: #ffffff;
+}
+
+.cad-tour-caption-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(11, 22, 40, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.cad-tour-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  flex-shrink: 0;
 }
 
 .cad-hud-bottom-left {
@@ -2272,6 +2366,24 @@ body {
     bottom: 46px;
     left: 8px;
     right: 8px;
+    align-items: flex-start;
+    max-width: calc(100% - 16px);
+    gap: 4px;
+  }
+
+  .cad-hud-top-right-row {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  .cad-hud-pill-btn {
+    padding: 3px 6px;
+    font-size: 9.5px;
+  }
+
+  .cad-tour-caption-pill {
+    font-size: 9px;
+    padding: 3px 7px;
   }
 
   .cad-hud-bottom-left {

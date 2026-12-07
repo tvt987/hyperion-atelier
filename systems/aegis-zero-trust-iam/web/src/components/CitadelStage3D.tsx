@@ -13,6 +13,12 @@ import {
   CitadelActivityDirector,
   type CitadelActivityPhase,
 } from "../engines/citadelActivityDirector";
+import { CitadelAudioFoley } from "../engines/citadelAudioFoley";
+import {
+  CITADEL_TOUR_STOPS,
+  CitadelGuidedTour,
+  type CitadelTourStop,
+} from "../engines/citadelGuidedTour";
 import {
   AtelierSoftboxPMREM,
   ClinicalDaylightPMREM,
@@ -45,6 +51,9 @@ export interface CitadelStage3DProps {
   cutawayEnabled: boolean;
   selectedNodeId: string;
   svidTtlMinutes: number;
+  docsOpen?: boolean;
+  tourToggleNonce?: number;
+  soundToggleNonce?: number;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onNodeClick: (node: IdentityNode) => void;
   onToggleCutaway: () => void;
@@ -292,6 +301,11 @@ interface StageController {
   zoomBy: (factor: number) => void;
   selectActivityPhase: (phase: CitadelActivityPhase) => void;
   setAutoCycle: (enabled: boolean) => void;
+  toggleTour: () => boolean;
+  goToTourStop: (stopIndex: number) => void;
+  cancelTour: () => void;
+  toggleSound: () => boolean;
+  setAudioExternalPaused: (paused: boolean) => void;
 }
 
 export default function CitadelStage3D({
@@ -303,6 +317,9 @@ export default function CitadelStage3D({
   cutawayEnabled,
   selectedNodeId,
   svidTtlMinutes,
+  docsOpen = false,
+  tourToggleNonce = 0,
+  soundToggleNonce = 0,
   onCameraPresetChange,
   onNodeClick,
   onToggleCutaway,
@@ -332,6 +349,9 @@ export default function CitadelStage3D({
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [activityPhase, setActivityPhase] = useState<CitadelActivityPhase>("svid-issue");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
 
   // Mount persistent WebGL2 Citadel Rotunda stage ONCE (zero canvas unmounts on state change!)
   useEffect(() => {
@@ -372,7 +392,6 @@ export default function CitadelStage3D({
     setWebglUnavailable(false);
 
     const { renderer, registry, scratch } = runtime;
-    const isSw = runtime.renderTier === "balanced-swiftshader";
 
     // Pre-baked PMREM IBL rigs (switched via dirty-check ONLY — Rule 10)
     const daylightPmrem = registry.track(new ClinicalDaylightPMREM(renderer));
@@ -395,14 +414,18 @@ export default function CitadelStage3D({
     const desiredCamPos = new THREE.Vector3(...startPreset.pos);
     const desiredTarget = new THREE.Vector3(...startPreset.target);
 
+    let cancelActiveTour = () => {};
+
     const onControlStart = () => {
       lerpActive = false;
+      cancelActiveTour();
     };
     controls.addEventListener("start", onControlStart);
 
     // Rule 12: Modifier-gated zoom ONLY (Ctrl / Meta / Alt + Wheel). Bare wheel passes through!
     const zoomBy = (factor: number) => {
       lerpActive = false;
+      cancelActiveTour();
       scratch.vec3A.copy(camera.position).sub(controls.target);
       const currentDist = scratch.vec3A.length();
       const nextDist = Math.max(5.2, Math.min(30.0, currentDist * factor));
@@ -419,14 +442,14 @@ export default function CitadelStage3D({
     };
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
 
-    // Lighting Rig — ZERO PointLights on balanced-swiftshader (Rule 10)
+    // Lighting Rig — ZERO PointLights; shadow map strictly <= 1024 on GPU and 512 BasicShadowMap on SW
     const hemiLight = new THREE.HemisphereLight(0xf6f9ff, 0xcabfa9, 1.05);
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfffaf0, 2.15);
     keyLight.position.set(13, 21, 14);
     keyLight.castShadow = true;
-    const shadowRes = isSw ? 512 : 2048;
+    const shadowRes = Math.min(1024, runtime.tierProfile.shadowMapSize);
     keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 52;
@@ -936,21 +959,54 @@ export default function CitadelStage3D({
     scene.add(packetInst);
 
     // -------------------------------------------------------------------------
-    // Wave 18 Living World Actors & Interactive 4-Phase Activity Director
-    // (Chief Security Architect + SPIFFE Gatehouse Console + 3 mTLS Archways +
-    //  3 Verified Workload Shuttles + Rogue Probe Quarantine Cage + Crown Seal)
+    // Wave 18 Living World Actors & Interactive 4-Phase Activity Director +
+    // Wave 19E Opt-In Procedural Web Audio Foley & 4-Stop Guided Camera Tour
     // -------------------------------------------------------------------------
     let phaseSyncTimer = 0;
+    let tourSyncTimer = 0;
+    let soundSyncTimer = 0;
+
+    // Strictly muted by default — creates ZERO AudioContext until explicit user click!
+    const audioFoley = new CitadelAudioFoley({
+      onEnabledChange: (enabled) => {
+        window.clearTimeout(soundSyncTimer);
+        soundSyncTimer = window.setTimeout(() => {
+          setSoundEnabled(enabled);
+        }, 0);
+      },
+    });
+
     const activityDirector = new CitadelActivityDirector({
       initialPhase: "svid-issue",
       autoCycle: true,
       onPhaseChange: (nextPhase) => {
+        audioFoley.playPhaseCue(nextPhase);
         window.clearTimeout(phaseSyncTimer);
         phaseSyncTimer = window.setTimeout(() => {
           setActivityPhase(nextPhase);
         }, 0);
       },
     });
+
+    let lastTourWallMs = performance.now();
+    const guidedTour = new CitadelGuidedTour({
+      onStopEnter: (stop: CitadelTourStop) => {
+        activityDirector.setPhase(stop.phase, false);
+        audioFoley.playTourStopCue(stop.index);
+        runtime.invalidateShadows();
+      },
+      onStateChange: (state) => {
+        window.clearTimeout(tourSyncTimer);
+        tourSyncTimer = window.setTimeout(() => {
+          setTourActive(state.active);
+          setTourStopIndex(state.stopIndex);
+        }, 0);
+      },
+    });
+    cancelActiveTour = () => {
+      guidedTour.cancel();
+    };
+
     const livingActors = createLivingCitadelActors();
     scene.add(livingActors.root);
 
@@ -958,6 +1014,9 @@ export default function CitadelStage3D({
     const arcModes = new Uint8Array(arcs.length); // 0=healthy mTLS, 1=compromised attack, 2=blocked intercept, 3=dim L4 bridge
     const compromisedNodeIds = new Set<string>();
     let liveState: StageSyncState = initialStateRef.current;
+    let hasSyncedOnce = false;
+    let prevSvidTtl = initialStateRef.current.svidTtlMinutes;
+    let prevArchMode = initialStateRef.current.simulation.activeArchitectureMode;
     let hoveredIndex = -1;
     let selectedIndex = byId.get(liveState.selectedNodeId)?.index ?? 0;
 
@@ -1016,7 +1075,7 @@ export default function CitadelStage3D({
         const isDusk = next.lightingMode === "audit-dusk";
         if (isDusk) {
           duskPmrem.applyToScene(scene, 0.92);
-          scene.background = new THREE.Color("#1e293b");
+          (scene.background as THREE.Color).set("#1e293b");
           (scene.fog as THREE.FogExp2).color.set("#1e293b");
           (scene.fog as THREE.FogExp2).density = 0.014;
           keyLight.color.set("#ffd9a8");
@@ -1034,7 +1093,7 @@ export default function CitadelStage3D({
           skylightMat.uniforms.uDuskFactor.value = 1.0;
         } else {
           daylightPmrem.applyToScene(scene, 0.94);
-          scene.background = new THREE.Color("#ece8df");
+          (scene.background as THREE.Color).set("#ece8df");
           (scene.fog as THREE.FogExp2).color.set("#ece8df");
           (scene.fog as THREE.FogExp2).density = 0.011;
           keyLight.color.set("#fffaf0");
@@ -1187,10 +1246,21 @@ export default function CitadelStage3D({
 
       // Rule 7: Refresh hover/selected callout dynamically whenever state mutates
       updateCalloutContent(hoveredIndex >= 0 ? hoveredIndex : selectedIndex);
+      if (
+        hasSyncedOnce &&
+        (prevSvidTtl !== next.svidTtlMinutes ||
+          prevArchMode !== next.simulation.activeArchitectureMode)
+      ) {
+        audioFoley.playMtlsRotationChime();
+      }
+      prevSvidTtl = next.svidTtlMinutes;
+      prevArchMode = next.simulation.activeArchitectureMode;
+      hasSyncedOnce = true;
       runtime.invalidateShadows();
     };
 
     const triggerCameraLerp = (preset: CameraPreset) => {
+      guidedTour.cancel();
       activePreset = preset;
       const cfg = CAMERA_PRESETS[activePreset];
       desiredCamPos.set(...cfg.pos);
@@ -1204,6 +1274,13 @@ export default function CitadelStage3D({
       zoomBy,
       selectActivityPhase: (phase: CitadelActivityPhase) => {
         activityDirector.setPhase(phase, true);
+        if (guidedTour.isActive()) {
+          const matchingStop = CITADEL_TOUR_STOPS.find((s) => s.phase === phase);
+          if (matchingStop) {
+            lastTourWallMs = performance.now();
+            guidedTour.goToStop(matchingStop.index, camera.position, controls.target);
+          }
+        }
         if (reducedMotion) {
           const snap = activityDirector.step(0, true);
           livingActors.update(snap, liveState.lightingMode === "audit-dusk");
@@ -1212,6 +1289,26 @@ export default function CitadelStage3D({
       },
       setAutoCycle: (enabled: boolean) => {
         activityDirector.setAutoCycle(enabled);
+      },
+      toggleTour: () => {
+        lerpActive = false;
+        lastTourWallMs = performance.now();
+        return guidedTour.toggle(camera.position, controls.target);
+      },
+      goToTourStop: (stopIndex: number) => {
+        lerpActive = false;
+        lastTourWallMs = performance.now();
+        guidedTour.goToStop(stopIndex, camera.position, controls.target);
+      },
+      cancelTour: () => {
+        guidedTour.cancel();
+      },
+      toggleSound: () => audioFoley.toggle(),
+      setAudioExternalPaused: (paused: boolean) => {
+        audioFoley.setExternalPaused(paused);
+        if (!paused) {
+          lastTourWallMs = performance.now();
+        }
       },
     };
 
@@ -1290,7 +1387,14 @@ export default function CitadelStage3D({
     // Zero-allocation per-frame animation loop (Rule 9: ZERO React setState in rAF!)
     const yAxis = new THREE.Vector3(0, 1, 0);
     runtime.start((dt, elapsedSec, pool) => {
-      if (lerpActive) {
+      const nowWall = performance.now();
+      const tourWallDt = Math.min(0.85, Math.max(0, (nowWall - lastTourWallMs) * 0.001));
+      lastTourWallMs = nowWall;
+
+      if (guidedTour.isActive()) {
+        lerpActive = false;
+        guidedTour.step(tourWallDt, camera.position, controls.target, reducedMotion);
+      } else if (lerpActive) {
         const alpha = reducedMotion ? 1 : 1 - Math.exp(-5.8 * dt);
         camera.position.lerp(desiredCamPos, alpha);
         controls.target.lerp(desiredTarget, alpha);
@@ -1403,6 +1507,8 @@ export default function CitadelStage3D({
     return () => {
       controllerRef.current = null;
       window.clearTimeout(phaseSyncTimer);
+      window.clearTimeout(tourSyncTimer);
+      window.clearTimeout(soundSyncTimer);
       reducedMotionQuery.removeEventListener("change", onMotionChange);
       controls.removeEventListener("start", onControlStart);
       renderer.domElement.removeEventListener("wheel", onWheel);
@@ -1410,6 +1516,8 @@ export default function CitadelStage3D({
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      guidedTour.cancel();
+      audioFoley.dispose();
       controls.dispose();
       livingActors.dispose();
       runtime.dispose();
@@ -1443,6 +1551,24 @@ export default function CitadelStage3D({
     controllerRef.current?.triggerCameraLerp(cameraPreset);
   }, [cameraPreset, cameraResetNonce]);
 
+  // Immediately silence audio foley while docs drawer is open
+  useEffect(() => {
+    controllerRef.current?.setAudioExternalPaused(docsOpen);
+  }, [docsOpen]);
+
+  // Keyboard shortcut bridges (T -> Tour, M -> Sound)
+  useEffect(() => {
+    if (tourToggleNonce > 0) {
+      controllerRef.current?.toggleTour();
+    }
+  }, [tourToggleNonce]);
+
+  useEffect(() => {
+    if (soundToggleNonce > 0) {
+      controllerRef.current?.toggleSound();
+    }
+  }, [soundToggleNonce]);
+
   const safeCrown =
     simulation.activeMetrics.totalCrownJewels - simulation.activeMetrics.reachableCrownJewels;
 
@@ -1452,6 +1578,13 @@ export default function CitadelStage3D({
     "rogue-trap": t.scene.phaseRogueTrap,
     "citadel-lock": t.scene.phaseCitadelLock,
   };
+
+  const tourStopLabels: readonly string[] = [
+    t.scene.tourStop01,
+    t.scene.tourStop02,
+    t.scene.tourStop03,
+    t.scene.tourStop04,
+  ];
 
   const handleSelectPhase = (phase: CitadelActivityPhase) => {
     setActivityPhase(phase);
@@ -1465,6 +1598,22 @@ export default function CitadelStage3D({
       controllerRef.current?.setAutoCycle(next);
       return next;
     });
+  };
+
+  const handleToggleTour = () => {
+    const next = controllerRef.current?.toggleTour() ?? false;
+    setTourActive(next);
+  };
+
+  const handleSelectTourStop = (idx: number) => {
+    setTourActive(true);
+    setTourStopIndex(idx);
+    controllerRef.current?.goToTourStop(idx);
+  };
+
+  const handleToggleSound = () => {
+    const next = controllerRef.current?.toggleSound() ?? false;
+    setSoundEnabled(next);
   };
 
   return (
@@ -1499,7 +1648,7 @@ export default function CitadelStage3D({
           />
         )}
 
-        {/* Top-left subtle architectural telemetry status badge (zero) */}
+        {/* Top-left subtle architectural telemetry status badge (zero backdrop-filter) */}
         <div className="stage-hud-topleft">
           <span
             className={`status-indicator ${
@@ -1516,6 +1665,90 @@ export default function CitadelStage3D({
             <span className="fps-dot" />
             <span ref={fpsPillRef}>60 FPS · 3.2ms | SW</span>
           </span>
+        </div>
+
+        {/* Top-right compact Wave 19E Stage Toolbar: 4-Stop Guided Tour + Procedural Audio Foley */}
+        <div className="stage-hud-topright" role="toolbar" aria-label="Guided tour and audio">
+          <div className="stage-topright-pills">
+            <button
+              type="button"
+              className={`stage-pill-btn stage-tour-pill ${tourActive ? "active" : ""}`}
+              data-testid="citadel-tour-btn"
+              aria-pressed={tourActive}
+              onClick={handleToggleTour}
+            >
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                <polygon points="6.6,5.5 11.2,8 6.6,10.5" fill="currentColor" />
+              </svg>
+              <span>
+                {tourActive ? `${t.scene.tourBtn} ${tourStopIndex + 1}/4` : t.scene.tourBtn}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`stage-pill-btn stage-sound-pill ${soundEnabled ? "active" : ""}`}
+              data-testid="citadel-sound-btn"
+              aria-pressed={soundEnabled}
+              onClick={handleToggleSound}
+            >
+              {soundEnabled ? (
+                <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                  <path
+                    d="M2.5 6.2H5.2L8.6 3.5V12.5L5.2 9.8H2.5V6.2Z"
+                    fill="currentColor"
+                  />
+                  <path
+                    d="M10.8 5.6C11.7 6.3 12.2 7.1 12.2 8C12.2 8.9 11.7 9.7 10.8 10.4M12.6 3.9C13.9 5 14.5 6.4 14.5 8C14.5 9.6 13.9 11 12.6 12.1"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                  <path
+                    d="M2.5 6.2H5.2L8.6 3.5V12.5L5.2 9.8H2.5V6.2Z"
+                    fill="currentColor"
+                  />
+                  <path
+                    d="M11 6L14.2 10M14.2 6L11 10"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              )}
+              <span>{soundEnabled ? t.scene.soundOn : t.scene.soundOff}</span>
+            </button>
+          </div>
+
+          {tourActive && (
+            <div
+              className="stage-tour-banner"
+              data-testid="citadel-tour-banner"
+              aria-live="polite"
+            >
+              <span className="tour-stop-caption">{tourStopLabels[tourStopIndex]}</span>
+              <div className="tour-stop-dots" role="group" aria-label="Guided tour stops">
+                {CITADEL_TOUR_STOPS.map((stop) => (
+                  <button
+                    key={stop.id}
+                    type="button"
+                    className={`tour-dot-btn ${tourStopIndex === stop.index ? "active" : ""}`}
+                    aria-pressed={tourStopIndex === stop.index}
+                    title={tourStopLabels[stop.index]}
+                    onClick={() => handleSelectTourStop(stop.index)}
+                  >
+                    {stop.code}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Hover-only single HTML callout pin (direct DOM transform, zero rAF setState) */}

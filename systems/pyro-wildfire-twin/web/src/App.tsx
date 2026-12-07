@@ -1,4 +1,13 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   DEFAULT_SIMULATION_PARAMS,
   FUEL_MODEL_LIST,
@@ -20,11 +29,14 @@ import type { TacticalOverlayMode, TvtStageMetrics } from "./graphics";
 import type { DrawerPanelId } from "./components/workbench/IncidentDrawer";
 import {
   BookOpenIcon,
+  CompassTourIcon,
   CrosshairIcon,
   FlameIcon,
   PauseIcon,
   PlayIcon,
   ShieldIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
   WindIcon,
 } from "./components/Icons";
 
@@ -54,6 +66,9 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [activityPhase, setActivityPhase] = useState<WildfireActivityPhaseId>("recon");
   const [autoCycle, setAutoCycle] = useState<boolean>(false);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
@@ -63,34 +78,44 @@ export default function App() {
   const apiMode = useMemo(() => detectApiRuntimeMode(), []);
   const t = TRANSLATIONS[locale];
 
-  const sim = useMemo(() => simulateSpread(params), [params]);
-  const uncertainty = useMemo(() => computeForecastUncertainty(params), [params]);
+  // Wave 19E Zero-Lag React 19 concurrent deferral: keep slider inputs instant (<16ms INP)
+  // while deferring heavy Rothermel physics & 3D terrain/flame/conifer synchronization.
+  const deferredParams = useDeferredValue(params);
+  const deferredForecastMinute = useDeferredValue(forecastMinute);
+  const deferredBaseDistanceKm = useDeferredValue(baseDistanceKm);
+
+  const sim = useMemo(() => simulateSpread(deferredParams), [deferredParams]);
+  const uncertainty = useMemo(() => computeForecastUncertainty(deferredParams), [deferredParams]);
   const dispatch = useMemo(
     () =>
       dispatchTankers({
-        fuel_model_id: params.fuel_model_id,
-        wind_speed_kmh: params.wind_speed_kmh,
-        slope_deg: params.slope_deg,
-        fuel_moisture_pct: params.fuel_moisture_pct,
-        ambient_temp_c: params.ambient_temp_c,
-        relative_humidity_pct: params.relative_humidity_pct,
-        retardant_drop_distance_m: params.retardant_drop_distance_m,
-        retardant_coverage_level: params.retardant_coverage_level,
-        airtanker_base_distance_km: baseDistanceKm,
+        fuel_model_id: deferredParams.fuel_model_id,
+        wind_speed_kmh: deferredParams.wind_speed_kmh,
+        slope_deg: deferredParams.slope_deg,
+        fuel_moisture_pct: deferredParams.fuel_moisture_pct,
+        ambient_temp_c: deferredParams.ambient_temp_c,
+        relative_humidity_pct: deferredParams.relative_humidity_pct,
+        retardant_drop_distance_m: deferredParams.retardant_drop_distance_m,
+        retardant_coverage_level: deferredParams.retardant_coverage_level,
+        airtanker_base_distance_km: deferredBaseDistanceKm,
         strategy,
       }),
-    [params, baseDistanceKm, strategy],
+    [deferredParams, deferredBaseDistanceKm, strategy],
   );
 
   const updateParams = useCallback((patch: Partial<SpreadSimulationRequest>) => {
     setParams((prev) => ({ ...prev, ...patch }));
     if (patch.retardant_drop_distance_m !== undefined || patch.wind_azimuth_deg !== undefined) {
-      setRetardantAnchorXZ(null);
+      startTransition(() => {
+        setRetardantAnchorXZ(null);
+      });
     }
   }, []);
 
   const toggleDrawer = useCallback((panel: DrawerPanelId) => {
-    setActiveDrawer((prev) => (prev === panel ? null : panel));
+    startTransition(() => {
+      setActiveDrawer((prev) => (prev === panel ? null : panel));
+    });
   }, []);
 
   const handleSelectActivityPhase = useCallback(
@@ -99,7 +124,9 @@ export default function App() {
       if (!fromAuto) {
         setAutoCycle(false);
         if (phase === "airtanker") {
-          setParams((prev) => (prev.retardant_deployed ? prev : { ...prev, retardant_deployed: true }));
+          startTransition(() => {
+            setParams((prev) => (prev.retardant_deployed ? prev : { ...prev, retardant_deployed: true }));
+          });
         }
       }
     },
@@ -114,6 +141,31 @@ export default function App() {
       }
       return next;
     });
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setTourStopIndex(0);
+        setIsPlaying(true);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleTourStateChange = useCallback((active: boolean, stopIndex: number) => {
+    setTourActive(active);
+    setTourStopIndex(stopIndex);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((prev) => !prev);
+  }, []);
+
+  const handleSelectCameraPreset = useCallback((preset: TacticalCameraPreset) => {
+    setTourActive(false);
+    setCameraPreset(preset);
   }, []);
 
   const handleTerrainClick = useCallback(
@@ -172,8 +224,13 @@ export default function App() {
         event.preventDefault();
         setIsPlaying((prev) => !prev);
       } else if (event.key === "r" || event.key === "R") {
+        setTourActive(false);
         setCameraPreset("hero");
         setCameraResetSignal((n) => n + 1);
+      } else if (event.key === "t" || event.key === "T") {
+        handleToggleTour();
+      } else if (event.key === "m" || event.key === "M") {
+        handleToggleSound();
       } else if (event.key === "l" || event.key === "L") {
         setLocale((prev) => (prev === "en" ? "vi" : "en"));
       } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
@@ -188,56 +245,58 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleDrawer]);
+  }, [toggleDrawer, handleToggleTour, handleToggleSound]);
 
   const applyPreset = (preset: "redflag" | "santaana" | "timber") => {
-    setRetardantAnchorXZ(null);
-    setIgnitionXZ(DEFAULT_IGNITION);
-    if (preset === "redflag") {
-      setParams({
-        ...DEFAULT_SIMULATION_PARAMS,
-        duration_minutes: 240,
-        fuel_model_id: "FM4_CHAPARRAL",
-        wind_speed_kmh: 24,
-        wind_azimuth_deg: 45,
-        slope_deg: 16,
-        fuel_moisture_pct: 7,
-        retardant_deployed: true,
-        retardant_drop_distance_m: 680,
-        retardant_coverage_level: 5,
-      });
-      setForecastMinute(36);
-    } else if (preset === "santaana") {
-      setParams({
-        ...DEFAULT_SIMULATION_PARAMS,
-        duration_minutes: 240,
-        fuel_model_id: "FM1_SHORT_GRASS",
-        wind_speed_kmh: 52,
-        wind_azimuth_deg: 55,
-        slope_deg: 24,
-        fuel_moisture_pct: 4,
-        relative_humidity_pct: 10,
-        retardant_deployed: true,
-        retardant_drop_distance_m: 1120,
-        retardant_coverage_level: 6,
-      });
-      setForecastMinute(28);
-    } else {
-      setParams({
-        ...DEFAULT_SIMULATION_PARAMS,
-        duration_minutes: 240,
-        fuel_model_id: "FM8_TIMBER_LITTER",
-        wind_speed_kmh: 12,
-        wind_azimuth_deg: 35,
-        slope_deg: 9,
-        fuel_moisture_pct: 12,
-        relative_humidity_pct: 38,
-        retardant_deployed: true,
-        retardant_drop_distance_m: 380,
-        retardant_coverage_level: 3,
-      });
-      setForecastMinute(95);
-    }
+    startTransition(() => {
+      setRetardantAnchorXZ(null);
+      setIgnitionXZ(DEFAULT_IGNITION);
+      if (preset === "redflag") {
+        setParams({
+          ...DEFAULT_SIMULATION_PARAMS,
+          duration_minutes: 240,
+          fuel_model_id: "FM4_CHAPARRAL",
+          wind_speed_kmh: 24,
+          wind_azimuth_deg: 45,
+          slope_deg: 16,
+          fuel_moisture_pct: 7,
+          retardant_deployed: true,
+          retardant_drop_distance_m: 680,
+          retardant_coverage_level: 5,
+        });
+        setForecastMinute(36);
+      } else if (preset === "santaana") {
+        setParams({
+          ...DEFAULT_SIMULATION_PARAMS,
+          duration_minutes: 240,
+          fuel_model_id: "FM1_SHORT_GRASS",
+          wind_speed_kmh: 52,
+          wind_azimuth_deg: 55,
+          slope_deg: 24,
+          fuel_moisture_pct: 4,
+          relative_humidity_pct: 10,
+          retardant_deployed: true,
+          retardant_drop_distance_m: 1120,
+          retardant_coverage_level: 6,
+        });
+        setForecastMinute(28);
+      } else {
+        setParams({
+          ...DEFAULT_SIMULATION_PARAMS,
+          duration_minutes: 240,
+          fuel_model_id: "FM8_TIMBER_LITTER",
+          wind_speed_kmh: 12,
+          wind_azimuth_deg: 35,
+          slope_deg: 9,
+          fuel_moisture_pct: 12,
+          relative_humidity_pct: 38,
+          retardant_deployed: true,
+          retardant_drop_distance_m: 380,
+          retardant_coverage_level: 3,
+        });
+        setForecastMinute(95);
+      }
+    });
   };
 
   return (
@@ -276,7 +335,7 @@ export default function App() {
               type="button"
               data-testid={`overlay-${mode}`}
               className={`seg-btn ${overlayMode === mode ? "seg-btn-active" : ""}`}
-              onClick={() => setOverlayMode(mode)}
+              onClick={() => startTransition(() => setOverlayMode(mode))}
             >
               {label}
             </button>
@@ -568,12 +627,14 @@ export default function App() {
                     data-testid={`atmo-${key}`}
                     className={`atmo-btn ${Math.abs(timeOfDayHours - hr) < 1.2 ? "atmo-btn-active" : ""}`}
                     onClick={() => {
-                      setTimeOfDayHours(hr);
-                      if (key === "night") {
-                        setOverlayMode("flir");
-                      } else if (overlayMode === "flir") {
-                        setOverlayMode("visual");
-                      }
+                      startTransition(() => {
+                        setTimeOfDayHours(hr);
+                        if (key === "night") {
+                          setOverlayMode("flir");
+                        } else if (overlayMode === "flir") {
+                          setOverlayMode("visual");
+                        }
+                      });
                     }}
                   >
                     {label}
@@ -588,9 +649,9 @@ export default function App() {
         <div className="theater-column">
           <Suspense fallback={<div className="theater-loading">{t.loadingModule}</div>}>
             <CanyonTheater3D
-              params={params}
+              params={deferredParams}
               sim={sim}
-              forecastMinute={forecastMinute}
+              forecastMinute={deferredForecastMinute}
               timeOfDayHours={timeOfDayHours}
               overlayMode={overlayMode}
               cameraPreset={cameraPreset}
@@ -600,12 +661,17 @@ export default function App() {
               isPlaying={isPlaying}
               activityPhase={activityPhase}
               autoCycle={autoCycle}
+              tourActive={tourActive}
+              tourStopIndex={tourStopIndex}
+              soundEnabled={soundEnabled}
+              docsOpen={docsOpen}
               cameraResetSignal={cameraResetSignal}
               lastActionToast={lastActionToast}
               t={t}
               onTerrainClick={handleTerrainClick}
               onSelectActivityPhase={handleSelectActivityPhase}
               onToggleAutoCycle={handleToggleAutoCycle}
+              onTourStateChange={handleTourStateChange}
               onMetricsUpdate={setStageMetrics}
             />
           </Suspense>
@@ -614,27 +680,27 @@ export default function App() {
             <Suspense fallback={<div className="drawer-loading">{t.loadingModule}</div>}>
               <IncidentDrawer
                 activePanel={activeDrawer}
-                params={params}
+                params={deferredParams}
                 sim={sim}
                 uncertainty={uncertainty}
                 dispatch={dispatch}
-                forecastMinute={forecastMinute}
+                forecastMinute={deferredForecastMinute}
                 baseDistanceKm={baseDistanceKm}
                 strategy={strategy}
                 locale={locale}
                 t={t}
-                onSelectPanel={setActiveDrawer}
+                onSelectPanel={(panel) => startTransition(() => setActiveDrawer(panel))}
                 onClose={() => setActiveDrawer(null)}
                 onUpdateParams={updateParams}
                 onChangeBaseDistance={setBaseDistanceKm}
-                onChangeStrategy={setStrategy}
+                onChangeStrategy={(s) => startTransition(() => setStrategy(s))}
               />
             </Suspense>
           )}
         </div>
       </main>
 
-      {/* 52px Bottom 0-240 min Forecast Scrubber & Camera Dock */}
+      {/* 52px Bottom 0-240 min Forecast Scrubber & Stage Camera / Tour / Audio Dock */}
       <footer className="timeline-dock">
         <div className="dock-playback">
           <button
@@ -682,15 +748,52 @@ export default function App() {
               key={preset}
               type="button"
               data-testid={`cam-${preset}`}
-              className={`cam-btn ${cameraPreset === preset ? "cam-btn-active" : ""}`}
-              onClick={() => setCameraPreset(preset)}
+              className={`cam-btn ${!tourActive && cameraPreset === preset ? "cam-btn-active" : ""}`}
+              onClick={() => handleSelectCameraPreset(preset)}
             >
               {label}
             </button>
           ))}
+
+          <span className="dock-sep" aria-hidden="true" />
+
+          <button
+            type="button"
+            data-testid="guided-tour-toggle"
+            aria-pressed={tourActive}
+            title={t.tourToggleTitle}
+            className={`tour-pill-btn ${tourActive ? "tour-pill-active" : ""}`}
+            onClick={handleToggleTour}
+          >
+            <CompassTourIcon className="icon-xs" />
+            <span>
+              {tourActive ? `${t.tourActivePrefix} ${tourStopIndex + 1}/4` : t.tourIdle}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="audio-foley-toggle"
+            aria-pressed={soundEnabled}
+            title={t.soundToggleTitle}
+            className={`sound-pill-btn ${soundEnabled ? "sound-pill-active" : ""}`}
+            onClick={handleToggleSound}
+          >
+            {soundEnabled ? (
+              <VolumeOnIcon className="icon-xs" />
+            ) : (
+              <VolumeOffIcon className="icon-xs" />
+            )}
+            <span>{soundEnabled ? t.soundOn : t.soundOff}</span>
+          </button>
+
           <span className="fps-telemetry-pill mono">
             {stageMetrics
-              ? `${Math.round(stageMetrics.fpsRolling)} ${t.fpsLabel} | ${stageMetrics.drawCalls} DC`
+              ? `${Math.round(stageMetrics.fpsRolling)} ${t.fpsLabel} | ${
+                  stageMetrics.renderTier === "balanced-swiftshader"
+                    ? "SW"
+                    : `${stageMetrics.drawCalls} DC`
+                }`
               : `60 ${t.fpsLabel}`}
           </span>
         </div>

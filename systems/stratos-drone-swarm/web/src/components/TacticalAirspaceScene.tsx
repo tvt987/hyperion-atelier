@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
@@ -46,6 +46,12 @@ import {
   SwarmActivityDirector,
   type SwarmActivityPhaseId,
 } from '../engines/swarmActivityDirector';
+import { SwarmAudioFoleyEngine } from '../engines/swarmAudioFoley';
+import {
+  SwarmGuidedTourController,
+  type SwarmTourStopId,
+  type TourVec3,
+} from '../engines/swarmGuidedTour';
 import {
   adjustSlotAroundJamming,
   computeOrcaVelocity3d,
@@ -77,6 +83,7 @@ export interface TacticalAirspaceSceneProps {
   cameraPreset: CameraPreset;
   selectedDroneIdx: number | null;
   cameraResetSignal?: number;
+  externalPaused?: boolean;
   onCameraPresetChange: (preset: CameraPreset) => void;
   onAtmosphereChange: (preset: AlpineAtmospherePreset) => void;
   onVioCutawayToggle: () => void;
@@ -218,6 +225,7 @@ export default function TacticalAirspaceScene({
   cameraPreset,
   selectedDroneIdx,
   cameraResetSignal = 0,
+  externalPaused = false,
   onCameraPresetChange,
   onAtmosphereChange,
   onVioCutawayToggle,
@@ -235,25 +243,53 @@ export default function TacticalAirspaceScene({
   const [webglFailed, setWebglFailed] = useState(false);
   const [activityPhase, setActivityPhase] = useState<SwarmActivityPhaseId>('swarm_launch');
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [tourStopId, setTourStopId] = useState<SwarmTourStopId>('commander_ridge');
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const directorRef = useRef<SwarmActivityDirector | null>(null);
+  const audioRef = useRef<SwarmAudioFoleyEngine | null>(null);
+  const tourActionsRef = useRef<{
+    toggle: () => void;
+    next: () => void;
+    prev: () => void;
+    cancel: () => void;
+  } | null>(null);
 
   const callbacksRef = useRef({
     onRepositionJammer,
     onToggleDroneByzantine,
     onActivityPhaseSync: (phase: SwarmActivityPhaseId) => setActivityPhase(phase),
     onAutoCycleSync: (enabled: boolean) => setAutoCycle(enabled),
+    onTourStateSync: (active: boolean, stopIndex: number, stopId: SwarmTourStopId) => {
+      startTransition(() => {
+        setTourActive(active);
+        setTourStopIndex(stopIndex);
+        setTourStopId(stopId);
+      });
+    },
   });
   callbacksRef.current = {
     onRepositionJammer,
     onToggleDroneByzantine,
     onActivityPhaseSync: (phase: SwarmActivityPhaseId) => setActivityPhase(phase),
     onAutoCycleSync: (enabled: boolean) => setAutoCycle(enabled),
+    onTourStateSync: (active: boolean, stopIndex: number, stopId: SwarmTourStopId) => {
+      startTransition(() => {
+        setTourActive(active);
+        setTourStopIndex(stopIndex);
+        setTourStopId(stopId);
+      });
+    },
   };
 
   const handleSelectActivityPhase = (phase: SwarmActivityPhaseId) => {
-    setActivityPhase(phase);
-    setAutoCycle(false);
+    startTransition(() => {
+      setActivityPhase(phase);
+      setAutoCycle(false);
+    });
     directorRef.current?.setPhase(phase, true);
+    audioRef.current?.triggerPhaseCue(phase);
     syncSceneRef.current?.();
   };
 
@@ -264,6 +300,22 @@ export default function TacticalAirspaceScene({
       return next;
     });
   };
+
+  const handleToggleSound = () => {
+    const engine = audioRef.current;
+    if (!engine) return;
+    const nextEnabled = engine.toggle();
+    setSoundEnabled(nextEnabled);
+  };
+
+  const handleCameraPresetClick = (preset: CameraPreset) => {
+    tourActionsRef.current?.cancel();
+    onCameraPresetChange(preset);
+  };
+
+  useEffect(() => {
+    audioRef.current?.setPaused(Boolean(externalPaused));
+  }, [externalPaused]);
 
   const liveConfigRef = useRef({
     drones,
@@ -299,6 +351,7 @@ export default function TacticalAirspaceScene({
   const zoomCameraRef = useRef<((scaleFactor: number) => void) | null>(null);
 
   useEffect(() => {
+    tourActionsRef.current?.cancel();
     presetChangedRef.current = true;
   }, [cameraPreset, cameraResetSignal]);
 
@@ -377,7 +430,7 @@ export default function TacticalAirspaceScene({
     cachedTop = initRect.top;
 
     const reg = runtime.registry;
-    const shadowRes = runtime.tierProfile.shadowMapSize;
+    const shadowRes = Math.min(1024, runtime.tierProfile.shadowMapSize);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -385,12 +438,15 @@ export default function TacticalAirspaceScene({
     // Rule 12 Anti-Scroll-Trap: disable OrbitControls bare wheel capture so page scrolls natively!
     controls.enableZoom = false;
     controls.maxPolarAngle = Math.PI * 0.482;
-    controls.minDistance = 20;
+    controls.minDistance = 12;
     controls.maxDistance = 240;
     controls.target.set(4, 28, -2);
     controls.update();
 
+    let cancelTourIfActive = () => {};
+
     const applyCameraZoom = (scaleFactor: number) => {
+      cancelTourIfActive();
       presetChangedRef.current = false;
       const offset = camera.position.clone().sub(controls.target);
       const nextDist = THREE.MathUtils.clamp(
@@ -414,6 +470,7 @@ export default function TacticalAirspaceScene({
 
     let isOrbitDragging = false;
     const handleControlsStart = () => {
+      cancelTourIfActive();
       presetChangedRef.current = false;
       isOrbitDragging = true;
     };
@@ -749,6 +806,68 @@ export default function TacticalAirspaceScene({
       sarTargetGroundY: livingActors.sarTargetGroundY,
     });
     directorRef.current = activityDirector;
+
+    // Wave 19E Opt-in Procedural Web Audio Foley (strictly muted, zero AudioContext until user click)
+    const audioFoley = new SwarmAudioFoleyEngine({ autoAttachLifecycle: true });
+    audioRef.current = audioFoley;
+
+    // Wave 19E 4-Stop Guided Cinematic Camera Tour (C2 smoothstep spherical + target glides)
+    const guidedTour = new SwarmGuidedTourController({
+      gcsDeckWorldY: livingActors.gcsDeckWorldY,
+      sarTargetGroundY: livingActors.sarTargetGroundY,
+    });
+
+    const syncTourStopToScene = (stop: ReturnType<SwarmGuidedTourController['getCurrentStop']>) => {
+      presetChangedRef.current = false;
+      activityDirector.setPhase(stop.linkedPhase, true);
+      callbacksRef.current.onAutoCycleSync(false);
+      callbacksRef.current.onActivityPhaseSync(stop.linkedPhase);
+      callbacksRef.current.onTourStateSync(true, stop.index, stop.id);
+      audioFoley.triggerTourCue(stop.index);
+      runtime.requestImmediateFrame();
+    };
+
+    cancelTourIfActive = () => {
+      if (!guidedTour.isActive()) return;
+      guidedTour.cancel();
+      const cur = guidedTour.getCurrentStop();
+      callbacksRef.current.onTourStateSync(false, cur.index, cur.id);
+    };
+
+    const captureCamPos = (): TourVec3 => [
+      camera.position.x,
+      camera.position.y,
+      camera.position.z,
+    ];
+    const captureCamTarget = (): TourVec3 => [
+      controls.target.x,
+      controls.target.y,
+      controls.target.z,
+    ];
+
+    tourActionsRef.current = {
+      toggle: () => {
+        if (guidedTour.isActive()) {
+          cancelTourIfActive();
+          return;
+        }
+        const stop = guidedTour.start(captureCamPos(), captureCamTarget(), 0);
+        syncTourStopToScene(stop);
+      },
+      next: () => {
+        const stop = guidedTour.isActive()
+          ? guidedTour.nextStop(captureCamPos(), captureCamTarget())
+          : guidedTour.start(captureCamPos(), captureCamTarget(), 0);
+        syncTourStopToScene(stop);
+      },
+      prev: () => {
+        const stop = guidedTour.isActive()
+          ? guidedTour.prevStop(captureCamPos(), captureCamTarget())
+          : guidedTour.start(captureCamPos(), captureCamTarget(), 3);
+        syncTourStopToScene(stop);
+      },
+      cancel: cancelTourIfActive,
+    };
 
     // Frame CANYON_HERO overlook cleanly past foreground Mobile GCS Launch Pad into Alpine Canyon
     const heroCamY = livingActors.gcsDeckWorldY + 7.2;
@@ -1220,6 +1339,7 @@ export default function TacticalAirspaceScene({
       livingActors.update(actFrame, actDt, motionScale);
       if (actFrame.phase !== prevActPhase) {
         callbacksRef.current.onActivityPhaseSync(actFrame.phase);
+        audioFoley.triggerPhaseCue(actFrame.phase);
       }
 
       // Update Fresnel Hex RF Jamming Dome anchored over the 8x8 Truck phased-array emitter
@@ -1332,6 +1452,7 @@ export default function TacticalAirspaceScene({
       let cx = 0;
       let cy = 0;
       let cz = 0;
+      let speedSum = 0;
       let uwbFallbackLiveCount = 0;
 
       for (let i = 0; i < activeDroneCount; i++) {
@@ -1340,6 +1461,7 @@ export default function TacticalAirspaceScene({
         cx += p[0];
         cy += p[1];
         cz += p[2];
+        speedSum += Math.hypot(v[0], v[1], v[2]);
 
         const yaw = Math.atan2(-v[0], -v[2]);
         const pitch = THREE.MathUtils.clamp(v[2] * 0.022, -0.28, 0.28);
@@ -1525,42 +1647,77 @@ export default function TacticalAirspaceScene({
       (swarmLinesGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       (swarmLinesGeo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
 
-      // Smooth exponential camera preset transitions
+      // Update procedural Web Audio Alpine UAV & LiDAR SAR foley (strictly no-op when muted)
       const invN = 1 / Math.max(1, activeDroneCount);
-      scratchCentroid.set(cx * invN, cy * invN, cz * invN);
-      runtime.setHeroTarget(scratchCentroid, 12.0);
-      if (presetChangedRef.current) {
-        if (cfg.cameraPreset === 'TOP_DOWN') {
-          scratchDesiredPos.set(0, 148, 12);
-          scratchDesiredTarget.set(0, 24, 0);
-        } else if (cfg.cameraPreset === 'CHASE') {
-          const lp = livePos[leaderIndex] ?? [0, 42, -26];
-          scratchDesiredPos.set(lp[0] - 26, lp[1] + 15, lp[2] - 34);
-          scratchDesiredTarget.copy(scratchCentroid);
-        } else if (cfg.cameraPreset === 'JAMMER_MACRO') {
-          const truckY = Math.max(1.0, sampleAlpineCanyonHeight(jamC[0], jamC[2]));
-          scratchDesiredPos.set(jamC[0] + 34, truckY + 26, jamC[2] + 38);
-          scratchDesiredTarget.set(jamC[0], truckY + 12, jamC[2]);
-        } else {
-          // CANYON_HERO: foreground Mobile GCS Overlook + Sculpted Commander + Alpine Canyon Swarm
-          scratchDesiredPos.set(84, heroCamY, 92);
-          scratchDesiredTarget.set(2, 27, 4);
-        }
-
-        const alpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
-        camera.position.lerp(scratchDesiredPos, alpha);
-        controls.target.lerp(scratchDesiredTarget, alpha);
-        if (
-          camera.position.distanceTo(scratchDesiredPos) < 0.7 &&
-          controls.target.distanceTo(scratchDesiredTarget) < 0.7
-        ) {
-          presetChangedRef.current = false;
-        }
-      } else if (cfg.cameraPreset === 'CHASE') {
-        controls.target.lerp(scratchCentroid, 1 - Math.exp(-3.5 * dt));
+      if (audioFoley.isEnabled()) {
+        audioFoley.updateTelemetry({
+          avgSpeedMs: speedSum * invN,
+          phase: actFrame.phase,
+          droneCount: activeDroneCount,
+          jammingActive: cfg.jamming.enabled,
+          liveMotion: cfg.liveMotion,
+          dt,
+        });
       }
 
-      controls.update();
+      // Smooth C2 Guided Cinematic Camera Tour OR exponential camera preset transitions
+      scratchCentroid.set(cx * invN, cy * invN, cz * invN);
+      runtime.setHeroTarget(scratchCentroid, 12.0);
+      if (guidedTour.isActive()) {
+        const tourDt = dt * (prefersReducedMotion ? 1.5 : 1.0);
+        const tourSubSteps = runtime.renderTier === 'balanced-swiftshader' ? 4 : 1;
+        let stopChanged = false;
+        let tf = guidedTour.getCurrentFrame();
+        for (let s = 0; s < tourSubSteps; s++) {
+          const tourStep = guidedTour.step(tourDt);
+          tf = tourStep.frame;
+          if (tourStep.stopChanged) stopChanged = true;
+        }
+        camera.position.set(tf.position[0], tf.position[1], tf.position[2]);
+        controls.target.set(tf.target[0], tf.target[1], tf.target[2]);
+        camera.lookAt(controls.target);
+        if (stopChanged) {
+          const nextStop = guidedTour.getCurrentStop();
+          activityDirector.setPhase(nextStop.linkedPhase, true);
+          callbacksRef.current.onAutoCycleSync(false);
+          callbacksRef.current.onActivityPhaseSync(nextStop.linkedPhase);
+          callbacksRef.current.onTourStateSync(true, nextStop.index, nextStop.id);
+          audioFoley.triggerTourCue(nextStop.index);
+        }
+      } else {
+        if (presetChangedRef.current) {
+          if (cfg.cameraPreset === 'TOP_DOWN') {
+            scratchDesiredPos.set(0, 148, 12);
+            scratchDesiredTarget.set(0, 24, 0);
+          } else if (cfg.cameraPreset === 'CHASE') {
+            const lp = livePos[leaderIndex] ?? [0, 42, -26];
+            scratchDesiredPos.set(lp[0] - 26, lp[1] + 15, lp[2] - 34);
+            scratchDesiredTarget.copy(scratchCentroid);
+          } else if (cfg.cameraPreset === 'JAMMER_MACRO') {
+            const truckY = Math.max(1.0, sampleAlpineCanyonHeight(jamC[0], jamC[2]));
+            scratchDesiredPos.set(jamC[0] + 34, truckY + 26, jamC[2] + 38);
+            scratchDesiredTarget.set(jamC[0], truckY + 12, jamC[2]);
+          } else {
+            // CANYON_HERO: foreground Mobile GCS Overlook + Sculpted Commander + Alpine Canyon Swarm
+            scratchDesiredPos.set(84, heroCamY, 92);
+            scratchDesiredTarget.set(2, 27, 4);
+          }
+
+          const alpha = prefersReducedMotion ? 0.65 : 1 - Math.exp(-7.5 * dt);
+          camera.position.lerp(scratchDesiredPos, alpha);
+          controls.target.lerp(scratchDesiredTarget, alpha);
+          if (
+            camera.position.distanceTo(scratchDesiredPos) < 0.7 &&
+            controls.target.distanceTo(scratchDesiredTarget) < 0.7
+          ) {
+            presetChangedRef.current = false;
+          }
+        } else if (cfg.cameraPreset === 'CHASE') {
+          controls.target.lerp(scratchCentroid, 1 - Math.exp(-3.5 * dt));
+        }
+
+        controls.update();
+      }
 
       // Update projected 3D Hover/Selected Callout Pin via direct DOM refs (ZERO setState!)
       const cardEl = calloutCardRef.current;
@@ -1607,6 +1764,10 @@ export default function TacticalAirspaceScene({
       syncSceneRef.current = null;
       zoomCameraRef.current = null;
       directorRef.current = null;
+      tourActionsRef.current = null;
+      audioRef.current = null;
+      guidedTour.cancel();
+      audioFoley.dispose();
       reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
       controls.removeEventListener('start', handleControlsStart);
       controls.removeEventListener('end', handleControlsEnd);
@@ -1680,6 +1841,37 @@ export default function TacticalAirspaceScene({
           >
             60 FPS · 2.1ms | SW
           </span>
+          {tourActive && (
+            <div
+              className="tour-caption-pill"
+              data-testid="guided-tour-caption"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="tour-pulse-dot" aria-hidden="true" />
+              <span className="tour-caption-text">
+                {t.tour.badgePrefix} {tourStopIndex + 1}/4 · {t.tour.stops[tourStopId]}
+              </span>
+              <button
+                type="button"
+                className="tour-step-btn"
+                onClick={() => tourActionsRef.current?.prev()}
+                aria-label={t.tour.prevBtn}
+                title={t.tour.prevBtn}
+              >
+                &lt;
+              </button>
+              <button
+                type="button"
+                className="tour-step-btn"
+                onClick={() => tourActionsRef.current?.next()}
+                aria-label={t.tour.nextBtn}
+                title={t.tour.nextBtn}
+              >
+                &gt;
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="hud-right-cluster">
@@ -1688,8 +1880,8 @@ export default function TacticalAirspaceScene({
               <button
                 key={preset}
                 type="button"
-                className={`cam-btn ${cameraPreset === preset ? 'active' : ''}`}
-                onClick={() => onCameraPresetChange(preset)}
+                className={`cam-btn ${!tourActive && cameraPreset === preset ? 'active' : ''}`}
+                onClick={() => handleCameraPresetClick(preset)}
               >
                 {t.cameras[preset]}
               </button>
@@ -1731,6 +1923,65 @@ export default function TacticalAirspaceScene({
               onClick={onVioCutawayToggle}
             >
               {t.scene.vioCutawayBtn}
+            </button>
+          </div>
+
+          <div className="camera-bar" role="group" aria-label={t.tour.ariaLabel}>
+            <button
+              type="button"
+              className={`cam-btn cam-pill-icon ${tourActive ? 'active-tour' : ''}`}
+              data-testid="guided-tour-toggle"
+              aria-pressed={tourActive}
+              onClick={() => tourActionsRef.current?.toggle()}
+              title={t.tour.ariaLabel}
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                {tourActive ? (
+                  <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" fill="currentColor" />
+                ) : (
+                  <path
+                    d="M4.2 3.1L12.8 8L4.2 12.9V3.1Z"
+                    fill="currentColor"
+                  />
+                )}
+              </svg>
+              <span>
+                {tourActive ? `${t.tour.stopBtn} (${tourStopIndex + 1}/4)` : t.tour.startBtn}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`cam-btn cam-pill-icon ${soundEnabled ? 'active-sound' : ''}`}
+              data-testid="audio-foley-toggle"
+              aria-pressed={soundEnabled}
+              aria-label={t.audio.ariaLabel}
+              onClick={handleToggleSound}
+              title={t.audio.ariaLabel}
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 6H5.6L9.2 3.1V12.9L5.6 10H2.5V6Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                {soundEnabled ? (
+                  <path
+                    d="M11.4 5.5C12.3 6.2 12.8 7.1 12.8 8C12.8 8.9 12.3 9.8 11.4 10.5M13.2 3.8C14.5 4.9 15.2 6.4 15.2 8C15.2 9.6 14.5 11.1 13.2 12.2"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                    strokeLinecap="round"
+                  />
+                ) : (
+                  <path
+                    d="M11.3 5.8L14.7 10.2M14.7 5.8L11.3 10.2"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+              <span>{soundEnabled ? t.audio.soundOn : t.audio.soundOff}</span>
             </button>
           </div>
         </div>

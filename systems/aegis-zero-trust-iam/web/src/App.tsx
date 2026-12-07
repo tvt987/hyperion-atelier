@@ -1,4 +1,13 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { simulateBreach } from "./engine/breachGraphTwin";
 import { ENTERPRISE_NODES, findTopologyNode } from "./engine/presets";
 import { evaluateSvidRotation } from "./engine/spiffeAuthTwin";
@@ -45,14 +54,25 @@ export default function App() {
   const [workbenchMounted, setWorkbenchMounted] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
+  const [tourToggleNonce, setTourToggleNonce] = useState<number>(0);
+  const [soundToggleNonce, setSoundToggleNonce] = useState<number>(0);
 
   const t = TRANSLATIONS[locale];
+
+  // Wave 19E: Defer heavy graph/SVID recomputations so controls stay <16ms INP
+  const deferredCompromisedId = useDeferredValue(compromisedId);
+  const deferredArchitectureMode = useDeferredValue(architectureMode);
+  const deferredAuthMethod = useDeferredValue(authMethod);
+  const deferredSvidTtlMinutes = useDeferredValue(svidTtlMinutes);
+  const deferredCustomTuples = useDeferredValue(customTuples);
 
   // Rule 5: Defer workbench-deep chunk strictly until after initial hero paint (<= 4 T=0 chunks)
   useEffect(() => {
     let timerId = 0;
     const rafId = requestAnimationFrame(() => {
-      timerId = window.setTimeout(() => setWorkbenchMounted(true), 220);
+      timerId = window.setTimeout(() => {
+        startTransition(() => setWorkbenchMounted(true));
+      }, 220);
     });
     return () => {
       cancelAnimationFrame(rafId);
@@ -68,26 +88,32 @@ export default function App() {
   const simulation = useMemo(
     () =>
       simulateBreach({
-        compromisedIdentityId: compromisedId,
-        architectureMode,
-        authMethod,
-        svidTtlMinutes,
-        requireMtls: architectureMode !== "flat-vpn",
-        enforceRebac: architectureMode === "zero-trust-spiffe-rebac",
-        enforcePasskeyStepUp: architectureMode === "zero-trust-spiffe-rebac",
-        customTuples,
+        compromisedIdentityId: deferredCompromisedId,
+        architectureMode: deferredArchitectureMode,
+        authMethod: deferredAuthMethod,
+        svidTtlMinutes: deferredSvidTtlMinutes,
+        requireMtls: deferredArchitectureMode !== "flat-vpn",
+        enforceRebac: deferredArchitectureMode === "zero-trust-spiffe-rebac",
+        enforcePasskeyStepUp: deferredArchitectureMode === "zero-trust-spiffe-rebac",
+        customTuples: deferredCustomTuples,
       }),
-    [compromisedId, architectureMode, authMethod, svidTtlMinutes, customTuples],
+    [
+      deferredCompromisedId,
+      deferredArchitectureMode,
+      deferredAuthMethod,
+      deferredSvidTtlMinutes,
+      deferredCustomTuples,
+    ],
   );
 
   const svidRotation = useMemo(
     () =>
       evaluateSvidRotation({
-        activeSvidTtlMinutes: svidTtlMinutes,
+        activeSvidTtlMinutes: deferredSvidTtlMinutes,
         staticKeyTtlDays: 90,
         attackerMedianPivotMinutes: 45,
       }),
-    [svidTtlMinutes],
+    [deferredSvidTtlMinutes],
   );
 
   const selectedNode = useMemo(
@@ -101,24 +127,32 @@ export default function App() {
   }, []);
 
   const handleAddTuple = useCallback((tuple: RelationTuple) => {
-    setCustomTuples((prev) => [...prev, tuple]);
+    startTransition(() => {
+      setCustomTuples((prev) => [...prev, tuple]);
+    });
   }, []);
 
   const handleResetTuples = useCallback(() => {
-    setCustomTuples([]);
+    startTransition(() => {
+      setCustomTuples([]);
+    });
   }, []);
 
   const handleNodeClick = useCallback((node: IdentityNode) => {
     setSelectedNodeId(node.id);
     if (node.ring === 0) {
-      setCompromisedId(node.id);
-      setBreachActive(true);
+      startTransition(() => {
+        setCompromisedId(node.id);
+        setBreachActive(true);
+      });
     }
   }, []);
 
   const handleJumpToWorkbench = useCallback((section: WorkbenchSection) => {
-    setWorkbenchMounted(true);
-    setWorkbenchSection(section);
+    startTransition(() => {
+      setWorkbenchMounted(true);
+      setWorkbenchSection(section);
+    });
     window.setTimeout(() => {
       const target = document.getElementById("deep-workbench");
       if (target) {
@@ -127,7 +161,7 @@ export default function App() {
     }, 60);
   }, []);
 
-  // Input-guarded studio keyboard shortcuts (1-4, Space, C, D, R, L, ?, Esc)
+  // Input-guarded studio keyboard shortcuts (1-4, Space, C, D, R, T, M, L, ?, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -162,6 +196,10 @@ export default function App() {
         setLightingMode((prev) => (prev === "daylight" ? "audit-dusk" : "daylight"));
       } else if (e.key === "r" || e.key === "R") {
         handleResetCamera();
+      } else if (e.key === "t" || e.key === "T") {
+        setTourToggleNonce((n) => n + 1);
+      } else if (e.key === "m" || e.key === "M") {
+        setSoundToggleNonce((n) => n + 1);
       } else if (e.key === "l" || e.key === "L") {
         setLocale((prev) => (prev === "en" ? "vi" : "en"));
       } else if (e.key === "?") {
@@ -335,6 +373,9 @@ export default function App() {
             cutawayEnabled={cutawayEnabled}
             selectedNodeId={selectedNodeId}
             svidTtlMinutes={svidTtlMinutes}
+            docsOpen={docsOpen}
+            tourToggleNonce={tourToggleNonce}
+            soundToggleNonce={soundToggleNonce}
             onCameraPresetChange={setCameraPreset}
             onNodeClick={handleNodeClick}
             onToggleCutaway={() => {
@@ -352,7 +393,7 @@ export default function App() {
           <button
             type="button"
             className={`breach-cta-btn ${breachActive ? "cta-restore" : "cta-inject"}`}
-            onClick={() => setBreachActive((prev) => !prev)}
+            onClick={() => startTransition(() => setBreachActive((prev) => !prev))}
           >
             {breachActive ? t.scene.clearBreach : t.scene.injectStolenCred}
           </button>
@@ -364,14 +405,14 @@ export default function App() {
               className={`arch-seg-btn ${
                 architectureMode === "zero-trust-spiffe-rebac" ? "active" : ""
               }`}
-              onClick={() => setArchitectureMode("zero-trust-spiffe-rebac")}
+              onClick={() => startTransition(() => setArchitectureMode("zero-trust-spiffe-rebac"))}
             >
               {t.scene.modeZeroTrustShort}
             </button>
             <button
               type="button"
               className={`arch-seg-btn ${architectureMode === "partial-rbac" ? "active" : ""}`}
-              onClick={() => setArchitectureMode("partial-rbac")}
+              onClick={() => startTransition(() => setArchitectureMode("partial-rbac"))}
             >
               {t.scene.modePartialShort}
             </button>
@@ -380,7 +421,7 @@ export default function App() {
               className={`arch-seg-btn ${
                 architectureMode === "flat-vpn" ? "active-danger" : ""
               }`}
-              onClick={() => setArchitectureMode("flat-vpn")}
+              onClick={() => startTransition(() => setArchitectureMode("flat-vpn"))}
             >
               {t.scene.modeFlatShort}
             </button>
@@ -392,8 +433,11 @@ export default function App() {
               <select
                 value={compromisedId}
                 onChange={(e) => {
-                  setCompromisedId(e.target.value);
-                  setSelectedNodeId(e.target.value);
+                  const val = e.target.value;
+                  startTransition(() => {
+                    setCompromisedId(val);
+                    setSelectedNodeId(val);
+                  });
                 }}
               >
                 {EDGE_IDENTITIES.map((node) => (
@@ -409,7 +453,10 @@ export default function App() {
                 <span>{t.scene.authFactor}</span>
                 <select
                   value={authMethod}
-                  onChange={(e) => setAuthMethod(e.target.value as AuthMethodId)}
+                  onChange={(e) => {
+                    const val = e.target.value as AuthMethodId;
+                    startTransition(() => setAuthMethod(val));
+                  }}
                 >
                   <option value="sms-otp">SMS OTP (18.5)</option>
                   <option value="totp">App TOTP (46.0)</option>
@@ -423,7 +470,10 @@ export default function App() {
                 <span>{t.scene.svidRotationTtl}</span>
                 <select
                   value={svidTtlMinutes}
-                  onChange={(e) => setSvidTtlMinutes(Number(e.target.value))}
+                  onChange={(e) => {
+                    const ttl = Number(e.target.value);
+                    startTransition(() => setSvidTtlMinutes(ttl));
+                  }}
                 >
                   <option value={15}>15m SPIFFE</option>
                   <option value={60}>60m OIDC</option>
@@ -560,6 +610,14 @@ export default function App() {
               <li>
                 <kbd>R</kbd>
                 <span>{t.shortcuts.resetCamera}</span>
+              </li>
+              <li>
+                <kbd>T</kbd>
+                <span>{t.shortcuts.toggleTour}</span>
+              </li>
+              <li>
+                <kbd>M</kbd>
+                <span>{t.shortcuts.toggleSound}</span>
               </li>
               <li>
                 <kbd>L</kbd>

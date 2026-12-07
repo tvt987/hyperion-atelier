@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { startTransition, useDeferredValue, useMemo, useState } from 'react';
 import { EURO_PARTICIPANTS, exportIso20022Bundle } from '../engine/sepaEngine';
 import { buildDefaultIsoPayments } from '../engine/presets';
 import type { ClearPaymentRequest } from '../engine/types';
@@ -39,9 +39,13 @@ export default function IsoXmlExportTab({ activePayment, t }: IsoXmlExportTabPro
   const [includeActive, setIncludeActive] = useState(true);
   const [copied, setCopied] = useState(false);
 
+  const deferredPayment = useDeferredValue(activePayment);
+  const deferredIncludeActive = useDeferredValue(includeActive);
+  const deferredSchemaMode = useDeferredValue(schemaMode);
+
   const bundle = useMemo(() => {
     const basePayments = buildDefaultIsoPayments();
-    const payments = includeActive ? [activePayment, ...basePayments] : basePayments;
+    const payments = deferredIncludeActive ? [deferredPayment, ...basePayments] : basePayments;
     const owner = EURO_PARTICIPANTS[0];
     return exportIso20022Bundle(
       owner.bic,
@@ -51,9 +55,9 @@ export default function IsoXmlExportTab({ activePayment, t }: IsoXmlExportTabPro
       'PACS008-TIPS-20261204-001',
       'CAMT053-ECB-20261204-001'
     );
-  }, [activePayment, includeActive]);
+  }, [deferredPayment, deferredIncludeActive]);
 
-  const activeXml = schemaMode === 'pacs008' ? bundle.pacs008Xml : bundle.camt053Xml;
+  const activeXml = deferredSchemaMode === 'pacs008' ? bundle.pacs008Xml : bundle.camt053Xml;
   const activeLines = useMemo(() => activeXml.split('\n'), [activeXml]);
 
   const handleCopy = async () => {
@@ -100,14 +104,14 @@ export default function IsoXmlExportTab({ activePayment, t }: IsoXmlExportTabPro
           <button
             type="button"
             className={`btn btn-chip ${schemaMode === 'pacs008' ? 'active' : ''}`}
-            onClick={() => setSchemaMode('pacs008')}
+            onClick={() => startTransition(() => setSchemaMode('pacs008'))}
           >
             {t.isoXml.schemaPacs}
           </button>
           <button
             type="button"
             className={`btn btn-chip ${schemaMode === 'camt053' ? 'active' : ''}`}
-            onClick={() => setSchemaMode('camt053')}
+            onClick={() => startTransition(() => setSchemaMode('camt053'))}
           >
             {t.isoXml.schemaCamt}
           </button>
@@ -117,7 +121,10 @@ export default function IsoXmlExportTab({ activePayment, t }: IsoXmlExportTabPro
           <input
             type="checkbox"
             checked={includeActive}
-            onChange={(e) => setIncludeActive(e.target.checked)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              startTransition(() => setIncludeActive(checked));
+            }}
           />
           <span>{t.isoXml.includeCurrentPayment}</span>
         </label>

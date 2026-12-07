@@ -99,6 +99,7 @@ export {
 
 export {
   detectRenderTier,
+  clampShadowMapSize,
   createScratchPool,
   clampDeltaTime,
   dampFactor,

@@ -79,6 +79,25 @@ export interface Translations {
       target_rtb: string;
     };
   };
+  tour: {
+    startBtn: string;
+    stopBtn: string;
+    badgePrefix: string;
+    prevBtn: string;
+    nextBtn: string;
+    ariaLabel: string;
+    stops: {
+      commander_ridge: string;
+      swarm_cbf_formation: string;
+      lidar_canyon_sweep: string;
+      tactical_overview: string;
+    };
+  };
+  audio: {
+    soundOff: string;
+    soundOn: string;
+    ariaLabel: string;
+  };
   kpis: {
     minSeparation: string;
     vsEnvelope: string;
@@ -341,6 +360,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         target_rtb: '04 Target & RTB',
       },
     },
+    tour: {
+      startBtn: 'Tour',
+      stopBtn: 'Stop Tour',
+      badgePrefix: 'TOUR',
+      prevBtn: 'Prev',
+      nextBtn: 'Next',
+      ariaLabel: '4-Stop Guided Cinematic Camera Tour',
+      stops: {
+        commander_ridge: '01 Alpine Rescue Commander & Command Ridge',
+        swarm_cbf_formation: '02 Quadcopter Swarm CBF Formation',
+        lidar_canyon_sweep: '03 LiDAR Canyon Sweep & Thermal Target',
+        tactical_overview: '04 Tactical Airspace Overview',
+      },
+    },
+    audio: {
+      soundOff: 'Sound: OFF',
+      soundOn: 'Sound: ON',
+      ariaLabel: 'Toggle Procedural Alpine UAV & LiDAR SAR Foley',
+    },
     kpis: {
       minSeparation: 'Min Separation & CBF',
       vsEnvelope: 'Envelope',
@@ -600,6 +638,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         cbf_evade: '03 Né Chướng Ngại Vật CBF',
         target_rtb: '04 Khóa Mục Tiêu & Về Đích',
       },
+    },
+    tour: {
+      startBtn: 'Tour 3D',
+      stopBtn: 'Dừng Tour',
+      badgePrefix: 'TOUR',
+      prevBtn: 'Trước',
+      nextBtn: 'Tiếp',
+      ariaLabel: 'Hành Trình Camera Điện Ảnh 4 Điểm Dừng',
+      stops: {
+        commander_ridge: '01 Chỉ Huy Cứu Nạn & Trạm Đỉnh Núi',
+        swarm_cbf_formation: '02 Đội Hình UAV & Rào An Toàn CBF',
+        lidar_canyon_sweep: '03 Quét LiDAR Hẻm Núi & Mục Tiêu Nhiệt',
+        tactical_overview: '04 Toàn Cảnh Không Phận Chiến Thuật',
+      },
+    },
+    audio: {
+      soundOff: 'Âm Thanh: TẮT',
+      soundOn: 'Âm Thanh: BẬT',
+      ariaLabel: 'Bật/Tắt Âm Thanh UAV & LiDAR Thủ Tục',
     },
     kpis: {
       minSeparation: 'Gian cach & CBF',

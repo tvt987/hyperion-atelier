@@ -628,7 +628,9 @@ body,
 }
 
 .choreo-phase-btn,
-.choreo-auto-btn {
+.choreo-auto-btn,
+.choreo-tour-btn,
+.choreo-sound-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -649,7 +651,9 @@ body,
 }
 
 .choreo-phase-btn:hover,
-.choreo-auto-btn:hover {
+.choreo-auto-btn:hover,
+.choreo-tour-btn:hover,
+.choreo-sound-btn:hover {
   background: rgba(51, 65, 85, 0.92);
   border-color: rgba(203, 213, 225, 0.55);
   color: #FFFFFF;
@@ -701,13 +705,92 @@ body,
   color: #FFFFFF;
 }
 
+.choreo-tour-btn.is-active {
+  background: var(--etcs-cobalt);
+  border-color: #93C5FD;
+  color: #FFFFFF;
+}
+
+.choreo-sound-btn.is-active {
+  background: var(--etcs-emerald);
+  border-color: #6EE7B7;
+  color: #FFFFFF;
+}
+
 .choreo-auto-icon {
   flex-shrink: 0;
+}
+
+.tour-banner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(11, 22, 40, 0.94);
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  color: #F8FAFC;
+  font-size: 0.7rem;
+  font-weight: 600;
+  box-shadow: 0 8px 18px rgba(2, 6, 23, 0.35);
+}
+
+.tour-step-badge {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--etcs-cobalt);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tour-step-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tour-mini-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  background: rgba(30, 41, 59, 0.88);
+  color: #F8FAFC;
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tour-mini-btn:hover {
+  background: rgba(51, 65, 85, 0.96);
+  border-color: #CBD5E1;
+}
+
+.tour-mini-btn.is-stop {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #FCA5A5;
 }
 
 @container (max-width: 720px) {
   .stage-hud-bl .tool-hint-chip {
     display: none;
+  }
+  .stage-hud-bl {
+    left: 8px;
+    bottom: 44px;
+    max-width: calc(100% - 16px);
+  }
+  .tour-banner-chip {
+    padding: 4px 7px;
+    font-size: 0.63rem;
+    gap: 5px;
   }
   .stage-choreo-bar {
     left: 8px;
@@ -717,7 +800,9 @@ body,
     gap: 4px;
   }
   .choreo-phase-btn,
-  .choreo-auto-btn {
+  .choreo-auto-btn,
+  .choreo-tour-btn,
+  .choreo-sound-btn {
     height: 24px;
     padding: 0 7px;
     font-size: 0.64rem;

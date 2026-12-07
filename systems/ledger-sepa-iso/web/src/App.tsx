@@ -1,5 +1,14 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ClearingHub3D from './components/ClearingHub3D';
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   EURO_CORRIDOR_BANKS,
   clearPayment,
@@ -20,7 +29,8 @@ import type {
 import { TRANSLATIONS } from './i18n/translations';
 import type { ClearingActivityPhase } from './engines/clearingActivityDirector';
 
-// Deferred lazy chunks (0 B fetched at T=0; loaded strictly on demand)
+// Deferred lazy chunks (0 B fetched at T=0; streamed cleanly on mount or demand)
+const ClearingHub3D = lazy(() => import('./components/ClearingHub3D'));
 const DeepWorkbench = lazy(() => import('./components/DeepWorkbench'));
 const ProjectDocsDrawer = lazy(() => import('./components/ProjectDocsDrawer'));
 
@@ -33,6 +43,9 @@ export default function App() {
   const [stageMode, setStageMode] = useState<ClearingStageMode>('GROSS_CLEARING');
   const [activityPhase, setActivityPhase] = useState<ClearingActivityPhase>('PACS008_INGEST');
   const [autoCycle, setAutoCycle] = useState(true);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIndex, setTourStopIndex] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [lightingMode, setLightingMode] = useState<StageLightingMode>('DAYLIGHT');
   const [cutawayActive, setCutawayActive] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('PROMENADE');
@@ -70,20 +83,27 @@ export default function App() {
 
   const t = TRANSLATIONS[lang];
 
-  const transfers = useMemo(() => buildScenarioTransfers(scenario), [scenario]);
+  // React 19 concurrent deferral: keep slider/input/preset INP < 16ms while heavy ISO/AML/Netting solvers settle
+  const deferredScenario = useDeferredValue(scenario);
+  const deferredAutoQuarantine = useDeferredValue(autoQuarantine);
+  const deferredPaymentForm = useDeferredValue(paymentForm);
+  const deferredExecNonce = useDeferredValue(execNonce);
+  const deferredBatchKey = useDeferredValue(batchKey);
+
+  const transfers = useMemo(() => buildScenarioTransfers(deferredScenario), [deferredScenario]);
   const amlResult = useMemo(
-    () => screenAmlGraph(transfers, 0.80, 10_000.0, autoQuarantine),
-    [transfers, autoQuarantine],
+    () => screenAmlGraph(transfers, 0.80, 10_000.0, deferredAutoQuarantine),
+    [transfers, deferredAutoQuarantine],
   );
 
   const clearResult = useMemo(() => {
-    void execNonce;
-    return clearPayment(paymentForm);
-  }, [paymentForm, execNonce]);
+    void deferredExecNonce;
+    return clearPayment(deferredPaymentForm);
+  }, [deferredPaymentForm, deferredExecNonce]);
 
   const nettingResult = useMemo(
-    () => solveMultilateralNetting(buildNettingBatch(batchKey)),
-    [batchKey],
+    () => solveMultilateralNetting(buildNettingBatch(deferredBatchKey)),
+    [deferredBatchKey],
   );
 
   const totalScenarioVolumeEur = useMemo(
@@ -94,12 +114,36 @@ export default function App() {
   const quarantinedTxSet = useMemo(() => new Set(amlResult.quarantinedTxIds), [amlResult]);
 
   const handleResetCamera = useCallback(() => {
+    setTourActive(false);
+    setTourStopIndex(0);
     setCutawayActive(false);
     setCameraPreset('PROMENADE');
     setResetCameraToken((n) => n + 1);
   }, []);
 
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setAutoCycle(false);
+        setCutawayActive(false);
+        setTourStopIndex(0);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleTourSync = useCallback((next: { active: boolean; stopIndex: number }) => {
+    setTourActive(next.active);
+    setTourStopIndex(next.stopIndex);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((v) => !v);
+  }, []);
+
   const handleToggleCutaway = useCallback(() => {
+    setTourActive(false);
     setCutawayActive((prev) => {
       const next = !prev;
       setCameraPreset(next ? 'TIPS_VAULT' : 'PROMENADE');
@@ -108,159 +152,185 @@ export default function App() {
   }, []);
 
   const openDeepWorkbenchAtTab = useCallback((tab: TabKey, switchNetting3D = false) => {
-    setWorkbenchOpen(true);
-    setActiveTab(tab);
-    if (switchNetting3D) {
-      setCutawayActive(false);
-      setStageMode('MULTILATERAL_NETTING');
-      setCameraPreset('NETTING_CONDUIT');
-    }
+    startTransition(() => {
+      setWorkbenchOpen(true);
+      setActiveTab(tab);
+      if (switchNetting3D) {
+        setTourActive(false);
+        setCutawayActive(false);
+        setStageMode('MULTILATERAL_NETTING');
+        setCameraPreset('NETTING_CONDUIT');
+      }
+    });
   }, []);
 
   const handlePickPavilion = useCallback((pav: EuroCorridorPavilion) => {
-    setSelectedBankBic(pav.bic);
-    setStageMode('GROSS_CLEARING');
-    setPaymentForm((prev) => {
-      if (pickTurnRef.current === 'debtor' || pav.bic === prev.creditorBic) {
-        pickTurnRef.current = 'creditor';
+    startTransition(() => {
+      setSelectedBankBic(pav.bic);
+      setStageMode('GROSS_CLEARING');
+      setPaymentForm((prev) => {
+        if (pickTurnRef.current === 'debtor' || pav.bic === prev.creditorBic) {
+          pickTurnRef.current = 'creditor';
+          return {
+            ...prev,
+            debtorName: `${pav.city} Corporate Treasury`,
+            debtorBic: pav.bic,
+            debtorIban: pav.sampleIban,
+            amountEur: 58_400.0,
+            networkLoadFactor: 1.0,
+            enforceSctInstLimit: true,
+          };
+        }
+        pickTurnRef.current = 'debtor';
         return {
           ...prev,
-          debtorName: `${pav.city} Corporate Treasury`,
-          debtorBic: pav.bic,
-          debtorIban: pav.sampleIban,
+          creditorName: `${pav.city} Clearing Partner`,
+          creditorBic: pav.bic,
+          creditorIban: pav.sampleIban,
           amountEur: 58_400.0,
           networkLoadFactor: 1.0,
           enforceSctInstLimit: true,
         };
-      }
-      pickTurnRef.current = 'debtor';
-      return {
-        ...prev,
-        creditorName: `${pav.city} Clearing Partner`,
-        creditorBic: pav.bic,
-        creditorIban: pav.sampleIban,
-        amountEur: 58_400.0,
-        networkLoadFactor: 1.0,
-        enforceSctInstLimit: true,
-      };
+      });
+      setExecNonce((n) => n + 1);
     });
-    setExecNonce((n) => n + 1);
   }, []);
 
   const handleSelectActivityPhase = useCallback((phase: ClearingActivityPhase) => {
-    setActivityPhase(phase);
-    setAutoCycle(false);
-    setCutawayActive(false);
-    if (phase === 'LIQUIDITY_NET') {
-      setStageMode('MULTILATERAL_NETTING');
-      setScenario('normal');
-      setCameraPreset('NETTING_CONDUIT');
-    } else if (phase === 'AML_SCREEN') {
-      setStageMode('AML_QUARANTINE');
-      setScenario('layering_ring');
-      setCameraPreset('AML_CAGE');
-    } else if (phase === 'TIPS_FINALITY') {
-      setStageMode('GROSS_CLEARING');
-      setScenario('normal');
-      setCameraPreset('PROMENADE');
-    } else {
-      setStageMode('GROSS_CLEARING');
-      setScenario('normal');
-      setCameraPreset('PROMENADE');
-    }
+    startTransition(() => {
+      setTourActive(false);
+      setActivityPhase(phase);
+      setAutoCycle(false);
+      setCutawayActive(false);
+      if (phase === 'LIQUIDITY_NET') {
+        setStageMode('MULTILATERAL_NETTING');
+        setScenario('normal');
+        setCameraPreset('NETTING_CONDUIT');
+      } else if (phase === 'AML_SCREEN') {
+        setStageMode('AML_QUARANTINE');
+        setScenario('layering_ring');
+        setCameraPreset('AML_CAGE');
+      } else if (phase === 'TIPS_FINALITY') {
+        setStageMode('GROSS_CLEARING');
+        setScenario('normal');
+        setCameraPreset('PROMENADE');
+      } else {
+        setStageMode('GROSS_CLEARING');
+        setScenario('normal');
+        setCameraPreset('PROMENADE');
+      }
+    });
   }, []);
 
   const handleSelectStageMode = useCallback((mode: ClearingStageMode) => {
-    setStageMode(mode);
-    setAutoCycle(false);
-    if (mode === 'MULTILATERAL_NETTING') {
-      setCutawayActive(false);
-      setActivityPhase('LIQUIDITY_NET');
-      setCameraPreset('NETTING_CONDUIT');
-    } else if (mode === 'AML_QUARANTINE') {
-      setCutawayActive(false);
-      setActivityPhase('AML_SCREEN');
-      setScenario('layering_ring');
-      setCameraPreset('AML_CAGE');
-    } else {
-      setActivityPhase('PACS008_INGEST');
-      setScenario('normal');
-      setCameraPreset('PROMENADE');
-    }
+    startTransition(() => {
+      setTourActive(false);
+      setStageMode(mode);
+      setAutoCycle(false);
+      if (mode === 'MULTILATERAL_NETTING') {
+        setCutawayActive(false);
+        setActivityPhase('LIQUIDITY_NET');
+        setCameraPreset('NETTING_CONDUIT');
+      } else if (mode === 'AML_QUARANTINE') {
+        setCutawayActive(false);
+        setActivityPhase('AML_SCREEN');
+        setScenario('layering_ring');
+        setCameraPreset('AML_CAGE');
+      } else {
+        setActivityPhase('PACS008_INGEST');
+        setScenario('normal');
+        setCameraPreset('PROMENADE');
+      }
+    });
   }, []);
 
   const triggerDispatchNormal = () => {
-    setStageMode('GROSS_CLEARING');
-    setActivityPhase('PACS008_INGEST');
-    setAutoCycle(false);
-    setScenario('normal');
-    setCutawayActive(false);
-    setCameraPreset('PROMENADE');
-    setPaymentForm((prev) => ({
-      ...prev,
-      debtorName: 'Siemens Mobility GmbH',
-      creditorName: 'Airbus Operations SAS',
-      amountEur: 64_500.0,
-      currency: 'EUR',
-      networkLoadFactor: 1.0,
-      enforceSctInstLimit: true,
-    }));
-    setExecNonce((n) => n + 1);
+    startTransition(() => {
+      setTourActive(false);
+      setStageMode('GROSS_CLEARING');
+      setActivityPhase('PACS008_INGEST');
+      setAutoCycle(false);
+      setScenario('normal');
+      setCutawayActive(false);
+      setCameraPreset('PROMENADE');
+      setPaymentForm((prev) => ({
+        ...prev,
+        debtorName: 'Siemens Mobility GmbH',
+        creditorName: 'Airbus Operations SAS',
+        amountEur: 64_500.0,
+        currency: 'EUR',
+        networkLoadFactor: 1.0,
+        enforceSctInstLimit: true,
+      }));
+      setExecNonce((n) => n + 1);
+    });
   };
 
   const triggerMultilateralNetting = () => {
-    setBatchKey('frankfurt_peak');
-    setStageMode('MULTILATERAL_NETTING');
-    setActivityPhase('LIQUIDITY_NET');
-    setAutoCycle(false);
-    setCutawayActive(false);
-    setCameraPreset('NETTING_CONDUIT');
+    startTransition(() => {
+      setTourActive(false);
+      setBatchKey('frankfurt_peak');
+      setStageMode('MULTILATERAL_NETTING');
+      setActivityPhase('LIQUIDITY_NET');
+      setAutoCycle(false);
+      setCutawayActive(false);
+      setCameraPreset('NETTING_CONDUIT');
+    });
   };
 
   const triggerOverLimitAm02 = () => {
-    setStageMode('GROSS_CLEARING');
-    setActivityPhase('PACS008_INGEST');
-    setAutoCycle(false);
-    setCutawayActive(false);
-    setCameraPreset('PROMENADE');
-    setPaymentForm((prev) => ({
-      ...prev,
-      debtorName: 'Siemens Mobility GmbH',
-      creditorName: 'Airbus Operations SAS',
-      amountEur: 100_001.0,
-      currency: 'EUR',
-      networkLoadFactor: 1.0,
-      enforceSctInstLimit: true,
-    }));
-    setExecNonce((n) => n + 1);
+    startTransition(() => {
+      setTourActive(false);
+      setStageMode('GROSS_CLEARING');
+      setActivityPhase('PACS008_INGEST');
+      setAutoCycle(false);
+      setCutawayActive(false);
+      setCameraPreset('PROMENADE');
+      setPaymentForm((prev) => ({
+        ...prev,
+        debtorName: 'Siemens Mobility GmbH',
+        creditorName: 'Airbus Operations SAS',
+        amountEur: 100_001.0,
+        currency: 'EUR',
+        networkLoadFactor: 1.0,
+        enforceSctInstLimit: true,
+      }));
+      setExecNonce((n) => n + 1);
+    });
   };
 
   const triggerTimeoutTm01 = () => {
-    setStageMode('GROSS_CLEARING');
-    setActivityPhase('PACS008_INGEST');
-    setAutoCycle(false);
-    setCutawayActive(false);
-    setCameraPreset('PROMENADE');
-    setPaymentForm((prev) => ({
-      ...prev,
-      debtorName: 'Siemens Mobility GmbH',
-      creditorName: 'Airbus Operations SAS',
-      amountEur: 42_000.0,
-      currency: 'EUR',
-      networkLoadFactor: 14.5,
-      enforceSctInstLimit: true,
-    }));
-    setExecNonce((n) => n + 1);
+    startTransition(() => {
+      setTourActive(false);
+      setStageMode('GROSS_CLEARING');
+      setActivityPhase('PACS008_INGEST');
+      setAutoCycle(false);
+      setCutawayActive(false);
+      setCameraPreset('PROMENADE');
+      setPaymentForm((prev) => ({
+        ...prev,
+        debtorName: 'Siemens Mobility GmbH',
+        creditorName: 'Airbus Operations SAS',
+        amountEur: 42_000.0,
+        currency: 'EUR',
+        networkLoadFactor: 14.5,
+        enforceSctInstLimit: true,
+      }));
+      setExecNonce((n) => n + 1);
+    });
   };
 
   const triggerFourHopAmlRr04 = () => {
-    setAutoQuarantine(true);
-    setScenario('layering_ring');
-    setStageMode('AML_QUARANTINE');
-    setActivityPhase('AML_SCREEN');
-    setAutoCycle(false);
-    setCutawayActive(false);
-    setCameraPreset('AML_CAGE');
+    startTransition(() => {
+      setTourActive(false);
+      setAutoQuarantine(true);
+      setScenario('layering_ring');
+      setStageMode('AML_QUARANTINE');
+      setActivityPhase('AML_SCREEN');
+      setAutoCycle(false);
+      setCutawayActive(false);
+      setCameraPreset('AML_CAGE');
+    });
   };
 
   useEffect(() => {
@@ -294,8 +364,10 @@ export default function App() {
       }
       if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
         const idx = Number(e.key) - 1;
-        setWorkbenchOpen(true);
-        setActiveTab(TAB_ORDER[idx]);
+        startTransition(() => {
+          setWorkbenchOpen(true);
+          setActiveTab(TAB_ORDER[idx]);
+        });
         return;
       }
       if (e.code === 'Space' || e.key === ' ') {
@@ -307,14 +379,22 @@ export default function App() {
         handleResetCamera();
         return;
       }
+      if (e.key === 't' || e.key === 'T') {
+        handleToggleTour();
+        return;
+      }
+      if (e.key === 'm' || e.key === 'M') {
+        handleToggleSound();
+        return;
+      }
       if (e.key === 'l' || e.key === 'L') {
-        setLang((prev) => (prev === 'en' ? 'vi' : 'en'));
+        startTransition(() => setLang((prev) => (prev === 'en' ? 'vi' : 'en')));
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleResetCamera, docsOpen]);
+  }, [handleResetCamera, handleToggleTour, handleToggleSound, docsOpen]);
 
   const isSettled = clearResult.pacs002Status === 'ACSC';
 
@@ -379,14 +459,14 @@ export default function App() {
               <button
                 type="button"
                 className={`lang-btn ${lang === 'en' ? 'active' : ''}`}
-                onClick={() => setLang('en')}
+                onClick={() => startTransition(() => setLang('en'))}
               >
                 EN
               </button>
               <button
                 type="button"
                 className={`lang-btn ${lang === 'vi' ? 'active' : ''}`}
-                onClick={() => setLang('vi')}
+                onClick={() => startTransition(() => setLang('vi'))}
               >
                 VI
               </button>
@@ -398,38 +478,60 @@ export default function App() {
       <main className="sepa-main">
         {/* Above-the-Fold Hero Stage (>=68% 3D Euro-Corridor Promenade + Right Command Desk) */}
         <section className="hero-stage-split" aria-label="Frankfurt ECB Euro-Corridor 3D Clearing Stage">
-          <ClearingHub3D
-            stageMode={stageMode}
-            onSelectStageMode={handleSelectStageMode}
-            activityPhase={activityPhase}
-            onSelectActivityPhase={handleSelectActivityPhase}
-            onAutoAdvancePhase={setActivityPhase}
-            autoCycle={autoCycle}
-            onToggleAutoCycle={() => setAutoCycle((v) => !v)}
-            lightingMode={lightingMode}
-            onToggleLighting={() =>
-              setLightingMode((prev) => (prev === 'DAYLIGHT' ? 'NIGHT_AUDIT' : 'DAYLIGHT'))
+          <Suspense
+            fallback={
+              <div className="stage-hero-card stage-boot-shell" aria-busy="true">
+                <div className="canvas-3d-frame stage-boot-canvas mono">
+                  Initializing Frankfurt ECB Euro-Corridor 3D Stage...
+                </div>
+              </div>
             }
-            cutawayActive={cutawayActive}
-            onToggleCutaway={handleToggleCutaway}
-            cameraPreset={cameraPreset}
-            onSelectCamera={setCameraPreset}
-            isPlaying={isPlaying}
-            onTogglePlay={() => setIsPlaying((v) => !v)}
-            resetCameraToken={resetCameraToken}
-            onResetCamera={handleResetCamera}
-            debtorBic={paymentForm.debtorBic}
-            creditorBic={paymentForm.creditorBic}
-            lastStatus={clearResult.pacs002Status}
-            lastReasonCode={clearResult.isoReasonCode}
-            lastLatencyMs={clearResult.totalLatencyMs}
-            amlQuarantined={amlResult.quarantineActivated}
-            nettingSavingsPct={nettingResult.multilateralSavingsPct}
-            selectedBankBic={selectedBankBic}
-            onPickPavilion={handlePickPavilion}
-            onOpenDeepWorkbench={() => openDeepWorkbenchAtTab('netting', true)}
-            t={t}
-          />
+          >
+            <ClearingHub3D
+              lang={lang}
+              docsOpen={docsOpen}
+              stageMode={stageMode}
+              onSelectStageMode={handleSelectStageMode}
+              activityPhase={activityPhase}
+              onSelectActivityPhase={handleSelectActivityPhase}
+              onAutoAdvancePhase={setActivityPhase}
+              autoCycle={autoCycle}
+              onToggleAutoCycle={() => setAutoCycle((v) => !v)}
+              tourActive={tourActive}
+              tourStopIndex={tourStopIndex}
+              onToggleTour={handleToggleTour}
+              onTourSync={handleTourSync}
+              soundEnabled={soundEnabled}
+              onToggleSound={handleToggleSound}
+              paymentCueToken={execNonce}
+              lightingMode={lightingMode}
+              onToggleLighting={() =>
+                setLightingMode((prev) => (prev === 'DAYLIGHT' ? 'NIGHT_AUDIT' : 'DAYLIGHT'))
+              }
+              cutawayActive={cutawayActive}
+              onToggleCutaway={handleToggleCutaway}
+              cameraPreset={cameraPreset}
+              onSelectCamera={(cam) => {
+                setTourActive(false);
+                setCameraPreset(cam);
+              }}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((v) => !v)}
+              resetCameraToken={resetCameraToken}
+              onResetCamera={handleResetCamera}
+              debtorBic={paymentForm.debtorBic}
+              creditorBic={paymentForm.creditorBic}
+              lastStatus={clearResult.pacs002Status}
+              lastReasonCode={clearResult.isoReasonCode}
+              lastLatencyMs={clearResult.totalLatencyMs}
+              amlQuarantined={amlResult.quarantineActivated}
+              nettingSavingsPct={nettingResult.multilateralSavingsPct}
+              selectedBankBic={selectedBankBic}
+              onPickPavilion={handlePickPavilion}
+              onOpenDeepWorkbench={() => openDeepWorkbenchAtTab('netting', true)}
+              t={t}
+            />
+          </Suspense>
 
           <aside className="corridor-desk-card" aria-label={t.console.title}>
             <div className="desk-head">
@@ -598,29 +700,32 @@ export default function App() {
             >
               <DeepWorkbench
                 activeTab={activeTab}
-                onSelectTab={setActiveTab}
+                onSelectTab={(tab) => startTransition(() => setActiveTab(tab))}
                 paymentForm={paymentForm}
                 onChangePaymentForm={setPaymentForm}
                 clearResult={clearResult}
                 onExecutePayment={() => setExecNonce((n) => n + 1)}
                 batchKey={batchKey}
-                onSelectBatch={setBatchKey}
+                onSelectBatch={(batch) => startTransition(() => setBatchKey(batch))}
                 nettingResult={nettingResult}
                 transfers={transfers}
                 amlResult={amlResult}
                 scenario={scenario}
                 onSelectScenario={(next) => {
-                  setScenario(next);
-                  if (next === 'layering_ring' || next === 'smurfing_burst') {
-                    setStageMode('AML_QUARANTINE');
-                    setCameraPreset('AML_CAGE');
-                  } else {
-                    setStageMode('GROSS_CLEARING');
-                    setCameraPreset('PROMENADE');
-                  }
+                  startTransition(() => {
+                    setTourActive(false);
+                    setScenario(next);
+                    if (next === 'layering_ring' || next === 'smurfing_burst') {
+                      setStageMode('AML_QUARANTINE');
+                      setCameraPreset('AML_CAGE');
+                    } else {
+                      setStageMode('GROSS_CLEARING');
+                      setCameraPreset('PROMENADE');
+                    }
+                  });
                 }}
                 autoQuarantine={autoQuarantine}
-                onToggleQuarantine={() => setAutoQuarantine((v) => !v)}
+                onToggleQuarantine={() => startTransition(() => setAutoQuarantine((v) => !v))}
                 quarantinedTxSet={quarantinedTxSet}
                 t={t}
               />
@@ -647,6 +752,8 @@ export default function App() {
           <ul className="shortcut-list">
             <li><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></li>
             <li><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></li>
+            <li><kbd>T</kbd><span>{t.shortcuts.toggleTour}</span></li>
+            <li><kbd>M</kbd><span>{t.shortcuts.toggleSound}</span></li>
             <li><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></li>
             <li><kbd>L</kbd><span>{t.shortcuts.toggleLang}</span></li>
             <li><kbd>?</kbd><span>{t.shortcuts.toggleHelp}</span></li>

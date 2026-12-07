@@ -31,12 +31,17 @@ export interface CanyonTheater3DProps {
   isPlaying: boolean;
   activityPhase: WildfireActivityPhaseId;
   autoCycle: boolean;
+  tourActive: boolean;
+  tourStopIndex: number;
+  soundEnabled: boolean;
+  docsOpen: boolean;
   cameraResetSignal: number;
   lastActionToast: string | null;
   t: TranslationBundle;
   onTerrainClick: (hit: TerrainClickPayload) => void;
   onSelectActivityPhase: (phase: WildfireActivityPhaseId, fromAuto?: boolean) => void;
   onToggleAutoCycle: () => void;
+  onTourStateChange: (active: boolean, stopIndex: number) => void;
   onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
 }
 
@@ -108,12 +113,17 @@ export default function CanyonTheater3D({
   isPlaying,
   activityPhase,
   autoCycle,
+  tourActive,
+  tourStopIndex,
+  soundEnabled,
+  docsOpen,
   cameraResetSignal,
   lastActionToast,
   t,
   onTerrainClick,
   onSelectActivityPhase,
   onToggleAutoCycle,
+  onTourStateChange,
   onMetricsUpdate,
 }: CanyonTheater3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -121,6 +131,7 @@ export default function CanyonTheater3D({
   const onClickRef = useRef(onTerrainClick);
   const onMetricsRef = useRef(onMetricsUpdate);
   const onPhaseRef = useRef(onSelectActivityPhase);
+  const onTourRef = useRef(onTourStateChange);
   const [webglFailed, setWebglFailed] = useState(false);
   const [hoverPins, setHoverPins] = useState<ProjectedCalloutPin[]>([]);
   const [viewportDims, setViewportDims] = useState<[number, number]>([1180, 796]);
@@ -128,6 +139,7 @@ export default function CanyonTheater3D({
   onClickRef.current = onTerrainClick;
   onMetricsRef.current = onMetricsUpdate;
   onPhaseRef.current = onSelectActivityPhase;
+  onTourRef.current = onTourStateChange;
 
   const liveSnapshot = evaluateSpreadAtMinute(sim, params, forecastMinute);
 
@@ -148,6 +160,10 @@ export default function CanyonTheater3D({
       isPlaying,
       activityPhase,
       autoCycle,
+      tourActive,
+      tourStopIndex,
+      soundEnabled,
+      docsOpen,
     };
 
     try {
@@ -156,6 +172,7 @@ export default function CanyonTheater3D({
         onHoverCallout: (pins) => setHoverPins(pins),
         onMetrics: (m) => onMetricsRef.current?.(m),
         onActivityPhaseChange: (phase) => onPhaseRef.current(phase, true),
+        onTourStateChange: (active, stopIdx) => onTourRef.current(active, stopIdx),
       });
       engineRef.current = engine;
     } catch {
@@ -194,6 +211,10 @@ export default function CanyonTheater3D({
       isPlaying,
       activityPhase,
       autoCycle,
+      tourActive,
+      tourStopIndex,
+      soundEnabled,
+      docsOpen,
     });
   }, [
     params,
@@ -208,6 +229,10 @@ export default function CanyonTheater3D({
     isPlaying,
     activityPhase,
     autoCycle,
+    tourActive,
+    tourStopIndex,
+    soundEnabled,
+    docsOpen,
   ]);
 
   useEffect(() => {
@@ -222,6 +247,15 @@ export default function CanyonTheater3D({
       : clickTool === "ignition"
         ? t.clickHintIgnition
         : t.clickHintWind;
+
+  const activeTourStopLabel =
+    tourStopIndex === 0
+      ? t.tourStopCommand
+      : tourStopIndex === 1
+        ? t.tourStopAirtanker
+        : tourStopIndex === 2
+          ? t.tourStopHelicopter
+          : t.tourStopBasin;
 
   return (
     <section
@@ -282,6 +316,11 @@ export default function CanyonTheater3D({
           <span className={`hud-pill ${params.retardant_deployed ? "hud-pill-magenta" : "hud-pill-ember"}`}>
             {params.retardant_deployed ? t.retardantActiveTag : t.retardantStandbyTag}
           </span>
+          {tourActive && (
+            <span className="hud-pill hud-pill-tour" data-testid="guided-tour-badge">
+              {`${t.tourActivePrefix} ${activeTourStopLabel}`}
+            </span>
+          )}
           <span className="hud-pill hud-pill-neutral">{clickHintText}</span>
           {lastActionToast && (
             <span className="hud-pill hud-pill-cyan" data-testid="terrain-action-toast">

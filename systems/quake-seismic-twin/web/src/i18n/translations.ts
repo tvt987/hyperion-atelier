@@ -5,6 +5,7 @@
 
 import type { AlertTier, DamageState, FaultType } from '../engine/seismicPhysics';
 import type { SeismicActivityPhaseId } from '../engine/seismicActivityDirector';
+import type { SeismicTourStopId } from '../engine/seismicGuidedTour';
 import type {
   DiurnalPresetId,
   SeismicCameraPreset,
@@ -57,6 +58,17 @@ export interface Translations {
       autoOn: string;
       phases: Record<SeismicActivityPhaseId, string>;
       statusTags: Record<SeismicActivityPhaseId, string>;
+    };
+    tour: {
+      start: string;
+      activeLabel: string;
+      nextStop: string;
+      stops: Record<SeismicTourStopId, string>;
+    };
+    sound: {
+      off: string;
+      on: string;
+      ariaToggle: string;
     };
   };
   controls: {
@@ -275,6 +287,22 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
           swave_dampen: 'LRB GOLD DAMPERS ACTIVE',
           drone_inspect: 'DRONE ALL-CLEAR VERIFIED',
         },
+      },
+      tour: {
+        start: 'Tour',
+        activeLabel: 'Tour',
+        nextStop: 'Next Stop',
+        stops: {
+          operator: '01 JMA Early-Warning Seismic Operator',
+          viaduct: '02 Shinkansen Viaduct & Emergency Brake',
+          lrb_core: '03 Base-Isolated Skyscraper Core',
+          basin_fault: '04 Tokyo Basin Fault Overview',
+        },
+      },
+      sound: {
+        off: 'Sound: OFF',
+        on: 'Sound: ON',
+        ariaToggle: 'Toggle Procedural Seismic Audio',
       },
     },
     controls: {
@@ -522,6 +550,22 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
           swave_dampen: 'GỐI LRB ĐANG HẤP THỤ CẮT',
           drone_inspect: 'DRONE XÁC NHẬN AN TOÀN',
         },
+      },
+      tour: {
+        start: 'Tham Quan',
+        activeLabel: 'Tham Quan',
+        nextStop: 'Điểm Tiếp',
+        stops: {
+          operator: '01 Kỹ Sư Cảnh Báo Sớm JMA',
+          viaduct: '02 Cầu Cạn Shinkansen & Phanh Khẩn',
+          lrb_core: '03 Lõi Cách Chấn Tòa Nhà LRB',
+          basin_fault: '04 Toàn Cảnh Đứt Gãy Bồn Địa Tokyo',
+        },
+      },
+      sound: {
+        off: 'Âm Thanh: TẮT',
+        on: 'Âm Thanh: BẬT',
+        ariaToggle: 'Bật/Tắt Âm Thanh Địa Chấn Thủ Tục',
       },
     },
     controls: {

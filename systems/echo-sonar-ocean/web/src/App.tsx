@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   PROVINCE_CONFIGS,
   compareOceanProvinces,
@@ -21,6 +31,7 @@ import type {
   StageOverlaysState,
 } from "./engine/abyssalSceneEngine";
 import type { AbyssalActivityPhase } from "./engine/abyssalActivityDirector";
+import type { GuidedTourStopId } from "./engine/abyssalGuidedTour";
 import type { WorkbenchTabId } from "./components/AcousticsWorkbenchDrawer";
 import { TRANSLATIONS, type Language } from "./i18n/translations";
 
@@ -57,6 +68,10 @@ export default function App() {
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [activityPhase, setActivityPhase] = useState<AbyssalActivityPhase>("SUB_DIVE");
   const [autoCycleActivity, setAutoCycleActivity] = useState(true);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopId, setTourStopId] = useState<GuidedTourStopId>("BATHYSPHERE");
+  const [tourStopIndex, setTourStopIndex] = useState(0);
+  const [audioEnabled, setAudioEnabled] = useState(false); // Strictly muted by default
   const [overlays, setOverlays] = useState<StageOverlaysState>({
     swathPaint: true,
     contours: true,
@@ -97,46 +112,81 @@ export default function App() {
   const [overlapPct, setOverlapPct] = useState(20);
   const [batteryKwh, setBatteryKwh] = useState(48);
 
+  // Deferred high-frequency slider values so range drags maintain <16ms INP
+  const deferredAuvAltitudeM = useDeferredValue(auvAltitudeM);
+  const deferredSwathAngleDeg = useDeferredValue(swathAngleDeg);
+  const deferredFrequencyKhz = useDeferredValue(frequencyKhz);
+  const deferredAuvSpeedMs = useDeferredValue(auvSpeedMs);
+  const deferredMissionProgress = useDeferredValue(missionProgress);
+
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const t = TRANSLATIONS[lang];
 
   const handleSelectProvince = useCallback((next: OceanProvince) => {
-    setProvince(next);
-    const cfg = PROVINCE_CONFIGS[next];
-    setSurfaceTempC(cfg.surfaceTempC);
-    setMixedLayerDepthM(cfg.mixedLayerDepthM);
+    startTransition(() => {
+      setProvince(next);
+      const cfg = PROVINCE_CONFIGS[next];
+      setSurfaceTempC(cfg.surfaceTempC);
+      setMixedLayerDepthM(cfg.mixedLayerDepthM);
+    });
+  }, []);
+
+  const handleSelectSitePreset = useCallback((next: SitePreset) => {
+    startTransition(() => {
+      setSitePreset(next);
+    });
+  }, []);
+
+  const handleAuvAltitudeChange = useCallback((next: number) => {
+    setAuvAltitudeM(next);
+  }, []);
+
+  const handleSwathAngleChange = useCallback((next: number) => {
+    setSwathAngleDeg(next);
+  }, []);
+
+  const handleFrequencyChange = useCallback((next: number) => {
+    setFrequencyKhz(next);
+  }, []);
+
+  const handleAuvSpeedChange = useCallback((next: number) => {
+    setAuvSpeedMs(next);
   }, []);
 
   const handleTriggerShadowPreset = useCallback(() => {
     handleSelectProvince("EQUATORIAL_TRENCH");
-    setSourceDepthM(170);
-    setFanHalfAngleDeg(6);
-    setMaxRangeKm(35);
-    setOverlays((prev) => ({ ...prev, sofarRays: true, shadowMask: true }));
-    setBeacon({
-      worldX: -3.2,
-      worldZ: -1.4,
-      seabedDepthM: Math.round(seabedDepthM(-150, -65, sitePreset)),
-      targetRangeKm: 14.0,
-      targetDepthM: 300,
+    startTransition(() => {
+      setSourceDepthM(170);
+      setFanHalfAngleDeg(6);
+      setMaxRangeKm(35);
+      setOverlays((prev) => ({ ...prev, sofarRays: true, shadowMask: true }));
+      setBeacon({
+        worldX: -3.2,
+        worldZ: -1.4,
+        seabedDepthM: Math.round(seabedDepthM(-150, -65, sitePreset)),
+        targetRangeKm: 14.0,
+        targetDepthM: 300,
+      });
+      setSelectedAssetId("beacon");
     });
-    setSelectedAssetId("beacon");
   }, [handleSelectProvince, sitePreset]);
 
   const handleTriggerSofarHitPreset = useCallback(() => {
     handleSelectProvince("PACIFIC_TEMPERATE");
-    setSourceDepthM(1020);
-    setFanHalfAngleDeg(12);
-    setMaxRangeKm(40);
-    setOverlays((prev) => ({ ...prev, sofarRays: true }));
-    setBeacon({
-      worldX: 1.6,
-      worldZ: 2.1,
-      seabedDepthM: Math.round(seabedDepthM(75, 95, sitePreset)),
-      targetRangeKm: 18.0,
-      targetDepthM: 1020,
+    startTransition(() => {
+      setSourceDepthM(1020);
+      setFanHalfAngleDeg(12);
+      setMaxRangeKm(40);
+      setOverlays((prev) => ({ ...prev, sofarRays: true }));
+      setBeacon({
+        worldX: 1.6,
+        worldZ: 2.1,
+        seabedDepthM: Math.round(seabedDepthM(75, 95, sitePreset)),
+        targetRangeKm: 18.0,
+        targetDepthM: 1020,
+      });
+      setSelectedAssetId("beacon");
     });
-    setSelectedAssetId("beacon");
   }, [handleSelectProvince, sitePreset]);
 
   const toggleOverlay = useCallback((key: keyof StageOverlaysState) => {
@@ -144,12 +194,41 @@ export default function App() {
   }, []);
 
   const toggleDrawerTab = useCallback((tab: WorkbenchTabId) => {
-    setActiveDrawerTab((prev) => (prev === tab ? null : tab));
+    startTransition(() => {
+      setActiveDrawerTab((prev) => (prev === tab ? null : tab));
+    });
   }, []);
 
   const handleSelectActivityPhase = useCallback((next: AbyssalActivityPhase) => {
-    setActivityPhase(next);
-    setAutoCycleActivity(false);
+    startTransition(() => {
+      setActivityPhase(next);
+      setAutoCycleActivity(false);
+    });
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    startTransition(() => {
+      setTourActive((prev) => {
+        const next = !prev;
+        if (next) {
+          setTourStopId("BATHYSPHERE");
+          setTourStopIndex(0);
+          setAutoCycleActivity(false);
+        }
+        return next;
+      });
+    });
+  }, []);
+
+  const handleTourStopChange = useCallback((stopId: GuidedTourStopId, idx: number) => {
+    startTransition(() => {
+      setTourStopId(stopId);
+      setTourStopIndex(idx);
+    });
+  }, []);
+
+  const handleToggleAudio = useCallback(() => {
+    setAudioEnabled((prev) => !prev);
   }, []);
 
   // Studio keyboard shortcuts (ignores form controls)
@@ -179,6 +258,7 @@ export default function App() {
         event.preventDefault();
         setScanning((prev) => !prev);
       } else if (event.key === "r" || event.key === "R") {
+        setTourActive(false);
         setCameraPreset("TRENCH");
         setCameraResetSignal((n) => n + 1);
       } else if (event.key === "l" || event.key === "L") {
@@ -187,6 +267,10 @@ export default function App() {
         setVisualMode((prev) =>
           prev === "ABYSSAL_PELAGIC" ? "SONAR_BACKSCATTER" : "ABYSSAL_PELAGIC"
         );
+      } else if (event.key === "t" || event.key === "T") {
+        handleToggleTour();
+      } else if (event.key === "m" || event.key === "M") {
+        setAudioEnabled((prev) => !prev);
       } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
         event.preventDefault();
         setShowShortcuts((prev) => !prev);
@@ -200,7 +284,7 @@ export default function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [handleToggleTour]);
 
   // Deterministic bit-exact ocean-acoustics calculations (1:1 parity with FastAPI v4.0)
   const ssp = useMemo(
@@ -280,7 +364,7 @@ export default function App() {
     () =>
       echoSonarClient.computeSwathAndBudget({
         sitePreset,
-        frequencyKhz,
+        frequencyKhz: deferredFrequencyKhz,
         sourceLevelDb,
         targetStrengthDb,
         seaState,
@@ -288,16 +372,16 @@ export default function App() {
         detectionThresholdDb,
         targetRangeM,
         spreadingMode,
-        auvAltitudeM,
-        swathAngleDeg,
-        auvSpeedMs,
+        auvAltitudeM: deferredAuvAltitudeM,
+        swathAngleDeg: deferredSwathAngleDeg,
+        auvSpeedMs: deferredAuvSpeedMs,
         overlapPct,
         batteryKwh,
         localSoundSpeedMs: ssp.bottomSpeedMs,
       }),
     [
       sitePreset,
-      frequencyKhz,
+      deferredFrequencyKhz,
       sourceLevelDb,
       targetStrengthDb,
       seaState,
@@ -305,26 +389,37 @@ export default function App() {
       detectionThresholdDb,
       targetRangeM,
       spreadingMode,
-      auvAltitudeM,
-      swathAngleDeg,
-      auvSpeedMs,
+      deferredAuvAltitudeM,
+      deferredSwathAngleDeg,
+      deferredAuvSpeedMs,
       overlapPct,
       batteryKwh,
       ssp.bottomSpeedMs,
     ]
   );
 
+  const needsExportBundle = activeDrawerTab !== null || showPrintReport;
   const exportBundle = useMemo(
     () =>
-      echoSonarClient.exportBathymetry({
-        sitePreset,
-        gridSize,
-        extentM,
-        auvAltitudeM,
-        swathAngleDeg,
-        overlapPct,
-      }),
-    [sitePreset, gridSize, extentM, auvAltitudeM, swathAngleDeg, overlapPct]
+      needsExportBundle
+        ? echoSonarClient.exportBathymetry({
+            sitePreset,
+            gridSize,
+            extentM,
+            auvAltitudeM: deferredAuvAltitudeM,
+            swathAngleDeg: deferredSwathAngleDeg,
+            overlapPct,
+          })
+        : null,
+    [
+      needsExportBundle,
+      sitePreset,
+      gridSize,
+      extentM,
+      deferredAuvAltitudeM,
+      deferredSwathAngleDeg,
+      overlapPct,
+    ]
   );
 
   const provinceRows = useMemo(
@@ -336,13 +431,13 @@ export default function App() {
     () => ({
       sitePreset,
       province,
-      auvAltitudeM,
-      swathAngleDeg,
-      frequencyKhz,
-      auvSpeedMs,
+      auvAltitudeM: deferredAuvAltitudeM,
+      swathAngleDeg: deferredSwathAngleDeg,
+      frequencyKhz: deferredFrequencyKhz,
+      auvSpeedMs: deferredAuvSpeedMs,
       sourceDepthM,
       sofarAxisDepthM: ssp.sofarAxisDepthM,
-      missionProgress,
+      missionProgress: deferredMissionProgress,
       scanning,
       cameraPreset,
       cameraResetSignal,
@@ -355,18 +450,20 @@ export default function App() {
       selectedAssetId,
       activityPhase,
       autoCycleActivity,
+      tourActive,
+      audioEnabled,
       lang,
     }),
     [
       sitePreset,
       province,
-      auvAltitudeM,
-      swathAngleDeg,
-      frequencyKhz,
-      auvSpeedMs,
+      deferredAuvAltitudeM,
+      deferredSwathAngleDeg,
+      deferredFrequencyKhz,
+      deferredAuvSpeedMs,
       sourceDepthM,
       ssp.sofarAxisDepthM,
-      missionProgress,
+      deferredMissionProgress,
       scanning,
       cameraPreset,
       cameraResetSignal,
@@ -379,18 +476,30 @@ export default function App() {
       selectedAssetId,
       activityPhase,
       autoCycleActivity,
+      tourActive,
+      audioEnabled,
       lang,
     ]
   );
 
-  const activeActivityStatus =
-    activityPhase === "SUB_DIVE"
-      ? t.activity.statusSubDive
-      : activityPhase === "MULTIBEAM_PING"
-      ? t.activity.statusMultibeam
-      : activityPhase === "BIO_CONTACT"
-      ? t.activity.statusBioContact
-      : t.activity.statusSeabedLock;
+  const activeTourCaption =
+    tourStopId === "BATHYSPHERE"
+      ? t.cinema.stopBathysphere
+      : tourStopId === "AUV_SWATH"
+      ? t.cinema.stopAuvSwath
+      : tourStopId === "MANTA_BIO"
+      ? t.cinema.stopMantaBio
+      : t.cinema.stopBlackSmokers;
+
+  const activeActivityStatus = tourActive
+    ? activeTourCaption
+    : activityPhase === "SUB_DIVE"
+    ? t.activity.statusSubDive
+    : activityPhase === "MULTIBEAM_PING"
+    ? t.activity.statusMultibeam
+    : activityPhase === "BIO_CONTACT"
+    ? t.activity.statusBioContact
+    : t.activity.statusSeabedLock;
 
   const activeClickHint =
     clickMode === "TARGET_BEACON"
@@ -573,7 +682,7 @@ export default function App() {
                 data-testid="select-site-preset"
                 className="dark-select"
                 value={sitePreset}
-                onChange={(e) => setSitePreset(e.target.value as SitePreset)}
+                onChange={(e) => handleSelectSitePreset(e.target.value as SitePreset)}
               >
                 <option value="MARIANA_HYDROTHERMAL">{t.sites.MARIANA_HYDROTHERMAL}</option>
                 <option value="MID_ATLANTIC_RIDGE">{t.sites.MID_ATLANTIC_RIDGE}</option>
@@ -665,7 +774,7 @@ export default function App() {
                   max={300}
                   step={5}
                   value={auvAltitudeM}
-                  onChange={(e) => setAuvAltitudeM(Number(e.target.value))}
+                  onChange={(e) => handleAuvAltitudeChange(Number(e.target.value))}
                 />
               </label>
               <label className="slider-row">
@@ -679,7 +788,7 @@ export default function App() {
                   max={150}
                   step={2}
                   value={swathAngleDeg}
-                  onChange={(e) => setSwathAngleDeg(Number(e.target.value))}
+                  onChange={(e) => handleSwathAngleChange(Number(e.target.value))}
                 />
               </label>
               <label className="slider-row">
@@ -693,7 +802,7 @@ export default function App() {
                   max={400}
                   step={4}
                   value={frequencyKhz}
-                  onChange={(e) => setFrequencyKhz(Number(e.target.value))}
+                  onChange={(e) => handleFrequencyChange(Number(e.target.value))}
                 />
               </label>
               <label className="slider-row">
@@ -707,7 +816,7 @@ export default function App() {
                   max={4.0}
                   step={0.1}
                   value={auvSpeedMs}
-                  onChange={(e) => setAuvSpeedMs(Number(e.target.value))}
+                  onChange={(e) => handleAuvSpeedChange(Number(e.target.value))}
                 />
               </label>
             </div>
@@ -777,6 +886,8 @@ export default function App() {
               onSelectAsset={setSelectedAssetId}
               onMissionProgressTick={setMissionProgress}
               onActivityPhaseChange={setActivityPhase}
+              onTourStopChange={handleTourStopChange}
+              onTourActiveChange={setTourActive}
               t={t}
             />
           </Suspense>
@@ -796,7 +907,7 @@ export default function App() {
             <span className="hud-hint">{activeClickHint}</span>
           </div>
 
-          {/* Wave 18 Interactive 4-Phase Living World Activity Director Bar */}
+          {/* Wave 18+19E Interactive 4-Phase Activity Director, 4-Stop Guided Tour & Sonar Foley Toolbar */}
           <section
             className="living-activity-bar"
             role="region"
@@ -836,12 +947,71 @@ export default function App() {
                 {t.activity.autoCycle}
               </button>
             </div>
-            <div className="activity-status-line" data-testid="activity-status-line">
-              <span
-                className={`activity-status-dot phase-${activityPhase.toLowerCase()}`}
-                aria-hidden="true"
-              />
-              <span>{activeActivityStatus}</span>
+            <div className="activity-toolbar-footer">
+              <div className="activity-status-line" data-testid="activity-status-line">
+                <span
+                  className={`activity-status-dot ${
+                    tourActive ? "phase-tour" : `phase-${activityPhase.toLowerCase()}`
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{activeActivityStatus}</span>
+              </div>
+              <div className="stage-utility-pills">
+                <button
+                  type="button"
+                  data-testid="btn-guided-tour"
+                  aria-pressed={tourActive}
+                  aria-label={t.cinema.tourAria}
+                  className={`stage-tool-btn mono ${tourActive ? "active-tour" : ""}`}
+                  onClick={handleToggleTour}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="12"
+                    height="12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="5.5" />
+                    <path d="M6.8 5.6 10.6 8 6.8 10.4Z" fill="currentColor" stroke="none" />
+                  </svg>
+                  <span>
+                    {tourActive ? `${t.cinema.tourPill} ${tourStopIndex + 1}/4` : t.cinema.tourPill}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-sonar-audio"
+                  aria-pressed={audioEnabled}
+                  aria-label={t.cinema.soundAria}
+                  className={`stage-tool-btn mono ${audioEnabled ? "active-sound" : ""}`}
+                  onClick={handleToggleAudio}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="12"
+                    height="12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    aria-hidden="true"
+                  >
+                    <path d="M2.5 6.2h2.8L8.6 3.5v9L5.3 9.8H2.5Z" />
+                    {audioEnabled ? (
+                      <>
+                        <path d="M11 5.6a3.4 3.4 0 0 1 0 4.8" />
+                        <path d="M12.9 3.9a5.8 5.8 0 0 1 0 8.2" />
+                      </>
+                    ) : (
+                      <path d="M11 6l3 4M14 6l-3 4" />
+                    )}
+                  </svg>
+                  <span>{audioEnabled ? t.cinema.soundOn : t.cinema.soundOff}</span>
+                </button>
+              </div>
             </div>
           </section>
 
@@ -870,7 +1040,7 @@ export default function App() {
           </div>
 
           {/* Right Slide-Over Physics Workbench Drawer (1 consolidated lazy chunk) */}
-          {activeDrawerTab !== null && (
+          {activeDrawerTab !== null && exportBundle !== null && (
             <Suspense
               fallback={
                 <aside className="workbench-drawer loading-drawer mono">
@@ -972,8 +1142,11 @@ export default function App() {
               key={preset}
               type="button"
               data-testid={`cam-${preset}`}
-              className={`dock-btn ${cameraPreset === preset ? "active" : ""}`}
-              onClick={() => setCameraPreset(preset)}
+              className={`dock-btn ${!tourActive && cameraPreset === preset ? "active" : ""}`}
+              onClick={() => {
+                setTourActive(false);
+                setCameraPreset(preset);
+              }}
             >
               {label}
             </button>
@@ -983,6 +1156,7 @@ export default function App() {
             data-testid="cam-reset"
             className="dock-btn"
             onClick={() => {
+              setTourActive(false);
               setCameraPreset("TRENCH");
               setCameraResetSignal((n) => n + 1);
             }}
@@ -1010,8 +1184,9 @@ export default function App() {
             step={1}
             value={Math.round(missionProgress * 100)}
             onChange={(e) => {
+              const nextVal = Number(e.target.value) / 100;
               setScanning(false);
-              setMissionProgress(Number(e.target.value) / 100);
+              setMissionProgress(nextVal);
             }}
           />
           <span className="scrubber-pct mono">{Math.round(missionProgress * 100)}%</span>
@@ -1072,6 +1247,8 @@ export default function App() {
             <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcuts.tabs}</span></div>
             <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcuts.playPause}</span></div>
             <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcuts.resetCam}</span></div>
+            <div className="shortcut-item"><kbd>T</kbd><span>{t.shortcuts.guidedTour}</span></div>
+            <div className="shortcut-item"><kbd>M</kbd><span>{t.shortcuts.toggleAudio}</span></div>
             <div className="shortcut-item"><kbd>B</kbd><span>{t.shortcuts.lighting}</span></div>
             <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcuts.language}</span></div>
             <div className="shortcut-item"><kbd>?</kbd><span>{t.shortcuts.toggleLegend}</span></div>
@@ -1080,7 +1257,7 @@ export default function App() {
       )}
 
       {/* Branded A4 Hydrographic Survey Report Print Modal */}
-      {showPrintReport && (
+      {showPrintReport && exportBundle !== null && (
         <div className="print-modal-backdrop" role="dialog" aria-label={t.report.title}>
           <div className="print-a4-sheet">
             <div className="print-toolbar no-print">

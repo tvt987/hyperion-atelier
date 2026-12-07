@@ -1,5 +1,15 @@
-import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { DiTheaterViewport, DiViewportHandle } from "./components/DiTheaterViewport";
+import React, {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { DiViewportHandle } from "./components/DiTheaterViewport";
 import { ActiveWheelId, GradingConsole } from "./components/GradingConsole";
 import { LiveScopesDock } from "./components/LiveScopesDock";
 import {
@@ -15,10 +25,14 @@ import {
   getCinemaPhaseSpec,
   getNextCinemaPhase,
 } from "./engines/cinemaActivityDirector";
-import { DiCameraPresetId, DiLayerVisibility } from "./graphics/buildDiTheaterScene";
-import { DarkroomLightingMode } from "./graphics/darkroomPmrem";
+import { CinemaAudioFoley } from "./engines/cinemaAudioFoley";
+import { CINEMA_GUIDED_TOUR_STOPS, CinemaTourStopSpec } from "./engines/cinemaGuidedTour";
+import type { DiCameraPresetId, DiLayerVisibility } from "./graphics/buildDiTheaterScene";
+import type { DarkroomLightingMode } from "./graphics/darkroomPmrem";
 import { Lang, TRANSLATIONS } from "./i18n/translations";
 
+// Wave 19E Lean T=0: Lazy-load 3D WebGL stage so React header/console paints immediately (~270 KB T=0)
+const DiTheaterViewport = lazy(() => import("./components/DiTheaterViewport"));
 // Rule 5 & TCP-burst safeguard: ONE single below-the-fold lazy chunk, deferred after hero paint
 const WorkbenchDeep = lazy(() => import("./components/WorkbenchDeep"));
 // On-demand lazy chunk loaded strictly when user opens Docs & Tech drawer (0 bytes at T=0)
@@ -52,6 +66,9 @@ export const App: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [activityPhase, setActivityPhase] = useState<CinemaActivityPhaseId>("gamut-probe");
   const [autoCycle, setAutoCycle] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopIndex, setTourStopIndex] = useState<number>(0);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [showDocs, setShowDocs] = useState<boolean>(false);
   const [compareModeActive, setCompareModeActive] = useState<boolean>(false);
@@ -70,13 +87,124 @@ export const App: React.FC = () => {
   const viewportRef = useRef<DiViewportHandle | null>(null);
   const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const calloutRef = useRef<HTMLDivElement | null>(null);
+  const foleyRef = useRef<CinemaAudioFoley | null>(null);
+  if (foleyRef.current === null) {
+    foleyRef.current = new CinemaAudioFoley();
+  }
 
   const t = TRANSLATIONS[lang];
+
+  // Dispose Web Audio foley graph cleanly on unmount
+  useEffect(() => {
+    return () => {
+      foleyRef.current?.dispose();
+    };
+  }, []);
+
+  // Immediately silence DI theater foley whenever the Engineering Dossier drawer opens
+  useEffect(() => {
+    foleyRef.current?.setDocsOpen(showDocs);
+  }, [showDocs]);
 
   // Defer below-the-fold chunk cleanly by 220ms so T=0 fetches <= 4 JS bundles (Rule 5)
   useEffect(() => {
     const id = window.setTimeout(() => setMountWorkbench(true), 220);
     return () => window.clearTimeout(id);
+  }, []);
+
+  // Wave 19E React concurrency: defer heavy 729-node ACES/LUT/scopes computations so INP stays <16ms
+  const deferredGrade = useDeferredValue(grade);
+  const gamutCoverage = useMemo(() => computeGamutCoverage(), []);
+  const pipeline = useMemo(() => runGradePipeline(deferredGrade, true, 9), [deferredGrade]);
+  const deferredPipeline = useDeferredValue(pipeline);
+
+  const applyActivityPhase = useCallback(
+    (phase: CinemaActivityPhaseId, disableAuto: boolean, playChime = true) => {
+      const spec = getCinemaPhaseSpec(phase);
+      if (playChime) {
+        foleyRef.current?.playPhaseChime(phase);
+      }
+      startTransition(() => {
+        setActivityPhase(phase);
+        if (disableAuto) {
+          setAutoCycle(false);
+        }
+        setWipeX(spec.recommendedWipeX);
+        if (phase === "log-ingest") {
+          setActiveWheel("lift");
+          setGrade((prev) => ({ ...prev, workingSpace: "ACEScg" }));
+        } else if (phase === "gamut-probe") {
+          setActiveWheel("gamma");
+          setGrade((prev) => ({ ...prev, targetDisplay: "HDR_PQ_1000" }));
+        } else if (phase === "color-grade") {
+          setActiveWheel("gamma");
+          setGrade({
+            ...INITIAL_STUDIO_GRADE,
+            exposureEv: 0.22,
+            temperatureK: 7300,
+            lift: [-0.03, 0.0, 0.03],
+            gamma: [1.05, 1.0, 0.94],
+            gain: [1.14, 1.03, 0.88],
+            saturation: 1.24,
+            contrast: 1.18,
+          });
+          setActivePresetId("teal-amber");
+          setHalation(0.46);
+        } else {
+          setActiveWheel("gain");
+          setGrade((prev) => ({
+            ...prev,
+            targetDisplay: "HDR_PQ_1000",
+            contrast: 1.16,
+            saturation: 1.2,
+          }));
+          setHalation(0.42);
+        }
+      });
+    },
+    [],
+  );
+
+  const handleToggleSound = useCallback(() => {
+    const foley = foleyRef.current;
+    if (!foley) return;
+    const nextEnabled = foley.toggle();
+    setSoundEnabled(nextEnabled);
+  }, []);
+
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        const firstStop = CINEMA_GUIDED_TOUR_STOPS[0];
+        setTourStopIndex(0);
+        foleyRef.current?.playTourStepCue(0);
+        applyActivityPhase(firstStop.recommendedPhase, true, false);
+      }
+      return next;
+    });
+  }, [applyActivityPhase]);
+
+  const handleCancelTour = useCallback(() => {
+    setTourActive(false);
+  }, []);
+
+  const handleTourStopChange = useCallback(
+    (nextIndex: number, stop: CinemaTourStopSpec) => {
+      foleyRef.current?.playTourStepCue(nextIndex);
+      startTransition(() => {
+        setTourStopIndex(nextIndex);
+      });
+      applyActivityPhase(stop.recommendedPhase, true, true);
+    },
+    [applyActivityPhase],
+  );
+
+  const handleSelectCameraPreset = useCallback((preset: DiCameraPresetId) => {
+    setTourActive(false);
+    startTransition(() => {
+      setCameraPreset(preset);
+    });
   }, []);
 
   useEffect(() => {
@@ -100,19 +228,26 @@ export const App: React.FC = () => {
       }
 
       if (event.key === "1") {
-        setCameraPreset("DUAL_HERO");
+        handleSelectCameraPreset("DUAL_HERO");
       } else if (event.key === "2") {
-        setCameraPreset("WALL_WIPE");
+        handleSelectCameraPreset("WALL_WIPE");
       } else if (event.key === "3") {
-        setCameraPreset("GAMUT_MACRO");
+        handleSelectCameraPreset("GAMUT_MACRO");
       } else if (event.key === "4") {
-        setCameraPreset("LUT_WARP");
+        handleSelectCameraPreset("LUT_WARP");
       } else if (event.code === "Space" || event.key === " ") {
         event.preventDefault();
         setIsPlaying((prev) => !prev);
       } else if (event.key === "r" || event.key === "R") {
-        setCameraPreset("DUAL_HERO");
-        setCameraResetSignal((n) => n + 1);
+        setTourActive(false);
+        startTransition(() => {
+          setCameraPreset("DUAL_HERO");
+          setCameraResetSignal((n) => n + 1);
+        });
+      } else if (event.key === "t" || event.key === "T") {
+        handleToggleTour();
+      } else if (event.key === "m" || event.key === "M") {
+        handleToggleSound();
       } else if (event.key === "l" || event.key === "L") {
         setLang((prev) => (prev === "en" ? "vi" : "en"));
       } else if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
@@ -125,126 +260,114 @@ export const App: React.FC = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showDocs]);
-
-  const gamutCoverage = useMemo(() => computeGamutCoverage(), []);
-  const pipeline = useMemo(() => runGradePipeline(grade, true, 9), [grade]);
+  }, [showDocs, handleSelectCameraPreset, handleToggleTour, handleToggleSound]);
 
   const setTargetDisplay = (targetDisplay: TargetDisplayId) => {
-    setGrade((prev) => ({ ...prev, targetDisplay }));
+    foleyRef.current?.playTrackballDetent("gain", 0.75);
+    startTransition(() => {
+      setGrade((prev) => ({ ...prev, targetDisplay }));
+    });
   };
 
   const handleGradeChange = (next: GradeParameters, presetId?: string) => {
-    setGrade(next);
-    if (presetId) setActivePresetId(presetId);
+    foleyRef.current?.playTrackballDetent(activeWheel, presetId && presetId !== "custom" ? 0.9 : 0.65);
+    if (presetId && presetId !== "custom") {
+      startTransition(() => {
+        setGrade(next);
+        setActivePresetId(presetId);
+      });
+    } else {
+      setGrade(next);
+      if (presetId) setActivePresetId(presetId);
+    }
   };
 
+  const handleWipeSliderChange = useCallback((nextWipeX: number) => {
+    foleyRef.current?.playTrackballDetent("wipe", 0.55);
+    setWipeX(nextWipeX);
+  }, []);
+
+  const handleWheelSelect = useCallback((wheel: ActiveWheelId) => {
+    foleyRef.current?.playTrackballDetent(wheel, 0.8);
+    setActiveWheel(wheel);
+  }, []);
+
   const handleToggleLighting = (mode: DarkroomLightingMode) => {
-    setLightingMode(mode);
-    if (mode === "tungsten-print") {
-      const kodak = CINEMA_LOOK_PRESETS.find((p) => p.id === "kodak-2383");
-      if (kodak) {
-        setGrade({
-          ...kodak.grade,
-          exposureEv: 0.45,
-          temperatureK: 8600,
-          lift: [-0.03, 0.0, 0.02],
-          gamma: [1.08, 1.0, 0.91],
-          gain: [1.18, 1.04, 0.84],
-          saturation: 1.32,
-          contrast: 1.24,
-        });
-        setActivePresetId("kodak-2383");
+    foleyRef.current?.playTrackballDetent("gamma", 0.85);
+    startTransition(() => {
+      setLightingMode(mode);
+      if (mode === "tungsten-print") {
+        const kodak = CINEMA_LOOK_PRESETS.find((p) => p.id === "kodak-2383");
+        if (kodak) {
+          setGrade({
+            ...kodak.grade,
+            exposureEv: 0.45,
+            temperatureK: 8600,
+            lift: [-0.03, 0.0, 0.02],
+            gamma: [1.08, 1.0, 0.91],
+            gain: [1.18, 1.04, 0.84],
+            saturation: 1.32,
+            contrast: 1.24,
+          });
+          setActivePresetId("kodak-2383");
+        }
+        setWipeX(0.16);
+        setHalation(0.82);
+      } else {
+        setGrade(INITIAL_STUDIO_GRADE);
+        setActivePresetId("teal-amber");
+        setWipeX(0.44);
+        setHalation(0.36);
       }
-      setWipeX(0.16);
-      setHalation(0.82);
-    } else {
-      setGrade(INITIAL_STUDIO_GRADE);
-      setActivePresetId("teal-amber");
-      setWipeX(0.44);
-      setHalation(0.36);
-    }
+    });
   };
 
   const handleSplitCompare = () => {
     const next = !compareModeActive;
-    setCompareModeActive(next);
-    if (next) {
-      const bleach = CINEMA_LOOK_PRESETS.find((p) => p.id === "bleach-bypass");
-      if (bleach) {
-        setGrade({
-          ...bleach.grade,
-          lift: [...bleach.grade.lift],
-          gamma: [...bleach.grade.gamma],
-          gain: [...bleach.grade.gain],
-        });
-        setActivePresetId("bleach-bypass");
+    foleyRef.current?.playTrackballDetent("wipe", 0.85);
+    setTourActive(false);
+    startTransition(() => {
+      setCompareModeActive(next);
+      if (next) {
+        const bleach = CINEMA_LOOK_PRESETS.find((p) => p.id === "bleach-bypass");
+        if (bleach) {
+          setGrade({
+            ...bleach.grade,
+            lift: [...bleach.grade.lift],
+            gamma: [...bleach.grade.gamma],
+            gain: [...bleach.grade.gain],
+          });
+          setActivePresetId("bleach-bypass");
+        }
+        setWipeX(0.18);
+        setCameraPreset("LUT_WARP");
+        setFilmGrain(0.55);
+      } else {
+        setGrade(INITIAL_STUDIO_GRADE);
+        setActivePresetId("teal-amber");
+        setWipeX(0.44);
+        setCameraPreset("DUAL_HERO");
+        setFilmGrain(0.22);
       }
-      setWipeX(0.18);
-      setCameraPreset("LUT_WARP");
-      setFilmGrain(0.55);
-    } else {
-      setGrade(INITIAL_STUDIO_GRADE);
-      setActivePresetId("teal-amber");
-      setWipeX(0.44);
-      setCameraPreset("DUAL_HERO");
-      setFilmGrain(0.22);
-    }
+    });
   };
 
   const toggleLayer = (key: keyof DiLayerVisibility) => {
-    setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const applyActivityPhase = (phase: CinemaActivityPhaseId, disableAuto: boolean) => {
-    const spec = getCinemaPhaseSpec(phase);
-    setActivityPhase(phase);
-    if (disableAuto) {
-      setAutoCycle(false);
-    }
-    setWipeX(spec.recommendedWipeX);
-    if (phase === "log-ingest") {
-      setActiveWheel("lift");
-      setGrade((prev) => ({ ...prev, workingSpace: "ACEScg" }));
-    } else if (phase === "gamut-probe") {
-      setActiveWheel("gamma");
-      setGrade((prev) => ({ ...prev, targetDisplay: "HDR_PQ_1000" }));
-    } else if (phase === "color-grade") {
-      setActiveWheel("gamma");
-      setGrade({
-        ...INITIAL_STUDIO_GRADE,
-        exposureEv: 0.22,
-        temperatureK: 7300,
-        lift: [-0.03, 0.0, 0.03],
-        gamma: [1.05, 1.0, 0.94],
-        gain: [1.14, 1.03, 0.88],
-        saturation: 1.24,
-        contrast: 1.18,
-      });
-      setActivePresetId("teal-amber");
-      setHalation(0.46);
-    } else {
-      setActiveWheel("gain");
-      setGrade((prev) => ({
-        ...prev,
-        targetDisplay: "HDR_PQ_1000",
-        contrast: 1.16,
-        saturation: 1.2,
-      }));
-      setHalation(0.42);
-    }
+    startTransition(() => {
+      setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+    });
   };
 
   useEffect(() => {
-    if (!autoCycle || !isPlaying) return;
+    if (!autoCycle || !isPlaying || tourActive) return;
     const spec = getCinemaPhaseSpec(activityPhase);
     const id = window.setTimeout(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       const next = getNextCinemaPhase(activityPhase);
-      applyActivityPhase(next, false);
+      applyActivityPhase(next, false, true);
     }, Math.round(spec.durationSec * 1000));
     return () => window.clearTimeout(id);
-  }, [autoCycle, isPlaying, activityPhase]);
+  }, [autoCycle, isPlaying, tourActive, activityPhase, applyActivityPhase]);
 
   const activePhaseSpec = getCinemaPhaseSpec(activityPhase);
 
@@ -377,8 +500,8 @@ export const App: React.FC = () => {
                 <button
                   key={cam.id}
                   type="button"
-                  className={`cam-btn ${cameraPreset === cam.id ? "active" : ""}`}
-                  onClick={() => setCameraPreset(cam.id)}
+                  className={`cam-btn ${!tourActive && cameraPreset === cam.id ? "active" : ""}`}
+                  onClick={() => handleSelectCameraPreset(cam.id)}
                 >
                   {cam.label}
                 </button>
@@ -386,6 +509,75 @@ export const App: React.FC = () => {
             </div>
 
             <div className="stage-action-group">
+              <button
+                type="button"
+                className={`stage-tool-btn stage-tour-btn ${tourActive ? "active" : ""}`}
+                data-testid="guided-tour-btn"
+                aria-pressed={tourActive}
+                title={t.tourTitle}
+                onClick={handleToggleTour}
+              >
+                <svg viewBox="0 0 14 14" width="11" height="11" aria-hidden="true">
+                  <rect
+                    x="1.4"
+                    y="3.2"
+                    width="7.8"
+                    height="7.6"
+                    rx="1.4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                  />
+                  <path
+                    d="M9.4 5.5 12.6 3.7v6.6L9.4 8.5Z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>
+                  {tourActive ? `${t.tourActivePrefix} ${tourStopIndex + 1}/4` : t.tourStartLabel}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`stage-tool-btn stage-sound-btn ${soundEnabled ? "active" : ""}`}
+                data-testid="audio-foley-btn"
+                aria-pressed={soundEnabled}
+                title={t.soundTitle}
+                onClick={handleToggleSound}
+              >
+                <svg viewBox="0 0 14 14" width="11" height="11" aria-hidden="true">
+                  <path
+                    d="M2 5.2h2.6l3-2.6v8.8l-3-2.6H2Z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                    strokeLinejoin="round"
+                  />
+                  {soundEnabled ? (
+                    <path
+                      d="M9.6 4.7a3.3 3.3 0 0 1 0 4.6M11.3 3.2a5.3 5.3 0 0 1 0 7.6"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                    />
+                  ) : (
+                    <path
+                      d="M9.6 5.2 12.6 8.8M12.6 5.2 9.6 8.8"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                      strokeLinecap="round"
+                    />
+                  )}
+                </svg>
+                <span>{soundEnabled ? t.soundOnLabel : t.soundOffLabel}</span>
+              </button>
+
               <button
                 type="button"
                 className={`stage-tool-btn ${lightingMode === "tungsten-print" ? "active" : ""}`}
@@ -458,7 +650,7 @@ export const App: React.FC = () => {
                       className={`director-phase-btn ${isActive ? "active" : ""}`}
                       aria-pressed={isActive}
                       data-phase={phaseSpec.id}
-                      onClick={() => applyActivityPhase(phaseSpec.id, true)}
+                      onClick={() => applyActivityPhase(phaseSpec.id, true, true)}
                     >
                       <i
                         className="swatch-dot"
@@ -498,29 +690,43 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Single Persistent Dominant WebGL2 3D DI Theater Canvas */}
-          <DiTheaterViewport
-            ref={viewportRef}
-            pipeline={pipeline}
-            cameraPreset={cameraPreset}
-            cameraResetSignal={cameraResetSignal}
-            lightingMode={lightingMode}
-            wipeX={wipeX}
-            halation={halation}
-            filmGrain={filmGrain}
-            selectedPatchIdx={selectedPatchIdx}
-            isPlaying={isPlaying}
-            activityPhase={activityPhase}
-            autoCycle={autoCycle}
-            layers={layers}
-            fpsPillRef={fpsPillRef}
-            calloutRef={calloutRef}
-            onWipeChange={setWipeX}
-            onSelectPatch={setSelectedPatchIdx}
-            onFocusTrackball={setActiveWheel}
-            lang={lang}
-            t={t}
-          />
+          {/* Single Persistent Dominant WebGL2 3D DI Theater Canvas (Lazy chunked for lean T=0) */}
+          <Suspense
+            fallback={
+              <div className="di-stage-shell di-stage-loading" aria-busy="true">
+                <div className="di-canvas-mount di-stage-loading-inner">
+                  <span>{t.loadingStage}</span>
+                </div>
+              </div>
+            }
+          >
+            <DiTheaterViewport
+              ref={viewportRef}
+              pipeline={pipeline}
+              cameraPreset={cameraPreset}
+              cameraResetSignal={cameraResetSignal}
+              lightingMode={lightingMode}
+              wipeX={wipeX}
+              halation={halation}
+              filmGrain={filmGrain}
+              selectedPatchIdx={selectedPatchIdx}
+              isPlaying={isPlaying}
+              activityPhase={activityPhase}
+              autoCycle={autoCycle}
+              tourActive={tourActive}
+              tourStopIndex={tourStopIndex}
+              layers={layers}
+              fpsPillRef={fpsPillRef}
+              calloutRef={calloutRef}
+              onWipeChange={handleWipeSliderChange}
+              onSelectPatch={setSelectedPatchIdx}
+              onFocusTrackball={handleWheelSelect}
+              onTourStopChange={handleTourStopChange}
+              onCancelTour={handleCancelTour}
+              lang={lang}
+              t={t}
+            />
+          </Suspense>
 
           {/* Compact Gamut Layer Chips Row */}
           <div className="layer-toggle-bar">
@@ -552,7 +758,7 @@ export const App: React.FC = () => {
 
           {/* Live Bottom Scopes Dock (RGB Parade + OKLab Vectorscope + Luma Histogram) */}
           <LiveScopesDock
-            pipeline={pipeline}
+            pipeline={deferredPipeline}
             selectedPatchIdx={selectedPatchIdx}
             onSelectPatch={setSelectedPatchIdx}
             t={t}
@@ -572,8 +778,8 @@ export const App: React.FC = () => {
           lang={lang}
           t={t}
           onChange={handleGradeChange}
-          onWheelChange={setActiveWheel}
-          onWipeChange={setWipeX}
+          onWheelChange={handleWheelSelect}
+          onWipeChange={handleWipeSliderChange}
           onHalationChange={setHalation}
           onFilmGrainChange={setFilmGrain}
         />
@@ -584,8 +790,8 @@ export const App: React.FC = () => {
         {mountWorkbench ? (
           <Suspense fallback={<div className="panel-loading">{t.loadingPanel}</div>}>
             <WorkbenchDeep
-              grade={grade}
-              pipeline={pipeline}
+              grade={deferredGrade}
+              pipeline={deferredPipeline}
               gamutCoverage={gamutCoverage}
               selectedPatchIdx={selectedPatchIdx}
               onSelectPatch={setSelectedPatchIdx}
@@ -618,6 +824,8 @@ export const App: React.FC = () => {
           </div>
           <div className="shortcut-legend-grid">
             <div className="shortcut-item"><kbd>1-4</kbd><span>{t.shortcutCameras}</span></div>
+            <div className="shortcut-item"><kbd>T</kbd><span>{t.shortcutTour}</span></div>
+            <div className="shortcut-item"><kbd>M</kbd><span>{t.shortcutSound}</span></div>
             <div className="shortcut-item"><kbd>Space</kbd><span>{t.shortcutPlayPause}</span></div>
             <div className="shortcut-item"><kbd>R</kbd><span>{t.shortcutResetCam}</span></div>
             <div className="shortcut-item"><kbd>L</kbd><span>{t.shortcutLanguage}</span></div>

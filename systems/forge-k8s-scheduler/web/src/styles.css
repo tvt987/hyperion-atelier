@@ -441,6 +441,21 @@ body {
   color: var(--ink-primary);
 }
 
+.hud-pill.tour-live {
+  background: var(--azure);
+  border-color: var(--azure);
+  color: #ffffff;
+}
+
+.tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #93c5fd;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
 .live-dot {
   width: 7px;
   height: 7px;
@@ -463,7 +478,36 @@ body {
   border-radius: 7px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms var(--ease-swiss), border-color 140ms var(--ease-swiss);
+  transition: background-color 140ms var(--ease-swiss), border-color 140ms var(--ease-swiss), color 140ms var(--ease-swiss);
+}
+
+.hud-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-btn.tour-pill {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: var(--azure);
+}
+
+.hud-btn.tour-pill:hover {
+  background: #dbeafe;
+  border-color: var(--azure);
+}
+
+.hud-btn.tour-pill.active {
+  background: var(--azure);
+  border-color: var(--azure);
+  color: #ffffff;
+}
+
+.hud-btn.sound-pill.active {
+  background: var(--emerald);
+  border-color: var(--emerald);
+  color: #ffffff;
 }
 
 .hud-btn:hover {
@@ -1651,7 +1695,8 @@ body {
   .hud-top-right {
     top: 40px;
     left: 8px;
-    right: auto;
+    right: 8px;
+    max-width: calc(100% - 16px);
     gap: 4px;
     flex-wrap: wrap;
   }
@@ -1659,7 +1704,7 @@ body {
   .hud-pill,
   .hud-btn {
     padding: 4px 7px;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
   }
 
   .hud-legend-cluster {

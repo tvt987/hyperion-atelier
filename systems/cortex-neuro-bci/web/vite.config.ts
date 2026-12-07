@@ -6,10 +6,33 @@ export default defineConfig({
   plugins: [react()],
   build: {
     chunkSizeWarningLimit: 700,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes("ProjectDocsDrawer") &&
+            !dep.includes("workbench-deep") &&
+            !dep.includes("postprocessing") &&
+            !dep.includes("three-postprocessing") &&
+            !dep.includes("graphics-aaa") &&
+            !dep.includes("three-"),
+        );
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
           const norm = id.split("\\").join("/");
+          if (norm.includes("vite/preload-helper")) {
+            return "react";
+          }
+          if (
+            norm.includes("three/examples/jsm/postprocessing") ||
+            norm.includes("three/examples/jsm/shaders") ||
+            norm.includes("/src/graphics/lazyPostProcessing")
+          ) {
+            return "three-postprocessing";
+          }
           if (norm.includes("node_modules/three")) {
             return "three";
           }
@@ -20,10 +43,12 @@ export default defineConfig({
           ) {
             return "react";
           }
+          if (norm.includes("/src/engine/neuroDsp")) {
+            return "neuro-dsp";
+          }
           if (
             norm.includes("/src/graphics/") ||
             norm.includes("/src/components/CorticalViewport3D") ||
-            norm.includes("/src/engine/neuroDsp") ||
             norm.includes("/src/engines/")
           ) {
             return "graphics-aaa";

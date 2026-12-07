@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlpineCorridor3DEngine } from '../engine/alpineCorridor3dEngine';
 import type { RailActivityPhaseId } from '../engine/railActivityDirector';
+import type { RailTourStopId } from '../engine/railCinematicTour';
 import type {
   BrakingCurveResponse,
   CameraPreset,
@@ -25,6 +26,8 @@ interface CorridorScene3DProps {
   readonly onSelectActivityPhase: (phase: RailActivityPhaseId) => void;
   readonly onSyncActivityPhase: (phase: RailActivityPhaseId) => void;
   readonly onToggleAutoCycle: () => void;
+  readonly onExitCabForTour?: () => void;
+  readonly audioSuppressed?: boolean;
   readonly resetCameraToken: number;
   readonly zoomRequest?: { readonly token: number; readonly factor: number };
   readonly clickTool: TrackClickTool;
@@ -33,6 +36,13 @@ interface CorridorScene3DProps {
   readonly onSelectEntity: (entity: SelectedSceneEntity) => void;
   readonly onClearIncident: () => void;
   readonly t: TranslationDictionary;
+}
+
+function resolveTourStopTitle(stopId: RailTourStopId, t: TranslationDictionary): string {
+  if (stopId === 'engineer-console') return t.tour.stops.engineerConsole;
+  if (stopId === 'drone-portal') return t.tour.stops.dronePortal;
+  if (stopId === 'corridor-panorama') return t.tour.stops.corridorPanorama;
+  return t.tour.stops.viaductBullet;
 }
 
 function resolveLightingBadge(hours: number, t: TranslationDictionary): string {
@@ -53,6 +63,8 @@ export default function CorridorScene3D({
   onSelectActivityPhase,
   onSyncActivityPhase,
   onToggleAutoCycle,
+  onExitCabForTour,
+  audioSuppressed = false,
   resetCameraToken,
   zoomRequest,
   clickTool,
@@ -73,6 +85,10 @@ export default function CorridorScene3D({
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [callouts, setCallouts] = useState<ProjectedCalloutPin[]>([]);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIndex, setTourStopIndex] = useState(0);
+  const [tourStopId, setTourStopId] = useState<RailTourStopId>('viaduct-bullet');
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
   // Mount AlpineCorridor3DEngine ONCE (zero unmount across workbench drawer changes!)
   useEffect(() => {
@@ -92,10 +108,17 @@ export default function CorridorScene3D({
           selectedEntityId: selectedEntity?.id ?? null,
           activityPhase,
           autoCycleActivity,
+          audioSuppressed,
         },
         {
           onSelectEntity: (entity) => onSelectRef.current(entity),
           onActivityPhaseChange: (phase) => onSyncPhaseRef.current(phase),
+          onTourStateChange: (active, stopIdx, stopId) => {
+            setTourActive(active);
+            setTourStopIndex(stopIdx);
+            setTourStopId(stopId);
+          },
+          onAudioStateChange: (enabled) => setSoundEnabled(enabled),
           onCallouts: (pins) => setCallouts(pins),
           onTelemetry: (metrics: TvtStageMetrics, cpuMs: number) => {
             if (perfHudRef.current) {
@@ -140,6 +163,7 @@ export default function CorridorScene3D({
       selectedEntityId: selectedEntity?.id ?? null,
       activityPhase,
       autoCycleActivity,
+      audioSuppressed,
     });
   }, [
     config,
@@ -151,7 +175,33 @@ export default function CorridorScene3D({
     selectedEntity,
     activityPhase,
     autoCycleActivity,
+    audioSuppressed,
   ]);
+
+  const handleToggleTour = useCallback(() => {
+    const next = !tourActive;
+    if (next && cameraPreset === 'cab') {
+      onExitCabForTour?.();
+    }
+    engineRef.current?.setTourActive(next);
+  }, [tourActive, cameraPreset, onExitCabForTour]);
+
+  const handleNextTourStop = useCallback(() => {
+    if (cameraPreset === 'cab') {
+      onExitCabForTour?.();
+    }
+    engineRef.current?.nextTourStop();
+  }, [cameraPreset, onExitCabForTour]);
+
+  const handleStopTour = useCallback(() => {
+    engineRef.current?.setTourActive(false);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const next = !soundEnabled;
+    const actual = engineRef.current?.setSoundEnabled(next) ?? false;
+    setSoundEnabled(actual);
+  }, [soundEnabled]);
 
   useEffect(() => {
     engineRef.current?.applyCameraPreset(cameraPreset, false);
@@ -231,7 +281,7 @@ export default function CorridorScene3D({
         </span>
       </div>
 
-      {/* Active 3D Click Tool Hint & Incident Alert Strip (seated cleanly above Choreography Bar) */}
+      {/* Active 3D Click Tool Hint, Guided Tour Banner & Incident Alert Strip */}
       <div className={`stage-hud-bl ${cameraPreset === 'cab' ? 'is-cab-pov' : ''}`}>
         {activeIncident ? (
           <div className="incident-alert-chip" data-testid="active-incident-banner">
@@ -244,6 +294,29 @@ export default function CorridorScene3D({
               {t.scene3d.clearIncident}
             </button>
           </div>
+        ) : tourActive ? (
+          <div className="tour-banner-chip" data-testid="active-tour-banner">
+            <span className="tour-step-badge tabular">
+              {t.tour.activePrefix} {tourStopIndex + 1}/4
+            </span>
+            <span className="tour-step-title">{resolveTourStopTitle(tourStopId, t)}</span>
+            <button
+              type="button"
+              className="tour-mini-btn"
+              onClick={handleNextTourStop}
+              data-testid="btn-tour-next"
+            >
+              {t.tour.nextLabel}
+            </button>
+            <button
+              type="button"
+              className="tour-mini-btn is-stop"
+              onClick={handleStopTour}
+              data-testid="btn-tour-stop"
+            >
+              {t.tour.stopLabel}
+            </button>
+          </div>
         ) : (
           <div className="tool-hint-chip">
             <span className="tool-hint-dot" />
@@ -253,7 +326,7 @@ export default function CorridorScene3D({
         )}
       </div>
 
-      {/* Wave 18 Interactive 4-Phase Living World Choreography Bar + Auto-Cycle Toggle */}
+      {/* Wave 18/19E Interactive 4-Phase Living World Choreography Bar + Guided Tour & Procedural Audio Pills */}
       <div
         className="stage-choreo-bar"
         role="group"
@@ -313,6 +386,75 @@ export default function CorridorScene3D({
             />
           </svg>
           <span>{t.activity.autoCycle}</span>
+        </button>
+
+        <span className="choreo-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className={`choreo-tour-btn ${tourActive ? 'is-active' : ''}`}
+          aria-pressed={tourActive}
+          aria-label={t.tour.ariaLabel}
+          title={t.tour.ariaLabel}
+          onClick={handleToggleTour}
+          data-testid="btn-cinematic-tour"
+        >
+          <svg
+            className="choreo-auto-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect x="2" y="4" width="8.5" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M10.5 6.8L14 4.8v6.4l-3.5-2" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          </svg>
+          <span className="tabular">
+            {tourActive ? `${t.tour.activePrefix} ${tourStopIndex + 1}/4` : t.tour.button}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`choreo-sound-btn ${soundEnabled ? 'is-active' : ''}`}
+          aria-pressed={soundEnabled}
+          aria-label={t.audio.ariaLabel}
+          title={t.audio.ariaLabel}
+          onClick={handleToggleSound}
+          data-testid="btn-audio-foley"
+        >
+          <svg
+            className="choreo-auto-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 6.2H5.2L8.6 3.5V12.5L5.2 9.8H2.5V6.2Z"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            {soundEnabled ? (
+              <path
+                d="M10.8 5.5A3.4 3.4 0 0 1 10.8 10.5M12.6 3.8A5.8 5.8 0 0 1 12.6 12.2"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            ) : (
+              <path
+                d="M10.8 6L14 10M14 6L10.8 10"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            )}
+          </svg>
+          <span>{soundEnabled ? t.audio.soundOn : t.audio.soundOff}</span>
         </button>
       </div>
 

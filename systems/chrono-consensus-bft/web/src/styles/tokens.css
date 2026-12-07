@@ -649,15 +649,24 @@ select {
 }
 
 .cam-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 4px;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.toolbar-pill-icon {
+  flex-shrink: 0;
+  display: block;
 }
 
 .cam-btn:hover {
@@ -682,6 +691,12 @@ select {
   color: var(--gold);
 }
 
+.cam-btn.active-emerald {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+
 .cam-btn.active-crimson {
   background: var(--crimson-soft);
   border-color: var(--crimson);
@@ -690,6 +705,18 @@ select {
 
 .theme-daylight .cam-btn.active-crimson {
   color: #991b1b;
+}
+
+.tour-pill {
+  border-color: rgba(245, 184, 65, 0.35);
+}
+
+.sound-pill {
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.stage-skeleton-bar {
+  min-height: 41px;
 }
 
 .zoom-btn {
@@ -741,7 +768,84 @@ select {
   flex-direction: column;
   gap: 2px;
   pointer-events: none;
-  max-width: 320px;
+  max-width: 344px;
+}
+
+.stage-hud-topleft.tour-active {
+  pointer-events: auto;
+}
+
+.tour-hud-strip {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tour-hud-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.tour-badge {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(245, 184, 65, 0.45);
+  color: var(--gold);
+}
+
+.tour-hud-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tour-dot-row,
+.tour-nav-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tour-dot-btn,
+.tour-mini-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-well);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tour-dot-btn.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #080c18;
+}
+
+.tour-mini-btn:hover {
+  border-color: var(--gold);
+  color: var(--text-primary);
+}
+
+.tour-mini-btn.exit {
+  border-color: rgba(239, 68, 68, 0.42);
+  color: var(--crimson);
 }
 
 .hud-row {

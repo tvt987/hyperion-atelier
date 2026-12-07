@@ -29,6 +29,11 @@ import {
   ClimateActivityDirector,
   type ClimateActivityPhase,
 } from './climateActivityDirector';
+import {
+  ClimateTourDirector,
+  type ClimateTourStopId,
+} from './climateTourDirector';
+import type { ClimateFoleyTelemetry } from './climateAudioFoley';
 import type {
   AtmosphereParams,
   AtmosphereResult,
@@ -40,11 +45,19 @@ import type {
 export type CameraPreset = 'horizon' | 'offshore' | 'cyclone' | 'gridflow';
 export type LightingPreset = 'golden' | 'noon' | 'night';
 
+export interface TourSyncEvent {
+  readonly active: boolean;
+  readonly stopIndex: number;
+  readonly stopId: ClimateTourStopId;
+  readonly recommendedPhase: ClimateActivityPhase;
+}
+
 export interface HeliosSceneSyncState {
   cameraPreset: CameraPreset;
   lightingPreset: LightingPreset;
   activityPhase: ClimateActivityPhase;
   autoCycle: boolean;
+  tourActive: boolean;
   dispatchHour: number; // 0..23
   forecastDay: number; // 1..10
   showWakeDiff: boolean;
@@ -474,12 +487,35 @@ export class HeliosSceneEngine {
   private readonly beaconMat: THREE.MeshStandardMaterial;
   private readonly ctvVesselGroup = new THREE.Group();
   private readonly activityDirector: ClimateActivityDirector;
+  private readonly tourDirector: ClimateTourDirector;
   private readonly livingActors: LivingClimateActorsRig;
   private onAutoPhaseChange?: (phase: ClimateActivityPhase) => void;
+  private onTourChange?: (ev: TourSyncEvent) => void;
   private lastSyncedPhase: ClimateActivityPhase = 'approach';
   private reducedMotionQuery: MediaQueryList | null = null;
   private readonly handleReducedMotionChange = (): void => {
-    this.activityDirector.setReducedMotion(Boolean(this.reducedMotionQuery?.matches));
+    const reduced = Boolean(this.reducedMotionQuery?.matches);
+    this.activityDirector.setReducedMotion(reduced);
+    this.tourDirector.setReducedMotion(reduced);
+  };
+  private readonly foleyTelemetry: {
+    phase: ClimateActivityPhase;
+    scaleMode: 'orbital' | 'offshore';
+    windSpeedMs: number;
+    galeFactor: number;
+    heliRpmNorm: number;
+    heliLandedFlush: boolean;
+    hvdcPulseIntensity: number;
+    cleanHaloOpacity: number;
+  } = {
+    phase: 'approach',
+    scaleMode: 'offshore',
+    windSpeedMs: 9.8,
+    galeFactor: 1.0,
+    heliRpmNorm: 1.0,
+    heliLandedFlush: false,
+    hvdcPulseIntensity: 0.78,
+    cleanHaloOpacity: 0.16,
   };
 
   // Interactive camera orbit state (zero allocations in rAF!)
@@ -537,8 +573,8 @@ export class HeliosSceneEngine {
     this.diurnalPmrem = new SkyDiurnalPMREM(runtime.renderer, 'vernal');
     reg.track(this.diurnalPmrem);
 
-    // 2. Dual-tier light rig (512px PCFShadowMap SW / 2048px PCFSoftShadowMap GPU, ZERO extra PointLights)
-    const shadowSize = runtime.tierProfile.shadowMapSize;
+    // 2. Dual-tier light rig (512px BasicShadowMap SW / 1024px GPU, ZERO extra PointLights)
+    const shadowSize = Math.min(1024, runtime.tierProfile.shadowMapSize);
     this.sunLight = new THREE.DirectionalLight('#ffb464', 2.95);
     this.sunLight.position.set(-48, 34, 52);
     this.sunLight.castShadow = true;
@@ -898,6 +934,7 @@ export class HeliosSceneEngine {
       autoCycle: true,
       reducedMotion: Boolean(prefersReduced?.matches),
     });
+    this.tourDirector = new ClimateTourDirector(Boolean(prefersReduced?.matches));
     this.livingActors = new LivingClimateActorsRig({
       hvdcGroup: this.hvdcGroup,
       offshoreGroup: this.offshoreGroup,
@@ -918,6 +955,14 @@ export class HeliosSceneEngine {
 
   public setAutoPhaseChangeListener(cb?: (phase: ClimateActivityPhase) => void): void {
     this.onAutoPhaseChange = cb;
+  }
+
+  public setTourChangeListener(cb?: (ev: TourSyncEvent) => void): void {
+    this.onTourChange = cb;
+  }
+
+  public getFoleyTelemetry(): Readonly<ClimateFoleyTelemetry> {
+    return this.foleyTelemetry;
   }
 
   private positionOnEarthSurface(
@@ -1713,8 +1758,25 @@ export class HeliosSceneEngine {
     }
     this.offshoreFog.density = 0.00075;
 
-    // 7. Camera target update + Rule 13 hero focal anchor
-    this.applyCameraTargetImmediate(state.cameraPreset, state.drawerOpen);
+    // 7. Camera target update + Wave 19E 4-Stop Guided Tour sync + Rule 13 hero focal anchor
+    if (state.tourActive && !this.tourDirector.isActive()) {
+      this.orbitYawOffset = 0;
+      this.orbitPitchOffset = 0;
+      this.orbitZoomFactor = 1.0;
+      const snap = this.tourDirector.start(
+        0,
+        [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+        [this.camCurrentLook.x, this.camCurrentLook.y, this.camCurrentLook.z],
+      );
+      this.camTargetPos.set(snap.camPosX, snap.camPosY, snap.camPosZ);
+      this.camTargetLook.set(snap.camLookX, snap.camLookY, snap.camLookZ);
+    } else if (!state.tourActive && this.tourDirector.isActive()) {
+      this.tourDirector.stop();
+    }
+
+    if (!this.tourDirector.isActive()) {
+      this.applyCameraTargetImmediate(state.cameraPreset, state.drawerOpen);
+    }
     if (targetScale === 'orbital') {
       const hubWorld = latLonToLocalUnit(NORTH_SEA_LAT, NORTH_SEA_LON, this.tmpVecB)
         .multiplyScalar(PLANET_RADIUS)
@@ -1729,6 +1791,17 @@ export class HeliosSceneEngine {
       this.camCurrentLook.copy(this.camTargetLook);
       this.camera.lookAt(this.camCurrentLook);
     }
+
+    // Keep acoustic telemetry immediately synchronized even before next rAF tick
+    const snapNow = this.activityDirector.getSnapshot();
+    this.foleyTelemetry.phase = snapNow.phase;
+    this.foleyTelemetry.scaleMode = targetScale;
+    this.foleyTelemetry.windSpeedMs = state.wakeParams.freestreamWindMs;
+    this.foleyTelemetry.galeFactor = snapNow.galeWindSpeedFactor;
+    this.foleyTelemetry.heliRpmNorm = snapNow.heliMainRotorRpmNorm;
+    this.foleyTelemetry.heliLandedFlush = snapNow.heliLandedFlush;
+    this.foleyTelemetry.hvdcPulseIntensity = snapNow.hvdcPulseIntensity;
+    this.foleyTelemetry.cleanHaloOpacity = snapNow.cleanHaloOpacity;
 
     // 8. Refresh callout anchor metadata cleanly (only on state change)
     this.rebuildCalloutAnchors(state);
@@ -1789,6 +1862,16 @@ export class HeliosSceneEngine {
   }
 
   public applyOrbitDrag(deltaX: number, deltaY: number): void {
+    if (this.tourDirector.isActive()) {
+      const prev = this.tourDirector.getSnapshot();
+      this.tourDirector.stop();
+      this.onTourChange?.({
+        active: false,
+        stopIndex: prev.stopIndex,
+        stopId: prev.stopId,
+        recommendedPhase: prev.recommendedPhase,
+      });
+    }
     this.orbitYawOffset = Math.max(-0.85, Math.min(0.85, this.orbitYawOffset - deltaX * 0.0055));
     this.orbitPitchOffset = Math.max(-0.42, Math.min(0.45, this.orbitPitchOffset + deltaY * 0.0045));
   }
@@ -1798,6 +1881,9 @@ export class HeliosSceneEngine {
   }
 
   public resetOrbit(): void {
+    if (this.tourDirector.isActive()) {
+      this.tourDirector.stop();
+    }
     this.orbitYawOffset = 0;
     this.orbitPitchOffset = 0;
     this.orbitZoomFactor = 1.0;
@@ -1866,7 +1952,23 @@ export class HeliosSceneEngine {
     const simTime = isPlaying ? elapsedSec : elapsedSec * 0.0;
     const simDt = isPlaying ? dt : 0;
 
-    // 1. Smoothly apply user orbit offset around current camera target (ZERO new THREE.*)
+    // 1. Wave 19E 4-Stop Guided Cinematic Tour glide OR user orbit around preset camera target (ZERO new THREE.*)
+    if (this.tourDirector.isActive() && this.lastScaleMode === 'offshore') {
+      const drawerShift = this.currentState?.drawerOpen ? 2.4 : 0.0;
+      const tourRes = this.tourDirector.step(simDt > 0 ? simDt : dt, drawerShift);
+      const tourSnap = this.tourDirector.getSnapshot();
+      this.camTargetPos.set(tourSnap.camPosX, tourSnap.camPosY, tourSnap.camPosZ);
+      this.camTargetLook.set(tourSnap.camLookX, tourSnap.camLookY, tourSnap.camLookZ);
+      if (tourRes.stopChanged) {
+        this.onTourChange?.({
+          active: true,
+          stopIndex: tourRes.stopIndex,
+          stopId: tourRes.stopId,
+          recommendedPhase: tourRes.recommendedPhase,
+        });
+      }
+    }
+
     scratch.vec3A.copy(this.camTargetPos).sub(this.camTargetLook);
     const baseDist = scratch.vec3A.length() * this.orbitZoomFactor;
     const baseAz = Math.atan2(scratch.vec3A.x, scratch.vec3A.z) + this.orbitYawOffset;
@@ -1879,8 +1981,8 @@ export class HeliosSceneEngine {
       this.camTargetLook.y + Math.sin(baseEl) * baseDist,
       this.camTargetLook.z + Math.cos(baseEl) * Math.cos(baseAz) * baseDist,
     );
-    dampVector3(this.camera.position, scratch.vec3B, 7.5, dt);
-    dampVector3(this.camCurrentLook, this.camTargetLook, 8.5, dt);
+    dampVector3(this.camera.position, scratch.vec3B, this.tourDirector.isActive() ? 9.5 : 7.5, dt);
+    dampVector3(this.camCurrentLook, this.camTargetLook, this.tourDirector.isActive() ? 10.0 : 8.5, dt);
     this.camera.lookAt(this.camCurrentLook);
 
     // 2. Mode-specific animated shader uniforms & kinematics
@@ -1904,6 +2006,16 @@ export class HeliosSceneEngine {
         this.onAutoPhaseChange?.(choreo.phase);
       }
       this.livingActors.update(simDt, choreo);
+
+      // Update pre-allocated acoustic foley telemetry (ZERO per-frame object allocations)
+      this.foleyTelemetry.phase = choreo.phase;
+      this.foleyTelemetry.scaleMode = 'offshore';
+      this.foleyTelemetry.windSpeedMs = this.currentState?.wakeParams.freestreamWindMs ?? 9.8;
+      this.foleyTelemetry.galeFactor = choreo.galeWindSpeedFactor;
+      this.foleyTelemetry.heliRpmNorm = choreo.heliMainRotorRpmNorm;
+      this.foleyTelemetry.heliLandedFlush = choreo.heliLandedFlush;
+      this.foleyTelemetry.hvdcPulseIntensity = choreo.hvdcPulseIntensity;
+      this.foleyTelemetry.cleanHaloOpacity = choreo.cleanHaloOpacity;
 
       // Update turbine aviation beacons (amber warning glow during Gale Feather, red/emerald otherwise)
       if (choreo.phase === 'gale_feather') {

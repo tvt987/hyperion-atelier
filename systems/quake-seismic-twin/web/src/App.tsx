@@ -1,4 +1,14 @@
-import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   detectInitialApiMode,
   evaluateCoreSimulationMetrics,
@@ -57,7 +67,8 @@ export function App() {
   const dockClockRef = useRef<HTMLSpanElement | null>(null);
   const dockScrubberRef = useRef<HTMLInputElement | null>(null);
   const scrubTimerRef = useRef<number | null>(null);
-  const deferredInput = simInput;
+  const deferredInput = useDeferredValue(simInput);
+  const deferredClockS = useDeferredValue(ruptureClockS);
 
   useEffect(
     () => () => {
@@ -84,12 +95,12 @@ export function App() {
     if (typeof win.requestIdleCallback === 'function') {
       const idleId = win.requestIdleCallback(() => {
         void loadProjectDocsDrawer();
-      }, { timeout: 1500 });
+      }, { timeout: 2600 });
       return () => win.cancelIdleCallback?.(idleId);
     }
     const timer = window.setTimeout(() => {
       void loadProjectDocsDrawer();
-    }, 1400);
+    }, 2400);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -513,7 +524,7 @@ export function App() {
                     type="button"
                     data-testid={`overlay-${ov}`}
                     className={`obs-seg-btn ${overlayMode === ov ? 'active' : ''}`}
-                    onClick={() => setOverlayMode(ov)}
+                    onClick={() => startTransition(() => setOverlayMode(ov))}
                   >
                     {t.viewport.overlays[ov]}
                   </button>
@@ -723,6 +734,7 @@ export function App() {
               dockClockRef={dockClockRef}
               dockScrubberRef={dockScrubberRef}
               paused={paused}
+              docsOpen={docsOpen || showShortcuts}
               resetCameraToken={resetCameraToken}
               activeDrawer={activeDrawer}
               onCrustInject={handleCrustInject}
@@ -744,8 +756,8 @@ export function App() {
               eew={eew}
               isolation={isolation}
               exportBundle={exportBundle}
-              ruptureClockS={ruptureClockS}
-              onSelectPanel={setActiveDrawer}
+              ruptureClockS={deferredClockS}
+              onSelectPanel={(panel) => startTransition(() => setActiveDrawer(panel))}
               onClose={() => setActiveDrawer(null)}
               onUpdateInput={handleUpdateInput}
               onSelectPreset={handleSelectPreset}
@@ -763,8 +775,10 @@ export function App() {
             data-testid="btn-play-pause"
             className="obs-dock-btn primary"
             onClick={() => {
-              setRuptureClockS(Math.round(liveClockRef.current * 10) / 10);
               setPaused((v) => !v);
+              startTransition(() => {
+                setRuptureClockS(Math.round(liveClockRef.current * 10) / 10);
+              });
             }}
           >
             {paused ? t.viewport.play : t.viewport.pause}
@@ -775,8 +789,8 @@ export function App() {
             className="obs-dock-btn"
             onClick={() => {
               liveClockRef.current = 0;
-              setRuptureClockS(0);
               setPaused(false);
+              startTransition(() => setRuptureClockS(0));
             }}
           >
             {t.viewport.replay}
@@ -795,7 +809,7 @@ export function App() {
               const v = Number(e.target.value);
               liveClockRef.current = v;
               setPaused(true);
-              setRuptureClockS(v);
+              startTransition(() => setRuptureClockS(v));
             }}
           />
           <span ref={dockClockRef} className="obs-dock-clock">
@@ -811,7 +825,7 @@ export function App() {
               type="button"
               data-testid={`cam-${cam}`}
               className={`obs-dock-btn ${cameraPreset === cam ? 'active' : ''}`}
-              onClick={() => setCameraPreset(cam)}
+              onClick={() => startTransition(() => setCameraPreset(cam))}
             >
               {t.viewport.cameras[cam]}
             </button>
@@ -833,7 +847,7 @@ export function App() {
               type="button"
               data-testid={`sky-${sky}`}
               className={`obs-dock-btn ${diurnalPreset === sky ? 'active' : ''}`}
-              onClick={() => setDiurnalPreset(sky)}
+              onClick={() => startTransition(() => setDiurnalPreset(sky))}
             >
               {t.viewport.skyPresets[sky]}
             </button>

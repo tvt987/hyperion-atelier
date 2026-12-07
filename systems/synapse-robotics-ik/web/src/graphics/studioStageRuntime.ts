@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -87,7 +83,7 @@ export function detectRenderTier(
       rendererString,
       vendorString,
       maxDpr: 0.85,
-      shadowMapSize: 1024,
+      shadowMapSize: 512,
       enableBloom: false,
       minFrameIntervalMs: 110,
       shadowAutoUpdate: false,
@@ -99,7 +95,7 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     enableBloom: true,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
@@ -189,15 +185,23 @@ export interface HalfResBloomOptions {
 }
 
 /**
- * Optional half-resolution (0.5x) selective HDR bloom pipeline for hardware GPUs.
- * Never instantiate on balanced-swiftshader tier (native GLSL glow provides parity).
+ * Lazy half-resolution (0.5x) selective HDR bloom pipeline for discrete hardware GPUs.
+ * Dynamically imports postprocessing chunks on demand — NEVER imported or instantiated
+ * on balanced-swiftshader or integrated GPUs (native GLSL glow provides zero-lag parity).
  */
-export function createHalfResBloomPipeline(
+export async function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -441,6 +445,7 @@ export class StudioStageRuntime {
   // Wave 15 v2: Real-GPU Adaptive Smoothness
   private hwDprScale = 1.0;
   private isModalPaused = false;
+  private bloomDisabled = false;
   private resizeRafId: number | null = null;
   private activeFence: WebGLSync | null = null;
   private fenceIssuedAtMs = 0;
@@ -474,7 +479,7 @@ export class StudioStageRuntime {
     this.tierProfile = detectRenderTier(gl);
     this.activeTier = this.tierProfile.tier;
 
-    // Standardized ACES Filmic HDR + sRGB + soft shadows
+    // Standardized ACES Filmic HDR + sRGB + tier-calibrated shadow maps
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -482,7 +487,7 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     // On balanced-swiftshader, avoid 60x/sec CPU shadow re-rasterization: render shadows on demand via invalidateShadows()
     this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
     this.renderer.shadowMap.needsUpdate = true;
@@ -496,12 +501,26 @@ export class StudioStageRuntime {
     }
 
     if (this.activeTier === 'high-gpu' && !this.isIntegratedHardwareGpu() && options.enablePostBloomOnHighGpu === true) {
-      this.postProcessor = createHalfResBloomPipeline(
+      void createHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      )
+        .then((pipeline) => {
+          if (this.isDisposed || this.bloomDisabled || this.activeTier !== 'high-gpu') {
+            pipeline.dispose();
+            return;
+          }
+          this.postProcessor = pipeline;
+          const rect = this.container.getBoundingClientRect();
+          const width = Math.max(1, Math.floor(rect.width || this.container.clientWidth || 1280));
+          const height = Math.max(1, Math.floor(rect.height || this.container.clientHeight || 720));
+          pipeline.setSize(width, height);
+        })
+        .catch(() => {
+          /* Graceful fallback to direct renderer.render when postprocessing chunk is unavailable */
+        });
     }
 
     this.resize();
@@ -610,12 +629,12 @@ export class StudioStageRuntime {
   };
 
   private stepDownHardwareQuality(): void {
+    this.bloomDisabled = true;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
-    const selfAny = this as unknown as { postProcessor?: { dispose(): void } | null };
-    if (selfAny.postProcessor) {
-      selfAny.postProcessor.dispose();
-      selfAny.postProcessor = null;
+    if (this.postProcessor) {
+      this.postProcessor.dispose();
+      this.postProcessor = null;
       return;
     }
     const nextScale = this.hwDprScale > 0.86 ? 0.85 : this.hwDprScale > 0.73 ? 0.72 : this.hwDprScale;

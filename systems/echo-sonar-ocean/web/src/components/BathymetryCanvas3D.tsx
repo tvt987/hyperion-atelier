@@ -9,6 +9,7 @@ import {
   type StageOverlaysState,
 } from "../engine/abyssalSceneEngine";
 import type { AbyssalActivityPhase } from "../engine/abyssalActivityDirector";
+import type { GuidedTourStopId } from "../engine/abyssalGuidedTour";
 import { seabedDepthM } from "../engine/sonarAcoustics";
 import type { ProjectedCalloutPin, TvtStageMetrics } from "../graphics";
 import type { TranslationBundle } from "../i18n/translations";
@@ -29,6 +30,8 @@ interface BathymetryCanvas3DProps {
   onSelectAsset: (assetId: string | null) => void;
   onMissionProgressTick: (progress: number) => void;
   onActivityPhaseChange: (phase: AbyssalActivityPhase) => void;
+  onTourStopChange?: (stopId: GuidedTourStopId, stopIndex: number) => void;
+  onTourActiveChange?: (active: boolean) => void;
   onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
   t: TranslationBundle;
 }
@@ -41,6 +44,8 @@ export default function BathymetryCanvas3D({
   onSelectAsset,
   onMissionProgressTick,
   onActivityPhaseChange,
+  onTourStopChange,
+  onTourActiveChange,
   onMetricsUpdate,
   t,
 }: BathymetryCanvas3DProps) {
@@ -55,6 +60,8 @@ export default function BathymetryCanvas3D({
     onSelectAsset,
     onMissionProgressTick,
     onActivityPhaseChange,
+    onTourStopChange,
+    onTourActiveChange,
     onMetricsUpdate,
   });
   callbacksRef.current = {
@@ -63,6 +70,8 @@ export default function BathymetryCanvas3D({
     onSelectAsset,
     onMissionProgressTick,
     onActivityPhaseChange,
+    onTourStopChange,
+    onTourActiveChange,
     onMetricsUpdate,
   };
 
@@ -90,6 +99,8 @@ export default function BathymetryCanvas3D({
         onSelectAsset: (id) => callbacksRef.current.onSelectAsset(id),
         onMissionProgressTick: (p) => callbacksRef.current.onMissionProgressTick(p),
         onActivityPhaseChange: (phase) => callbacksRef.current.onActivityPhaseChange(phase),
+        onTourStopChange: (stopId, idx) => callbacksRef.current.onTourStopChange?.(stopId, idx),
+        onTourActiveChange: (active) => callbacksRef.current.onTourActiveChange?.(active),
         onCalloutsUpdate: (pins) => setCallouts(pins),
         onFpsUpdate: (label, metrics) => {
           if (fpsPillRef?.current) {

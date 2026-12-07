@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   exportCubeLut,
   GamutCoverageResult,
@@ -21,9 +21,13 @@ const LutExportTab: React.FC<LutExportTabProps> = ({ grade, gamutCoverage, t }) 
   const [apiStatus, setApiStatus] = useState<"idle" | "ok" | "offline">("idle");
   const [apiDigest, setApiDigest] = useState<string>("");
 
+  const deferredTitle = useDeferredValue(lutTitle);
+  const deferredSize = useDeferredValue(lutSize);
+  const deferredGrade = useDeferredValue(grade);
+
   const lutExport = useMemo(
-    () => exportCubeLut(lutTitle, lutSize, grade),
-    [lutTitle, lutSize, grade],
+    () => exportCubeLut(deferredTitle, deferredSize, deferredGrade),
+    [deferredTitle, deferredSize, deferredGrade],
   );
 
   // Compute real SHA-256 digest via WebCrypto when available
@@ -133,14 +137,14 @@ const LutExportTab: React.FC<LutExportTabProps> = ({ grade, gamutCoverage, t }) 
                 <button
                   type="button"
                   className={`res-btn ${lutSize === 33 ? "active" : ""}`}
-                  onClick={() => setLutSize(33)}
+                  onClick={() => startTransition(() => setLutSize(33))}
                 >
                   33x33x33 (35,937)
                 </button>
                 <button
                   type="button"
                   className={`res-btn ${lutSize === 17 ? "active" : ""}`}
-                  onClick={() => setLutSize(17)}
+                  onClick={() => startTransition(() => setLutSize(17))}
                 >
                   17x17x17 (4,913)
                 </button>

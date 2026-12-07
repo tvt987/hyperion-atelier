@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   exportNcclManifest,
   simulateAllReduce,
@@ -20,14 +29,15 @@ import {
 } from "./engine/clusterTopologyEngine";
 import { probeBackendMode, type ApiRuntimeMode } from "./engine/apiClient";
 import type { SuperPodActivityPhase } from "./engine/superpodActivityDirector";
+import type {
+  CameraPreset,
+  HallLightingMode,
+  PickedHardwareTarget,
+} from "./engine/superpodHall3dEngine";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
-import SuperPodFabric3D, {
-  type CameraPreset,
-  type HallLightingMode,
-  type PickedHardwareTarget,
-} from "./components/SuperPodFabric3D";
 import type { InspectorTabId } from "./components/NocInspectorDrawer";
 
+const SuperPodFabric3D = lazy(() => import("./components/SuperPodFabric3D"));
 const TopologyHierarchyRail = lazy(() => import("./components/TopologyHierarchyRail"));
 const NcclFlamegraphDock = lazy(() => import("./components/NcclFlamegraphDock"));
 const NocInspectorDrawer = lazy(() => import("./components/NocInspectorDrawer"));
@@ -147,41 +157,58 @@ export default function App() {
 
   const t = TRANSLATIONS[lang];
 
+  // Wave 19E: Defer heavy cluster/NVLink/slider/FinOps computations so UI INP stays <16ms
+  const deferredParReq = useDeferredValue(parReq);
+  const deferredAllReduceReq = useDeferredValue(allReduceReq);
+  const deferredEttrReq = useDeferredValue(ettrReq);
+  const deferredFinOpsParams = useDeferredValue(finOpsParams);
+  const deferredReplaySeed = useDeferredValue(replaySeed);
+  const deferredReplayStep = useDeferredValue(replayStep);
+  const deferredActiveAlgo = useDeferredValue(activeAlgo);
+  const deferredInjectedFaults = useDeferredValue(injectedFaults);
+  const deferredInjectedLinkFlaps = useDeferredValue(injectedLinkFlaps);
+  const deferredClusterName = useDeferredValue(clusterName);
+
   const parRes = useMemo(
     () =>
       simulateParallelismMfu({
-        ...parReq,
-        interconnect: allReduceReq.interconnect,
-        nvlinkDomain: allReduceReq.nvlinkDomain,
-        railOptimized: allReduceReq.railOptimized,
+        ...deferredParReq,
+        interconnect: deferredAllReduceReq.interconnect,
+        nvlinkDomain: deferredAllReduceReq.nvlinkDomain,
+        railOptimized: deferredAllReduceReq.railOptimized,
       }),
-    [parReq, allReduceReq.interconnect, allReduceReq.nvlinkDomain, allReduceReq.railOptimized]
+    [
+      deferredParReq,
+      deferredAllReduceReq.interconnect,
+      deferredAllReduceReq.nvlinkDomain,
+      deferredAllReduceReq.railOptimized,
+    ]
   );
 
   const replaySnap = useMemo(
     () =>
       evaluateStepReplay({
-        seed: replaySeed,
-        step: replayStep,
+        seed: deferredReplaySeed,
+        step: deferredReplayStep,
         baseStepTimeMs: Math.max(120, parRes.stepTimeMs),
         checkpointIntervalSteps: 100,
-        autoFailoverEnabled: ettrReq.autoFailoverEnabled,
-        collectiveAlgo: activeAlgo,
-        interconnect: allReduceReq.interconnect,
-        nvlinkDomain: allReduceReq.nvlinkDomain,
-        injectedFaults,
-        injectedLinkFlaps,
+        autoFailoverEnabled: deferredEttrReq.autoFailoverEnabled,
+        collectiveAlgo: deferredActiveAlgo,
+        interconnect: deferredAllReduceReq.interconnect,
+        nvlinkDomain: deferredAllReduceReq.nvlinkDomain,
+        injectedFaults: deferredInjectedFaults,
+        injectedLinkFlaps: deferredInjectedLinkFlaps,
       }),
     [
-      replaySeed,
-      replayStep,
+      deferredReplaySeed,
+      deferredReplayStep,
       parRes.stepTimeMs,
-      ettrReq.autoFailoverEnabled,
-      activeAlgo,
-      allReduceReq.interconnect,
-      allReduceReq.nvlinkDomain,
-      injectedFaults,
-      injectedLinkFlaps,
+      deferredEttrReq.autoFailoverEnabled,
+      deferredActiveAlgo,
+      deferredAllReduceReq.interconnect,
+      deferredAllReduceReq.nvlinkDomain,
+      deferredInjectedFaults,
+      deferredInjectedLinkFlaps,
     ]
   );
 
@@ -189,71 +216,84 @@ export default function App() {
     () =>
       replaySnap.activeFlapLinkCount > 0
         ? evaluateCollectiveForReplay(
-            allReduceReq.gpuCount,
-            allReduceReq.messageSizeMb,
-            allReduceReq.interconnect,
-            allReduceReq.nvlinkDomain,
-            allReduceReq.railOptimized,
-            allReduceReq.ecnCongestionRatio,
+            deferredAllReduceReq.gpuCount,
+            deferredAllReduceReq.messageSizeMb,
+            deferredAllReduceReq.interconnect,
+            deferredAllReduceReq.nvlinkDomain,
+            deferredAllReduceReq.railOptimized,
+            deferredAllReduceReq.ecnCongestionRatio,
             replaySnap.activeFlapLinkCount
           )
-        : simulateAllReduce(allReduceReq),
-    [allReduceReq, replaySnap.activeFlapLinkCount]
+        : simulateAllReduce(deferredAllReduceReq),
+    [deferredAllReduceReq, replaySnap.activeFlapLinkCount]
   );
 
   const effectiveSeverity = Math.max(
-    ettrReq.stragglerSeverityPct,
+    deferredEttrReq.stragglerSeverityPct,
     replaySnap.effectiveStragglerSeverityPct
   );
   const effectiveFlapRate = Math.max(
-    ettrReq.opticalFlapRatePerHour,
+    deferredEttrReq.opticalFlapRatePerHour,
     replaySnap.effectiveFlapRatePerHour
   );
 
   const policyAbRes = useMemo(
     () =>
       simulatePolicyAbComparison({
-        ...ettrReq,
+        ...deferredEttrReq,
         stragglerSeverityPct: effectiveSeverity,
         opticalFlapRatePerHour: effectiveFlapRate,
-        gpuHourlyRateUsd: finOpsParams.gpuHourlyRateUsd,
+        gpuHourlyRateUsd: deferredFinOpsParams.gpuHourlyRateUsd,
         nominalMfuPct: parRes.mfuPct,
       }),
-    [ettrReq, effectiveSeverity, effectiveFlapRate, finOpsParams.gpuHourlyRateUsd, parRes.mfuPct]
+    [
+      deferredEttrReq,
+      effectiveSeverity,
+      effectiveFlapRate,
+      deferredFinOpsParams.gpuHourlyRateUsd,
+      parRes.mfuPct,
+    ]
   );
 
-  const activeEttr = ettrReq.autoFailoverEnabled
+  const activeEttr = deferredEttrReq.autoFailoverEnabled
     ? policyAbRes.autoFailover
     : policyAbRes.staticBarrier;
 
   const finOpsReq: FinOpsFrontierRequest = useMemo(
     () => ({
-      modelParamsBillions: parReq.modelParamsBillions,
-      tensorParallel: parReq.tensorParallel,
-      pipelineParallel: parReq.pipelineParallel,
-      dataParallel: parReq.dataParallel,
-      contextParallel: parReq.contextParallel ?? 1,
-      moeActiveRatio: parReq.moeActiveRatio ?? 1.0,
-      microBatchCount: parReq.microBatchCount,
-      seqLength: parReq.seqLength,
-      globalBatchTokensM: parReq.globalBatchTokensM,
-      targetTokensTrillions: finOpsParams.targetTokensTrillions,
-      gpuHourlyRateUsd: finOpsParams.gpuHourlyRateUsd,
-      powerCostPerKwhUsd: finOpsParams.powerCostPerKwhUsd,
-      pue: finOpsParams.pue,
-      interconnect: allReduceReq.interconnect,
-      nvlinkDomain: allReduceReq.nvlinkDomain,
-      railOptimized: allReduceReq.railOptimized,
-      fp8Enabled: parReq.fp8Enabled,
-      overlapCommEnabled: parReq.overlapCommEnabled,
+      modelParamsBillions: deferredParReq.modelParamsBillions,
+      tensorParallel: deferredParReq.tensorParallel,
+      pipelineParallel: deferredParReq.pipelineParallel,
+      dataParallel: deferredParReq.dataParallel,
+      contextParallel: deferredParReq.contextParallel ?? 1,
+      moeActiveRatio: deferredParReq.moeActiveRatio ?? 1.0,
+      microBatchCount: deferredParReq.microBatchCount,
+      seqLength: deferredParReq.seqLength,
+      globalBatchTokensM: deferredParReq.globalBatchTokensM,
+      targetTokensTrillions: deferredFinOpsParams.targetTokensTrillions,
+      gpuHourlyRateUsd: deferredFinOpsParams.gpuHourlyRateUsd,
+      powerCostPerKwhUsd: deferredFinOpsParams.powerCostPerKwhUsd,
+      pue: deferredFinOpsParams.pue,
+      interconnect: deferredAllReduceReq.interconnect,
+      nvlinkDomain: deferredAllReduceReq.nvlinkDomain,
+      railOptimized: deferredAllReduceReq.railOptimized,
+      fp8Enabled: deferredParReq.fp8Enabled,
+      overlapCommEnabled: deferredParReq.overlapCommEnabled,
       stragglerSeverityPct: effectiveSeverity,
       opticalFlapRatePerHour: effectiveFlapRate,
-      mtbfHoursPerGpu: ettrReq.mtbfHoursPerGpu,
-      checkpointIntervalMin: ettrReq.checkpointIntervalMin,
-      checkpointMode: ettrReq.checkpointMode,
-      autoFailoverEnabled: ettrReq.autoFailoverEnabled,
+      mtbfHoursPerGpu: deferredEttrReq.mtbfHoursPerGpu,
+      checkpointIntervalMin: deferredEttrReq.checkpointIntervalMin,
+      checkpointMode: deferredEttrReq.checkpointMode,
+      autoFailoverEnabled: deferredEttrReq.autoFailoverEnabled,
     }),
-    [parReq, finOpsParams, allReduceReq, effectiveSeverity, effectiveFlapRate, ettrReq]
+    [
+      deferredParReq,
+      deferredFinOpsParams,
+      deferredAllReduceReq,
+      effectiveSeverity,
+      effectiveFlapRate,
+      deferredEttrReq,
+    ]
   );
 
   const finOpsRes = useMemo(() => simulateFinOpsFrontier(finOpsReq), [finOpsReq]);
@@ -264,79 +304,89 @@ export default function App() {
         allReduceRes,
         parRes,
         replaySnap,
-        activeAlgo,
-        ettrReq.autoFailoverEnabled
+        deferredActiveAlgo,
+        deferredEttrReq.autoFailoverEnabled
       ),
-    [allReduceRes, parRes, replaySnap, activeAlgo, ettrReq.autoFailoverEnabled]
+    [allReduceRes, parRes, replaySnap, deferredActiveAlgo, deferredEttrReq.autoFailoverEnabled]
   );
 
   const manifestRes = useMemo(
     () =>
       exportNcclManifest({
-        clusterName,
-        gpuCount: allReduceReq.gpuCount,
-        tensorParallel: parReq.tensorParallel,
-        pipelineParallel: parReq.pipelineParallel,
-        dataParallel: parReq.dataParallel,
-        contextParallel: parReq.contextParallel ?? 1,
-        interconnect: allReduceReq.interconnect,
-        nvlinkDomain: allReduceReq.nvlinkDomain,
-        railOptimized: allReduceReq.railOptimized,
-        checkpointMode: ettrReq.checkpointMode,
-        autoFailoverEnabled: ettrReq.autoFailoverEnabled,
-        messageSizeMb: allReduceReq.messageSizeMb,
+        clusterName: deferredClusterName,
+        gpuCount: deferredAllReduceReq.gpuCount,
+        tensorParallel: deferredParReq.tensorParallel,
+        pipelineParallel: deferredParReq.pipelineParallel,
+        dataParallel: deferredParReq.dataParallel,
+        contextParallel: deferredParReq.contextParallel ?? 1,
+        interconnect: deferredAllReduceReq.interconnect,
+        nvlinkDomain: deferredAllReduceReq.nvlinkDomain,
+        railOptimized: deferredAllReduceReq.railOptimized,
+        checkpointMode: deferredEttrReq.checkpointMode,
+        autoFailoverEnabled: deferredEttrReq.autoFailoverEnabled,
+        messageSizeMb: deferredAllReduceReq.messageSizeMb,
       }),
-    [clusterName, allReduceReq, parReq, ettrReq]
+    [deferredClusterName, deferredAllReduceReq, deferredParReq, deferredEttrReq]
   );
 
   const handlePickHardware = useCallback((target: PickedHardwareTarget) => {
-    setInspectorTab("chaos");
-    if (target.kind === "blade") {
-      setSelectedBladeId(target.id);
-      setSelectedRackIndex(target.rackIndex ?? null);
-      setSelectedLinkId(null);
-    } else if (target.kind === "link") {
-      setSelectedLinkId(target.id);
-    } else if (target.kind === "rack") {
-      setSelectedRackIndex(target.rackIndex ?? null);
-    }
+    startTransition(() => {
+      setInspectorTab("chaos");
+      if (target.kind === "blade") {
+        setSelectedBladeId(target.id);
+        setSelectedRackIndex(target.rackIndex ?? null);
+        setSelectedLinkId(null);
+      } else if (target.kind === "link") {
+        setSelectedLinkId(target.id);
+      } else if (target.kind === "rack") {
+        setSelectedRackIndex(target.rackIndex ?? null);
+      }
+    });
   }, []);
 
   const handleInjectBladeFault = useCallback((bladeId: string, fault: BladeFaultType) => {
-    setInjectedFaults((prev) => {
-      const next = { ...prev };
-      if (fault === "NONE") {
-        delete next[bladeId];
-      } else {
-        next[bladeId] = fault;
-      }
-      return next;
+    startTransition(() => {
+      setInjectedFaults((prev) => {
+        const next = { ...prev };
+        if (fault === "NONE") {
+          delete next[bladeId];
+        } else {
+          next[bladeId] = fault;
+        }
+        return next;
+      });
     });
   }, []);
 
   const handleToggleLinkFlap = useCallback((linkId: string) => {
-    setInjectedLinkFlaps((prev) => ({ ...prev, [linkId]: !prev[linkId] }));
+    startTransition(() => {
+      setInjectedLinkFlaps((prev) => ({ ...prev, [linkId]: !prev[linkId] }));
+    });
   }, []);
 
   const handleResetAllFaults = useCallback(() => {
-    setInjectedFaults({});
-    setInjectedLinkFlaps({});
-    setReplayStep(60);
+    startTransition(() => {
+      setInjectedFaults({});
+      setInjectedLinkFlaps({});
+      setReplayStep(60);
+    });
   }, []);
 
   const syncPhaseTelemetry = useCallback((phase: SuperPodActivityPhase) => {
-    if (phase === "tensor_train") {
-      setActiveAlgo("RING");
-      setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: false }));
-    } else if (phase === "ring_allreduce") {
-      setActiveAlgo("RING");
-    } else if (phase === "hot_spare_swap") {
-      setSelectedRackIndex(2);
-      setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: true }));
-    } else if (phase === "goodput_lock") {
-      setActiveAlgo("HIERARCHICAL_NVLS");
-      setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: true }));
-    }
+    startTransition(() => {
+      if (phase === "tensor_train") {
+        setActiveAlgo("RING");
+        setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: false }));
+      } else if (phase === "ring_allreduce") {
+        setActiveAlgo("RING");
+      } else if (phase === "hot_spare_swap") {
+        setSelectedRackIndex(2);
+        setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: true }));
+      } else if (phase === "goodput_lock") {
+        setActiveAlgo("HIERARCHICAL_NVLS");
+        setEttrReq((prev) => ({ ...prev, autoFailoverEnabled: true }));
+      }
+    });
   }, []);
 
   const handleSelectActivityPhase = useCallback(
@@ -350,7 +400,9 @@ export default function App() {
 
   const handleActivityPhaseAutoAdvance = useCallback(
     (phase: SuperPodActivityPhase) => {
-      setActivityPhase(phase);
+      startTransition(() => {
+        setActivityPhase(phase);
+      });
       syncPhaseTelemetry(phase);
     },
     [syncPhaseTelemetry]
@@ -573,23 +625,33 @@ export default function App() {
           <Suspense fallback={<div className="noc-stage-card stage-skeleton">Loading NVL72 SuperPOD 3D Hall...</div>}>
             <SuperPodFabric3D
               t={t}
+              lang={lang}
+              docsOpen={docsOpen}
               isPlaying={isPlaying}
               onTogglePlay={() => setIsPlaying((p) => !p)}
               cameraPreset={cameraPreset}
               onSelectPreset={(preset) => {
-                setCameraPreset(preset);
-                setResetSignal((n) => n + 1);
+                startTransition(() => {
+                  setCameraPreset(preset);
+                  setResetSignal((n) => n + 1);
+                });
               }}
               resetSignal={resetSignal}
               lightingMode={lightingMode}
-              onLightingModeChange={setLightingMode}
+              onLightingModeChange={(mode) => {
+                startTransition(() => {
+                  setLightingMode(mode);
+                });
+              }}
               cutawayEnabled={cutawayEnabled}
               onToggleCutaway={() => {
-                setCutawayEnabled((prev) => {
-                  const next = !prev;
-                  setCameraPreset(next ? "BLADE-MACRO" : "SUPERPOD");
-                  setResetSignal((n) => n + 1);
-                  return next;
+                startTransition(() => {
+                  setCutawayEnabled((prev) => {
+                    const next = !prev;
+                    setCameraPreset(next ? "BLADE-MACRO" : "SUPERPOD");
+                    setResetSignal((n) => n + 1);
+                    return next;
+                  });
                 });
               }}
               activeAlgo={activeAlgo}
@@ -613,15 +675,15 @@ export default function App() {
               spans={flameSpans}
               replay={replaySnap}
               activeAlgo={activeAlgo}
-              onSelectAlgo={setActiveAlgo}
+              onSelectAlgo={(algo) => startTransition(() => setActiveAlgo(algo))}
               seed={replaySeed}
-              onSeedChange={setReplaySeed}
+              onSeedChange={(seed) => startTransition(() => setReplaySeed(seed))}
               step={replayStep}
               onStepChange={setReplayStep}
               stepAutoPlay={stepAutoPlay}
               onToggleStepPlay={() => setStepAutoPlay((p) => !p)}
               selectedRackIndex={selectedRackIndex}
-              onSelectRack={setSelectedRackIndex}
+              onSelectRack={(r) => startTransition(() => setSelectedRackIndex(r))}
             />
           </Suspense>
         </div>
@@ -635,7 +697,7 @@ export default function App() {
             wideMode={rightWide}
             onToggleWideMode={() => setRightWide((p) => !p)}
             activeTab={inspectorTab}
-            onTabChange={setInspectorTab}
+            onTabChange={(tab) => startTransition(() => setInspectorTab(tab))}
             replay={replaySnap}
             selectedBladeId={selectedBladeId}
             selectedLinkId={selectedLinkId}
@@ -643,29 +705,39 @@ export default function App() {
             onToggleLinkFlap={handleToggleLinkFlap}
             onResetAllFaults={handleResetAllFaults}
             onFocusBladeMacro={() => {
-              setCameraPreset("BLADE-MACRO");
-              setResetSignal((n) => n + 1);
+              startTransition(() => {
+                setCameraPreset("BLADE-MACRO");
+                setResetSignal((n) => n + 1);
+              });
             }}
             activeAlgo={activeAlgo}
-            onSelectAlgo={setActiveAlgo}
+            onSelectAlgo={(algo) => startTransition(() => setActiveAlgo(algo))}
             allReduceReq={allReduceReq}
             allReduceRes={allReduceRes}
-            onAllReduceChange={(patch) => setAllReduceReq((prev) => ({ ...prev, ...patch }))}
+            onAllReduceChange={(patch) =>
+              startTransition(() => setAllReduceReq((prev) => ({ ...prev, ...patch })))
+            }
             parReq={parReq}
             parRes={parRes}
-            onParChange={(patch) => setParReq((prev) => ({ ...prev, ...patch }))}
+            onParChange={(patch) =>
+              startTransition(() => setParReq((prev) => ({ ...prev, ...patch })))
+            }
             ettrReq={ettrReq}
             policyAbRes={policyAbRes}
-            onEttrChange={(patch) => setEttrReq((prev) => ({ ...prev, ...patch }))}
+            onEttrChange={(patch) =>
+              startTransition(() => setEttrReq((prev) => ({ ...prev, ...patch })))
+            }
             finOpsReq={finOpsReq}
             finOpsRes={finOpsRes}
             onFinOpsChange={(patch) =>
-              setFinOpsParams((prev) => ({
-                targetTokensTrillions: patch.targetTokensTrillions ?? prev.targetTokensTrillions,
-                gpuHourlyRateUsd: patch.gpuHourlyRateUsd ?? prev.gpuHourlyRateUsd,
-                powerCostPerKwhUsd: patch.powerCostPerKwhUsd ?? prev.powerCostPerKwhUsd,
-                pue: patch.pue ?? prev.pue,
-              }))
+              startTransition(() =>
+                setFinOpsParams((prev) => ({
+                  targetTokensTrillions: patch.targetTokensTrillions ?? prev.targetTokensTrillions,
+                  gpuHourlyRateUsd: patch.gpuHourlyRateUsd ?? prev.gpuHourlyRateUsd,
+                  powerCostPerKwhUsd: patch.powerCostPerKwhUsd ?? prev.powerCostPerKwhUsd,
+                  pue: patch.pue ?? prev.pue,
+                }))
+              )
             }
             clusterName={clusterName}
             onClusterNameChange={setClusterName}
@@ -707,13 +779,15 @@ export default function App() {
         </div>
       )}
 
-      <Suspense fallback={null}>
-        <ProjectDocsDrawer
-          open={docsOpen}
-          onClose={() => setDocsOpen(false)}
-          lang={lang}
-        />
-      </Suspense>
+      {docsOpen && (
+        <Suspense fallback={null}>
+          <ProjectDocsDrawer
+            open={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            lang={lang}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -566,7 +566,8 @@ export function buildNeuroCortexScene(
   const keyLight = new THREE.DirectionalLight('#ffffff', 2.05);
   keyLight.position.set(3.8, 5.4, 3.4);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  const clampedShadowMapSize = Math.min(1024, Math.max(256, shadowMapSize));
+  keyLight.shadow.mapSize.set(clampedShadowMapSize, clampedShadowMapSize);
   keyLight.shadow.camera.near = 1.0;
   keyLight.shadow.camera.far = 18.0;
   keyLight.shadow.camera.left = -4.2;
@@ -905,6 +906,7 @@ export function buildNeuroCortexScene(
   const cAmber = new THREE.Color('#f59e0b');
   const cSelect = new THREE.Color('#1d4ed8');
   const tmpColor = new THREE.Color();
+  const tmpNormal = new THREE.Vector3();
 
   let lastArcSignature = '';
   let lastLighting: NeuroLightingMode | null = null;
@@ -1038,13 +1040,13 @@ export function buildNeuroCortexScene(
       const isSelected = spec.name === state.selectedChannel;
       const hasArtifact = artifactSet.has(spec.name);
       const pos = electrodeWorldPositions.get(spec.name)!;
-      const normal = pos.clone().sub(centerVec).normalize();
+      tmpNormal.copy(pos).sub(centerVec).normalize();
 
       const scaleCup = isSelected ? 1.42 : hasArtifact ? 1.28 : 0.96 + act * 0.22;
       const scaleRing = isSelected ? 1.62 : hasArtifact ? 1.48 : 0.96 + act * 0.28;
 
       dummy.position.copy(pos);
-      dummy.quaternion.setFromUnitVectors(upVec, normal);
+      dummy.quaternion.setFromUnitVectors(upVec, tmpNormal);
       dummy.scale.set(scaleCup, scaleCup, scaleCup);
       dummy.updateMatrix();
       electrodeInstancedMesh.setMatrixAt(i, dummy.matrix);

@@ -20,6 +20,11 @@ import {
   type AbyssalActivityPhase,
 } from "./abyssalActivityDirector";
 import {
+  AbyssalGuidedTourDirector,
+  type GuidedTourStopId,
+} from "./abyssalGuidedTour";
+import { SonarAudioFoleyEngine } from "./sonarAudioFoley";
+import {
   seabedDepthM,
   type BeaconEvalResponse,
   type OceanProvince,
@@ -73,6 +78,8 @@ export interface AbyssalSceneSyncState {
   selectedAssetId: string | null;
   activityPhase: AbyssalActivityPhase;
   autoCycleActivity: boolean;
+  tourActive: boolean;
+  audioEnabled: boolean;
   lang: "en" | "vi";
 }
 
@@ -84,6 +91,8 @@ export interface AbyssalSceneCallbacks {
   onFpsUpdate?: (label: string, metrics: TvtStageMetrics) => void;
   onMissionProgressTick?: (progress: number) => void;
   onActivityPhaseChange?: (phase: AbyssalActivityPhase) => void;
+  onTourStopChange?: (stopId: GuidedTourStopId, stopIndex: number) => void;
+  onTourActiveChange?: (active: boolean) => void;
 }
 
 export const WORLD_EXTENT_M = 1200;
@@ -269,13 +278,11 @@ export function bakeSiteBathymetryDataTexture(
   return tex;
 }
 
-function buildSeafloorGeometry(sitePreset: SitePreset): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(
-    SCENE_SPAN,
-    SCENE_SPAN,
-    SEAFLOOR_GRID_SEGMENTS,
-    SEAFLOOR_GRID_SEGMENTS
-  );
+function buildSeafloorGeometry(
+  sitePreset: SitePreset,
+  segments = SEAFLOOR_GRID_SEGMENTS
+): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(SCENE_SPAN, SCENE_SPAN, segments, segments);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
@@ -1009,7 +1016,10 @@ export class AbyssalOceanSceneController {
 
   private readonly marineSnow: MarineSnowField;
   private readonly activityDirector: AbyssalActivityDirector;
+  private readonly tourDirector: AbyssalGuidedTourDirector;
+  private readonly audioFoley: SonarAudioFoleyEngine;
   private readonly livingWorld: LivingAbyssalWorld;
+  private readonly seafloorSegments: number;
   private lastAuvGroundY = 0;
   private readonly pelagicClickPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 
@@ -1020,6 +1030,13 @@ export class AbyssalOceanSceneController {
   private readonly targetCamLook = new THREE.Vector3(0.4, 1.3, 0.2);
   private readonly chasePos = new THREE.Vector3();
   private readonly chaseLook = new THREE.Vector3();
+  private readonly tourVentFallback = new THREE.Vector3(4.4, 1.5, -0.75);
+  private readonly tourAnchors = {
+    bathysphere: new THREE.Vector3(11.4, 5.4, 7.4),
+    auv: new THREE.Vector3(0, 3.2, 0),
+    manta: new THREE.Vector3(-3.2, 4.6, 5.8),
+    vent: new THREE.Vector3(4.4, 1.5, -0.75),
+  };
   private readonly scratchDummy = new THREE.Object3D();
   private readonly scratchVecA = new THREE.Vector3();
   private readonly scratchVecB = new THREE.Vector3();
@@ -1031,6 +1048,7 @@ export class AbyssalOceanSceneController {
   private lastTrackSig = "";
   private lastCamPreset: CameraPreset;
   private lastResetSignal: number;
+  private lastAudioEnabled = false;
   private lerpCamera = false;
   private hoveredAssetId: string | null = null;
   private pointerDownX = 0;
@@ -1225,6 +1243,8 @@ export class AbyssalOceanSceneController {
     this.beaconGlowMat = reg.track(new THREE.MeshBasicMaterial({ color: 0x2dd4bf }));
 
     // 1. Baked 512x512 Bathymetry DataTexture + 112x112 Terrain + Crustal Cutaway Skirt
+    this.seafloorSegments =
+      this.runtime.renderTier === "balanced-swiftshader" ? 72 : SEAFLOOR_GRID_SEGMENTS;
     this.bathymetryDataTex = bakeSiteBathymetryDataTexture(initialState.sitePreset, 512);
     this.bathymetryMat = createBathymetrySonarMaterial({
       bathymetryMap: this.bathymetryDataTex,
@@ -1232,7 +1252,7 @@ export class AbyssalOceanSceneController {
       fogColorHex: "#04101d",
       fogDensity: 0.0155,
     });
-    const terrainGeo = buildSeafloorGeometry(initialState.sitePreset);
+    const terrainGeo = buildSeafloorGeometry(initialState.sitePreset, this.seafloorSegments);
     this.terrainMesh = new THREE.Mesh(terrainGeo, this.bathymetryMat);
     this.terrainMesh.receiveShadow = true;
     this.terrainMesh.name = "bathymetry-seafloor";
@@ -1271,7 +1291,8 @@ export class AbyssalOceanSceneController {
     this.pushVentUniforms();
 
     // 3. Underside Pelagic Ocean Ceiling (WaterFresnelGLSL Snell's Window) + Surface R/V Vessel
-    const surfGeo = new THREE.PlaneGeometry(SCENE_SPAN + 4, SCENE_SPAN + 4, 48, 48);
+    const surfSegs = this.runtime.renderTier === "balanced-swiftshader" ? 28 : 48;
+    const surfGeo = new THREE.PlaneGeometry(SCENE_SPAN + 4, SCENE_SPAN + 4, surfSegs, surfSegs);
     surfGeo.rotateX(-Math.PI / 2);
     this.pelagicSurfaceMat = createPelagicSurfaceMaterial();
     this.pelagicSurfaceMesh = new THREE.Mesh(surfGeo, this.pelagicSurfaceMat);
@@ -1451,7 +1472,8 @@ export class AbyssalOceanSceneController {
     this.scene.add(this.sofarGroup);
 
     // 9. Pelagic Marine Snow Particulate Field (1 InstancedMesh draw call)
-    this.marineSnow = buildMarineSnowField(220);
+    const snowCount = this.runtime.renderTier === "balanced-swiftshader" ? 120 : 220;
+    this.marineSnow = buildMarineSnowField(snowCount);
     this.scene.add(this.marineSnow.mesh);
 
     // 10. Wave 18 Living World Interactive Actors & Activity Choreography Director
@@ -1460,6 +1482,19 @@ export class AbyssalOceanSceneController {
       autoCycle: initialState.autoCycleActivity,
       onPhaseChange: (phase) => this.callbacks.onActivityPhaseChange?.(phase),
     });
+
+    // 11. Wave 19E 4-Stop Guided Cinematic Camera Tour & Opt-In Web Audio Foley (Muted by Default)
+    this.tourDirector = new AbyssalGuidedTourDirector({
+      onStopChange: (stopId, stopIndex, linkedPhase) => {
+        this.callbacks.onTourStopChange?.(stopId, stopIndex);
+        if (this.activityDirector.getPhase() !== linkedPhase) {
+          this.activityDirector.setPhase(linkedPhase, true);
+        }
+        this.audioFoley.triggerSonarPing("phase");
+      },
+    });
+    this.audioFoley = new SonarAudioFoleyEngine();
+
     this.livingWorld = new LivingAbyssalWorld({
       titaniumMat: this.titaniumPbrMat,
       compositeAmberMat: this.compositeAmberMat,
@@ -1500,6 +1535,10 @@ export class AbyssalOceanSceneController {
 
   private readonly handleControlsStart = (): void => {
     this.lerpCamera = false;
+    if (this.tourDirector.isActive()) {
+      this.tourDirector.stop();
+      this.callbacks.onTourActiveChange?.(false);
+    }
   };
 
   private readonly handleReducedMotion = (ev: MediaQueryListEvent): void => {
@@ -1522,7 +1561,7 @@ export class AbyssalOceanSceneController {
     oldTex.dispose();
 
     const oldTerrainGeo = this.terrainMesh.geometry;
-    this.terrainMesh.geometry = buildSeafloorGeometry(sitePreset);
+    this.terrainMesh.geometry = buildSeafloorGeometry(sitePreset, this.seafloorSegments);
     oldTerrainGeo.dispose();
 
     const oldCutawayGeo = this.cutawayMesh.geometry;
@@ -1763,13 +1802,36 @@ export class AbyssalOceanSceneController {
     this.activityDirector.setAutoCycle(next.autoCycleActivity);
     if (next.activityPhase !== this.activityDirector.getPhase()) {
       this.activityDirector.setPhase(next.activityPhase, true);
+      if (this.lastAudioEnabled) {
+        this.audioFoley.triggerSonarPing("phase");
+      }
     }
+
+    // Sync Wave 19E 4-Stop Guided Cinematic Tour & Opt-In Web Audio Foley
+    this.tourDirector.setActive(next.tourActive);
+    if (next.audioEnabled !== this.lastAudioEnabled) {
+      this.lastAudioEnabled = next.audioEnabled;
+      this.audioFoley.setEnabled(next.audioEnabled);
+    }
+    this.audioFoley.syncTelemetry({
+      frequencyKhz: next.frequencyKhz,
+      auvSpeedMs: next.auvSpeedMs,
+      scanning: next.scanning,
+      activityPhase: next.activityPhase,
+      ventPlumeIntensity: this.activityDirector.kinematics.ventPlumeIntensity,
+      tourActive: this.tourDirector.isActive(),
+      tourStopId: this.tourDirector.getStopSpec().id,
+    });
 
     // Queue exponential smooth camera lerp when preset or reset signal changes
     if (
       next.cameraPreset !== this.lastCamPreset ||
       next.cameraResetSignal !== this.lastResetSignal
     ) {
+      if (this.tourDirector.isActive()) {
+        this.tourDirector.stop();
+        this.callbacks.onTourActiveChange?.(false);
+      }
       this.queueCameraPresetLerp(next.cameraPreset);
       this.lastCamPreset = next.cameraPreset;
       this.lastResetSignal = next.cameraResetSignal;
@@ -1972,21 +2034,18 @@ export class AbyssalOceanSceneController {
       this.sofarPulses.instanceMatrix.needsUpdate = true;
     }
 
-    // Gently drift marine snow particulates in abyssal current (zero alloc)
+    // Gently drift marine snow particulates in abyssal current (direct translation write, zero quaternion compose)
     const snow = this.marineSnow;
+    const snowMatArr = snow.mesh.instanceMatrix.array as Float32Array;
     for (let i = 0; i < snow.count; i++) {
       const bx = snow.basePositions[i * 3];
       const by = snow.basePositions[i * 3 + 1];
       const bz = snow.basePositions[i * 3 + 2];
       const ph = snow.phases[i];
-      const nx = bx + Math.sin(elapsedSec * 0.35 + ph) * 0.32;
-      const ny = by + Math.cos(elapsedSec * 0.28 + ph * 1.3) * 0.22;
-      const nz = bz + Math.sin(elapsedSec * 0.24 - ph) * 0.32;
-      this.scratchDummy.position.set(nx, ny, nz);
-      this.scratchDummy.rotation.set(0, 0, 0);
-      this.scratchDummy.scale.setScalar(0.85);
-      this.scratchDummy.updateMatrix();
-      snow.mesh.setMatrixAt(i, this.scratchDummy.matrix);
+      const mOff = i * 16;
+      snowMatArr[mOff + 12] = bx + Math.sin(elapsedSec * 0.35 + ph) * 0.32;
+      snowMatArr[mOff + 13] = by + Math.cos(elapsedSec * 0.28 + ph * 1.3) * 0.22;
+      snowMatArr[mOff + 14] = bz + Math.sin(elapsedSec * 0.24 - ph) * 0.32;
     }
     snow.mesh.instanceMatrix.needsUpdate = true;
 
@@ -1994,8 +2053,20 @@ export class AbyssalOceanSceneController {
     const pulseScale = 0.92 + 0.18 * Math.sin(elapsedSec * 4.8);
     this.beaconSphere.scale.setScalar(pulseScale);
 
-    // Silky exponential camera preset lerp (zero hard .set() snaps!)
-    if (this.lerpCamera) {
+    // Wave 19E 4-Stop Guided Cinematic Camera Tour OR Silky Exponential Preset Lerp (zero hard .set() snaps!)
+    if (this.tourDirector.isActive()) {
+      this.tourAnchors.bathysphere.copy(this.livingWorld.bathysphereGroup.position);
+      this.tourAnchors.auv.copy(this.auvGroup.position);
+      this.tourAnchors.manta.copy(this.livingWorld.mantaGroup.position);
+      this.tourAnchors.vent.copy(this.ventWorldPositions[0] ?? this.tourVentFallback);
+      const pose = this.tourDirector.step(dt, this.tourAnchors, this.prefersReducedMotion);
+      this.targetCamPos.set(pose.posX, pose.posY, pose.posZ);
+      this.targetCamLook.set(pose.lookX, pose.lookY, pose.lookZ);
+      const tourAlpha = this.prefersReducedMotion ? 0.55 : 1 - Math.exp(-3.4 * dt);
+      this.camera.position.lerp(this.targetCamPos, tourAlpha);
+      this.controls.target.lerp(this.targetCamLook, tourAlpha);
+      this.lerpCamera = false;
+    } else if (this.lerpCamera) {
       const camAlpha = this.prefersReducedMotion ? 0.6 : 1 - Math.exp(-7.2 * dt);
       this.camera.position.lerp(this.targetCamPos, camAlpha);
       this.controls.target.lerp(this.targetCamLook, camAlpha);
@@ -2271,6 +2342,7 @@ export class AbyssalOceanSceneController {
         targetDepthM,
       });
       this.callbacks.onSelectAsset?.("beacon");
+      this.audioFoley.triggerSonarPing("beacon");
       return;
     }
 
@@ -2291,6 +2363,7 @@ export class AbyssalOceanSceneController {
         targetDepthM: depthM,
       });
       this.callbacks.onSelectAsset?.("beacon");
+      this.audioFoley.triggerSonarPing("beacon");
     }
   };
 
@@ -2308,6 +2381,7 @@ export class AbyssalOceanSceneController {
     this.reducedMotionQuery?.removeEventListener?.("change", this.handleReducedMotion);
     this.controls.removeEventListener("start", this.handleControlsStart);
     this.controls.dispose();
+    this.audioFoley.dispose();
     this.livingWorld.dispose();
     this.bathymetryDataTex.dispose();
     this.pmrem.dispose();

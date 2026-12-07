@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { createDefaultClusterNodes } from "../engine/clusterPresets";
 import { compareGangDeadlock } from "../engine/gangConsolidatorTwin";
 import { exportKubernetesManifests } from "../engine/manifestExporter";
@@ -72,22 +72,40 @@ export default function WorkbenchDeep({
   const [enableSpotYaml, setEnableSpotYaml] = useState(true);
   const [copied, setCopied] = useState(false);
 
+  // Wave 19E: Defer non-urgent workbench solver & YAML synthesis inputs so sliders stay <16ms INP
+  const deferredStrategy = useDeferredValue(strategy);
+  const deferredEnableMig = useDeferredValue(enableMig);
+  const deferredEnableGang = useDeferredValue(enableGang);
+  const deferredEnforceNvLink = useDeferredValue(enforceNvLink);
+  const deferredMig1gCount = useDeferredValue(mig1gCount);
+  const deferredMig3gCount = useDeferredValue(mig3gCount);
+  const deferredGangNodes = useDeferredValue(gangNodes);
+  const deferredAllowPreemption = useDeferredValue(allowPreemption);
+  const deferredNamespace = useDeferredValue(namespace);
+  const deferredPodGroupName = useDeferredValue(podGroupName);
+  const deferredMinMember = useDeferredValue(minMember);
+  const deferredGpusPerPod = useDeferredValue(gpusPerPod);
+  const deferredGpuArch = useDeferredValue(gpuArch);
+  const deferredMigProfile = useDeferredValue(migProfile);
+  const deferredConsolidateAfter = useDeferredValue(consolidateAfter);
+  const deferredEnableSpotYaml = useDeferredValue(enableSpotYaml);
+
   const customSchedule = useMemo(
     () =>
       scheduleWorkload({
         scenarioId,
-        strategy,
-        enableGangScheduling: enableGang,
-        enableMigPacking: enableMig,
-        enforceNvLinkTopology: enforceNvLink,
+        strategy: deferredStrategy,
+        enableGangScheduling: deferredEnableGang,
+        enableMigPacking: deferredEnableMig,
+        enforceNvLinkTopology: deferredEnforceNvLink,
       }),
-    [scenarioId, strategy, enableGang, enableMig, enforceNvLink]
+    [scenarioId, deferredStrategy, deferredEnableGang, deferredEnableMig, deferredEnforceNvLink]
   );
 
   const migLabResult = useMemo(() => {
     const tol = [{ key: "nvidia.com/gpu", value: "h100", operator: "Equal" as const, effect: "NoSchedule" }];
     const pods: WorkloadPodSpec[] = [];
-    for (let i = 0; i < mig1gCount; i++) {
+    for (let i = 0; i < deferredMig1gCount; i++) {
       pods.push({
         podId: `mig1g-${i}`,
         workloadName: "bge-m3-embed",
@@ -104,7 +122,7 @@ export default function WorkbenchDeep({
         tolerations: tol,
       });
     }
-    for (let i = 0; i < mig3gCount; i++) {
+    for (let i = 0; i < deferredMig3gCount; i++) {
       pods.push({
         podId: `mig3g-${i}`,
         workloadName: "qwen2-vl-7b",
@@ -153,16 +171,16 @@ export default function WorkbenchDeep({
       packedStranding,
       unpackedStranding,
     };
-  }, [mig1gCount, mig3gCount]);
+  }, [deferredMig1gCount, deferredMig3gCount]);
 
   const gangCompare = useMemo(
     () =>
       compareGangDeadlock({
         scenarioId,
-        availableH100Nodes: gangNodes,
-        allowPreemption,
+        availableH100Nodes: deferredGangNodes,
+        allowPreemption: deferredAllowPreemption,
       }),
-    [scenarioId, gangNodes, allowPreemption]
+    [scenarioId, deferredGangNodes, deferredAllowPreemption]
   );
 
   const livePdbEval = useMemo(
@@ -179,27 +197,27 @@ export default function WorkbenchDeep({
     () =>
       exportKubernetesManifests({
         scenarioId,
-        namespace,
-        podGroupName,
-        minMember,
-        gpusPerPod,
-        gpuArch,
-        inferenceMigProfile: migProfile,
-        scoringStrategy: strategy,
-        enableSpotConsolidation: enableSpotYaml,
-        consolidateAfterSeconds: consolidateAfter,
+        namespace: deferredNamespace,
+        podGroupName: deferredPodGroupName,
+        minMember: deferredMinMember,
+        gpusPerPod: deferredGpusPerPod,
+        gpuArch: deferredGpuArch,
+        inferenceMigProfile: deferredMigProfile,
+        scoringStrategy: deferredStrategy,
+        enableSpotConsolidation: deferredEnableSpotYaml,
+        consolidateAfterSeconds: deferredConsolidateAfter,
       }),
     [
       scenarioId,
-      namespace,
-      podGroupName,
-      minMember,
-      gpusPerPod,
-      gpuArch,
-      migProfile,
-      strategy,
-      enableSpotYaml,
-      consolidateAfter,
+      deferredNamespace,
+      deferredPodGroupName,
+      deferredMinMember,
+      deferredGpusPerPod,
+      deferredGpuArch,
+      deferredMigProfile,
+      deferredStrategy,
+      deferredEnableSpotYaml,
+      deferredConsolidateAfter,
     ]
   );
 
@@ -290,7 +308,7 @@ export default function WorkbenchDeep({
             role="tab"
             aria-selected={activeLab === id}
             className={activeLab === id ? "wb-tab active" : "wb-tab"}
-            onClick={() => onLabChange(id)}
+            onClick={() => startTransition(() => onLabChange(id))}
           >
             {label}
           </button>

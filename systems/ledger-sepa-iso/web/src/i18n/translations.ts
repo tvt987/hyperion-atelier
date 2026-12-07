@@ -68,6 +68,8 @@ export interface Dictionary {
     tabs: string;
     playPause: string;
     resetCam: string;
+    toggleTour: string;
+    toggleSound: string;
     toggleLang: string;
     toggleHelp: string;
     closeHint: string;
@@ -80,6 +82,10 @@ export interface Dictionary {
     btnDaylight: string;
     btnCutaway: string;
     btnDeepWorkbench: string;
+    btnTour: string;
+    btnTourActivePrefix: string;
+    btnSoundOff: string;
+    btnSoundOn: string;
     statusDaylight: string;
     statusNight: string;
     camPromenade: string;
@@ -281,6 +287,8 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       tabs: 'Switch workbench tabs',
       playPause: 'Play / Pause 3D simulation',
       resetCam: 'Reset 3D camera smoothly',
+      toggleTour: 'Start / Stop 4-stop Guided Tour',
+      toggleSound: 'Toggle procedural ECB clearing foley',
       toggleLang: 'Toggle EN / VI language',
       toggleHelp: 'Toggle shortcut legend',
       closeHint: 'Press Esc to close'
@@ -293,6 +301,10 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       btnDaylight: 'Daylight D65',
       btnCutaway: 'Section Cutaway',
       btnDeepWorkbench: 'Deep Workbench',
+      btnTour: 'Tour',
+      btnTourActivePrefix: 'Tour',
+      btnSoundOff: 'Sound: OFF',
+      btnSoundOn: 'Sound: ON',
       statusDaylight: 'DAYLIGHT D65',
       statusNight: 'NIGHT 21:00',
       camPromenade: 'Promenade',
@@ -492,6 +504,8 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       tabs: 'Chuyển đổi 4 thẻ phân hệ',
       playPause: 'Chạy / Tạm dừng mô phỏng 3D',
       resetCam: 'Đặt lại góc máy 3D mượt',
+      toggleTour: 'Bật / Tắt Tour 4 điểm nhìn 3D',
+      toggleSound: 'Bật / Tắt âm thanh phòng thanh toán ECB',
       toggleLang: 'Chuyển đổi ngôn ngữ EN / VI',
       toggleHelp: 'Bật / Tắt bảng phím tắt',
       closeHint: 'Nhấn Esc để đóng'
@@ -504,6 +518,10 @@ export const TRANSLATIONS: Readonly<Record<Lang, Dictionary>> = {
       btnDaylight: 'Ánh sáng Ngày',
       btnCutaway: 'Mặt cắt Lõi',
       btnDeepWorkbench: 'Bàn Phân tích',
+      btnTour: 'Tour',
+      btnTourActivePrefix: 'Tour',
+      btnSoundOff: 'Âm Thanh: TẮT',
+      btnSoundOn: 'Âm Thanh: BẬT',
       statusDaylight: 'BAN NGÀY D65',
       statusNight: 'BAN ĐÊM 21:00',
       camPromenade: 'Đại lộ Euro',

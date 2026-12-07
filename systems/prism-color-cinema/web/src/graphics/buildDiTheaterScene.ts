@@ -220,7 +220,7 @@ export function buildDiTheaterScene(
   const keyLight = new THREE.DirectionalLight("#edf4ff", 2.35);
   keyLight.position.set(5.5, 9.2, 6.4);
   keyLight.castShadow = true;
-  const shadowSize = isSwiftShader ? 512 : 2048;
+  const shadowSize = isSwiftShader ? 512 : 1024;
   keyLight.shadow.mapSize.set(shadowSize, shadowSize);
   keyLight.shadow.camera.near = 1.0;
   keyLight.shadow.camera.far = 26.0;

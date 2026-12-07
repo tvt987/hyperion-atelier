@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { exportPolicyBundle } from "../engine/policyExporter";
 import type { RelationTuple } from "../engine/types";
 import type { TranslationPack } from "../i18n/translations";
@@ -23,16 +23,20 @@ export default function PolicyExportTab({
   const [activeFormat, setActiveFormat] = useState<ExportFormat>("openfga");
   const [copied, setCopied] = useState(false);
 
+  const deferredTrustDomain = useDeferredValue(trustDomain);
+  const deferredMaxTtl = useDeferredValue(maxTtl);
+  const deferredCustomTuples = useDeferredValue(customTuples);
+
   const bundle = useMemo(
     () =>
       exportPolicyBundle({
-        trustDomain,
-        maxSvidTtlMinutes: maxTtl,
+        trustDomain: deferredTrustDomain,
+        maxSvidTtlMinutes: deferredMaxTtl,
         requireFido2ForCrownJewels: requireFido2,
         enforceMtls,
-        additionalTuples: customTuples,
+        additionalTuples: deferredCustomTuples,
       }),
-    [trustDomain, maxTtl, requireFido2, enforceMtls, customTuples]
+    [deferredTrustDomain, deferredMaxTtl, requireFido2, enforceMtls, deferredCustomTuples],
   );
 
   const activeContent =
@@ -129,7 +133,7 @@ export default function PolicyExportTab({
               role="tab"
               aria-selected={activeFormat === "openfga"}
               className={`subtab-btn ${activeFormat === "openfga" ? "active" : ""}`}
-              onClick={() => setActiveFormat("openfga")}
+              onClick={() => startTransition(() => setActiveFormat("openfga"))}
             >
               {t.exportTab.tabOpenFga}
             </button>
@@ -138,7 +142,7 @@ export default function PolicyExportTab({
               role="tab"
               aria-selected={activeFormat === "rego"}
               className={`subtab-btn ${activeFormat === "rego" ? "active" : ""}`}
-              onClick={() => setActiveFormat("rego")}
+              onClick={() => startTransition(() => setActiveFormat("rego"))}
             >
               {t.exportTab.tabRego}
             </button>
@@ -147,7 +151,7 @@ export default function PolicyExportTab({
               role="tab"
               aria-selected={activeFormat === "spiffe"}
               className={`subtab-btn ${activeFormat === "spiffe" ? "active" : ""}`}
-              onClick={() => setActiveFormat("spiffe")}
+              onClick={() => startTransition(() => setActiveFormat("spiffe"))}
             >
               {t.exportTab.tabSpiffe}
             </button>

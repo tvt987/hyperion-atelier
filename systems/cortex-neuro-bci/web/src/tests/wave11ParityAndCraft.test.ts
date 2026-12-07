@@ -393,7 +393,7 @@ describe("3. Procedural PBR Foundry, Custom GLSL Shaders & Studio Runtime", () =
     expect(sw.minFrameIntervalMs).toBeGreaterThanOrEqual(125);
   });
 
-  it("detects hardware GPU tier with 2048px shadows & uncapped frame interval", () => {
+  it("detects hardware GPU tier with <= 1024px clamped shadows & uncapped frame interval", () => {
     const fakeGpuGl = {
       RENDERER: 1,
       VENDOR: 2,
@@ -402,7 +402,8 @@ describe("3. Procedural PBR Foundry, Custom GLSL Shaders & Studio Runtime", () =
     } as unknown as WebGL2RenderingContext;
     const gpu = detectRenderTier(fakeGpuGl);
     expect(gpu.tier).toBe("high-gpu");
-    expect(gpu.shadowMapSize).toBe(2048);
+    expect(gpu.shadowMapSize).toBe(1024);
+    expect(gpu.shadowMapSize).toBeLessThanOrEqual(1024);
     expect(gpu.shadowAutoUpdate).toBe(true);
     expect(gpu.minFrameIntervalMs).toBe(0);
   });

@@ -58,6 +58,16 @@ export interface CopyBundle {
     ariaLabel: string;
     autoOn: string;
     autoOff: string;
+    tourIdle: string;
+    tourActivePrefix: string;
+    soundOn: string;
+    soundOff: string;
+    tourStops: {
+      hvdc_engineer: string;
+      helipad_touchdown: string;
+      wind_corridor: string;
+      panoramic_grid: string;
+    };
     phases: {
       approach: string;
       touchdown: string;
@@ -261,6 +271,16 @@ export const COPY: Record<Locale, CopyBundle> = {
       ariaLabel: "Offshore Operations Choreography Director",
       autoOn: "Auto: ON",
       autoOff: "Auto: OFF",
+      tourIdle: "Tour",
+      tourActivePrefix: "Tour",
+      soundOn: "Sound: ON",
+      soundOff: "Sound: OFF",
+      tourStops: {
+        hvdc_engineer: "HVDC & Engineer",
+        helipad_touchdown: "H145 Touchdown",
+        wind_corridor: "20-WTG Corridor",
+        panoramic_grid: "Climate Grid",
+      },
       phases: {
         approach: "01 Heli Approach",
         touchdown: "02 Helipad Touchdown",
@@ -411,7 +431,7 @@ export const COPY: Record<Locale, CopyBundle> = {
       title: "Mission Command Shortcuts",
       subtitle: "Single-key access to cameras, lighting, drawers, and physics playback",
       items: [
-        { key: "1 - 4", desc: "Switch cameras: ISS Horizon, North Sea Park, Cyclone, Grid Flow" },
+        { key: "1-4 / T", desc: "Switch cameras (ISS, North Sea, Cyclone, Grid) or toggle 4-stop Tour" },
         { key: "Space", desc: "Pause or resume live 3D orbital & offshore wind animation" },
         { key: "D", desc: "Toggle A/B unsteered vs yaw-steered 3D wake comparison" },
         { key: "R", desc: "Reset orbit camera and restore calibrated baseline parameters" },
@@ -478,6 +498,16 @@ export const COPY: Record<Locale, CopyBundle> = {
       ariaLabel: "Đạo Diễn Vận Hành Trạm Điện Gió Ngoài Khơi",
       autoOn: "Tự Động: BẬT",
       autoOff: "Tự Động: TẮT",
+      tourIdle: "Tham Quan",
+      tourActivePrefix: "Tour",
+      soundOn: "Âm Thanh: BẬT",
+      soundOff: "Âm Thanh: TẮT",
+      tourStops: {
+        hvdc_engineer: "Trạm HVDC & Kỹ Sư",
+        helipad_touchdown: "Hạ Cánh H145",
+        wind_corridor: "Hành Lang 20 Tuabin",
+        panoramic_grid: "Toàn Cảnh Lưới Gió",
+      },
       phases: {
         approach: "01 Trực Thăng Tiếp Cận Trạm",
         touchdown: "02 Hạ Cánh Bãi Đáp Trạm HVDC",
@@ -628,7 +658,7 @@ export const COPY: Record<Locale, CopyBundle> = {
       title: "Phím Tắt Đài Chỉ Huy",
       subtitle: "Điều khiển nhanh góc nhìn 3D, ánh sáng, phân tích và mô phỏng",
       items: [
-        { key: "1 - 4", desc: "Chuyển góc nhìn: Quỹ đạo ISS, Biển Bắc, Tâm bão, Lưới HVDC" },
+        { key: "1-4 / T", desc: "Chuyển góc nhìn (ISS, Biển Bắc, Tâm bão, HVDC) hoặc bật Tour 4 chặng" },
         { key: "Space", desc: "Tạm dừng hoặc chạy tiếp mô phỏng khí quyển & tuabin 3D" },
         { key: "D", desc: "Bật / tắt lớp đối chiếu A/B đuôi gió xoay Yaw" },
         { key: "R", desc: "Đặt lại góc nhìn camera và khôi phục thông số chuẩn" },

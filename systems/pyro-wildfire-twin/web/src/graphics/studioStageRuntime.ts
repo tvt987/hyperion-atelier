@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -99,7 +95,7 @@ export function detectRenderTier(
     rendererString,
     vendorString,
     maxDpr: 2,
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     enableBloom: true,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: true,
@@ -189,15 +185,24 @@ export interface HalfResBloomOptions {
 }
 
 /**
- * Optional half-resolution (0.5x) selective HDR bloom pipeline for hardware GPUs.
- * Never instantiate on balanced-swiftshader tier (native GLSL glow provides parity).
+ * Lazy-loaded half-resolution (0.5x) selective HDR bloom pipeline for discrete hardware GPUs.
+ * Dynamically imports EffectComposer / UnrealBloomPass ONLY on demand so SwiftShader and
+ * integrated GPUs pay ZERO bundle & runtime overhead.
  */
-export function createHalfResBloomPipeline(
+export async function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] =
+    await Promise.all([
+      import('three/examples/jsm/postprocessing/EffectComposer.js'),
+      import('three/examples/jsm/postprocessing/RenderPass.js'),
+      import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+      import('three/examples/jsm/postprocessing/OutputPass.js'),
+    ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -482,9 +487,14 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    // On balanced-swiftshader, avoid 60x/sec CPU shadow re-rasterization: render shadows on demand via invalidateShadows()
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+      this.activeTier === 'balanced-swiftshader'
+        ? THREE.BasicShadowMap
+        : this.isIntegratedHardwareGpu()
+          ? THREE.PCFShadowMap
+          : THREE.PCFSoftShadowMap;
+    // On balanced-swiftshader & integrated GPUs, avoid 60x/sec shadow re-rasterization: render on demand via invalidateShadows()
+    this.renderer.shadowMap.autoUpdate =
+      this.activeTier === 'high-gpu' && !this.isIntegratedHardwareGpu();
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -493,13 +503,31 @@ export class StudioStageRuntime {
       this.container.appendChild(canvas);
     }
 
-    if (this.activeTier === 'high-gpu' && !this.isIntegratedHardwareGpu() && options.enablePostBloomOnHighGpu === true) {
-      this.postProcessor = createHalfResBloomPipeline(
+    if (
+      this.activeTier === 'high-gpu' &&
+      !this.isIntegratedHardwareGpu() &&
+      options.enablePostBloomOnHighGpu === true
+    ) {
+      void createHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      )
+        .then((pipeline) => {
+          if (this.isDisposed || this.activeTier !== 'high-gpu') {
+            pipeline.dispose();
+            return;
+          }
+          this.postProcessor = pipeline;
+          const rect = this.container.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(rect.width || this.container.clientWidth || 1280));
+          const h = Math.max(1, Math.floor(rect.height || this.container.clientHeight || 720));
+          this.postProcessor.setSize(w, h);
+        })
+        .catch(() => {
+          // Graceful fallback to single-pass HDR render if dynamic postprocessing fails
+        });
     }
 
     this.resize();

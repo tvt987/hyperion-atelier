@@ -21,21 +21,47 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
-    modulePreload: false,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes("project-docs") &&
+            !dep.includes("ProjectDocsDrawer") &&
+            !dep.includes("workbench-deep") &&
+            !dep.includes("postprocessing") &&
+            !dep.includes("three-postprocessing"),
+        );
+      },
+    },
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
           const n = id.split("\\").join("/");
-          if (n.includes("/node_modules/three/")) {
-            return "three";
-          }
           if (
+            n.includes("vite/preload-helper") ||
             n.includes("/node_modules/react/") ||
             n.includes("/node_modules/react-dom/") ||
             n.includes("/node_modules/scheduler/")
           ) {
             return "react";
+          }
+          if (
+            n.includes("/node_modules/three/examples/jsm/postprocessing/") ||
+            n.includes("/node_modules/three/examples/jsm/shaders/")
+          ) {
+            return "three-postprocessing";
+          }
+          if (n.includes("/node_modules/three/")) {
+            return "three";
+          }
+          if (
+            n.includes("/src/engine/presets") ||
+            n.includes("/src/engine/breachGraphTwin") ||
+            n.includes("/src/engine/spiffeAuthTwin") ||
+            n.includes("/src/engine/zanzibarTwin")
+          ) {
+            return "engine-core";
           }
           if (
             n.includes("/src/components/CitadelStage3D") ||

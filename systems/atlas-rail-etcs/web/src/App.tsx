@@ -32,6 +32,7 @@ const DRAWER_ORDER: readonly DrawerTabId[] = ['braking', 'regen', 'timetable', '
 export function App() {
   const [locale, setLocale] = useState<Locale>('en');
   const [config, setConfig] = useState<CorridorSimulationConfig>(DEFAULT_CONFIG);
+  const [simConfig, setSimConfig] = useState<CorridorSimulationConfig>(DEFAULT_CONFIG);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('viaduct');
   const [clickTool, setClickTool] = useState<TrackClickTool>('inspect');
   const [activeIncident, setActiveIncident] = useState<InjectedIncident | null>(null);
@@ -47,7 +48,17 @@ export function App() {
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const [apiMode] = useState(() => resolveInitialApiMode());
-  const deferredConfig = useDeferredValue(config);
+  const deferredConfig = useDeferredValue(simConfig);
+
+  const applyConfigUpdate = useCallback(
+    (updater: (prev: CorridorSimulationConfig) => CorridorSimulationConfig) => {
+      setConfig(updater);
+      startTransition(() => {
+        setSimConfig(updater);
+      });
+    },
+    [],
+  );
 
   // Pause background WebGL stage when modal/popover is open (v2 runtime hook)
   useEffect(() => {
@@ -69,32 +80,30 @@ export function App() {
         const p = res.payload;
         if (cancelled || !res.valid || !p || p.appId !== 'atlas-rail-etcs') return;
         const s = p.params;
-        startTransition(() => {
-          setConfig((prev) => ({
-            ...prev,
-            trainId:
-              typeof s.trainId === 'string' && FLEET_CATALOG.some((tr) => tr.id === s.trainId)
-                ? s.trainId
-                : prev.trainId,
-            etcsLevel: s.etcsLevel === 'L2' || s.etcsLevel === 'L3' ? s.etcsLevel : prev.etcsLevel,
-            cruiseSpeedKmh:
-              typeof s.cruiseSpeedKmh === 'number'
-                ? Math.max(140, Math.min(350, s.cruiseSpeedKmh))
-                : prev.cruiseSpeedKmh,
-            targetSpeedKmh:
-              typeof s.targetSpeedKmh === 'number'
-                ? Math.max(0, Math.min(350, s.targetSpeedKmh))
-                : prev.targetSpeedKmh,
-            gradePermille:
-              typeof s.gradePermille === 'number'
-                ? Math.max(-25, Math.min(25, s.gradePermille))
-                : prev.gradePermille,
-            adhesionMode:
-              s.adhesionMode === 'dry' || s.adhesionMode === 'wet' || s.adhesionMode === 'frost'
-                ? s.adhesionMode
-                : prev.adhesionMode,
-          }));
-        });
+        applyConfigUpdate((prev) => ({
+          ...prev,
+          trainId:
+            typeof s.trainId === 'string' && FLEET_CATALOG.some((tr) => tr.id === s.trainId)
+              ? s.trainId
+              : prev.trainId,
+          etcsLevel: s.etcsLevel === 'L2' || s.etcsLevel === 'L3' ? s.etcsLevel : prev.etcsLevel,
+          cruiseSpeedKmh:
+            typeof s.cruiseSpeedKmh === 'number'
+              ? Math.max(140, Math.min(350, s.cruiseSpeedKmh))
+              : prev.cruiseSpeedKmh,
+          targetSpeedKmh:
+            typeof s.targetSpeedKmh === 'number'
+              ? Math.max(0, Math.min(350, s.targetSpeedKmh))
+              : prev.targetSpeedKmh,
+          gradePermille:
+            typeof s.gradePermille === 'number'
+              ? Math.max(-25, Math.min(25, s.gradePermille))
+              : prev.gradePermille,
+          adhesionMode:
+            s.adhesionMode === 'dry' || s.adhesionMode === 'wet' || s.adhesionMode === 'frost'
+              ? s.adhesionMode
+              : prev.adhesionMode,
+        }));
       })
       .catch(() => {
         // Ignore malformed external tokens cleanly
@@ -102,7 +111,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyConfigUpdate]);
 
   const handleResetCamera = useCallback(() => {
     setResetCameraToken((n) => n + 1);
@@ -166,9 +175,9 @@ export function App() {
 
   const updateConfig = useCallback(
     <K extends keyof CorridorSimulationConfig>(key: K, value: CorridorSimulationConfig[K]) => {
-      setConfig((prev) => ({ ...prev, [key]: value }));
+      applyConfigUpdate((prev) => ({ ...prev, [key]: value }));
     },
-    [],
+    [applyConfigUpdate],
   );
 
   const handleSelect3DEntity = useCallback(
@@ -189,7 +198,11 @@ export function App() {
           targetLabel: entity.title,
           kmPosition: kmPos,
         });
-        setConfig((prev) => ({ ...prev, targetSpeedKmh: 0, primaryDelayMin: Math.max(prev.primaryDelayMin, 11.5) }));
+        applyConfigUpdate((prev) => ({
+          ...prev,
+          targetSpeedKmh: 0,
+          primaryDelayMin: Math.max(prev.primaryDelayMin, 11.5),
+        }));
       } else if (clickTool === 'frost') {
         setActiveIncident({
           id: `frost-${Date.now()}`,
@@ -198,7 +211,7 @@ export function App() {
           targetLabel: entity.title,
           kmPosition: kmPos,
         });
-        setConfig((prev) => ({ ...prev, adhesionMode: 'frost', gradePermille: -15.0 }));
+        applyConfigUpdate((prev) => ({ ...prev, adhesionMode: 'frost', gradePermille: -15.0 }));
       } else if (clickTool === 'tsr') {
         setActiveIncident({
           id: `tsr-${Date.now()}`,
@@ -208,16 +221,16 @@ export function App() {
           kmPosition: kmPos,
           speedLimitKmh: 120,
         });
-        setConfig((prev) => ({ ...prev, targetSpeedKmh: 120 }));
+        applyConfigUpdate((prev) => ({ ...prev, targetSpeedKmh: 120 }));
       }
     },
-    [clickTool],
+    [clickTool, applyConfigUpdate],
   );
 
   const handleClearIncident = useCallback(() => {
     setActiveIncident(null);
-    setConfig((prev) => ({ ...prev, targetSpeedKmh: 0, adhesionMode: 'dry', gradePermille: 0 }));
-  }, []);
+    applyConfigUpdate((prev) => ({ ...prev, targetSpeedKmh: 0, adhesionMode: 'dry', gradePermille: 0 }));
+  }, [applyConfigUpdate]);
 
   const handleResetBaseline = useCallback(() => {
     setActiveIncident(null);
@@ -225,16 +238,24 @@ export function App() {
     setClickTool('inspect');
     setActivityPhase('cruise');
     setAutoCycleActivity(false);
-    setConfig(DEFAULT_CONFIG);
-  }, []);
+    applyConfigUpdate(() => DEFAULT_CONFIG);
+  }, [applyConfigUpdate]);
 
   const handleSelectActivityPhase = useCallback((phase: RailActivityPhaseId) => {
-    setActivityPhase(phase);
-    setAutoCycleActivity(false);
+    startTransition(() => {
+      setActivityPhase(phase);
+      setAutoCycleActivity(false);
+    });
   }, []);
 
   const handleToggleAutoCycle = useCallback(() => {
-    setAutoCycleActivity((v) => !v);
+    startTransition(() => {
+      setAutoCycleActivity((v) => !v);
+    });
+  }, []);
+
+  const handleExitCabForTour = useCallback(() => {
+    setCameraPreset('viaduct');
   }, []);
 
   const braking = useMemo(
@@ -288,22 +309,24 @@ export function App() {
 
   const railMl = useMemo(
     () =>
-      exportRailMl({
-        trainId: deferredConfig.trainId,
-        cruiseSpeedKmh: deferredConfig.cruiseSpeedKmh,
-        gradePermille: deferredConfig.gradePermille,
-        adhesionMode: deferredConfig.adhesionMode,
-        serviceDecelMs2: deferredConfig.serviceDecelMs2,
-        emergencyDecelMs2: deferredConfig.emergencyDecelMs2,
-        blockLengthM: deferredConfig.blockLengthM,
-        etcsLevel: deferredConfig.etcsLevel,
-        primaryDelayMin: deferredConfig.primaryDelayMin,
-        disruptedTrainIndex: deferredConfig.disruptedTrainIndex,
-        disruptionStationIndex: deferredConfig.disruptionStationIndex,
-        dailyTrains: deferredConfig.dailyTrains,
-        gridReceptivity: deferredConfig.gridReceptivity,
-      }),
-    [deferredConfig],
+      drawerOpen
+        ? exportRailMl({
+            trainId: deferredConfig.trainId,
+            cruiseSpeedKmh: deferredConfig.cruiseSpeedKmh,
+            gradePermille: deferredConfig.gradePermille,
+            adhesionMode: deferredConfig.adhesionMode,
+            serviceDecelMs2: deferredConfig.serviceDecelMs2,
+            emergencyDecelMs2: deferredConfig.emergencyDecelMs2,
+            blockLengthM: deferredConfig.blockLengthM,
+            etcsLevel: deferredConfig.etcsLevel,
+            primaryDelayMin: deferredConfig.primaryDelayMin,
+            disruptedTrainIndex: deferredConfig.disruptedTrainIndex,
+            disruptionStationIndex: deferredConfig.disruptionStationIndex,
+            dailyTrains: deferredConfig.dailyTrains,
+            gridReceptivity: deferredConfig.gridReceptivity,
+          })
+        : null,
+    [drawerOpen, deferredConfig],
   );
 
   const lightingPreset =
@@ -378,7 +401,7 @@ export function App() {
                   <button
                     type="button"
                     className={`seg-btn ${!config.abSplitCompare && config.etcsLevel === 'L3' ? 'active-emerald' : ''}`}
-                    onClick={() => setConfig((p) => ({ ...p, etcsLevel: 'L3', abSplitCompare: false }))}
+                    onClick={() => applyConfigUpdate((p) => ({ ...p, etcsLevel: 'L3', abSplitCompare: false }))}
                     data-testid="btn-mode-l3"
                   >
                     {t.controls.level3Short}
@@ -386,7 +409,7 @@ export function App() {
                   <button
                     type="button"
                     className={`seg-btn ${!config.abSplitCompare && config.etcsLevel === 'L2' ? 'active-cobalt' : ''}`}
-                    onClick={() => setConfig((p) => ({ ...p, etcsLevel: 'L2', abSplitCompare: false }))}
+                    onClick={() => applyConfigUpdate((p) => ({ ...p, etcsLevel: 'L2', abSplitCompare: false }))}
                     data-testid="btn-mode-l2"
                   >
                     {t.controls.level2Short}
@@ -394,7 +417,7 @@ export function App() {
                   <button
                     type="button"
                     className={`seg-btn ${config.abSplitCompare ? 'active-amber' : ''}`}
-                    onClick={() => setConfig((p) => ({ ...p, etcsLevel: 'L3', abSplitCompare: !p.abSplitCompare }))}
+                    onClick={() => applyConfigUpdate((p) => ({ ...p, etcsLevel: 'L3', abSplitCompare: !p.abSplitCompare }))}
                     data-testid="btn-mode-ab"
                   >
                     {t.controls.abSplitShort}
@@ -494,7 +517,7 @@ export function App() {
                   value={config.serviceDecelMs2}
                   onChange={(e) => {
                     const val = Number(e.target.value);
-                    setConfig((prev) => ({
+                    applyConfigUpdate((prev) => ({
                       ...prev,
                       serviceDecelMs2: val,
                       emergencyDecelMs2: Math.max(prev.emergencyDecelMs2, val + 0.15),
@@ -593,6 +616,8 @@ export function App() {
               onSelectActivityPhase={handleSelectActivityPhase}
               onSyncActivityPhase={setActivityPhase}
               onToggleAutoCycle={handleToggleAutoCycle}
+              onExitCabForTour={handleExitCabForTour}
+              audioSuppressed={docsOpen || showShortcuts}
               resetCameraToken={resetCameraToken}
               zoomRequest={zoomRequest}
               clickTool={clickTool}
@@ -606,7 +631,7 @@ export function App() {
         </section>
 
         {/* Right Collapsible Engineering Lab Strip or Docked Drawer */}
-        {!drawerOpen ? (
+        {!drawerOpen || !railMl ? (
           <nav className="right-collapsed-strip" aria-label="Open Engineering Lab">
             {DRAWER_ORDER.map((tab) => (
               <button

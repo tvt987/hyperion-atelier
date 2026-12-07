@@ -7,11 +7,14 @@ import {
   type HeliosSceneSyncState,
   type LightingPreset,
   type PickHitResult,
+  type TourSyncEvent,
 } from '../engines/heliosSceneEngine';
 import {
   CLIMATE_ACTIVITY_PHASES,
   type ClimateActivityPhase,
 } from '../engines/climateActivityDirector';
+import type { ClimateTourStopId } from '../engines/climateTourDirector';
+import { ClimateAudioFoley } from '../engines/climateAudioFoley';
 import type {
   AtmosphereParams,
   AtmosphereResult,
@@ -26,6 +29,11 @@ export interface HeliosClimateStage3DProps {
   lightingPreset: LightingPreset;
   activityPhase: ClimateActivityPhase;
   autoCycle: boolean;
+  tourActive: boolean;
+  tourStopIndex: number;
+  tourStopId: ClimateTourStopId;
+  audioEnabled: boolean;
+  audioPaused: boolean;
   dispatchHour: number;
   forecastDay: number;
   showWakeDiff: boolean;
@@ -43,7 +51,10 @@ export interface HeliosClimateStage3DProps {
   onPickHit: (hit: PickHitResult) => void;
   onSelectPhase: (phase: ClimateActivityPhase) => void;
   onToggleAutoCycle: () => void;
+  onToggleTour: () => void;
+  onAudioEnabledChange: (enabled: boolean) => void;
   onAutoPhaseAdvance?: (phase: ClimateActivityPhase) => void;
+  onTourStateChange?: (ev: TourSyncEvent) => void;
   onHoverChange?: (id: string | null) => void;
 }
 
@@ -53,6 +64,11 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     lightingPreset,
     activityPhase,
     autoCycle,
+    tourActive,
+    tourStopIndex,
+    tourStopId,
+    audioEnabled,
+    audioPaused,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -70,7 +86,10 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     onPickHit,
     onSelectPhase,
     onToggleAutoCycle,
+    onToggleTour,
+    onAudioEnabledChange,
     onAutoPhaseAdvance,
+    onTourStateChange,
     onHoverChange,
   } = props;
 
@@ -78,14 +97,17 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
   const fpsNodeRef = useRef<HTMLSpanElement | null>(null);
   const engineRef = useRef<HeliosSceneEngine | null>(null);
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
+  const audioFoleyRef = useRef<ClimateAudioFoley | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const lastPinSigRef = useRef<string>('');
   const onPickRef = useRef(onPickHit);
   const onHoverRef = useRef(onHoverChange);
   const onAutoPhaseRef = useRef(onAutoPhaseAdvance);
+  const onTourChangeRef = useRef(onTourStateChange);
   onPickRef.current = onPickHit;
   onHoverRef.current = onHoverChange;
   onAutoPhaseRef.current = onAutoPhaseAdvance;
+  onTourChangeRef.current = onTourStateChange;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [calloutPins, setCalloutPins] = useState<ProjectedCalloutPin[]>([]);
@@ -96,6 +118,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     lightingPreset,
     activityPhase,
     autoCycle,
+    tourActive,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -115,6 +138,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     lightingPreset,
     activityPhase,
     autoCycle,
+    tourActive,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -137,7 +161,10 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
 
     let runtime: StudioStageRuntime | null = null;
     let engine: HeliosSceneEngine | null = null;
+    const audioFoley = new ClimateAudioFoley();
+    audioFoleyRef.current = audioFoley;
     let lastHudUpdateMs = 0;
+    let lastAudioUpdateMs = 0;
     let lastHoverCheckMs = 0;
     let cachedLeft = 0;
     let cachedTop = 0;
@@ -182,6 +209,9 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
       engine.setAutoPhaseChangeListener((nextPhase) => {
         onAutoPhaseRef.current?.(nextPhase);
       });
+      engine.setTourChangeListener((ev) => {
+        onTourChangeRef.current?.(ev);
+      });
       engine.syncState(latestStateRef.current);
 
       runtimeRef.current = runtime;
@@ -199,6 +229,11 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
         engine.updateFrame(dt, elapsedSec, scratch);
 
         const now = performance.now();
+        if (audioFoley.isEnabled() && now - lastAudioUpdateMs >= 100) {
+          lastAudioUpdateMs = now;
+          audioFoley.updateTelemetry(engine.getFoleyTelemetry());
+        }
+
         if (now - lastHudUpdateMs >= 500) {
           lastHudUpdateMs = now;
           if (fpsNodeRef.current) {
@@ -317,6 +352,8 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
       container.removeEventListener('pointerup', onPointerUp);
       container.removeEventListener('pointercancel', onPointerUp);
       container.removeEventListener('wheel', onWheel);
+      audioFoley.dispose();
+      audioFoleyRef.current = null;
       engine?.dispose();
       runtime?.dispose();
       engineRef.current = null;
@@ -324,12 +361,39 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     };
   }, []);
 
+  // Auto-silence Web Audio Foley whenever Docs/Shortcuts pause WebGL or user disables sound
+  useEffect(() => {
+    audioFoleyRef.current?.setExternalPaused(audioPaused);
+  }, [audioPaused]);
+
+  useEffect(() => {
+    if (!audioEnabled && audioFoleyRef.current?.isEnabled()) {
+      audioFoleyRef.current.setEnabled(false);
+    }
+  }, [audioEnabled]);
+
+  const handleToggleAudioFoley = () => {
+    const foley = audioFoleyRef.current;
+    if (!foley) {
+      onAudioEnabledChange(false);
+      return;
+    }
+    const next = foley.setEnabled(!audioEnabled);
+    if (next && engineRef.current) {
+      foley.updateTelemetry(engineRef.current.getFoleyTelemetry());
+    }
+    onAudioEnabledChange(next);
+  };
+
   // Sync reactive simulation/camera/lighting state into mounted 3D engine without blocking main-thread paint!
   useEffect(() => {
     const engine = engineRef.current;
     const runtime = runtimeRef.current;
     if (!engine || !runtime) return;
     engine.syncState(latestStateRef.current);
+    if (audioFoleyRef.current?.isEnabled()) {
+      audioFoleyRef.current.updateTelemetry(engine.getFoleyTelemetry());
+    }
     runtime.requestImmediateFrame();
     const { width, height } = runtime.getContainerSize();
     const pins = engine.projectCallouts(width || 960, height || 640);
@@ -345,6 +409,7 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
     lightingPreset,
     activityPhase,
     autoCycle,
+    tourActive,
     dispatchHour,
     forecastDay,
     showWakeDiff,
@@ -383,12 +448,20 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
         <div ref={containerRef} className="stage-canvas-host" aria-label="Helios 3D Climate & Wind Theater" />
       )}
 
-      {/* Top-Left Minimal Frosted Stage Context & Lighting Pill */}
+      {/* Top-Left Minimal Stage Context, Lighting & Active Tour Stop Pill */}
       <div className="stage-hud-top-left" data-testid="stage-context-pill">
         <span className="hud-live-dot" aria-hidden="true" />
         <span className="hud-context-camera">{cameraLabel}</span>
         <span className="hud-sep">|</span>
         <span className="hud-context-light">{lightingLabel}</span>
+        {tourActive && (
+          <>
+            <span className="hud-sep">|</span>
+            <span className="hud-context-tour" data-testid="hud-tour-stop-label">
+              {copy.director.tourActivePrefix} {tourStopIndex + 1}/4 &middot; {copy.director.tourStops[tourStopId]}
+            </span>
+          </>
+        )}
         {showWakeDiff && !isOrbital && (
           <>
             <span className="hud-sep">|</span>
@@ -457,24 +530,91 @@ export default function HeliosClimateStage3D(props: HeliosClimateStage3DProps) {
               </button>
             );
           })}
-          <button
-            type="button"
-            className={`director-auto-btn ${autoCycle ? 'director-auto-active' : ''}`}
-            aria-pressed={autoCycle}
-            data-testid="btn-auto-cycle"
-            onClick={onToggleAutoCycle}
-          >
-            <svg className="director-auto-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M13 8a5 5 0 1 1-1.46-3.54M13 3v2.5h-2.5"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>{autoCycle ? copy.director.autoOn : copy.director.autoOff}</span>
-          </button>
+          <div className="director-tools-group">
+            <button
+              type="button"
+              className={`director-auto-btn ${autoCycle ? 'director-auto-active' : ''}`}
+              aria-pressed={autoCycle}
+              data-testid="btn-auto-cycle"
+              onClick={onToggleAutoCycle}
+            >
+              <svg className="director-auto-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M13 8a5 5 0 1 1-1.46-3.54M13 3v2.5h-2.5"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>{autoCycle ? copy.director.autoOn : copy.director.autoOff}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`director-tour-btn ${tourActive ? 'director-tour-active' : ''}`}
+              aria-pressed={tourActive}
+              data-testid="btn-guided-tour"
+              onClick={onToggleTour}
+            >
+              <svg className="director-auto-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="3.2" cy="11.5" r="1.7" stroke="currentColor" strokeWidth="1.4" />
+                <circle cx="12.8" cy="4.5" r="1.7" stroke="currentColor" strokeWidth="1.4" />
+                <path
+                  d="M4.8 10.6C7 9.4 7.4 6.2 11.2 5.1"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span>
+                {tourActive
+                  ? `${copy.director.tourActivePrefix} ${tourStopIndex + 1}/4`
+                  : copy.director.tourIdle}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`director-sound-btn ${audioEnabled ? 'director-sound-active' : ''}`}
+              aria-pressed={audioEnabled}
+              data-testid="btn-audio-foley"
+              onClick={handleToggleAudioFoley}
+            >
+              <svg className="director-auto-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 6.2h2.4l3.1-2.6v8.8L4.9 9.8H2.5V6.2Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                {audioEnabled ? (
+                  <>
+                    <path
+                      d="M10.4 5.7a3.2 3.2 0 0 1 0 4.6"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M12.3 3.9a5.6 5.6 0 0 1 0 8.2"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </>
+                ) : (
+                  <path
+                    d="M10.4 5.8 13.8 10.2M13.8 5.8 10.4 10.2"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+              <span>{audioEnabled ? copy.director.soundOn : copy.director.soundOff}</span>
+            </button>
+          </div>
         </div>
       </div>
 

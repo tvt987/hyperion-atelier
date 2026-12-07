@@ -29,6 +29,7 @@ export {
 
 export {
   StudioStageRuntime,
+  detectRenderTier,
   clampDeltaTime,
   dampFactor,
   dampValue,
@@ -36,9 +37,18 @@ export {
   inspectSceneTelemetry,
   publishStageMetrics,
   type RenderTier,
+  type RenderTierProfile,
   type TvtStageMetrics,
   type StageScratchPool,
 } from "./studioStageRuntime";
+
+export {
+  isIntegratedGpuRenderer,
+  shouldEnableLazyBloom,
+  loadLazyDiscreteBloom,
+  type LazyBloomPipeline,
+  type LazyBloomOptions,
+} from "./lazyDiscreteBloom";
 
 export {
   projectWorldToViewport,

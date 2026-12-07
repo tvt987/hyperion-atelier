@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { computeBlastGraphRiskScore } from "../engine/breachGraphTwin";
 import { evaluatePolicyPrecedence } from "../engine/policyPrecedenceTwin";
 import { verifySvidChain } from "../engine/spiffeAuthTwin";
@@ -52,16 +52,22 @@ export default function WorkbenchDeep({
   const [chainElapsedSec, setChainElapsedSec] = useState(500);
   const [chainRevoked, setChainRevoked] = useState(false);
 
+  const deferredPolSubject = useDeferredValue(polSubject);
+  const deferredPolGroups = useDeferredValue(polGroups);
+  const deferredPolAction = useDeferredValue(polAction);
+  const deferredPolResource = useDeferredValue(polResource);
+  const deferredChainSpiffeId = useDeferredValue(chainSpiffeId);
+
   const policyDecision = useMemo(
     () =>
       evaluatePolicyPrecedence({
-        subject: polSubject,
-        groups: polGroups
+        subject: deferredPolSubject,
+        groups: deferredPolGroups
           .split(",")
           .map((g) => g.trim())
           .filter(Boolean),
-        action: polAction,
-        resource: polResource,
+        action: deferredPolAction,
+        resource: deferredPolResource,
         mtlsVerified: polMtls,
         svidTtlMinutes: polTtl,
         passkeyVerified: polPasskey,
@@ -69,14 +75,23 @@ export default function WorkbenchDeep({
         rebacAllowed: polRebac,
         requireRebac: true,
       }),
-    [polSubject, polGroups, polAction, polResource, polMtls, polPasskey, polTtl, polRebac],
+    [
+      deferredPolSubject,
+      deferredPolGroups,
+      deferredPolAction,
+      deferredPolResource,
+      polMtls,
+      polPasskey,
+      polTtl,
+      polRebac,
+    ],
   );
 
   const chainVerdict = useMemo(() => {
     const issued = 1760000000;
     const expires = issued + chainTtlMin * 60;
     return verifySvidChain({
-      spiffeId: chainSpiffeId,
+      spiffeId: deferredChainSpiffeId,
       expectedTrustDomain: "aegis.corp",
       issuedAtEpochSec: issued,
       expiresAtEpochSec: expires,
@@ -87,7 +102,7 @@ export default function WorkbenchDeep({
       serialNumber: "0A:1B:2C:3D:4E:5F:60:71",
       revokedSerials: chainRevoked ? ["0A:1B:2C:3D:4E:5F:60:71"] : ["FF:EE:DD:CC:BB:AA:99:88"],
     });
-  }, [chainSpiffeId, chainRoot, chainTtlMin, chainElapsedSec, chainRevoked]);
+  }, [deferredChainSpiffeId, chainRoot, chainTtlMin, chainElapsedSec, chainRevoked]);
 
   const activeRiskScore = useMemo(
     () => computeBlastGraphRiskScore(simulation.activeMetrics),
@@ -99,49 +114,51 @@ export default function WorkbenchDeep({
   );
 
   const applyPrecedencePreset = (kind: "deny" | "hsm" | "stale" | "revoked") => {
-    if (kind === "deny") {
-      setPolSubject("user:dave");
-      setPolGroups("group:external-contractors,group:payments-eng");
-      setPolAction("viewer");
-      setPolResource("vault:ledger-db");
-      setPolMtls(true);
-      setPolPasskey(true);
-      setPolTtl(15);
-      setPolRebac(true);
-      setChainRevoked(false);
-    } else if (kind === "hsm") {
-      setPolSubject("user:alice");
-      setPolGroups("group:platform-sre,group:hsm-quorum");
-      setPolAction("quorum_signer");
-      setPolResource("vault:kms-root-hsm");
-      setPolMtls(true);
-      setPolPasskey(true);
-      setPolTtl(15);
-      setPolRebac(true);
-      setChainSpiffeId("spiffe://aegis.corp/ns/hsm/sa/kms-root");
-      setChainRoot("aegis-root-ca-p384");
-      setChainTtlMin(15);
-      setChainElapsedSec(300);
-      setChainRevoked(false);
-    } else if (kind === "stale") {
-      setPolSubject("user:alice");
-      setPolGroups("group:hsm-quorum");
-      setPolAction("quorum_signer");
-      setPolResource("vault:kms-root-hsm");
-      setPolMtls(true);
-      setPolPasskey(true);
-      setPolTtl(30);
-      setPolRebac(true);
-      setChainTtlMin(120);
-      setChainElapsedSec(300);
-      setChainRevoked(false);
-    } else {
-      setChainSpiffeId("spiffe://aegis.corp/ns/fin/sa/ledger-core");
-      setChainRoot("aegis-root-ca-p384");
-      setChainTtlMin(15);
-      setChainElapsedSec(240);
-      setChainRevoked(true);
-    }
+    startTransition(() => {
+      if (kind === "deny") {
+        setPolSubject("user:dave");
+        setPolGroups("group:external-contractors,group:payments-eng");
+        setPolAction("viewer");
+        setPolResource("vault:ledger-db");
+        setPolMtls(true);
+        setPolPasskey(true);
+        setPolTtl(15);
+        setPolRebac(true);
+        setChainRevoked(false);
+      } else if (kind === "hsm") {
+        setPolSubject("user:alice");
+        setPolGroups("group:platform-sre,group:hsm-quorum");
+        setPolAction("quorum_signer");
+        setPolResource("vault:kms-root-hsm");
+        setPolMtls(true);
+        setPolPasskey(true);
+        setPolTtl(15);
+        setPolRebac(true);
+        setChainSpiffeId("spiffe://aegis.corp/ns/hsm/sa/kms-root");
+        setChainRoot("aegis-root-ca-p384");
+        setChainTtlMin(15);
+        setChainElapsedSec(300);
+        setChainRevoked(false);
+      } else if (kind === "stale") {
+        setPolSubject("user:alice");
+        setPolGroups("group:hsm-quorum");
+        setPolAction("quorum_signer");
+        setPolResource("vault:kms-root-hsm");
+        setPolMtls(true);
+        setPolPasskey(true);
+        setPolTtl(30);
+        setPolRebac(true);
+        setChainTtlMin(120);
+        setChainElapsedSec(300);
+        setChainRevoked(false);
+      } else {
+        setChainSpiffeId("spiffe://aegis.corp/ns/fin/sa/ledger-core");
+        setChainRoot("aegis-root-ca-p384");
+        setChainTtlMin(15);
+        setChainElapsedSec(240);
+        setChainRevoked(true);
+      }
+    });
   };
 
   return (

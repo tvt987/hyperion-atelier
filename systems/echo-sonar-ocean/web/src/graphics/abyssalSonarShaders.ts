@@ -75,12 +75,14 @@ export const BATHYMETRY_SONAR_FRAGMENT_SHADER = /* glsl */ `
     float fracture = data.b;
     float sulfide = data.a;
 
-    // Subtle crisp micro-normal from baked DataTexture (kept <= 0.24 to prevent noise aliasing)
+    // Subtle crisp micro-normal from baked DataTexture (3 fetches total, kept <= 0.24 to prevent noise aliasing)
     float texel = 1.0 / 512.0;
-    float hR = texture2D(uBathymetryMap, vUv + vec2(texel, 0.0)).r;
-    float hU = texture2D(uBathymetryMap, vUv + vec2(0.0, texel)).r;
-    float fR = texture2D(uBathymetryMap, vUv + vec2(texel * 2.0, 0.0)).b;
-    float fU = texture2D(uBathymetryMap, vUv + vec2(0.0, texel * 2.0)).b;
+    vec4 dataR = texture2D(uBathymetryMap, vUv + vec2(texel, 0.0));
+    vec4 dataU = texture2D(uBathymetryMap, vUv + vec2(0.0, texel));
+    float hR = dataR.r;
+    float hU = dataU.r;
+    float fR = dataR.b;
+    float fU = dataU.b;
 
     vec3 N = normalize(
       vWorldNormal +
@@ -410,20 +412,19 @@ export const PELAGIC_SURFACE_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldPos;
 
-  float swellHeight(vec2 xz, float t) {
-    float h = sin(xz.x * 0.62 + xz.y * 0.45 + t * 1.35) * 0.26;
-    h += sin(xz.x * -0.95 + xz.y * 0.78 - t * 1.65) * 0.16;
-    h += cos(xz.x * 1.65 + xz.y * -1.42 + t * 2.1) * 0.09;
-    return h;
-  }
-
   void main() {
     float t = uTime;
-    float eps = 0.22;
-    float hC = swellHeight(vWorldPos.xz, t);
-    float hX = swellHeight(vWorldPos.xz + vec2(eps, 0.0), t);
-    float hZ = swellHeight(vWorldPos.xz + vec2(0.0, eps), t);
-    vec3 N = normalize(vec3(-(hX - hC) * 0.42, -1.0, -(hZ - hC) * 0.42));
+    vec2 xz = vWorldPos.xz;
+    float p1 = xz.x * 0.62 + xz.y * 0.45 + t * 1.35;
+    float p2 = xz.x * -0.95 + xz.y * 0.78 - t * 1.65;
+    float p3 = xz.x * 1.65 + xz.y * -1.42 + t * 2.1;
+    float hC = sin(p1) * 0.26 + sin(p2) * 0.16 + cos(p3) * 0.09;
+    float c1 = cos(p1) * 0.26;
+    float c2 = cos(p2) * 0.16;
+    float s3 = -sin(p3) * 0.09;
+    float dHdx = c1 * 0.62 + c2 * -0.95 + s3 * 1.65;
+    float dHdz = c1 * 0.45 + c2 * 0.78 + s3 * -1.42;
+    vec3 N = normalize(vec3(-dHdx * 0.095, -1.0, -dHdz * 0.095));
     vec3 V = normalize(cameraPosition - vWorldPos);
 
     vec2 centered = (vUv - vec2(0.5)) * 2.0;

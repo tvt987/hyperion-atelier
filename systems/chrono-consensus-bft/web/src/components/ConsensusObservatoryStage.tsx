@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CameraPreset,
   HlcTimestamp,
+  Language,
   PartitionSplitPct,
   ProtocolMeshMode,
   RoundExecutionResult,
@@ -18,9 +19,15 @@ import {
   type ConsensusActivityPhaseId,
   type ConsensusActivitySnapshot
 } from '../engines/consensusActivityDirector';
+import {
+  CONSENSUS_TOUR_STOPS,
+  type ConsensusGuidedTourSnapshot
+} from '../engines/consensusGuidedTour';
+import type { ConsensusAudioFoleySnapshot } from '../engines/consensusAudioFoley';
 
 interface ConsensusObservatoryStageProps {
   t: Translations;
+  lang: Language;
   round: RoundExecutionResult;
   selectedValidatorId: string;
   onSelectValidator: (id: string) => void;
@@ -38,11 +45,25 @@ interface ConsensusObservatoryStageProps {
   isPlaying: boolean;
   onTogglePlay: () => void;
   cameraResetSignal: number;
+  tourToggleSignal?: number;
+  soundToggleSignal?: number;
+  docsOpen?: boolean;
   hlcHead: HlcTimestamp;
 }
 
+const DEFAULT_TOUR_SNAPSHOT: ConsensusGuidedTourSnapshot = {
+  active: false,
+  stopIndex: 0,
+  stopCount: CONSENSUS_TOUR_STOPS.length,
+  stopSpec: CONSENSUS_TOUR_STOPS[0],
+  isGliding: false,
+  stopProgress: 0,
+  cancelReason: 'none'
+};
+
 export function ConsensusObservatoryStage({
   t,
+  lang,
   round,
   selectedValidatorId,
   onSelectValidator,
@@ -60,6 +81,9 @@ export function ConsensusObservatoryStage({
   isPlaying,
   onTogglePlay,
   cameraResetSignal,
+  tourToggleSignal = 0,
+  soundToggleSignal = 0,
+  docsOpen = false,
   hlcHead
 }: ConsensusObservatoryStageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +97,8 @@ export function ConsensusObservatoryStage({
   const [webglError, setWebglError] = useState<boolean>(false);
   const [activityPhaseId, setActivityPhaseId] = useState<ConsensusActivityPhaseId>('LEADER_PROPOSE');
   const [activityAutoCycle, setActivityAutoCycle] = useState<boolean>(true);
+  const [tourSnap, setTourSnap] = useState<ConsensusGuidedTourSnapshot>(DEFAULT_TOUR_SNAPSHOT);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
 
   const onSelectRef = useRef(onSelectValidator);
   useEffect(() => {
@@ -129,6 +155,12 @@ export function ConsensusObservatoryStage({
             setActivityAutoCycle(snap.autoCycle);
             onPhaseChangeRef.current(snap.phaseSpec.hotStuffPhaseIndex);
           },
+          onTourChange: (snap: ConsensusGuidedTourSnapshot) => {
+            setTourSnap(snap);
+          },
+          onAudioChange: (snap: ConsensusAudioFoleySnapshot) => {
+            setSoundEnabled(snap.enabled);
+          },
           fpsElement: fpsPillRef.current
         }
       );
@@ -136,6 +168,8 @@ export function ConsensusObservatoryStage({
       const initSnap = observatory.getActivitySnapshot();
       setActivityPhaseId(initSnap.phaseId);
       setActivityAutoCycle(initSnap.autoCycle);
+      setTourSnap(observatory.getTourSnapshot());
+      setSoundEnabled(observatory.getAudioFoleySnapshot().enabled);
       setWebglError(false);
     } catch {
       setWebglError(true);
@@ -181,6 +215,22 @@ export function ConsensusObservatoryStage({
     }
   }, [cameraResetSignal]);
 
+  useEffect(() => {
+    if (tourToggleSignal > 0) {
+      sceneRef.current?.toggleGuidedTour();
+    }
+  }, [tourToggleSignal]);
+
+  useEffect(() => {
+    if (soundToggleSignal > 0) {
+      sceneRef.current?.toggleAudioFoley();
+    }
+  }, [soundToggleSignal]);
+
+  useEffect(() => {
+    sceneRef.current?.setAudioExternallyPaused(docsOpen);
+  }, [docsOpen]);
+
   const selectedValidator = useMemo(
     () =>
       round.validators.find((v) => v.validatorId === selectedValidatorId) ??
@@ -210,6 +260,9 @@ export function ConsensusObservatoryStage({
     setActivityPhaseId(phaseId);
     setActivityAutoCycle(false);
     onActivePhaseChange(hotStuffIdx);
+    if (tourSnap.active) {
+      sceneRef.current?.cancelGuidedTour();
+    }
     sceneRef.current?.setActivityPhase(phaseId, true);
   };
 
@@ -219,36 +272,46 @@ export function ConsensusObservatoryStage({
     sceneRef.current?.setActivityAutoCycle(next);
   };
 
+  const handleToggleTour = () => {
+    sceneRef.current?.toggleGuidedTour();
+  };
+
+  const handleToggleSound = () => {
+    sceneRef.current?.toggleAudioFoley();
+  };
+
+  const activeTourTitle = lang === 'vi' ? tourSnap.stopSpec.titleVi : tourSnap.stopSpec.titleEn;
+
   return (
     <section className={`stage-card ${isDaylight ? 'daylight-frame' : ''}`} aria-label={t.stageTitle}>
-      {/* Compact Single-Row Stage Command Toolbar */}
+      {/* Compact Stage Command Toolbar */}
       <div className="stage-toolbar">
         <div className="toolbar-cluster">
           <div className="camera-group" role="group" aria-label="Camera presets">
             <button
               type="button"
-              className={`cam-btn ${cameraPreset === 'HERO' ? 'active' : ''}`}
+              className={`cam-btn ${cameraPreset === 'HERO' && !tourSnap.active ? 'active' : ''}`}
               onClick={() => onCameraPresetChange('HERO')}
             >
               {t.camHero}
             </button>
             <button
               type="button"
-              className={`cam-btn ${cameraPreset === 'LEADER_STAR' ? 'active' : ''}`}
+              className={`cam-btn ${cameraPreset === 'LEADER_STAR' && !tourSnap.active ? 'active' : ''}`}
               onClick={() => onCameraPresetChange('LEADER_STAR')}
             >
               {t.camLeader}
             </button>
             <button
               type="button"
-              className={`cam-btn ${cameraPreset === 'ZIGGURAT_MACRO' ? 'active' : ''}`}
+              className={`cam-btn ${cameraPreset === 'ZIGGURAT_MACRO' && !tourSnap.active ? 'active' : ''}`}
               onClick={() => onCameraPresetChange('ZIGGURAT_MACRO')}
             >
               {t.camMacro}
             </button>
             <button
               type="button"
-              className={`cam-btn ${cameraPreset === 'TOP_DOWN' ? 'active' : ''}`}
+              className={`cam-btn ${cameraPreset === 'TOP_DOWN' && !tourSnap.active ? 'active' : ''}`}
               onClick={() => onCameraPresetChange('TOP_DOWN')}
             >
               {t.camTopDown}
@@ -281,6 +344,45 @@ export function ConsensusObservatoryStage({
         </div>
 
         <div className="toolbar-cluster">
+          <button
+            type="button"
+            className={`cam-btn pill-toggle tour-pill ${tourSnap.active ? 'active-amber' : ''}`}
+            aria-pressed={tourSnap.active}
+            onClick={handleToggleTour}
+            data-testid="guided-tour-toggle"
+          >
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" className="toolbar-pill-icon" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.4" />
+              <polygon points="6.6,6.6 11.4,4.6 9.4,9.4 4.6,11.4" fill="currentColor" />
+            </svg>
+            <span>
+              {tourSnap.active
+                ? `${t.tourLabel} ${tourSnap.stopIndex + 1}/${tourSnap.stopCount}`
+                : t.tourLabel}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`cam-btn pill-toggle sound-pill ${soundEnabled ? 'active-emerald' : ''}`}
+            aria-pressed={soundEnabled}
+            onClick={handleToggleSound}
+            data-testid="audio-foley-toggle"
+          >
+            {soundEnabled ? (
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" className="toolbar-pill-icon" aria-hidden="true">
+                <path d="M2.5 6h2.8L8.8 3.2v9.6L5.3 10H2.5V6Z" fill="currentColor" />
+                <path d="M11 5.4a3.6 3.6 0 0 1 0 5.2M12.8 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" className="toolbar-pill-icon" aria-hidden="true">
+                <path d="M2.5 6h2.8L8.8 3.2v9.6L5.3 10H2.5V6Z" fill="currentColor" />
+                <path d="M11 6l3 4M14 6l-3 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            )}
+            <span>{soundEnabled ? t.soundOn : t.soundOff}</span>
+          </button>
+
           <button
             type="button"
             className={`cam-btn pill-toggle ${protocolMeshMode === 'PBFT_QUADRATIC' ? 'active-amber' : ''}`}
@@ -360,7 +462,7 @@ export function ConsensusObservatoryStage({
 
         <div className="stage-hud-toprow">
           {/* Top-Left Live Quorum & Studio Mode Status Pill (mutates visibly on every toggle) */}
-          <div className="stage-hud-topleft mono" data-testid="stage-status-hud">
+          <div className={`stage-hud-topleft mono ${tourSnap.active ? 'tour-active' : ''}`} data-testid="stage-status-hud">
             <div className="hud-row">
               <span className={`hud-dot ${effectiveCommitted ? 'emerald' : 'crimson'}`} />
               <strong>
@@ -377,6 +479,52 @@ export function ConsensusObservatoryStage({
             <div className="hud-hlc">
               {phaseLabels[activityPhaseId]} · HLC {formatHlcCompact(hlcHead)}
             </div>
+            {tourSnap.active && (
+              <div className="tour-hud-strip" data-testid="guided-tour-hud">
+                <div className="tour-hud-title">
+                  <span className="tour-badge">{t.tourStopBadge} {tourSnap.stopIndex + 1}/{tourSnap.stopCount}</span>
+                  <span>{activeTourTitle}</span>
+                </div>
+                <div className="tour-hud-controls">
+                  <div className="tour-dot-row" role="group" aria-label={t.tourLabel}>
+                    {CONSENSUS_TOUR_STOPS.map((stop) => (
+                      <button
+                        key={stop.id}
+                        type="button"
+                        className={`tour-dot-btn ${tourSnap.stopIndex === stop.index ? 'active' : ''}`}
+                        onClick={() => sceneRef.current?.startGuidedTour(stop.index)}
+                        aria-label={lang === 'vi' ? stop.titleVi : stop.titleEn}
+                      >
+                        {stop.code}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="tour-nav-btns">
+                    <button
+                      type="button"
+                      className="tour-mini-btn"
+                      onClick={() => sceneRef.current?.stepGuidedTour(-1)}
+                    >
+                      {t.tourPrev}
+                    </button>
+                    <button
+                      type="button"
+                      className="tour-mini-btn"
+                      onClick={() => sceneRef.current?.stepGuidedTour(1)}
+                    >
+                      {t.tourNext}
+                    </button>
+                    <button
+                      type="button"
+                      className="tour-mini-btn exit"
+                      onClick={() => sceneRef.current?.cancelGuidedTour()}
+                    >
+                      {t.tourStopExit}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Top-Right Single Authoritative Rule-14 FPS Telemetry Pill */}
@@ -478,3 +626,5 @@ export function ConsensusObservatoryStage({
     </section>
   );
 }
+
+export default ConsensusObservatoryStage;

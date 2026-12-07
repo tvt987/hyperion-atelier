@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { startTransition, useDeferredValue, useMemo, useState } from "react";
 import { DEFAULT_REBAC_TUPLES, ENTERPRISE_NODES } from "../engine/presets";
 import { checkRebac } from "../engine/zanzibarTwin";
 import type { RelationTuple } from "../engine/types";
@@ -69,61 +69,76 @@ export default function ZanzibarRebacTab({
     return [...customTuples, ...cycleTuples];
   }, [customTuples, cycleDemoActive]);
 
+  const deferredSubject = useDeferredValue(subject);
+  const deferredRelation = useDeferredValue(relation);
+  const deferredObjectId = useDeferredValue(objectId);
+  const deferredEffectiveTuples = useDeferredValue(effectiveTuples);
+
   const result = useMemo(
     () =>
       checkRebac({
-        subject,
-        relation,
-        objectId,
-        additionalTuples: effectiveTuples,
+        subject: deferredSubject,
+        relation: deferredRelation,
+        objectId: deferredObjectId,
+        additionalTuples: deferredEffectiveTuples,
         context: {
           mtlsVerified,
           svidTtlMinutes,
           passkeyVerified,
         },
       }),
-    [subject, relation, objectId, effectiveTuples, mtlsVerified, svidTtlMinutes, passkeyVerified]
+    [
+      deferredSubject,
+      deferredRelation,
+      deferredObjectId,
+      deferredEffectiveTuples,
+      mtlsVerified,
+      svidTtlMinutes,
+      passkeyVerified,
+    ],
   );
 
   const allDisplayedTuples = useMemo(
     () => [...DEFAULT_REBAC_TUPLES, ...effectiveTuples],
-    [effectiveTuples]
+    [effectiveTuples],
   );
 
   const applyPreset = (preset: "bob" | "dave" | "alice" | "cycle") => {
-    if (preset === "bob") {
-      setCycleDemoActive(false);
-      setSubject("user:bob");
-      setRelation("viewer");
-      setObjectId("vault:ledger-db");
-      setMtlsVerified(true);
-      setPasskeyVerified(true);
-      setSvidTtlMinutes(15);
-    } else if (preset === "dave") {
-      setCycleDemoActive(false);
-      setSubject("user:dave");
-      setRelation("quorum_signer");
-      setObjectId("vault:kms-root-hsm");
-      setMtlsVerified(true);
-      setPasskeyVerified(false);
-      setSvidTtlMinutes(15);
-    } else if (preset === "alice") {
-      setCycleDemoActive(false);
-      setSubject("user:alice");
-      setRelation("quorum_signer");
-      setObjectId("vault:kms-root-hsm");
-      setMtlsVerified(true);
-      setPasskeyVerified(true);
-      setSvidTtlMinutes(15);
-    } else {
-      setCycleDemoActive(true);
-      setSubject("user:ghost");
-      setRelation("viewer");
-      setObjectId("vault:cycle-test");
-      setMtlsVerified(true);
-      setPasskeyVerified(true);
-      setSvidTtlMinutes(15);
-    }
+    startTransition(() => {
+      if (preset === "bob") {
+        setCycleDemoActive(false);
+        setSubject("user:bob");
+        setRelation("viewer");
+        setObjectId("vault:ledger-db");
+        setMtlsVerified(true);
+        setPasskeyVerified(true);
+        setSvidTtlMinutes(15);
+      } else if (preset === "dave") {
+        setCycleDemoActive(false);
+        setSubject("user:dave");
+        setRelation("quorum_signer");
+        setObjectId("vault:kms-root-hsm");
+        setMtlsVerified(true);
+        setPasskeyVerified(false);
+        setSvidTtlMinutes(15);
+      } else if (preset === "alice") {
+        setCycleDemoActive(false);
+        setSubject("user:alice");
+        setRelation("quorum_signer");
+        setObjectId("vault:kms-root-hsm");
+        setMtlsVerified(true);
+        setPasskeyVerified(true);
+        setSvidTtlMinutes(15);
+      } else {
+        setCycleDemoActive(true);
+        setSubject("user:ghost");
+        setRelation("viewer");
+        setObjectId("vault:cycle-test");
+        setMtlsVerified(true);
+        setPasskeyVerified(true);
+        setSvidTtlMinutes(15);
+      }
+    });
   };
 
   const handleAddTuple = () => {

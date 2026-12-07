@@ -40,12 +40,50 @@ export interface RenderTierProfile {
   readonly vendorString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: THREE.ShadowMapType;
   readonly minFrameIntervalMs: number;
   readonly shadowAutoUpdate: boolean;
+  readonly postProcessingAllowed: boolean;
+}
+
+export interface ShadowTierConfig {
+  readonly mapSize: number;
+  readonly shadowType: THREE.ShadowMapType;
+  readonly autoUpdate: boolean;
+  readonly postProcessingAllowed: boolean;
 }
 
 const SOFTWARE_GPU_PATTERN =
   /swiftshader|llvmpipe|softpipe|mesa\s+offscreen|microsoft\s+basic\s+render|virtualbox|vmware|swrast/i;
+
+const INTEGRATED_GPU_PATTERN =
+  /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i;
+
+/**
+ * Wave 19E Zero-Lag shadow & postprocessing tier matrix:
+ * - Discrete GPU: <= 1024 shadow map (PCFSoftShadowMap), lazy postprocessing allowed only on demand.
+ * - Integrated GPU: <= 1024 shadow map (on-demand shadow updates), postprocessing bypassed.
+ * - SwiftShader / Software WebGL: 512 shadow map + THREE.BasicShadowMap, postprocessing bypassed.
+ */
+export function resolveShadowTierConfig(
+  tier: RenderTier,
+  isIntegratedGpu = false,
+): ShadowTierConfig {
+  if (tier === 'balanced-swiftshader') {
+    return {
+      mapSize: 512,
+      shadowType: THREE.BasicShadowMap,
+      autoUpdate: false,
+      postProcessingAllowed: false,
+    };
+  }
+  return {
+    mapSize: 1024,
+    shadowType: THREE.PCFSoftShadowMap,
+    autoUpdate: !isIntegratedGpu,
+    postProcessingAllowed: !isIntegratedGpu,
+  };
+}
 
 export function detectRenderTier(
   gl: WebGLRenderingContext | WebGL2RenderingContext | null,
@@ -78,26 +116,43 @@ export function detectRenderTier(
     SOFTWARE_GPU_PATTERN.test(vendorString);
 
   if (isSoftware) {
+    const shadowCfg = resolveShadowTierConfig('balanced-swiftshader', false);
     return {
       tier: 'balanced-swiftshader',
       rendererString,
       vendorString,
       maxDpr: 1.0,
-      shadowMapSize: 512,
+      shadowMapSize: shadowCfg.mapSize,
+      shadowMapType: shadowCfg.shadowType,
       minFrameIntervalMs: 145,
-      shadowAutoUpdate: false,
+      shadowAutoUpdate: shadowCfg.autoUpdate,
+      postProcessingAllowed: shadowCfg.postProcessingAllowed,
     };
   }
 
+  const isIntegrated = INTEGRATED_GPU_PATTERN.test(rendererString);
+  const shadowCfg = resolveShadowTierConfig('high-gpu', isIntegrated);
   return {
     tier: 'high-gpu',
     rendererString,
     vendorString,
-    maxDpr: 2.0,
-    shadowMapSize: 2048,
+    maxDpr: isIntegrated ? 1.25 : 2.0,
+    shadowMapSize: shadowCfg.mapSize,
+    shadowMapType: shadowCfg.shadowType,
     minFrameIntervalMs: 0,
-    shadowAutoUpdate: true,
+    shadowAutoUpdate: shadowCfg.autoUpdate,
+    postProcessingAllowed: shadowCfg.postProcessingAllowed,
   };
+}
+
+/**
+ * Wave 19E postprocessing bypass guard: always bypasses heavy multi-pass bloom/postprocessing
+ * on SwiftShader and integrated GPUs so frame pacing stays locked at 60 FPS.
+ */
+export function shouldBypassPostProcessing(
+  tierProfile: Pick<RenderTierProfile, 'tier' | 'postProcessingAllowed'>,
+): boolean {
+  return tierProfile.tier === 'balanced-swiftshader' || !tierProfile.postProcessingAllowed;
 }
 
 export interface StageScratchPool {
@@ -356,11 +411,8 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+    this.renderer.shadowMap.type = this.tierProfile.shadowMapType;
+    this.renderer.shadowMap.autoUpdate = this.tierProfile.shadowAutoUpdate;
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -537,9 +589,7 @@ export class StudioStageRuntime {
   }
 
   private isIntegratedHardwareGpu(): boolean {
-    return /intel|uhd|iris|radeon\s+graphics|radeon\(tm\)\s+vega|vega\s+\d|mali|adreno|powervr/i.test(
-      this.tierProfile.rendererString || '',
-    );
+    return INTEGRATED_GPU_PATTERN.test(this.tierProfile.rendererString || '');
   }
 
   private readonly handleModalPause = (ev: Event): void => {

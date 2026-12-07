@@ -744,6 +744,12 @@ input[type="range"].range-magenta {
   color: #e0f2fe;
 }
 
+.hud-pill-tour {
+  background: rgba(146, 64, 14, 0.88);
+  border-color: var(--accent-amber);
+  color: #fef3c7;
+}
+
 .hud-callout-svg {
   position: absolute;
   inset: 0;
@@ -1350,6 +1356,52 @@ input[type="range"].range-magenta {
   color: #f0f9ff;
 }
 
+.dock-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(148, 163, 184, 0.26);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.tour-pill-btn,
+.sound-pill-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 35, 0.84);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms var(--ease-studio), border-color 180ms var(--ease-studio), color 180ms var(--ease-studio);
+}
+
+.tour-pill-btn:hover,
+.sound-pill-btn:hover {
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+  background: rgba(30, 41, 59, 0.88);
+}
+
+.tour-pill-active {
+  background: rgba(249, 115, 22, 0.24);
+  border-color: var(--accent-amber);
+  color: #fef3c7;
+}
+
+.sound-pill-active {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: var(--accent-sage);
+  color: #dcfce7;
+}
+
 .fps-telemetry-pill {
   padding: 4px 8px;
   border-radius: 6px;
@@ -1672,9 +1724,15 @@ input[type="range"].range-magenta {
     justify-content: space-between;
   }
 
-  .cam-btn {
+  .cam-btn,
+  .tour-pill-btn,
+  .sound-pill-btn {
     padding: 4px 7px;
     font-size: 0.66rem;
+  }
+
+  .dock-sep {
+    display: none;
   }
 
   .fps-telemetry-pill {

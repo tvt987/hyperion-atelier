@@ -21,6 +21,8 @@ const SOURCE_FILES = [
   "src/engine/apiClient.ts",
   "src/engine/superpodHall3dEngine.ts",
   "src/engine/superpodActivityDirector.ts",
+  "src/engine/superpodAudioFoley.ts",
+  "src/engine/superpodGuidedTour.ts",
   "src/graphics/superpodShaders.ts",
   "src/graphics/livingSuperpodActors.ts",
   "src/graphics/proceduralPmrem.ts",

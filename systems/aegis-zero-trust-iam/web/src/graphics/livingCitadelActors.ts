@@ -1328,12 +1328,13 @@ export function createLivingCitadelActors(): LivingCitadelEnsemble {
   crownCurtain.position.y = 0.42;
   crownSealGroup.add(crownCurtain);
 
-  // Pre-allocated scratch vectors for zero-allocation per-frame beam positioning
+  // Pre-allocated scratch vectors & pulse buffer for zero-allocation per-frame updates
   const vecFrom = new THREE.Vector3();
   const vecTo = new THREE.Vector3();
   const vecMid = new THREE.Vector3();
   const turretWorldPos = new THREE.Vector3();
   const coreTopPos = new THREE.Vector3(0, 3.3, 0);
+  const archPulses: [number, number, number] = [0, 0, 0];
 
   const aimUnitBeam = (
     beam: THREE.Mesh,
@@ -1443,7 +1444,9 @@ export function createLivingCitadelActors(): LivingCitadelEnsemble {
       }
     }
 
-    const archPulses = [archMax0, archMax1, archMax2];
+    archPulses[0] = archMax0;
+    archPulses[1] = archMax1;
+    archPulses[2] = archMax2;
     for (let i = 0; i < archways.length; i += 1) {
       const p = Math.min(1, snapshot.mtlsVerify * 0.55 + archPulses[i] * 0.75);
       archways[i].scanRingMat.opacity = 0.32 + p * 0.65;

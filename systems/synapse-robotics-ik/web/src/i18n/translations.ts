@@ -86,6 +86,19 @@ export interface Translations {
       iso_safe_guard: string;
       qc_pass: string;
     };
+    tourBtn: string;
+    tourStopBtn: string;
+    tourNextBtn: string;
+    tourLabel: string;
+    tourStops: {
+      wrist_effector: string;
+      engineer_pendant: string;
+      conveyor_curtain: string;
+      workcell_overview: string;
+    };
+    soundOn: string;
+    soundOff: string;
+    soundLabel: string;
   };
   tree: {
     title: string;
@@ -305,6 +318,19 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         iso_safe_guard: '03 ISO Safe Guard',
         qc_pass: '04 0.02mm QC Pass',
       },
+      tourBtn: 'Tour',
+      tourStopBtn: 'Stop Tour',
+      tourNextBtn: 'Next Stop',
+      tourLabel: 'Guided 4-Stop Camera Tour',
+      tourStops: {
+        wrist_effector: '01 6-DOF Cobot Wrist & End-Effector',
+        engineer_pendant: '02 Cleanroom Robotics Engineer & Pendant',
+        conveyor_curtain: '03 Conveyor & ISO-15066 Safety Curtain',
+        workcell_overview: '04 Full Cleanroom Workcell Overview',
+      },
+      soundOn: 'Sound: ON',
+      soundOff: 'Sound: OFF',
+      soundLabel: 'Procedural Cleanroom Cobot Audio Foley',
     },
     tree: {
       title: 'Workcell Tree',
@@ -522,6 +548,19 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         iso_safe_guard: '03 Hàng Rào Laser An Toàn ISO',
         qc_pass: '04 Kiểm Định Sai Số 0.02mm',
       },
+      tourBtn: 'Tham Quan',
+      tourStopBtn: 'Dừng Tour',
+      tourNextBtn: 'Điểm Tiếp',
+      tourLabel: 'Hành Trình Camera 4 Góc Nhìn',
+      tourStops: {
+        wrist_effector: '01 Cổ Tay 6-DOF & Đầu Gắp Laser',
+        engineer_pendant: '02 Kỹ Sư Phòng Sạch & Tay Cầm Teach',
+        conveyor_curtain: '03 Băng Tải & Rèm Laser An Toàn ISO',
+        workcell_overview: '04 Toàn Cảnh Buồng Robot Phòng Sạch',
+      },
+      soundOn: 'Âm Thanh: BẬT',
+      soundOff: 'Âm Thanh: TẮT',
+      soundLabel: 'Âm Thanh Cơ Khí Robot Phòng Sạch',
     },
     tree: {
       title: 'Cây Buồng Robot',

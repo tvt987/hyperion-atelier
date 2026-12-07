@@ -8,6 +8,12 @@ import {
   getCinemaPhaseSpec,
 } from "../engines/cinemaActivityDirector";
 import {
+  CINEMA_GUIDED_TOUR_STOPS,
+  CinemaGuidedTour,
+  CinemaTourStopSpec,
+  Vec3Tuple,
+} from "../engines/cinemaGuidedTour";
+import {
   buildDiTheaterScene,
   DI_CAMERA_PRESETS,
   DiCameraPresetId,
@@ -35,12 +41,16 @@ interface DiTheaterViewportProps {
   isPlaying: boolean;
   activityPhase: CinemaActivityPhaseId;
   autoCycle: boolean;
+  tourActive: boolean;
+  tourStopIndex: number;
   layers: DiLayerVisibility;
   fpsPillRef: React.RefObject<HTMLSpanElement | null>;
   calloutRef: React.RefObject<HTMLDivElement | null>;
   onWipeChange: (nextWipeX: number) => void;
   onSelectPatch: (patchIdx: number) => void;
   onFocusTrackball: (wheel: "lift" | "gamma" | "gain") => void;
+  onTourStopChange: (nextStopIndex: number, stop: CinemaTourStopSpec) => void;
+  onCancelTour: () => void;
   lang: Lang;
   t: TranslationStrings;
 }
@@ -59,12 +69,16 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       isPlaying,
       activityPhase,
       autoCycle,
+      tourActive,
+      tourStopIndex,
       layers,
       fpsPillRef,
       calloutRef,
       onWipeChange,
       onSelectPatch,
       onFocusTrackball,
+      onTourStopChange,
+      onCancelTour,
       lang,
       t,
     },
@@ -77,6 +91,9 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
     const directorRef = useRef<CinemaActivityDirector>(
       new CinemaActivityDirector(activityPhase, false),
     );
+    const tourRef = useRef<CinemaGuidedTour>(new CinemaGuidedTour());
+    const tourPosTupleRef = useRef<Vec3Tuple>([...DI_CAMERA_PRESETS.DUAL_HERO.pos]);
+    const tourTargetTupleRef = useRef<Vec3Tuple>([...DI_CAMERA_PRESETS.DUAL_HERO.target]);
     const desiredCamPosRef = useRef(new THREE.Vector3(...DI_CAMERA_PRESETS.DUAL_HERO.pos));
     const desiredTargetRef = useRef(new THREE.Vector3(...DI_CAMERA_PRESETS.DUAL_HERO.target));
     const shouldLerpRef = useRef(false);
@@ -89,6 +106,10 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
     onSelectPatchRef.current = onSelectPatch;
     const onFocusTrackballRef = useRef(onFocusTrackball);
     onFocusTrackballRef.current = onFocusTrackball;
+    const onTourStopChangeRef = useRef(onTourStopChange);
+    onTourStopChangeRef.current = onTourStopChange;
+    const onCancelTourRef = useRef(onCancelTour);
+    onCancelTourRef.current = onCancelTour;
 
     const [webglUnavailable, setWebglUnavailable] = useState(false);
 
@@ -97,6 +118,10 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
         const runtime = runtimeRef.current;
         const controls = controlsRef.current;
         if (!runtime || !controls) return;
+        if (tourRef.current.isActive()) {
+          tourRef.current.stop();
+          onCancelTourRef.current();
+        }
         shouldLerpRef.current = false;
         const offset = runtime.scratch.vec3A.copy(runtime.camera.position).sub(controls.target);
         const nextLen = Math.min(11.5, Math.max(2.3, offset.length() * factor));
@@ -106,6 +131,10 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
         runtime.requestImmediateRender();
       },
       resetCamera(): void {
+        if (tourRef.current.isActive()) {
+          tourRef.current.stop();
+          onCancelTourRef.current();
+        }
         const cfg = DI_CAMERA_PRESETS.DUAL_HERO;
         desiredCamPosRef.current.set(...cfg.pos);
         desiredTargetRef.current.set(...cfg.target);
@@ -189,6 +218,10 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
           return;
         }
         ev.preventDefault();
+        if (tourRef.current.isActive()) {
+          tourRef.current.stop();
+          onCancelTourRef.current();
+        }
         shouldLerpRef.current = false;
         const factor = ev.deltaY > 0 ? 1.1 : 0.9;
         const offset = runtime.scratch.vec3A.copy(camera.position).sub(controls.target);
@@ -215,6 +248,10 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       };
 
       const onPointerDown = (ev: PointerEvent) => {
+        if (tourRef.current.isActive()) {
+          tourRef.current.stop();
+          onCancelTourRef.current();
+        }
         shouldLerpRef.current = false;
         pointerDownX = ev.clientX;
         pointerDownY = ev.clientY;
@@ -303,10 +340,30 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       };
       reducedMotionQuery?.addEventListener?.("change", handleMotionChange);
 
-      runtime.start((dt, elapsedSec) => {
+      runtime.start((dt, elapsedSec, _scratch, wallDtSec) => {
         const motionScale = prefersReducedMotion ? 0.18 : 1.0;
 
-        if (shouldLerpRef.current) {
+        if (tourRef.current.isActive()) {
+          const stepRes = tourRef.current.sample(
+            wallDtSec,
+            tourPosTupleRef.current,
+            tourTargetTupleRef.current,
+            motionScale,
+          );
+          camera.position.set(
+            tourPosTupleRef.current[0],
+            tourPosTupleRef.current[1],
+            tourPosTupleRef.current[2],
+          );
+          controls.target.set(
+            tourTargetTupleRef.current[0],
+            tourTargetTupleRef.current[1],
+            tourTargetTupleRef.current[2],
+          );
+          if (stepRes.stopChanged) {
+            onTourStopChangeRef.current(stepRes.stopIndex, stepRes.stop);
+          }
+        } else if (shouldLerpRef.current) {
           const speed = prefersReducedMotion ? 16.0 : 8.5;
           dampVector3(camera.position, desiredCamPosRef.current, speed, dt);
           dampVector3(controls.target, desiredTargetRef.current, speed, dt);
@@ -337,6 +394,7 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         reducedMotionQuery?.removeEventListener?.("change", handleMotionChange);
+        tourRef.current.stop();
         controls.dispose();
         handles.dispose();
         runtime.dispose();
@@ -345,6 +403,28 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
         controlsRef.current = null;
       };
     }, []);
+
+    // Sync 4-Stop Guided Cinematic Camera Tour state without setState inside rAF
+    useEffect(() => {
+      const runtime = runtimeRef.current;
+      const controls = controlsRef.current;
+      if (!tourActive) {
+        tourRef.current.stop();
+        return;
+      }
+      if (!runtime || !controls) return;
+      shouldLerpRef.current = false;
+      const camPos: Vec3Tuple = [
+        runtime.camera.position.x,
+        runtime.camera.position.y,
+        runtime.camera.position.z,
+      ];
+      const tgtPos: Vec3Tuple = [controls.target.x, controls.target.y, controls.target.z];
+      if (!tourRef.current.isActive() || tourRef.current.getCurrentStopIndex() !== tourStopIndex) {
+        tourRef.current.start(camPos, tgtPos, tourStopIndex);
+      }
+      runtime.requestImmediateRender();
+    }, [tourActive, tourStopIndex]);
 
     // Sync external React choreography phase cleanly to director without setState in rAF
     useEffect(() => {
@@ -366,14 +446,15 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
       runtimeRef.current?.requestImmediateRender();
     }, [activityPhase, autoCycle]);
 
-    // Glide camera smoothly on camera preset change
+    // Glide camera smoothly on camera preset change (yields cleanly while Guided Tour is active)
     useEffect(() => {
+      if (tourActive) return;
       const cfg = DI_CAMERA_PRESETS[cameraPreset];
       desiredCamPosRef.current.set(...cfg.pos);
       desiredTargetRef.current.set(...cfg.target);
       shouldLerpRef.current = true;
       runtimeRef.current?.requestImmediateRender();
-    }, [cameraPreset, cameraResetSignal]);
+    }, [cameraPreset, cameraResetSignal, tourActive]);
 
     // Sync discrete grading / wipe / lighting / layer state to GPU uniforms & instanced buffers
     useEffect(() => {
@@ -410,6 +491,8 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
     }
 
     const activePhaseSpec = getCinemaPhaseSpec(activityPhase);
+    const activeTourStop =
+      CINEMA_GUIDED_TOUR_STOPS[tourStopIndex] ?? CINEMA_GUIDED_TOUR_STOPS[0];
 
     return (
       <div className="di-stage-shell">
@@ -423,6 +506,13 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
             <i className="swatch-dot" style={{ backgroundColor: activePhaseSpec.accentHex }} />
             {lang === "en" ? activePhaseSpec.labelEn : activePhaseSpec.labelVi}
           </span>
+          {tourActive && (
+            <span className="stage-chip chip-tour" data-testid="stage-tour-pill">
+              <i className="swatch-dot" style={{ backgroundColor: "#38bdf8" }} />
+              {t.tourActivePrefix} {activeTourStop.code}/04 ·{" "}
+              {lang === "en" ? activeTourStop.shortLabelEn : activeTourStop.shortLabelVi}
+            </span>
+          )}
           <div ref={calloutRef} className="stage-chip chip-callout" data-testid="stage-callout">
             #02 Light Skin · dE00 0.00 · Wipe {Math.round(wipeX * 100)}%
           </div>
@@ -455,3 +545,5 @@ export const DiTheaterViewport = React.forwardRef<DiViewportHandle, DiTheaterVie
 );
 
 DiTheaterViewport.displayName = "DiTheaterViewport";
+
+export default DiTheaterViewport;

@@ -65,6 +65,10 @@ export interface TranslationCatalog {
     phase4: string;
     autoCycleOn: string;
     autoCycleOff: string;
+    tourBtn: string;
+    tourActivePrefix: string;
+    soundOff: string;
+    soundOn: string;
     status1: string;
     status2: string;
     status3: string;
@@ -306,6 +310,10 @@ export const TRANSLATIONS: Record<Lang, TranslationCatalog> = {
       phase4: "04 99.4% Goodput",
       autoCycleOn: "Auto-Cycle",
       autoCycleOff: "Manual",
+      tourBtn: "Tour",
+      tourActivePrefix: "Tour",
+      soundOff: "Sound: OFF",
+      soundOn: "Sound: ON",
       status1: "Architect patrolling NVL72 aisle | NVLink 5 1.8 TB/s",
       status2: "Overhead copper-cyan bus surging Ring AllReduce",
       status3: "Thermal drone scanning R2 alarm -> R3 Hot-Spare",
@@ -545,6 +553,10 @@ export const TRANSLATIONS: Record<Lang, TranslationCatalog> = {
       phase4: "04 Khóa Hiệu Suất 99.4%",
       autoCycleOn: "Tự Chuyển",
       autoCycleOff: "Thủ Công",
+      tourBtn: "Tham Quan",
+      tourActivePrefix: "Tham Quan",
+      soundOff: "Âm Thanh: TẮT",
+      soundOn: "Âm Thanh: BẬT",
       status1: "Kỹ sư tuần tra hành lang NVL72 | NVLink 5 1.8 TB/s",
       status2: "Bus quang đồng-lam tăng tốc đồng bộ Ring AllReduce",
       status3: "Drone nhiệt quét cảnh báo R2 -> Rack dự phòng R3",

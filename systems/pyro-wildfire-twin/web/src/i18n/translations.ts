@@ -179,6 +179,17 @@ export interface TranslationBundle {
   choreoAutoCycleTitle: string;
   docsLauncher: string;
   docsLauncherTitle: string;
+  // Wave 19E Procedural Web Audio Foley & 4-Stop Guided Cinematic Tour
+  soundOff: string;
+  soundOn: string;
+  soundToggleTitle: string;
+  tourIdle: string;
+  tourActivePrefix: string;
+  tourToggleTitle: string;
+  tourStopCommand: string;
+  tourStopAirtanker: string;
+  tourStopHelicopter: string;
+  tourStopBasin: string;
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
@@ -346,6 +357,16 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     choreoAutoCycleTitle: "Toggle automatic 4-phase choreography cycle",
     docsLauncher: "Docs",
     docsLauncherTitle: "Open PyroTwin Engineering Dossier & Guide",
+    soundOff: "Sound: OFF",
+    soundOn: "Sound: ON",
+    soundToggleTitle: "Toggle procedural Sierra wildfire & aerial tanker Web Audio foley",
+    tourIdle: "Tour",
+    tourActivePrefix: "Tour",
+    tourToggleTitle: "Start or stop 4-stop guided cinematic canyon camera tour",
+    tourStopCommand: "1/4 Command Post",
+    tourStopAirtanker: "2/4 DC-10 VLAT Drop",
+    tourStopHelicopter: "3/4 Bell-412 IR LiDAR",
+    tourStopBasin: "4/4 Sierra Basin",
   },
   vi: {
     brandTitle: "PYROTWIN",
@@ -511,5 +532,15 @@ export const TRANSLATIONS: Record<Locale, TranslationBundle> = {
     choreoAutoCycleTitle: "Bật/tắt tự động luân chuyển 4 pha tác chiến",
     docsLauncher: "Tài liệu",
     docsLauncherTitle: "Mở Hồ Sơ Kỹ Thuật & Hướng Dẫn PyroTwin",
+    soundOff: "Âm: TẮT",
+    soundOn: "Âm: BẬT",
+    soundToggleTitle: "Bật/tắt âm thanh mô phỏng cháy rừng & máy bay DC-10",
+    tourIdle: "Tham quan",
+    tourActivePrefix: "Tour",
+    tourToggleTitle: "Bật/tắt hành trình camera điện ảnh 4 điểm dừng",
+    tourStopCommand: "1/4 Trạm Chỉ Huy",
+    tourStopAirtanker: "2/4 DC-10 Rải Cản Lửa",
+    tourStopHelicopter: "3/4 Trực Thăng LiDAR",
+    tourStopBasin: "4/4 Toàn Cảnh Sierra",
   },
 };

@@ -13,6 +13,17 @@ import {
   stepClusterActivity,
   toggleActivityAutoCycle,
 } from "../engines/clusterActivityDirector";
+import type { ClusterAudioFoleyEngine } from "../engines/clusterAudioFoley";
+import {
+  type MutableVec3Tuple,
+  cancelGuidedTour,
+  createGuidedTourState,
+  evaluateGuidedTourPose,
+  getGuidedTourStop,
+  jumpGuidedTourToStop,
+  startGuidedTour,
+  stepGuidedTour,
+} from "../engines/clusterGuidedTour";
 import {
   UnifiedPerfClock,
   WebGL2FencePacer,
@@ -48,6 +59,9 @@ export type CameraPreset = "HERO" | "SLED" | "MIG" | "TOPDOWN";
 export interface ClusterSceneControlsApi {
   zoomStep: (deltaFactor: number) => void;
   resetCamera: () => void;
+  startTour: (stopIndex?: number) => void;
+  nextTourStop: () => void;
+  stopTour: () => void;
 }
 
 export interface ClusterScene3DProps {
@@ -66,6 +80,8 @@ export interface ClusterScene3DProps {
   activityResetToken: number;
   autoCycleActivity: boolean;
   onActivityPhaseChange: (phase: ClusterActivityPhaseId) => void;
+  onTourStateChange: (active: boolean, stopIndex: number) => void;
+  audioEngineRef: RefObject<ClusterAudioFoleyEngine | null>;
   fpsRef: RefObject<HTMLSpanElement | null>;
   controlsApiRef: MutableRefObject<ClusterSceneControlsApi | null>;
   fallbackTitle: string;
@@ -346,6 +362,8 @@ export default function ClusterScene3D({
   activityResetToken,
   autoCycleActivity,
   onActivityPhaseChange,
+  onTourStateChange,
+  audioEngineRef,
   fpsRef,
   controlsApiRef,
   fallbackTitle,
@@ -394,6 +412,9 @@ export default function ClusterScene3D({
   const onActivityPhaseChangeRef = useRef(onActivityPhaseChange);
   onActivityPhaseChangeRef.current = onActivityPhaseChange;
 
+  const onTourStateChangeRef = useRef(onTourStateChange);
+  onTourStateChangeRef.current = onTourStateChange;
+
   const syncSceneRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -431,7 +452,10 @@ export default function ClusterScene3D({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    renderer.shadowMap.type = isSoftware ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type =
+      tierProfile.shadowMapType === "basic"
+        ? THREE.BasicShadowMap
+        : THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = tierProfile.shadowAutoUpdate;
     renderer.shadowMap.needsUpdate = true;
 
@@ -479,8 +503,21 @@ export default function ClusterScene3D({
     let lastPreset = stateRef.current.cameraPreset;
     let lastSelectedForCam = stateRef.current.selectedNodeId;
 
+    // Wave 19E: 4-Stop Guided Cinematic Camera Tour (zero-allocation scratch tuples)
+    let tourState = createGuidedTourState();
+    const tourPosOut: MutableVec3Tuple = [0, 0, 0];
+    const tourTargetOut: MutableVec3Tuple = [0, 0, 0];
+    let syncTourPhase: ((phase: ClusterActivityPhaseId) => void) | null = null;
+
+    const cancelActiveTourIfNeeded = () => {
+      if (!tourState.active) return;
+      tourState = cancelGuidedTour(tourState);
+      onTourStateChangeRef.current(false, tourState.stopIndex);
+    };
+
     const applyZoomStep = (factor: number) => {
       camTransitioning = false;
+      cancelActiveTourIfNeeded();
       scratchVecA.copy(camera.position).sub(controls.target);
       const nextLen = THREE.MathUtils.clamp(
         scratchVecA.length() * factor,
@@ -493,15 +530,47 @@ export default function ClusterScene3D({
     };
 
     const resetCameraView = () => {
+      cancelActiveTourIfNeeded();
       const view = computeCameraView("HERO", stateRef.current.selectedNodeId);
       desiredCamPos.set(...view.pos);
       desiredTarget.set(...view.target);
       camTransitioning = true;
     };
 
+    const beginGuidedTour = (stopIndex = 0) => {
+      camTransitioning = false;
+      tourState = startGuidedTour(
+        [camera.position.x, camera.position.y, camera.position.z],
+        [controls.target.x, controls.target.y, controls.target.z],
+        stopIndex
+      );
+      const stop = getGuidedTourStop(tourState.stopIndex);
+      syncTourPhase?.(stop.syncedPhase);
+      audioEngineRef.current?.playTourStopCue(stop.index);
+      onTourStateChangeRef.current(true, stop.index);
+    };
+
+    const advanceGuidedTourStop = () => {
+      camTransitioning = false;
+      const nextIdx = tourState.active ? tourState.stopIndex + 1 : 0;
+      tourState = jumpGuidedTourToStop(
+        tourState,
+        [camera.position.x, camera.position.y, camera.position.z],
+        [controls.target.x, controls.target.y, controls.target.z],
+        nextIdx
+      );
+      const stop = getGuidedTourStop(tourState.stopIndex);
+      syncTourPhase?.(stop.syncedPhase);
+      audioEngineRef.current?.playTourStopCue(stop.index);
+      onTourStateChangeRef.current(true, stop.index);
+    };
+
     controlsApiRef.current = {
       zoomStep: applyZoomStep,
       resetCamera: resetCameraView,
+      startTour: beginGuidedTour,
+      nextTourStop: advanceGuidedTourStop,
+      stopTour: cancelActiveTourIfNeeded,
     };
 
     // Rule 12: Modifier-gated wheel zoom ONLY (bare wheel NEVER calls preventDefault!)
@@ -515,6 +584,7 @@ export default function ClusterScene3D({
 
     controls.addEventListener("start", () => {
       camTransitioning = false;
+      cancelActiveTourIfNeeded();
     });
 
     // -------------------------------------------------------------------------
@@ -526,10 +596,11 @@ export default function ClusterScene3D({
     const hemiLight = new THREE.HemisphereLight(0xf0f6ff, 0xc9d2de, 1.15);
     scene.add(hemiLight);
 
+    const clampedShadowSize = Math.min(1024, tierProfile.shadowMapSize);
     const keyLight = new THREE.DirectionalLight(0xfffdf8, 2.35);
     keyLight.position.set(11, 18, 12);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(tierProfile.shadowMapSize, tierProfile.shadowMapSize);
+    keyLight.shadow.mapSize.set(clampedShadowSize, clampedShadowSize);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 42;
     keyLight.shadow.camera.left = -9.5;
@@ -1180,6 +1251,40 @@ export default function ClusterScene3D({
     let lastReportedPhase: ClusterActivityPhaseId = activityState.phase;
     let simTime = 0;
 
+    // Pre-allocated kinematic audio trackers + node lookup map (0 per-frame allocations)
+    const initKin = evaluateClusterKinematics(activityState);
+    let prevTrolleyX = initKin.trolleyX;
+    let prevBridgeZ = initKin.bridgeZ;
+    let prevHoistDrop = initKin.hoistDrop;
+    let prevCarriedVisible = initKin.carriedPodVisible;
+    const nodeLookupMap = new Map<string, NodeAllocationSnapshot>();
+
+    syncTourPhase = (nextPhase: ClusterActivityPhaseId) => {
+      activityState = selectActivityPhase(
+        activityState,
+        nextPhase,
+        stateRef.current.autoCycleActivity
+      );
+      lastReportedPhase = activityState.phase;
+      onActivityPhaseChangeRef.current(activityState.phase);
+    };
+
+    // Wave 19E: Optional Lazy Dynamic Post-Processing bypassed on SwiftShader & integrated GPUs
+    interface LazyPostComposer {
+      render(): void;
+      setSize(w: number, h: number): void;
+      setPixelRatio(dpr: number): void;
+      dispose(): void;
+    }
+    let postComposer: LazyPostComposer | null = null;
+    const renderActiveFrame = () => {
+      if (postComposer) {
+        postComposer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+    };
+
     // -------------------------------------------------------------------------
     // State -> 3D Scene Synchronization (Zero React setState, Dirty-Checked!)
     // -------------------------------------------------------------------------
@@ -1189,14 +1294,17 @@ export default function ClusterScene3D({
 
     const updateInstancesForSledPositions = () => {
       const { nodes: curNodes, isConsolidatedMode: consolidated } = stateRef.current;
-      const nodeMap = new Map(curNodes.map((n) => [n.nodeId, n]));
+      nodeLookupMap.clear();
+      for (let i = 0; i < curNodes.length; i++) {
+        nodeLookupMap.set(curNodes[i].nodeId, curNodes[i]);
+      }
 
       let migIdx = 0;
       const hiddenMat = scratchMat4.makeScale(0, 0, 0);
 
       for (let nIdx = 0; nIdx < NODE_ORDER.length; nIdx++) {
         const nodeId = NODE_ORDER[nIdx];
-        const snap = nodeMap.get(nodeId);
+        const snap = nodeLookupMap.get(nodeId);
         const handle = sledHandles.get(nodeId);
         if (!snap || !handle) continue;
 
@@ -1500,6 +1608,7 @@ export default function ClusterScene3D({
         lastSyncedResetToken = nextResetToken;
         activityState = selectActivityPhase(activityState, nextPhase, nextAutoCycle);
         lastReportedPhase = activityState.phase;
+        audioEngineRef.current?.playPhaseCue(activityState.phase);
       } else if (activityState.phase !== nextPhase) {
         activityState = selectActivityPhase(activityState, nextPhase, nextAutoCycle);
         lastReportedPhase = activityState.phase;
@@ -1520,7 +1629,7 @@ export default function ClusterScene3D({
       if (!renderer.shadowMap.autoUpdate) {
         renderer.shadowMap.needsUpdate = true;
       }
-      renderer.render(scene, camera);
+      renderActiveFrame();
     };
 
     syncSceneRef.current = syncStateToScene;
@@ -1598,12 +1707,17 @@ export default function ClusterScene3D({
       viewportH = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tierProfile.maxDpr));
+      const nextDpr = Math.min(window.devicePixelRatio || 1, tierProfile.maxDpr);
+      renderer.setPixelRatio(nextDpr);
       renderer.setSize(w, h, false);
+      if (postComposer) {
+        postComposer.setPixelRatio(nextDpr);
+        postComposer.setSize(w, h);
+      }
       if (!renderer.shadowMap.autoUpdate) {
         renderer.shadowMap.needsUpdate = true;
       }
-      renderer.render(scene, camera);
+      renderActiveFrame();
     });
     resizeObserver.observe(container);
 
@@ -1622,6 +1736,36 @@ export default function ClusterScene3D({
     reducedMotionMq?.addEventListener?.("change", onReducedChange);
 
     let isDisposed = false;
+
+    // Lazy dynamic post-processing strictly gated to discrete GPUs (bypassed on SwiftShader & integrated GPUs)
+    if (tierProfile.allowPostProcessing && !isSoftware) {
+      void Promise.all([
+        import("three/examples/jsm/postprocessing/EffectComposer.js"),
+        import("three/examples/jsm/postprocessing/RenderPass.js"),
+        import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
+        import("three/examples/jsm/postprocessing/OutputPass.js"),
+      ])
+        .then(([{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }]) => {
+          if (isDisposed) return;
+          const nextComposer = new EffectComposer(renderer);
+          nextComposer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tierProfile.maxDpr));
+          nextComposer.setSize(viewportW, viewportH);
+          nextComposer.addPass(new RenderPass(scene, camera));
+          nextComposer.addPass(
+            new UnrealBloomPass(
+              new THREE.Vector2(viewportW, viewportH),
+              0.14,
+              0.26,
+              0.92
+            )
+          );
+          nextComposer.addPass(new OutputPass());
+          postComposer = nextComposer;
+        })
+        .catch(() => {
+          postComposer = null;
+        });
+    }
     let isTabHidden = typeof document !== "undefined" ? document.hidden : false;
     let isInViewport = true;
     let isBgWebglPaused = false;
@@ -1746,19 +1890,46 @@ export default function ClusterScene3D({
       if (activityState.phase !== lastReportedPhase) {
         lastReportedPhase = activityState.phase;
         onActivityPhaseChangeRef.current(activityState.phase);
+        audioEngineRef.current?.playPhaseCue(activityState.phase);
       }
-      livingActors.update(evaluateClusterKinematics(activityState), simTime, dt);
+      const kin = evaluateClusterKinematics(activityState);
+      livingActors.update(kin, simTime, dt);
+
+      // Wave 19E: Drive opt-in procedural K8s crane servo & magnetic lock clicks
+      const safeDt = Math.max(dt, 0.016);
+      const planarSpeed = Math.hypot(kin.trolleyX - prevTrolleyX, kin.bridgeZ - prevBridgeZ) / safeDt;
+      const hoistSpeed = Math.abs(kin.hoistDrop - prevHoistDrop) / safeDt;
+      audioEngineRef.current?.updateCraneMotion(planarSpeed * 0.45, hoistSpeed * 0.55, playing);
+      if (playing && kin.carriedPodVisible !== prevCarriedVisible) {
+        audioEngineRef.current?.playMagneticLockClick(kin.carriedPodVisible ? "grab" : "seat");
+      }
+      prevTrolleyX = kin.trolleyX;
+      prevBridgeZ = kin.bridgeZ;
+      prevHoistDrop = kin.hoistDrop;
+      prevCarriedVisible = kin.carriedPodVisible;
 
       if (curPreset !== lastPreset || (curPreset !== "HERO" && curPreset !== "TOPDOWN" && curSel !== lastSelectedForCam)) {
         lastPreset = curPreset;
         lastSelectedForCam = curSel;
+        cancelActiveTourIfNeeded();
         const nextView = computeCameraView(curPreset, curSel);
         desiredCamPos.set(...nextView.pos);
         desiredTarget.set(...nextView.target);
         camTransitioning = true;
       }
 
-      if (camTransitioning) {
+      if (tourState.active) {
+        const tourStep = stepGuidedTour(tourState, rawDt, playing);
+        tourState = tourStep.state;
+        if (tourStep.stopChanged) {
+          syncTourPhase?.(tourStep.currentStop.syncedPhase);
+          audioEngineRef.current?.playTourStopCue(tourStep.currentStop.index);
+          onTourStateChangeRef.current(true, tourStep.currentStop.index);
+        }
+        evaluateGuidedTourPose(tourState, tourPosOut, tourTargetOut, reducedMotion);
+        camera.position.set(tourPosOut[0], tourPosOut[1], tourPosOut[2]);
+        controls.target.set(tourTargetOut[0], tourTargetOut[1], tourTargetOut[2]);
+      } else if (camTransitioning) {
         const camAlpha = reducedMotion ? 1 : 1 - Math.exp(-7.5 * dt);
         camera.position.lerp(desiredCamPos, camAlpha);
         controls.target.lerp(desiredTarget, camAlpha);
@@ -1772,7 +1943,7 @@ export default function ClusterScene3D({
         }
       }
 
-      controls.autoRotate = curOrbit && playing && !reducedMotion;
+      controls.autoRotate = !tourState.active && curOrbit && playing && !reducedMotion;
       controls.autoRotateSpeed = 0.65;
       controls.update();
 
@@ -1811,7 +1982,7 @@ export default function ClusterScene3D({
 
       // Measure actual CPU work around renderer.render() (Rule 3 + Rule 14)
       const renderStart = performance.now();
-      renderer.render(scene, camera);
+      renderActiveFrame();
       const cpuRenderMs = performance.now() - renderStart;
 
       if (isSoftware) {
@@ -1841,6 +2012,7 @@ export default function ClusterScene3D({
 
     const handleVisibility = () => {
       isTabHidden = document.hidden;
+      audioEngineRef.current?.setSilenceReason("tab-hidden", isTabHidden);
       if (!isTabHidden && isInViewport && !isBgWebglPaused) {
         lastTickMs = performance.now();
         scheduleNext();
@@ -1857,6 +2029,7 @@ export default function ClusterScene3D({
           : typeof detail === "object" && detail !== null && typeof detail.paused === "boolean"
             ? detail.paused
             : !isBgWebglPaused;
+      audioEngineRef.current?.setSilenceReason("bg-webgl", isBgWebglPaused);
       if (!isBgWebglPaused && !isTabHidden && isInViewport) {
         lastTickMs = performance.now();
         scheduleNext();
@@ -1902,13 +2075,15 @@ export default function ClusterScene3D({
       canvas.removeEventListener("pointerleave", handlePointerLeave);
       controls.dispose();
       clearMigrationBeams();
+      postComposer?.dispose();
+      postComposer = null;
       fencePacer.dispose();
       registry.disposeAll();
       renderer.dispose();
       container.replaceChildren();
       publishLiveMetrics();
     };
-  }, [fpsRef, controlsApiRef]);
+  }, [fpsRef, controlsApiRef, audioEngineRef]);
 
   useEffect(() => {
     syncSceneRef.current?.();

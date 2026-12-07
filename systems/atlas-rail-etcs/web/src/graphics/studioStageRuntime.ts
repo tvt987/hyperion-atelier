@@ -456,9 +456,14 @@ export class StudioStageRuntime {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
-    // Field-hardening #245: PCFShadowMap (512px) on SwiftShader vs PCFSoftShadowMap (1024px) on high-gpu
+    // Wave 19E + Field-hardening #245: BasicShadowMap (512px) on SwiftShader,
+    // PCFShadowMap (1024px) on integrated GPU, PCFSoftShadowMap (1024px) on discrete high-gpu
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'balanced-swiftshader'
+        ? THREE.BasicShadowMap
+        : this.tierProfile.maxDpr <= 1.25
+          ? THREE.PCFShadowMap
+          : THREE.PCFSoftShadowMap;
     // Cached directional shadow map across ALL tiers (v2 runtime anti-lag mandate)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;

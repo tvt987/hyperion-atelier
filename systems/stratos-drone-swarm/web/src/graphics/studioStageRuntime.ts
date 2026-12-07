@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -34,10 +30,12 @@ declare global {
 
 export interface RenderTierProfile {
   readonly tier: RenderTier;
+  readonly isIntegrated: boolean;
   readonly rendererString: string;
   readonly vendorString: string;
   readonly maxDpr: number;
   readonly shadowMapSize: number;
+  readonly shadowMapType: THREE.ShadowMapType;
   readonly enableBloom: boolean;
   readonly minFrameIntervalMs: number;
   readonly shadowAutoUpdate: boolean;
@@ -82,10 +80,12 @@ export function detectRenderTier(
   if (isSoftware) {
     return {
       tier: 'balanced-swiftshader',
+      isIntegrated: false,
       rendererString,
       vendorString,
       maxDpr: 1.0,
       shadowMapSize: 512,
+      shadowMapType: THREE.BasicShadowMap,
       enableBloom: false,
       minFrameIntervalMs: 130,
       shadowAutoUpdate: false,
@@ -98,11 +98,13 @@ export function detectRenderTier(
 
   return {
     tier: 'high-gpu',
+    isIntegrated,
     rendererString,
     vendorString,
     maxDpr: isIntegrated ? 1.25 : 1.5,
-    shadowMapSize: 1024,
-    enableBloom: false,
+    shadowMapSize: Math.min(1024, isIntegrated ? 1024 : 1024),
+    shadowMapType: THREE.PCFSoftShadowMap,
+    enableBloom: !isIntegrated,
     minFrameIntervalMs: 0,
     shadowAutoUpdate: false,
   };
@@ -185,12 +187,24 @@ export interface HalfResBloomOptions {
   readonly resolutionScale?: number;
 }
 
-export function createHalfResBloomPipeline(
+export async function createHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [
+    { EffectComposer },
+    { RenderPass },
+    { UnrealBloomPass },
+    { OutputPass },
+  ] = await Promise.all([
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -548,7 +562,7 @@ export class StudioStageRuntime {
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     // Enforce cached shadows on ALL tiers (v2 smooth mandate)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
@@ -563,15 +577,27 @@ export class StudioStageRuntime {
 
     if (
       this.activeTier === 'high-gpu' &&
+      !this.tierProfile.isIntegrated &&
       this.tierProfile.enableBloom &&
       options.enablePostBloomOnHighGpu === true
     ) {
-      this.postProcessor = createHalfResBloomPipeline(
+      void createHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      )
+        .then((pipeline) => {
+          if (this.isDisposed) {
+            pipeline.dispose();
+            return;
+          }
+          this.postProcessor = pipeline;
+          pipeline.setSize(this.cachedWidth, this.cachedHeight);
+        })
+        .catch(() => {
+          // Graceful fallback to direct renderer pass if postprocessing fails to load
+        });
     }
 
     this.resize();

@@ -42,6 +42,15 @@ import {
   type ConsensusActivitySnapshot
 } from '../engines/consensusActivityDirector';
 import {
+  ConsensusAudioFoley,
+  type ConsensusAudioFoleySnapshot,
+  type ConsensusFoleyCue
+} from '../engines/consensusAudioFoley';
+import {
+  ConsensusGuidedTourController,
+  type ConsensusGuidedTourSnapshot
+} from '../engines/consensusGuidedTour';
+import {
   LivingConsensusActorsRig,
   type LivingActorValidatorAnchor
 } from './livingConsensusActors';
@@ -239,10 +248,17 @@ export class ConsensusObservatoryScene {
   private readonly lightningGroup: THREE.Group;
   private lightningMeshes: THREE.Mesh[] = [];
 
-  // Living World 3D Actors & Interactive Activity Director (Wave 18)
+  // Living World 3D Actors, Interactive Activity Director (Wave 18) & Guided Tour + Audio Foley (Wave 19E)
   private readonly activityDirector: ConsensusActivityDirector;
   private readonly livingActors: LivingConsensusActorsRig;
+  private readonly guidedTour: ConsensusGuidedTourController;
+  private readonly audioFoley: ConsensusAudioFoley;
   private readonly unsubscribeActivity: () => void;
+  private readonly unsubscribeTour: () => void;
+  private readonly unsubscribeAudio: () => void;
+  private lastBatonTickSec = 0;
+  private lastRoundView = -1;
+  private lastQuarantinedCount = -1;
 
   // Runtime state (zero rAF setState)
   private state: ObservatorySyncState;
@@ -278,6 +294,8 @@ export class ConsensusObservatoryScene {
       onSelectValidator: (validatorId: string) => void;
       onCalloutUpdate?: (callout: ProjectedCalloutState) => void;
       onActivityChange?: (snapshot: ConsensusActivitySnapshot) => void;
+      onTourChange?: (snapshot: ConsensusGuidedTourSnapshot) => void;
+      onAudioChange?: (snapshot: ConsensusAudioFoleySnapshot) => void;
       fpsElement?: TextContentTarget | null;
     }
   ) {
@@ -326,6 +344,7 @@ export class ConsensusObservatoryScene {
     this.controls.addEventListener('start', () => {
       this.userDragging = true;
       this.cameraLerpActive = false;
+      this.guidedTour?.cancel('manual-drag');
     });
     this.controls.addEventListener('end', () => {
       this.userDragging = false;
@@ -350,7 +369,7 @@ export class ConsensusObservatoryScene {
     this.keyLight = new THREE.DirectionalLight(0xffe6bd, 2.35);
     this.keyLight.position.set(11, 18, 12);
     this.keyLight.castShadow = true;
-    const shadowSize = this.runtime.tierProfile.shadowMapSize;
+    const shadowSize = Math.min(1024, this.runtime.tierProfile.shadowMapSize);
     this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.keyLight.shadow.camera.near = 2;
     this.keyLight.shadow.camera.far = 48;
@@ -807,12 +826,31 @@ export class ConsensusObservatoryScene {
     this.scene.add(this.lightningGroup);
 
     // =========================================================================
-    // 5. WAVE 18 LIVING WORLD 3D ACTORS & INTERACTIVE CHOREOGRAPHY DIRECTOR
+    // 5. WAVE 18 LIVING WORLD 3D ACTORS + WAVE 19E GUIDED TOUR & AUDIO FOLEY
     // =========================================================================
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    this.audioFoley = new ConsensusAudioFoley({ attachGlobalListeners: true });
+    this.unsubscribeAudio = this.audioFoley.subscribe((audioSnap) => {
+      callbacks.onAudioChange?.(audioSnap);
+    });
+
+    this.guidedTour = new ConsensusGuidedTourController({
+      reducedMotion: prefersReducedMotion
+    });
+    this.unsubscribeTour = this.guidedTour.subscribe((tourSnap) => {
+      callbacks.onTourChange?.(tourSnap);
+      if (tourSnap.active) {
+        this.cameraLerpActive = false;
+        this.runtime.skipTransientPerfFrames(1);
+        this.activityDirector.setPhase(tourSnap.stopSpec.phaseId, { pauseAutoCycle: true });
+        this.audioFoley.triggerCue('TOUR_STOP_CHIME', tourSnap.stopIndex);
+      }
+    });
+
     this.activityDirector = new ConsensusActivityDirector({
       initialPhase: 'LEADER_PROPOSE',
       autoCycle: !prefersReducedMotion,
@@ -820,6 +858,7 @@ export class ConsensusObservatoryScene {
     });
     this.unsubscribeActivity = this.activityDirector.subscribe((snap) => {
       callbacks.onActivityChange?.(snap);
+      this.playPhaseFoley(snap.phaseId);
     });
     this.livingActors = new LivingConsensusActorsRig(this.runtime.registry);
     this.scene.add(this.livingActors.root);
@@ -855,18 +894,38 @@ export class ConsensusObservatoryScene {
       }
     }
 
-    // 2. Camera Preset transition
+    // 2. Camera Preset transition (manual preset cancels Guided Tour gracefully)
     if (forceCameraSnap || prevPreset !== next.cameraPreset) {
+      if (!forceCameraSnap) {
+        this.guidedTour.cancel('preset-override');
+      }
       this.setCameraPresetTarget(next.cameraPreset, forceCameraSnap);
     }
 
-    // 3. User play/pause synced to telemetry guard
+    // 3. User play/pause synced to telemetry guard & opt-in audio foley
     this.runtime.setUserPaused(!next.isPlaying);
+    this.audioFoley.setSimulationPlaying(next.isPlaying);
 
-    // 4. Rebuild validator amphitheater placement, instanced matrices, beams & slashing arcs
+    // 4. Discrete protocol foley cues (only when user opted into Sound)
+    const nextView = next.round.pacemaker.effectiveView;
+    const nextQuarantined = next.round.validators.filter((v) => v.isQuarantined).length;
+    if (!forceCameraSnap) {
+      if (this.lastQuarantinedCount >= 0 && nextQuarantined > this.lastQuarantinedCount) {
+        this.audioFoley.triggerCue('BYZANTINE_SLASH');
+      } else if (this.lastRoundView >= 0 && nextView !== this.lastRoundView) {
+        this.audioFoley.triggerCue(
+          next.round.metrics.committed ? 'FINALITY_LOCK_CHORD' : 'LEADER_BATON_TICK',
+          nextView
+        );
+      }
+    }
+    this.lastRoundView = nextView;
+    this.lastQuarantinedCount = nextQuarantined;
+
+    // 5. Rebuild validator amphitheater placement, instanced matrices, beams & slashing arcs
     this.rebuildConsensusGeometry();
 
-    // 5. Dirty-checked shadow refresh (only when lighting, partition, or validator layout/quarantine actually changes)
+    // 6. Dirty-checked shadow refresh (only when lighting, partition, or validator layout/quarantine actually changes)
     const shadowLayoutSig = `${next.lightingMode}|${next.partitionSplitPct}|${next.round.validators
       .map((v) => `${v.validatorId}:${v.status}:${v.isQuarantined ? 1 : 0}`)
       .join(',')}`;
@@ -878,6 +937,7 @@ export class ConsensusObservatoryScene {
   }
 
   public triggerCameraReset(): void {
+    this.guidedTour.cancel('preset-override');
     this.setCameraPresetTarget('HERO', false);
   }
 
@@ -893,13 +953,69 @@ export class ConsensusObservatoryScene {
     return this.activityDirector.getSnapshot();
   }
 
+  public toggleGuidedTour(): ConsensusGuidedTourSnapshot {
+    if (this.guidedTour.isActive) {
+      return this.guidedTour.cancel('user-toggle');
+    }
+    return this.guidedTour.start(this.camera.position, this.controls.target, 0);
+  }
+
+  public startGuidedTour(stopIndex = 0): ConsensusGuidedTourSnapshot {
+    return this.guidedTour.goToStop(stopIndex, this.camera.position, this.controls.target);
+  }
+
+  public stepGuidedTour(delta: 1 | -1): ConsensusGuidedTourSnapshot {
+    return this.guidedTour.stepStop(delta, this.camera.position, this.controls.target);
+  }
+
+  public cancelGuidedTour(): ConsensusGuidedTourSnapshot {
+    return this.guidedTour.cancel('user-toggle');
+  }
+
+  public getTourSnapshot(): ConsensusGuidedTourSnapshot {
+    return this.guidedTour.getSnapshot();
+  }
+
+  public toggleAudioFoley(): ConsensusAudioFoleySnapshot {
+    return this.audioFoley.toggle();
+  }
+
+  public setAudioFoleyEnabled(enabled: boolean): ConsensusAudioFoleySnapshot {
+    return this.audioFoley.setEnabled(enabled);
+  }
+
+  public setAudioExternallyPaused(paused: boolean): void {
+    this.audioFoley.setExternallyPaused(paused);
+  }
+
+  public triggerAudioCue(cue: ConsensusFoleyCue, indexHint = 0): void {
+    this.audioFoley.triggerCue(cue, indexHint);
+  }
+
+  public getAudioFoleySnapshot(): ConsensusAudioFoleySnapshot {
+    return this.audioFoley.getSnapshot();
+  }
+
   public zoomByFactor(factor: number): void {
+    this.guidedTour.cancel('manual-zoom');
     this.cameraLerpActive = false;
     const offset = this.tmpVecA.copy(this.camera.position).sub(this.controls.target);
     const nextLen = THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance);
     offset.setLength(nextLen);
     this.camera.position.copy(this.controls.target).add(offset);
     this.controls.update();
+  }
+
+  private playPhaseFoley(phaseId: ConsensusActivityPhaseId): void {
+    if (phaseId === 'LEADER_PROPOSE') {
+      this.audioFoley.triggerCue('LEADER_BATON_TICK', this.state.round.pacemaker.effectiveView);
+    } else if (phaseId === 'QUORUM_VOTE') {
+      this.audioFoley.triggerCue('QUORUM_VOTE_CHORD');
+    } else if (phaseId === 'BYZANTINE_TRAP') {
+      this.audioFoley.triggerCue('BYZANTINE_SLASH');
+    } else {
+      this.audioFoley.triggerCue('FINALITY_LOCK_CHORD');
+    }
   }
 
   private applyLightingMode(mode: StudioLightingMode): void {
@@ -1369,8 +1485,20 @@ export class ConsensusObservatoryScene {
       if (this.votePulseMesh.instanceColor) this.votePulseMesh.instanceColor.needsUpdate = true;
     }
 
-    // 4. Camera transition or gentle auto-orbit
-    if (this.cameraLerpActive && !this.userDragging) {
+    // 0b. Periodic rotating HotStuff Leader-Baton escapement ticks (only when Sound is opted in & live)
+    const tickCadenceSec = this.state.round.pacemaker.triggered ? 0.95 : 1.65;
+    if (this.audioFoley.isAudible && dt > 0 && elapsedSec - this.lastBatonTickSec >= tickCadenceSec) {
+      this.lastBatonTickSec = elapsedSec;
+      this.audioFoley.triggerLeaderBatonTick(
+        this.state.round.pacemaker.effectiveView + activitySnap.phaseIndex
+      );
+    }
+
+    // 4. Camera transition: 4-Stop Guided Tour (C2 spherical) > Preset lerp > Gentle auto-orbit
+    if (this.guidedTour.isActive && !this.userDragging) {
+      const tourTimeScale = this.runtime.renderTier === 'balanced-swiftshader' ? 2.4 : 1.0;
+      this.guidedTour.step(dt, this.camera.position, this.controls.target, tourTimeScale);
+    } else if (this.cameraLerpActive && !this.userDragging) {
       dampVector3(this.camera.position, this.targetCamPos, 6.5, dt);
       dampVector3(this.controls.target, this.targetLookAt, 6.5, dt);
       if (
@@ -1501,6 +1629,9 @@ export class ConsensusObservatoryScene {
     canvas.removeEventListener('pointerleave', this.handlePointerLeaveBound);
     canvas.removeEventListener('wheel', this.handleWheelBound);
     this.unsubscribeActivity();
+    this.unsubscribeTour();
+    this.unsubscribeAudio();
+    this.audioFoley.dispose();
     this.livingActors.dispose();
     this.controls.dispose();
     for (const s of this.pbrStacks) {

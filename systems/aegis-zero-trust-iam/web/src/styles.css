@@ -384,6 +384,116 @@ select {
   background: var(--accent-emerald);
 }
 
+/* Wave 19E Top-Right Compact Stage Toolbar: Guided Tour + Procedural Audio Foley (ZERO backdrop-filter) */
+.stage-hud-topright {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  z-index: 6;
+  max-width: calc(100% - 24px);
+}
+
+.stage-topright-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.stage-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "JetBrains Mono", "Cascadia Mono", monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+  background: rgba(250, 248, 244, 0.95);
+  border: 1px solid rgba(154, 116, 44, 0.42);
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transition: background-color 150ms var(--ease-vault), color 150ms var(--ease-vault), border-color 150ms var(--ease-vault);
+}
+
+.stage-pill-btn:hover {
+  border-color: var(--accent-navy);
+  color: var(--accent-navy);
+  background: #ffffff;
+}
+
+.stage-tour-pill.active {
+  background: var(--accent-navy);
+  border-color: var(--accent-brass-light);
+  color: #ffffff;
+}
+
+.stage-sound-pill.active {
+  background: #e7f6ef;
+  border-color: var(--accent-emerald);
+  color: #065f46;
+}
+
+.stage-tour-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  background: rgba(250, 248, 244, 0.96);
+  border: 1px solid rgba(30, 58, 138, 0.28);
+  border-left: 3px solid var(--accent-brass);
+  border-radius: 8px;
+  padding: 5px 9px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  max-width: 390px;
+}
+
+.tour-stop-caption {
+  font-family: "JetBrains Mono", "Cascadia Mono", monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--accent-navy);
+  line-height: 1.25;
+}
+
+.tour-stop-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tour-dot-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--ink-secondary);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.tour-dot-btn:hover {
+  border-color: var(--accent-navy);
+  color: var(--accent-navy);
+}
+
+.tour-dot-btn.active {
+  background: var(--accent-navy);
+  border-color: var(--accent-navy);
+  color: #ffffff;
+}
+
 /* Hover-only single HTML callout pin (positioned via GPU transform) */
 .stage-hover-callout {
   position: absolute;
@@ -2149,6 +2259,22 @@ select {
   .three-canvas-mount {
     height: 320px;
   }
+  .stage-hud-topright {
+    position: static;
+    max-width: 100%;
+    align-items: stretch;
+    padding: 8px 10px 4px;
+    background: var(--surface-card);
+    border-top: 1px solid var(--border-hairline);
+  }
+  .stage-topright-pills {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .stage-tour-banner {
+    max-width: 100%;
+    justify-content: space-between;
+  }
   .stage-hud-bottomleft {
     position: static;
     display: grid;
@@ -2250,6 +2376,7 @@ select {
     color: #000000;
   }
   .studio-masthead,
+  .stage-hud-topright,
   .stage-hud-bottomright,
   .shortcut-backdrop,
   .project-docs-backdrop,

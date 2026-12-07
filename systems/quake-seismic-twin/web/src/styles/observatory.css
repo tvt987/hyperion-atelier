@@ -709,6 +709,84 @@ body,
   color: #ffffff;
 }
 
+.obs-tour-btn,
+.obs-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.28);
+  transition: background-color 140ms var(--ease-expo), border-color 140ms var(--ease-expo), color 140ms var(--ease-expo);
+}
+
+.obs-tour-btn:hover,
+.obs-sound-btn:hover {
+  background: rgba(15, 34, 62, 0.96);
+  border-color: rgba(125, 211, 252, 0.65);
+}
+
+.obs-tour-btn.active {
+  background: #4338ca;
+  border-color: #a5b4fc;
+  color: #ffffff;
+}
+
+.obs-sound-btn {
+  color: var(--hud-muted);
+}
+
+.obs-sound-btn.active {
+  background: #0f766e;
+  border-color: #5eead4;
+  color: #ffffff;
+}
+
+.obs-tour-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(30, 27, 75, 0.92);
+  color: #e0e7ff;
+  border: 1px solid rgba(165, 180, 252, 0.5);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.28);
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.obs-tour-caption-next {
+  appearance: none;
+  border: 1px solid rgba(165, 180, 252, 0.48);
+  background: rgba(67, 56, 202, 0.65);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.obs-tour-caption-next:hover {
+  background: #4f46e5;
+}
+
 .obs-hud-tr {
   position: absolute;
   top: 10px;
@@ -1534,10 +1612,18 @@ body,
   }
 
   .obs-phase-btn,
-  .obs-auto-btn {
+  .obs-auto-btn,
+  .obs-tour-btn,
+  .obs-sound-btn {
     font-size: 9.5px;
     padding: 3px 6px;
     gap: 4px;
+  }
+
+  .obs-tour-caption {
+    font-size: 9.5px;
+    padding: 3px 7px;
+    gap: 5px;
   }
 
   .obs-hud-drawer-btn {

@@ -485,11 +485,12 @@ export class CleanroomWorkcellScene {
     this.hemiLight = new THREE.HemisphereLight('#f8fbff', '#cbd5e1', 0.96);
     this.scene.add(this.hemiLight);
 
+    const clampedShadowSize = Math.min(1024, Math.max(256, Math.floor(shadowMapSize)));
     this.keyLight = new THREE.DirectionalLight('#fffdf8', 2.05);
     this.keyLight.position.set(1.85, 2.85, 1.65);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.width = shadowMapSize;
-    this.keyLight.shadow.mapSize.height = shadowMapSize;
+    this.keyLight.shadow.mapSize.width = clampedShadowSize;
+    this.keyLight.shadow.mapSize.height = clampedShadowSize;
     this.keyLight.shadow.camera.near = 0.4;
     this.keyLight.shadow.camera.far = 7.2;
     this.keyLight.shadow.camera.left = -1.55;
