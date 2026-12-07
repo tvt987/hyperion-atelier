@@ -45,6 +45,93 @@ export type VisualPhysicsMode = "BURN" | "FLUX_SURFACES" | "ELM_INSTABILITY" | "
 export type HallLightingPreset = "CADARACHE_BURN" | "HALL_INSPECTION" | "CRYO_QUENCH";
 export type PickableComponentId = "plasma" | "mgi_valve" | "divertor" | "nbi_port" | "tf_coils";
 
+export interface TokamakHallCutawayState {
+  showLuminaireRing: boolean;
+  showOverheadRings: boolean;
+  showCryoTopLid: boolean;
+  shellRotationY: number;
+}
+
+const BASE_CUTAWAY_WINDOW_PHI = Math.PI * 0.2; // Midpoint of [-0.05*PI, +0.45*PI] (+36 deg Hero window)
+
+/**
+ * Pure Wave 22 directional 360° cutaway for ITER Cadarache Bioshield Hall & Cryostat Shell:
+ * - Rotates the 270° architectural poché cutaway shell so its 90° open window ALWAYS faces the camera
+ *   around the full 360° orbit whenever `cryostatCutaway` is enabled (never hides the burning plasma behind a steel drum!).
+ * - Hides overhead luminaire/crane rings & cryostat top lid during steep overhead inspection.
+ */
+export function computeTokamakHallCutaway(
+  camX: number,
+  camY: number,
+  camZ: number,
+  cryostatCutaway: boolean,
+  out: TokamakHallCutawayState = {
+    showLuminaireRing: true,
+    showOverheadRings: true,
+    showCryoTopLid: true,
+    shellRotationY: 0,
+  },
+): TokamakHallCutawayState {
+  out.showLuminaireRing = camY < 6.4;
+  out.showOverheadRings = camY < 7.2;
+  out.showCryoTopLid = !(cryostatCutaway && camY >= 7.8);
+  if (cryostatCutaway && Math.hypot(camX, camZ) > 0.25) {
+    const camPhi = Math.atan2(camZ, camX);
+    out.shellRotationY = BASE_CUTAWAY_WINDOW_PHI - camPhi;
+  } else {
+    out.shellRotationY = 0;
+  }
+  return out;
+}
+
+export interface TokamakOrbitClampResult {
+  camX: number;
+  camY: number;
+  camZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+}
+
+/**
+ * Pure Wave 22 Bioshield Pit & Floor Clearance Guard:
+ * keeps OrbitControls pan target centered in the reactor pit and ensures camera never clips
+ * outside the 15.4m concrete bioshield pilasters or beneath the y=-3.35m diagnostic floor deck.
+ */
+export function clampTokamakOrbitCamera(
+  camX: number,
+  camY: number,
+  camZ: number,
+  targetX: number,
+  targetY: number,
+  targetZ: number,
+  out: TokamakOrbitClampResult = {
+    camX: 0,
+    camY: 0,
+    camZ: 0,
+    targetX: 0,
+    targetY: 0,
+    targetZ: 0,
+  },
+): TokamakOrbitClampResult {
+  out.targetX = Math.max(-4.2, Math.min(4.2, targetX)) || 0;
+  out.targetY = Math.max(-2.4, Math.min(3.6, targetY)) || 0;
+  out.targetZ = Math.max(-4.2, Math.min(4.2, targetZ)) || 0;
+
+  const maxPitR = 14.35;
+  const horizR = Math.hypot(camX, camZ);
+  if (horizR > maxPitR && horizR > 1e-5) {
+    const scale = maxPitR / horizR;
+    out.camX = camX * scale;
+    out.camZ = camZ * scale;
+  } else {
+    out.camX = camX;
+    out.camZ = camZ;
+  }
+  out.camY = Math.max(-2.55, Math.min(13.8, camY));
+  return out;
+}
+
 interface TokamakScene3DProps {
   params: PlasmaSimulationParams;
   result: PlasmaSimulationResult;
@@ -562,29 +649,64 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
+    controls.enablePan = true;
+    controls.screenSpacePanning = false;
     // Rule 12: bare mouse wheel scrolls page natively; zoom only on Ctrl/Meta/Alt + wheel or +/- buttons
     controls.enableZoom = false;
     controls.minDistance = 4.2;
-    controls.maxDistance = 18.5;
-    controls.maxPolarAngle = Math.PI * 0.84;
+    controls.maxDistance = 15.8;
+    controls.minPolarAngle = 0.08;
+    controls.maxPolarAngle = Math.PI * 0.56;
     controls.target.copy(initCam.look);
     controls.update();
+
+    const hallCutawayScratch: TokamakHallCutawayState = {
+      showLuminaireRing: true,
+      showOverheadRings: true,
+      showCryoTopLid: true,
+      shellRotationY: 0,
+    };
+    const orbitClampScratch: TokamakOrbitClampResult = {
+      camX: initCam.pos.x,
+      camY: initCam.pos.y,
+      camZ: initCam.pos.z,
+      targetX: initCam.look.x,
+      targetY: initCam.look.y,
+      targetZ: initCam.look.z,
+    };
 
     const applyCameraZoomFactor = (scale: number) => {
       runtime.scratch.vec3A.copy(camera.position).sub(controls.target);
       const curDist = runtime.scratch.vec3A.length();
-      const nextDist = Math.min(18.5, Math.max(4.2, curDist * scale));
+      const nextDist = Math.min(15.8, Math.max(4.2, curDist * scale));
       runtime.scratch.vec3A.setLength(nextDist);
       camera.position.copy(controls.target).add(runtime.scratch.vec3A);
+      const clamped = clampTokamakOrbitCamera(
+        camera.position.x,
+        camera.position.y,
+        camera.position.z,
+        controls.target.x,
+        controls.target.y,
+        controls.target.z,
+        orbitClampScratch,
+      );
+      camera.position.set(clamped.camX, clamped.camY, clamped.camZ);
+      controls.target.set(clamped.targetX, clamped.targetY, clamped.targetZ);
       controls.update();
     };
 
+    const onCanvasContextMenu = (ev: MouseEvent) => {
+      ev.preventDefault();
+    };
     const onCanvasWheel = (ev: WheelEvent) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) {
         ev.preventDefault();
         applyCameraZoomFactor(ev.deltaY > 0 ? 1.1 : 0.91);
       }
     };
+    renderer.domElement.style.touchAction = "none";
+    renderer.domElement.style.cursor = "grab";
+    renderer.domElement.addEventListener("contextmenu", onCanvasContextMenu);
     renderer.domElement.addEventListener("wheel", onCanvasWheel, { passive: false });
 
     // Lighting Rig — ZERO PointLights on balanced-swiftshader (Rule 10!)
@@ -992,7 +1114,10 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       lowCostTier: isSwiftShader,
     });
 
-    // 270 deg Outer Cryostat Vessel (open 90 deg front-right window toward hero camera!)
+    // 270 deg Outer Cryostat Vessel + Vacuum Vessel Shell Group (rotates smoothly to keep 90° window open toward camera!)
+    const cryoCutawayShellGroup = new THREE.Group();
+    tokamakGroup.add(cryoCutawayShellGroup);
+
     const cryoOuterRadius = 5.95;
     const cryoInnerRadius = 5.64;
     const cryoHeight = 6.62;
@@ -1014,7 +1139,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     cryoOuterWall.position.y = cryoCenterY;
     cryoOuterWall.castShadow = budget.shadowsEnabled;
     cryoOuterWall.receiveShadow = budget.shadowsEnabled;
-    tokamakGroup.add(cryoOuterWall);
+    cryoCutawayShellGroup.add(cryoOuterWall);
 
     const cryoInnerWall = new THREE.Mesh(
       new THREE.CylinderGeometry(
@@ -1030,7 +1155,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       obsidianInnerMat,
     );
     cryoInnerWall.position.y = cryoCenterY;
-    tokamakGroup.add(cryoInnerWall);
+    cryoCutawayShellGroup.add(cryoInnerWall);
 
     // Cryostat upper & lower stiffening flange rings (270 deg solid sector)
     for (const fy of [-3.06, -1.35, 1.45, 3.22]) {
@@ -1047,7 +1172,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       flange.rotation.x = Math.PI / 2;
       flange.rotation.z = VV_PHI_START;
       flange.position.y = fy;
-      tokamakGroup.add(flange);
+      cryoCutawayShellGroup.add(flange);
     }
 
     // Upper Cryostat Domed Crown Deck (y=3.33 clears all 18 TF coils cleanly with 0 poke-through!)
@@ -1065,7 +1190,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     cryoTopLid.rotation.x = -Math.PI / 2;
     cryoTopLid.position.y = 3.33;
     cryoTopLid.receiveShadow = budget.shadowsEnabled;
-    tokamakGroup.add(cryoTopLid);
+    cryoCutawayShellGroup.add(cryoTopLid);
 
     // Base Pedestal Support Ring seated cleanly on diagnostic floor deck
     const basePedestal = new THREE.Mesh(
@@ -1083,7 +1208,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       const cap = new THREE.Mesh(pocheWallGeo, pocheMat);
       cap.position.set(Math.cos(cutPhi) * midR, cryoCenterY, Math.sin(cutPhi) * midR);
       cap.rotation.y = -cutPhi;
-      tokamakGroup.add(cap);
+      cryoCutawayShellGroup.add(cap);
     }
 
     // Removable 90-degree Cryostat Cutaway Door Sector (toggled by user!)
@@ -1111,7 +1236,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     removableLid.position.y = 3.33;
     removableSectorGroup.add(removableLid);
     removableSectorGroup.visible = !liveRef.current.cryostatCutaway;
-    tokamakGroup.add(removableSectorGroup);
+    cryoCutawayShellGroup.add(removableSectorGroup);
 
     // -----------------------------------------------------------------------
     // 3. Double-Wall Vacuum Vessel + Beryllium First-Wall Blanket (270 deg sector)
@@ -1131,12 +1256,12 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       VV_PHI_LEN,
     );
     const blanketMesh = new THREE.Mesh(blanketGeo, blanketMat);
-    tokamakGroup.add(blanketMesh);
+    cryoCutawayShellGroup.add(blanketMesh);
     if (!isSwiftShader) {
       const blanketOuterMat = blanketMat.clone();
       blanketOuterMat.side = THREE.BackSide;
       const blanketOuterMesh = new THREE.Mesh(blanketGeo, blanketOuterMat);
-      tokamakGroup.add(blanketOuterMesh);
+      cryoCutawayShellGroup.add(blanketOuterMesh);
     }
 
     const vvCapStart = new THREE.Mesh(
@@ -1147,7 +1272,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       buildVacuumVesselPocheCap(MAJOR_SCALE, minorAInit, params.elongation, params.triangularity, VV_PHI_END),
       pocheMat,
     );
-    tokamakGroup.add(vvCapStart, vvCapEnd);
+    cryoCutawayShellGroup.add(vvCapStart, vvCapEnd);
 
     // -----------------------------------------------------------------------
     // 4. 18 Superconducting Nb3Sn Copper-Niobium Toroidal Field (TF) D-Coils
@@ -1259,7 +1384,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       pfMesh.rotation.x = Math.PI / 2;
       pfMesh.rotation.z = VV_PHI_START - 0.06;
       pfMesh.position.y = pf.y;
-      tokamakGroup.add(pfMesh);
+      cryoCutawayShellGroup.add(pfMesh);
     }
 
     // 6 Outboard 3D RWM Saddle Control Coils bolted onto TF ribs & cryostat inner wall (Rule 4)
@@ -1297,7 +1422,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     }
     saddleInst.instanceMatrix.needsUpdate = true;
     saddleStrutInst.instanceMatrix.needsUpdate = true;
-    tokamakGroup.add(saddleInst, saddleStrutInst);
+    cryoCutawayShellGroup.add(saddleInst, saddleStrutInst);
 
     // -----------------------------------------------------------------------
     // 6. 54 Faceted Tungsten-Armored Divertor Cassettes (1 InstancedMesh)
@@ -1685,21 +1810,56 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
 
     let downX = 0;
     let downY = 0;
+    const activeTouchPointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDist: number | null = null;
     const onPointerDown = (ev: PointerEvent) => {
       downX = ev.clientX;
       downY = ev.clientY;
+      if (ev.pointerType === "touch") {
+        activeTouchPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        }
+      }
     };
     const onPointerMove = (ev: PointerEvent) => {
+      if (ev.pointerType === "touch" && activeTouchPointers.has(ev.pointerId)) {
+        activeTouchPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (lastPinchDist !== null && lastPinchDist > 8 && dist > 8) {
+            const factor = Math.max(0.86, Math.min(1.16, lastPinchDist / dist));
+            applyCameraZoomFactor(factor);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+      }
       const hit = raycastAtPointer(ev);
       liveRef.current.hoveredId = hit;
       renderer.domElement.style.cursor = hit ? "pointer" : "grab";
     };
     const onPointerUp = (ev: PointerEvent) => {
+      if (ev.pointerType === "touch") {
+        activeTouchPointers.delete(ev.pointerId);
+        if (activeTouchPointers.size < 2) {
+          lastPinchDist = null;
+        }
+      }
+      if (ev.button !== 0 && ev.pointerType === "mouse") return;
       if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 7) return;
       const hit = raycastAtPointer(ev);
       if (hit) {
         liveRef.current.selectedId = hit;
         onPickRef.current?.(hit);
+      }
+    };
+    const onPointerCancel = (ev: PointerEvent) => {
+      activeTouchPointers.delete(ev.pointerId);
+      if (activeTouchPointers.size < 2) {
+        lastPinchDist = null;
       }
     };
     const onPointerLeave = () => {
@@ -1709,6 +1869,7 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerCancel);
     renderer.domElement.addEventListener("pointerleave", onPointerLeave);
 
     // -----------------------------------------------------------------------
@@ -1743,12 +1904,16 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
 
     controls.addEventListener("start", () => {
       camTransitioning = false;
+      renderer.domElement.style.cursor = "grabbing";
       if (guidedTour.isEnabled) {
         guidedTour.setEnabled(false);
         syncedTourActive = false;
         liveRef.current.tourActive = false;
         onTourActiveChangeRef.current?.(false);
       }
+    });
+    controls.addEventListener("end", () => {
+      renderer.domElement.style.cursor = liveRef.current.hoveredId ? "pointer" : "grab";
     });
 
     const syncStateToScene = () => {
@@ -1983,6 +2148,30 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
         }
       }
       controls.update();
+      const clampedOrbit = clampTokamakOrbitCamera(
+        camera.position.x,
+        camera.position.y,
+        camera.position.z,
+        controls.target.x,
+        controls.target.y,
+        controls.target.z,
+        orbitClampScratch,
+      );
+      camera.position.set(clampedOrbit.camX, clampedOrbit.camY, clampedOrbit.camZ);
+      controls.target.set(clampedOrbit.targetX, clampedOrbit.targetY, clampedOrbit.targetZ);
+
+      const hallVis = computeTokamakHallCutaway(
+        camera.position.x,
+        camera.position.y,
+        camera.position.z,
+        st.cryostatCutaway,
+        hallCutawayScratch,
+      );
+      luminaireRing.visible = hallVis.showLuminaireRing;
+      pitCollar.visible = hallVis.showOverheadRings;
+      craneRail.visible = hallVis.showOverheadRings;
+      cryoTopLid.visible = hallVis.showCryoTopLid;
+      cryoCutawayShellGroup.rotation.y = hallVis.shellRotationY;
 
       // Smoothly damp MHD physics shader targets coupled cleanly with Living World choreography
       const targetKink =
@@ -2117,10 +2306,12 @@ export const TokamakScene3D: React.FC<TokamakScene3DProps> = React.memo(({
       unmounted = true;
       webgpuRunner?.dispose();
       webgpuRunner = null;
+      renderer.domElement.removeEventListener("contextmenu", onCanvasContextMenu);
       renderer.domElement.removeEventListener("wheel", onCanvasWheel);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerCancel);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       livingActors.dispose();
       controls.dispose();

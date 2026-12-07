@@ -27,6 +27,7 @@ import {
   shouldEnableLazyBloom,
 } from "../../graphics";
 import { TRANSLATIONS } from "../../i18n/translations";
+import { computeCitadelColonnadeCutaway } from "../../components/CitadelStage3D";
 
 const WEB_ROOT = resolve(__dirname, "../../..");
 const readWeb = (rel: string) => readFileSync(resolve(WEB_ROOT, rel), "utf-8");
@@ -412,5 +413,39 @@ describe("Wave 19E Zero-Lag Hardening, Audio Foley & Guided Tour (aegis-zero-tru
     expect(fallbackFoley.hasAudioContext()).toBe(false);
     expect(() => fallbackFoley.playPhaseCue("rogue-trap")).not.toThrow();
     expect(() => fallbackFoley.dispose()).not.toThrow();
+  });
+
+  it("computes Wave 22 directional 360° Rotunda colonnade cutaway & enables pan + pinch-zoom + touch-action: none", () => {
+    const hero = computeCitadelColonnadeCutaway(0, 10.2, 20.8);
+    expect(hero.showWestWing).toBe(true);
+    expect(hero.showNorthWing).toBe(true);
+    expect(hero.showEastWing).toBe(true);
+    expect(hero.showVaultDrum).toBe(true);
+
+    const eastRear = computeCitadelColonnadeCutaway(12.5, 6.5, -2.5);
+    expect(eastRear.showEastWing).toBe(false);
+    expect(eastRear.showWestWing).toBe(true);
+
+    const westRear = computeCitadelColonnadeCutaway(-12.5, 6.5, -2.5);
+    expect(westRear.showWestWing).toBe(false);
+    expect(westRear.showEastWing).toBe(true);
+
+    const rear180 = computeCitadelColonnadeCutaway(0, 7.0, -16.5);
+    expect(rear180.showNorthWing).toBe(false);
+    expect(rear180.showWestWing).toBe(false);
+    expect(rear180.showEastWing).toBe(false);
+    expect(rear180.showVaultDrum).toBe(false);
+
+    const topDown = computeCitadelColonnadeCutaway(0, 20.8, 4.1);
+    expect(topDown.showWestWing).toBe(false);
+    expect(topDown.showNorthWing).toBe(false);
+    expect(topDown.showEastWing).toBe(false);
+
+    const stageSrc = readWeb("src/components/CitadelStage3D.tsx");
+    const cssSrc = readWeb("src/styles.css");
+    expect(stageSrc).toContain("controls.enablePan = true");
+    expect(stageSrc).toContain("activeTouchPointers");
+    expect(stageSrc).toContain("contextmenu");
+    expect(cssSrc).toContain("touch-action: none");
   });
 });

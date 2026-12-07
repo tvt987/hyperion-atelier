@@ -127,6 +127,40 @@ export function riverCenterX(z: number): number {
   return -11.0 + Math.sin(z * 0.024) * 11.5 + Math.cos(z * 0.013) * 4.5;
 }
 
+export interface AlpineOrbitClampResult {
+  camY: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+}
+
+/**
+ * Pure Wave 22 360° Alpine terrain & portal clearance guard:
+ * clamps OrbitControls pan target inside the Gotthard valley corridor and smoothly lifts
+ * the camera above the granite massif, portal headwall, and glacial river so 360° drags
+ * never clip inside mountain walls or terrain backfaces (zero allocations when reusing `out`).
+ */
+export function clampAlpineOrbitCamera(
+  camX: number,
+  camY: number,
+  camZ: number,
+  targetX: number,
+  targetY: number,
+  targetZ: number,
+  out: AlpineOrbitClampResult = { camY: 0, targetX: 0, targetY: 0, targetZ: 0 },
+): AlpineOrbitClampResult {
+  out.targetX = Math.max(-86, Math.min(62, targetX)) || 0;
+  out.targetY = Math.max(-8, Math.min(22, targetY)) || 0;
+  out.targetZ = Math.max(-34, Math.min(34, targetZ)) || 0;
+
+  const terrainY = sampleGotthardHeight(camX, camZ);
+  const inPortalMassif = camX >= 49.0 && camX <= 78.0 && Math.abs(camZ) <= 21.0;
+  const portalClearanceY = inPortalMassif ? 14.5 : -Infinity;
+  const minSafeCamY = Math.max(terrainY + 3.4, RIVER_Y + 2.8, portalClearanceY);
+  out.camY = Math.max(camY, minSafeCamY);
+  return out;
+}
+
 /**
  * Merges static same-material BufferGeometries at init time into 1 single draw call.
  * Keeps drawCalls well under <= 105 (around ~50-60 total) for buttery 60 FPS SwiftShader parity.
@@ -771,6 +805,8 @@ export class AlpineCorridor3DEngine {
   private lastCalloutWasNonEmpty = false;
   private isDisposed = false;
   private pointerDownPos = { x: 0, y: 0 };
+  private readonly activeTouchPointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDistance: number | null = null;
 
   // Scratch objects allocated ONCE outside rAF
   private readonly tmpMatrix = new THREE.Matrix4();
@@ -781,6 +817,12 @@ export class AlpineCorridor3DEngine {
   private readonly tmpTourPos = new THREE.Vector3();
   private readonly tmpTourLook = new THREE.Vector3();
   private readonly tmpDronePos = new THREE.Vector3();
+  private readonly orbitClampOut: AlpineOrbitClampResult = {
+    camY: 9.0,
+    targetX: 17,
+    targetY: 5.4,
+    targetZ: -5,
+  };
 
   public constructor(
     container: HTMLElement,
@@ -827,22 +869,27 @@ export class AlpineCorridor3DEngine {
     this.controls = new OrbitControls(this.camera, this.runtime.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = false;
     // Rule 12 (Anti-Scroll-Trap): never swallow bare mouse wheel over 3D canvas; zoom via Ctrl/Alt/Meta+Wheel or +/- buttons
     this.controls.enableZoom = false;
     this.controls.minDistance = 5.5;
     this.controls.maxDistance = 170;
-    this.controls.maxPolarAngle = Math.PI * 0.485;
+    this.controls.minPolarAngle = 0.08;
+    this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.target.copy(this.cameraTargetLook);
     this.controls.update();
     this.controls.addEventListener('start', () => {
       this.cameraTransitioning = false;
       this.isOrbitDragging = true;
+      this.runtime.renderer.domElement.style.cursor = 'grabbing';
       if (this.tourState.active) {
         this.setTourActive(false);
       }
     });
     this.controls.addEventListener('end', () => {
       this.isOrbitDragging = false;
+      this.runtime.renderer.domElement.style.cursor = this.hoveredId ? 'pointer' : 'grab';
     });
 
     // Cached 4-keyframe diurnal PMREM IBL
@@ -1048,15 +1095,23 @@ export class AlpineCorridor3DEngine {
     }
 
     const dom = this.runtime.renderer.domElement;
+    dom.style.touchAction = 'none';
+    dom.style.cursor = 'grab';
     dom.addEventListener('pointermove', this.handlePointerMove);
     dom.addEventListener('pointerdown', this.handlePointerDown);
     dom.addEventListener('pointerup', this.handlePointerUp);
+    dom.addEventListener('pointercancel', this.handlePointerCancel);
+    dom.addEventListener('contextmenu', this.handleContextMenu);
     dom.addEventListener('wheel', this.handleModifierWheel, { passive: false });
 
     this.syncState(initialState, true);
     this.applyCameraPreset(initialState.cameraPreset, true);
     this.runtime.start(this.onFrame);
   }
+
+  private readonly handleContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+  };
 
   private readonly handleModifierWheel = (e: WheelEvent): void => {
     // Rule 12: bare wheel scrolls page natively; only zoom 3D camera when modifier key is held
@@ -1078,6 +1133,17 @@ export class AlpineCorridor3DEngine {
     );
     this.tmpPos.normalize().multiplyScalar(nextDist);
     this.camera.position.copy(this.controls.target).add(this.tmpPos);
+    const clamped = clampAlpineOrbitCamera(
+      this.camera.position.x,
+      this.camera.position.y,
+      this.camera.position.z,
+      this.controls.target.x,
+      this.controls.target.y,
+      this.controls.target.z,
+      this.orbitClampOut,
+    );
+    this.controls.target.set(clamped.targetX, clamped.targetY, clamped.targetZ);
+    this.camera.position.y = clamped.camY;
     this.controls.update();
   }
 
@@ -1088,9 +1154,30 @@ export class AlpineCorridor3DEngine {
     }
     this.pointerDownPos.x = e.clientX;
     this.pointerDownPos.y = e.clientY;
+    if (e.pointerType === 'touch') {
+      this.activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.activeTouchPointers.size === 2) {
+        const pts = Array.from(this.activeTouchPointers.values());
+        this.lastPinchDistance = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+    }
+  };
+
+  private readonly handlePointerCancel = (e: PointerEvent): void => {
+    this.activeTouchPointers.delete(e.pointerId);
+    if (this.activeTouchPointers.size < 2) {
+      this.lastPinchDistance = null;
+    }
   };
 
   private readonly handlePointerUp = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') {
+      this.activeTouchPointers.delete(e.pointerId);
+      if (this.activeTouchPointers.size < 2) {
+        this.lastPinchDistance = null;
+      }
+    }
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
     const moveDist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
     if (moveDist > 7) return;
     const hitId = this.pickEntityAtClientXY(e.clientX, e.clientY);
@@ -1103,6 +1190,19 @@ export class AlpineCorridor3DEngine {
   };
 
   private readonly handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch' && this.activeTouchPointers.has(e.pointerId)) {
+      this.activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.activeTouchPointers.size === 2) {
+        const pts = Array.from(this.activeTouchPointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (this.lastPinchDistance !== null && this.lastPinchDistance > 8 && dist > 8) {
+          const factor = THREE.MathUtils.clamp(this.lastPinchDistance / dist, 0.86, 1.16);
+          this.zoomBy(factor);
+        }
+        this.lastPinchDistance = dist;
+        return;
+      }
+    }
     if (this.isOrbitDragging) return;
     const now = performance.now();
     if (now - this.lastHoverRayMs < 48) return;
@@ -2599,6 +2699,20 @@ export class AlpineCorridor3DEngine {
       }
     } else {
       this.controls.update();
+      const clamped = clampAlpineOrbitCamera(
+        this.camera.position.x,
+        this.camera.position.y,
+        this.camera.position.z,
+        this.controls.target.x,
+        this.controls.target.y,
+        this.controls.target.z,
+        this.orbitClampOut,
+      );
+      this.controls.target.set(clamped.targetX, clamped.targetY, clamped.targetZ);
+      if (this.camera.position.y < clamped.camY) {
+        this.camera.position.y = clamped.camY;
+        this.camera.lookAt(this.controls.target);
+      }
     }
 
     if (lead) {
@@ -2671,6 +2785,8 @@ export class AlpineCorridor3DEngine {
     dom.removeEventListener('pointermove', this.handlePointerMove);
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
+    dom.removeEventListener('pointercancel', this.handlePointerCancel);
+    dom.removeEventListener('contextmenu', this.handleContextMenu);
     dom.removeEventListener('wheel', this.handleModifierWheel);
     this.audioFoley.dispose();
     this.livingActors.dispose();

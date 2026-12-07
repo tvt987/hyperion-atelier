@@ -42,6 +42,33 @@ import {
 } from "../graphics";
 import type { TranslationPack } from "../i18n/translations";
 
+export interface CitadelColonnadeCutaway {
+  readonly showWestWing: boolean;
+  readonly showNorthWing: boolean;
+  readonly showEastWing: boolean;
+  readonly showVaultDrum: boolean;
+}
+
+/**
+ * Wave 22 Directional 360° Rotunda Colonnade Cutaway:
+ * Peels away near-side curved travertine colonnade wings and the rear vault drum
+ * whenever the camera orbits behind, beside, or directly overhead the Citadel Rotunda,
+ * while preserving far-side architecture as depth framing.
+ */
+export function computeCitadelColonnadeCutaway(
+  camX: number,
+  camY: number,
+  camZ: number,
+): CitadelColonnadeCutaway {
+  const notTopDown = camY < 16.5;
+  return {
+    showWestWing: notTopDown && camZ > -10.0 && !(camX < -4.5 && camZ < 3.5),
+    showNorthWing: notTopDown && camZ > -5.5,
+    showEastWing: notTopDown && camZ > -10.0 && !(camX > 4.5 && camZ < 3.5),
+    showVaultDrum: camZ > -4.2,
+  };
+}
+
 export interface CitadelStage3DProps {
   breachActive: boolean;
   simulation: BreachSimulationResponse;
@@ -401,13 +428,21 @@ export default function CitadelStage3D({
     // OrbitControls — Rule 12: enableZoom = false so bare wheel ALWAYS scrolls page natively!
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.085;
+    controls.rotateSpeed = 0.85;
     controls.enableZoom = false;
-    controls.enablePan = false;
-    controls.maxPolarAngle = Math.PI * 0.465;
-    controls.minPolarAngle = 0.16;
+    controls.enablePan = true;
+    controls.screenSpacePanning = false;
+    controls.panSpeed = 0.85;
+    controls.minDistance = 5.2;
+    controls.maxDistance = 30.0;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minPolarAngle = 0.08;
     controls.target.set(...startPreset.target);
     controls.update();
+    renderer.domElement.style.touchAction = "none";
+    renderer.domElement.style.userSelect = "none";
+    renderer.domElement.style.cursor = "grab";
 
     let lerpActive = false;
     let activePreset: CameraPreset = initialStateRef.current.cameraPreset;
@@ -651,44 +686,61 @@ export default function CitadelStage3D({
       scene.add(track);
     }
 
-    // Rear Architectural Rotunda Colonnade Arc (Rear 150° ONLY — unobstructed front hero sightline!)
-    const columnCount = 15;
+    // Rear Architectural Rotunda Colonnade Arc split into 3 directional cutaway wings (West / North / East)
     const colGeo = new THREE.CylinderGeometry(0.32, 0.38, 6.4, 16);
-    const colonnadeInst = new THREE.InstancedMesh(colGeo, travertineMat, columnCount);
-    colonnadeInst.castShadow = true;
-    colonnadeInst.receiveShadow = true;
-    const colStartAngle = -Math.PI * 0.92;
-    const colEndAngle = -Math.PI * 0.08;
     const colRadius = 12.6;
-    for (let i = 0; i < columnCount; i += 1) {
-      const tNorm = i / (columnCount - 1);
-      const a = colStartAngle + tNorm * (colEndAngle - colStartAngle);
-      scratch.vec3A.set(Math.cos(a) * colRadius, 3.0, Math.sin(a) * colRadius);
-      scratch.quatA.identity();
-      scratch.vec3B.set(1, 1, 1);
-      scratch.mat4A.compose(scratch.vec3A, scratch.quatA, scratch.vec3B);
-      colonnadeInst.setMatrixAt(i, scratch.mat4A);
-    }
-    colonnadeInst.instanceMatrix.needsUpdate = true;
-    scene.add(colonnadeInst);
+    const wingSpecs: ReadonlyArray<{
+      name: string;
+      startAngle: number;
+      endAngle: number;
+      colCount: number;
+    }> = [
+      { name: "colonnade-west-wing", startAngle: -Math.PI * 0.92, endAngle: -Math.PI * 0.66, colCount: 5 },
+      { name: "colonnade-north-wing", startAngle: -Math.PI * 0.62, endAngle: -Math.PI * 0.38, colCount: 5 },
+      { name: "colonnade-east-wing", startAngle: -Math.PI * 0.34, endAngle: -Math.PI * 0.08, colCount: 5 },
+    ];
 
-    // Curved travertine entablature frieze & brushed-brass skylight arch spanning the rear colonnade
-    const archGeo = new THREE.TorusGeometry(colRadius, 0.42, 12, 56, Math.PI * 0.88);
-    const archMesh = new THREE.Mesh(archGeo, travertineMat);
-    archMesh.rotation.x = Math.PI / 2;
-    archMesh.rotation.z = Math.PI * 1.06;
-    archMesh.position.y = 6.32;
-    archMesh.receiveShadow = true;
-    scene.add(archMesh);
+    const colonnadeWings = wingSpecs.map((spec) => {
+      const wingGroup = new THREE.Group();
+      wingGroup.name = spec.name;
 
-    const archBrassTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(colRadius - 0.34, 0.075, 10, 56, Math.PI * 0.88),
-      brassMat,
-    );
-    archBrassTrim.rotation.x = Math.PI / 2;
-    archBrassTrim.rotation.z = Math.PI * 1.06;
-    archBrassTrim.position.y = 5.95;
-    scene.add(archBrassTrim);
+      const wingInst = new THREE.InstancedMesh(colGeo, travertineMat, spec.colCount);
+      wingInst.castShadow = true;
+      wingInst.receiveShadow = true;
+      for (let i = 0; i < spec.colCount; i += 1) {
+        const tNorm = spec.colCount > 1 ? i / (spec.colCount - 1) : 0.5;
+        const a = spec.startAngle + tNorm * (spec.endAngle - spec.startAngle);
+        scratch.vec3A.set(Math.cos(a) * colRadius, 3.0, Math.sin(a) * colRadius);
+        scratch.quatA.identity();
+        scratch.vec3B.set(1, 1, 1);
+        scratch.mat4A.compose(scratch.vec3A, scratch.quatA, scratch.vec3B);
+        wingInst.setMatrixAt(i, scratch.mat4A);
+      }
+      wingInst.instanceMatrix.needsUpdate = true;
+      wingGroup.add(wingInst);
+
+      const arcSpan = spec.endAngle - spec.startAngle + 0.05;
+      const arcStart = spec.startAngle - 0.025;
+      // RotateX(+PI/2) maps torus angle theta -> world (R cos(theta), 0, R sin(theta))
+      const segArchGeo = new THREE.TorusGeometry(colRadius, 0.42, 12, 22, arcSpan);
+      const segArch = new THREE.Mesh(segArchGeo, travertineMat);
+      segArch.rotation.x = Math.PI / 2;
+      segArch.rotation.z = arcStart;
+      segArch.position.y = 6.32;
+      segArch.receiveShadow = true;
+      wingGroup.add(segArch);
+
+      const segTrimGeo = new THREE.TorusGeometry(colRadius - 0.34, 0.075, 10, 22, arcSpan);
+      const segTrim = new THREE.Mesh(segTrimGeo, brassMat);
+      segTrim.rotation.x = Math.PI / 2;
+      segTrim.rotation.z = arcStart;
+      segTrim.position.y = 5.95;
+      wingGroup.add(segTrim);
+
+      scene.add(wingGroup);
+      return wingGroup;
+    });
+    const [westColonnadeGroup, northColonnadeGroup, eastColonnadeGroup] = colonnadeWings;
 
     // -------------------------------------------------------------------------
     // Batched InstancedMesh #1: ALL 27 Beveled Glass-Titanium Identity Monoliths
@@ -1334,9 +1386,11 @@ export default function CitadelStage3D({
       },
     };
 
-    // Raycast Hover & Direct 3D Click-to-Mutate on the 27-monolith InstancedMesh
+    // Raycast Hover, Direct 3D Click-to-Mutate & 2-Finger Pinch-to-Zoom on the 27-monolith Rotunda
     let pointerDownX = 0;
     let pointerDownY = 0;
+    const activeTouchPointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDist = 0;
 
     const pickInstanceAtEvent = (e: PointerEvent): number => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -1356,9 +1410,31 @@ export default function CitadelStage3D({
     const onPointerDown = (e: PointerEvent) => {
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
+      renderer.domElement.style.cursor = "grabbing";
+      if (e.pointerType === "touch") {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          lastPinchDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        }
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch" && activeTouchPointers.has(e.pointerId)) {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          if (lastPinchDist > 10) {
+            const factor = Math.max(0.86, Math.min(1.16, lastPinchDist / dist));
+            zoomBy(factor);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+      }
+      if (e.buttons !== 0) return;
       const hitIdx = pickInstanceAtEvent(e);
       if (hitIdx !== hoveredIndex) {
         hoveredIndex = hitIdx;
@@ -1376,6 +1452,12 @@ export default function CitadelStage3D({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      activeTouchPointers.delete(e.pointerId);
+      if (activeTouchPointers.size < 2) {
+        lastPinchDist = 0;
+      }
+      renderer.domElement.style.cursor = hoveredIndex >= 0 ? "pointer" : "grab";
+      if (e.button !== 0) return;
       const moveDist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
       if (moveDist > 6) return;
       const hitIdx = pickInstanceAtEvent(e);
@@ -1386,10 +1468,22 @@ export default function CitadelStage3D({
       }
     };
 
+    const onPointerCancel = (e: PointerEvent) => {
+      activeTouchPointers.delete(e.pointerId);
+      lastPinchDist = 0;
+      renderer.domElement.style.cursor = "grab";
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerleave", onPointerLeave);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerCancel);
+    renderer.domElement.addEventListener("contextmenu", onContextMenu);
 
     // Reduced motion support
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1430,7 +1524,22 @@ export default function CitadelStage3D({
         }
       }
 
+      controls.target.x = Math.max(-10.0, Math.min(10.0, controls.target.x));
+      controls.target.y = Math.max(0.2, Math.min(5.5, controls.target.y));
+      controls.target.z = Math.max(-10.0, Math.min(10.0, controls.target.z));
       controls.update();
+
+      // Wave 22 Directional 360° Colonnade & Vault Drum Cutaway (zero wall/column occlusion!)
+      const cut = computeCitadelColonnadeCutaway(
+        camera.position.x,
+        camera.position.y,
+        camera.position.z,
+      );
+      westColonnadeGroup.visible = cut.showWestWing;
+      northColonnadeGroup.visible = cut.showNorthWing;
+      eastColonnadeGroup.visible = cut.showEastWing;
+      vaultDrum.visible = cut.showVaultDrum;
+      vaultBrassLip.visible = !liveState.cutawayEnabled && cut.showVaultDrum;
 
       const tAnim = reducedMotion ? 0 : elapsedSec;
 
@@ -1538,6 +1647,8 @@ export default function CitadelStage3D({
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerCancel);
+      renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       guidedTour.cancel();
       audioFoley.dispose();
       controls.dispose();

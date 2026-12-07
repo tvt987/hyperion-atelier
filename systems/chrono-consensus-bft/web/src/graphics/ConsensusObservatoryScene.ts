@@ -91,6 +91,42 @@ const MAX_INSTANCES = 22;
 const MAX_VOTE_PULSES = 36;
 const ZIGGURAT_CENTER = new THREE.Vector3(0, 0, -0.55);
 
+export interface ObservatoryCutawayState {
+  showRearColonnade: boolean;
+}
+
+/**
+ * Pure Wave 22 directional 360° cutaway for the Chrono-BFT Quorum Observatory:
+ * hides the rear bronze colonnade pilasters, curved overhead architrave, and bay signboard
+ * when the camera orbits behind z = 1.5 (side/rear hemisphere) or steep overhead so the Ziggurat & validator ring stay unobstructed.
+ */
+export function computeObservatoryColonnadeCutaway(
+  camY: number,
+  camZ: number,
+  out: ObservatoryCutawayState = { showRearColonnade: true }
+): ObservatoryCutawayState {
+  out.showRearColonnade = camZ >= 1.5 && camY <= 14.5;
+  return out;
+}
+
+export interface ObservatoryTargetClamp {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export function clampObservatoryPanTarget(
+  x: number,
+  y: number,
+  z: number,
+  out: ObservatoryTargetClamp = { x: 0, y: 2, z: -0.6 }
+): ObservatoryTargetClamp {
+  out.x = Math.max(-7.5, Math.min(7.5, x)) || 0;
+  out.y = Math.max(0.4, Math.min(5.2, y)) || 0;
+  out.z = Math.max(-7.5, Math.min(7.5, z)) || 0;
+  return out;
+}
+
 /**
  * Rule 2: Applies consistent world-space planar/box UV projection across top AND
  * vertical beveled faces of ExtrudeGeometry so texel density matches 1:1 with zero striping.
@@ -269,6 +305,7 @@ export class ConsensusObservatoryScene {
   private activeCameraPreset: CameraPreset = 'HERO';
   private cameraLerpActive = false;
   private userDragging = false;
+  private manualOrbitOverride = false;
   private targetCamPos = new THREE.Vector3(0, 9.6, 15.8);
   private targetLookAt = new THREE.Vector3(0, 2.0, -0.6);
   private firewallBlend = 0;
@@ -281,10 +318,19 @@ export class ConsensusObservatoryScene {
   private readonly tmpVecA = new THREE.Vector3();
   private readonly tmpVecB = new THREE.Vector3();
   private readonly lastCalloutKey = { str: '' };
+  private readonly rearColonnadeGroup = new THREE.Group();
+  private readonly cutawayScratch: ObservatoryCutawayState = { showRearColonnade: true };
+  private readonly panClampScratch: ObservatoryTargetClamp = { x: 0, y: 2.0, z: -0.6 };
+  private readonly pointerDownPos = { x: 0, y: 0 };
+  private readonly activeTouchPointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist: number | null = null;
 
   private readonly handlePointerDownBound: (ev: PointerEvent) => void;
   private readonly handlePointerMoveBound: (ev: PointerEvent) => void;
+  private readonly handlePointerUpBound: (ev: PointerEvent) => void;
+  private readonly handlePointerCancelBound: (ev: PointerEvent) => void;
   private readonly handlePointerLeaveBound: () => void;
+  private readonly handleContextMenuBound: (ev: MouseEvent) => void;
   private readonly handleWheelBound: (ev: WheelEvent) => void;
 
   public constructor(
@@ -333,21 +379,25 @@ export class ConsensusObservatoryScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.enableZoom = false;
-    this.controls.enablePan = false;
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = false;
     this.controls.minDistance = 6.2;
     this.controls.maxDistance = 26.0;
-    this.controls.maxPolarAngle = Math.PI * 0.46;
-    this.controls.minPolarAngle = 0.22;
+    this.controls.maxPolarAngle = Math.PI * 0.455;
+    this.controls.minPolarAngle = 0.08;
     this.controls.target.copy(this.targetLookAt);
     this.controls.update();
 
     this.controls.addEventListener('start', () => {
       this.userDragging = true;
+      this.manualOrbitOverride = true;
       this.cameraLerpActive = false;
+      this.runtime.renderer.domElement.style.cursor = 'grabbing';
       this.guidedTour?.cancel('manual-drag');
     });
     this.controls.addEventListener('end', () => {
       this.userDragging = false;
+      this.runtime.renderer.domElement.style.cursor = this.hoveredValidatorId ? 'pointer' : 'grab';
     });
 
     // Bake 3 Studio PMREM IBL presets ONCE at init (0ms lighting switch!)
@@ -539,6 +589,8 @@ export class ConsensusObservatoryScene {
     amphitheater.add(balustrade);
 
     // Rear Observatory Colonnade (6 Fluted Bronze Pilasters + Curved Architrave + Unobstructed Bay Signboard)
+    // Grouped into rearColonnadeGroup for automatic 360° directional cutaway when orbiting behind the forum!
+    this.rearColonnadeGroup.name = 'observatory-rear-colonnade';
     const pilasterGeo = new THREE.CylinderGeometry(0.24, 0.30, 5.4, 16);
     const pilasterCapGeo = new THREE.CylinderGeometry(0.38, 0.28, 0.24, 12);
     const pilasterAngles = [20, 52, 84, 96, 128, 160];
@@ -549,23 +601,23 @@ export class ConsensusObservatoryScene {
       const colMesh = new THREE.Mesh(pilasterGeo, bronzeMat);
       colMesh.position.set(px, 3.8, pz);
       colMesh.castShadow = true;
-      amphitheater.add(colMesh);
+      this.rearColonnadeGroup.add(colMesh);
 
       const cap = new THREE.Mesh(pilasterCapGeo, goldMat);
       cap.position.set(px, 6.52, pz);
-      amphitheater.add(cap);
+      this.rearColonnadeGroup.add(cap);
     }
 
     // Curved overhead observatory architrave framing the rear bay cleanly
     const archGeo = createHorseshoeArcGeometry(8.52, 9.32, 0.44, (14 * Math.PI) / 180, (166 * Math.PI) / 180, 40);
     const archMesh = new THREE.Mesh(archGeo, carbonMat);
     archMesh.position.y = 6.56;
-    amphitheater.add(archMesh);
+    this.rearColonnadeGroup.add(archMesh);
 
     const archTrimGeo = createHorseshoeArcGeometry(8.48, 8.62, 0.12, (14 * Math.PI) / 180, (166 * Math.PI) / 180, 40);
     const archTrim = new THREE.Mesh(archTrimGeo, goldMat);
     archTrim.position.y = 6.52;
-    amphitheater.add(archTrim);
+    this.rearColonnadeGroup.add(archTrim);
 
     // Unobstructed Architectural Bay Signboard mounted cleanly at rear apex (Rule 13 compliant)
     const signTex = createSignboardCanvasTexture(
@@ -575,14 +627,16 @@ export class ConsensusObservatoryScene {
     );
     const signChassis = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.08, 0.22), titaniumMat);
     signChassis.position.set(0, 7.56, -8.38);
-    amphitheater.add(signChassis);
+    this.rearColonnadeGroup.add(signChassis);
 
     const signFace = new THREE.Mesh(
       new THREE.PlaneGeometry(5.96, 0.92),
       new THREE.MeshBasicMaterial({ map: signTex })
     );
     signFace.position.set(0, 7.56, -8.25);
-    amphitheater.add(signFace);
+    this.rearColonnadeGroup.add(signFace);
+
+    amphitheater.add(this.rearColonnadeGroup);
 
     // GLSL #2: Animated 3-Phase QuorumWaveRingGLSL optical floor overlay
     const wavePlane = new THREE.Mesh(new THREE.PlaneGeometry(18.6, 18.6, 1, 1), this.quorumWaveMat);
@@ -863,15 +917,23 @@ export class ConsensusObservatoryScene {
     this.livingActors = new LivingConsensusActorsRig(this.runtime.registry);
     this.scene.add(this.livingActors.root);
 
-    // Bind pointer picking + Rule 12 modifier-gated wheel zoom
+    // Bind pointer picking + 2-finger pinch + contextmenu guard + Rule 12 modifier-gated wheel zoom
     this.handlePointerDownBound = this.handlePointerDown.bind(this);
     this.handlePointerMoveBound = this.handlePointerMove.bind(this);
+    this.handlePointerUpBound = this.handlePointerUp.bind(this);
+    this.handlePointerCancelBound = this.handlePointerCancel.bind(this);
     this.handlePointerLeaveBound = this.handlePointerLeave.bind(this);
+    this.handleContextMenuBound = this.handleContextMenu.bind(this);
     this.handleWheelBound = this.handleWheel.bind(this);
 
     const canvas = this.runtime.renderer.domElement;
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
+    canvas.addEventListener('contextmenu', this.handleContextMenuBound);
     canvas.addEventListener('pointerdown', this.handlePointerDownBound);
     canvas.addEventListener('pointermove', this.handlePointerMoveBound);
+    canvas.addEventListener('pointerup', this.handlePointerUpBound);
+    canvas.addEventListener('pointercancel', this.handlePointerCancelBound);
     canvas.addEventListener('pointerleave', this.handlePointerLeaveBound);
     canvas.addEventListener('wheel', this.handleWheelBound, { passive: false });
 
@@ -882,8 +944,12 @@ export class ConsensusObservatoryScene {
 
   public syncState(next: ObservatorySyncState, forceCameraSnap = false): void {
     const prevPreset = this.state.cameraPreset;
+    const prevAutoOrbit = this.state.autoOrbit;
     const prevLighting = this.currentLighting;
     this.state = next;
+    if (!forceCameraSnap && !prevAutoOrbit && next.autoOrbit) {
+      this.manualOrbitOverride = false;
+    }
 
     // 1. Dirty-checked Studio PMREM Lighting Switch (Rule 10)
     const lightingChanged = prevLighting !== next.lightingMode;
@@ -998,6 +1064,7 @@ export class ConsensusObservatoryScene {
 
   public zoomByFactor(factor: number): void {
     this.guidedTour.cancel('manual-zoom');
+    this.manualOrbitOverride = true;
     this.cameraLerpActive = false;
     const offset = this.tmpVecA.copy(this.camera.position).sub(this.controls.target);
     const nextLen = THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance);
@@ -1085,6 +1152,7 @@ export class ConsensusObservatoryScene {
 
   private setCameraPresetTarget(preset: CameraPreset, snap: boolean): void {
     this.activeCameraPreset = preset;
+    this.manualOrbitOverride = false;
     if (preset === 'LEADER_STAR') {
       const leaderAnchor =
         this.anchors.find((a) => {
@@ -1507,7 +1575,13 @@ export class ConsensusObservatoryScene {
       ) {
         this.cameraLerpActive = false;
       }
-    } else if (this.state.autoOrbit && !this.userDragging && dt > 0 && this.activeCameraPreset === 'HERO') {
+    } else if (
+      this.state.autoOrbit &&
+      !this.userDragging &&
+      !this.manualOrbitOverride &&
+      dt > 0 &&
+      this.activeCameraPreset === 'HERO'
+    ) {
       // Gentle cinematic sway (+/- 14 deg) across the open front of the 220-deg horseshoe!
       const swayAngle = Math.sin(elapsedSec * 0.22) * 0.24;
       const dist = 15.6;
@@ -1518,6 +1592,22 @@ export class ConsensusObservatoryScene {
     }
 
     this.controls.update();
+    if (this.camera.position.y < 2.4) {
+      this.camera.position.y = 2.4;
+    }
+    const clampedTarget = clampObservatoryPanTarget(
+      this.controls.target.x,
+      this.controls.target.y,
+      this.controls.target.z,
+      this.panClampScratch
+    );
+    this.controls.target.set(clampedTarget.x, clampedTarget.y, clampedTarget.z);
+    const cut = computeObservatoryColonnadeCutaway(
+      this.camera.position.y,
+      this.camera.position.z,
+      this.cutawayScratch
+    );
+    this.rearColonnadeGroup.visible = cut.showRearColonnade;
     this.updateCalloutProjection(false);
   }
 
@@ -1541,19 +1631,66 @@ export class ConsensusObservatoryScene {
     return this.anchors[instanceId].validatorId;
   }
 
+  private handleContextMenu(ev: MouseEvent): void {
+    ev.preventDefault();
+  }
+
   private handlePointerDown(ev: PointerEvent): void {
+    this.pointerDownPos.x = ev.clientX;
+    this.pointerDownPos.y = ev.clientY;
+    if (ev.pointerType === 'touch') {
+      this.activeTouchPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (this.activeTouchPointers.size === 2) {
+        const pts = Array.from(this.activeTouchPointers.values());
+        this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+    }
+  }
+
+  private handlePointerMove(ev: PointerEvent): void {
+    if (ev.pointerType === 'touch' && this.activeTouchPointers.has(ev.pointerId)) {
+      this.activeTouchPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (this.activeTouchPointers.size === 2) {
+        const pts = Array.from(this.activeTouchPointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (this.lastPinchDist !== null && this.lastPinchDist > 8 && dist > 8) {
+          const factor = Math.max(0.86, Math.min(1.16, this.lastPinchDist / dist));
+          this.zoomByFactor(factor);
+        }
+        this.lastPinchDist = dist;
+        return;
+      }
+    }
+    if (this.userDragging) return;
+    const picked = this.pickValidatorAtPointer(ev.clientX, ev.clientY);
+    this.runtime.renderer.domElement.style.cursor = picked ? 'pointer' : 'grab';
+    if (picked !== this.hoveredValidatorId) {
+      this.hoveredValidatorId = picked;
+      this.updateCalloutProjection(true);
+    }
+  }
+
+  private handlePointerUp(ev: PointerEvent): void {
+    if (ev.pointerType === 'touch') {
+      this.activeTouchPointers.delete(ev.pointerId);
+      if (this.activeTouchPointers.size < 2) {
+        this.lastPinchDist = null;
+      }
+    }
+    if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+    if (Math.hypot(ev.clientX - this.pointerDownPos.x, ev.clientY - this.pointerDownPos.y) > 7) {
+      return;
+    }
     const picked = this.pickValidatorAtPointer(ev.clientX, ev.clientY);
     if (picked) {
       this.onSelectValidator(picked);
     }
   }
 
-  private handlePointerMove(ev: PointerEvent): void {
-    const picked = this.pickValidatorAtPointer(ev.clientX, ev.clientY);
-    this.runtime.renderer.domElement.style.cursor = picked ? 'pointer' : 'grab';
-    if (picked !== this.hoveredValidatorId) {
-      this.hoveredValidatorId = picked;
-      this.updateCalloutProjection(true);
+  private handlePointerCancel(ev: PointerEvent): void {
+    this.activeTouchPointers.delete(ev.pointerId);
+    if (this.activeTouchPointers.size < 2) {
+      this.lastPinchDist = null;
     }
   }
 
@@ -1624,8 +1761,11 @@ export class ConsensusObservatoryScene {
 
   public dispose(): void {
     const canvas = this.runtime.renderer.domElement;
+    canvas.removeEventListener('contextmenu', this.handleContextMenuBound);
     canvas.removeEventListener('pointerdown', this.handlePointerDownBound);
     canvas.removeEventListener('pointermove', this.handlePointerMoveBound);
+    canvas.removeEventListener('pointerup', this.handlePointerUpBound);
+    canvas.removeEventListener('pointercancel', this.handlePointerCancelBound);
     canvas.removeEventListener('pointerleave', this.handlePointerLeaveBound);
     canvas.removeEventListener('wheel', this.handleWheelBound);
     this.unsubscribeActivity();

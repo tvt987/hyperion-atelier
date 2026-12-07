@@ -30,6 +30,10 @@ import {
   isIntegratedGpuRenderer,
   shouldEnablePostprocessing
 } from '../../graphics/studioStageRuntime';
+import {
+  clampObservatoryPanTarget,
+  computeObservatoryColonnadeCutaway
+} from '../../graphics/ConsensusObservatoryScene';
 import { getTranslations } from '../../i18n/translations';
 
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -393,5 +397,22 @@ describe('Wave 19E — Zero-Lag Hardening, Guided Tour & Procedural Web Audio Fo
     expect(fallbackSnap.hasAudioContext).toBe(false);
     expect(() => unsupportedFoley.triggerCue('BYZANTINE_SLASH')).not.toThrow();
     expect(() => unsupportedFoley.dispose()).not.toThrow();
+  });
+
+  it('enforces Wave 22 360-degree rear colonnade cutaway, manual orbit ownership, clamped ground-plane pan & pinch controls', () => {
+    expect(computeObservatoryColonnadeCutaway(9.6, 15.8).showRearColonnade).toBe(true);
+    expect(computeObservatoryColonnadeCutaway(8.0, 0.5).showRearColonnade).toBe(false);
+    expect(computeObservatoryColonnadeCutaway(8.0, -6.5).showRearColonnade).toBe(false);
+    expect(computeObservatoryColonnadeCutaway(18.0, 2.0).showRearColonnade).toBe(false);
+
+    const clamped = clampObservatoryPanTarget(40, -10, -50);
+    expect(clamped).toEqual({ x: 7.5, y: 0.4, z: -7.5 });
+
+    expect(sceneTs).toContain('this.controls.enablePan = true');
+    expect(sceneTs).toContain('this.controls.screenSpacePanning = false');
+    expect(sceneTs).toContain('manualOrbitOverride');
+    expect(sceneTs).toContain("canvas.style.touchAction = 'none'");
+    expect(sceneTs).toContain("canvas.addEventListener('contextmenu'");
+    expect(sceneTs).toContain('lastPinchDist');
   });
 });

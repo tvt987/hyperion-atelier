@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  clampAlpineOrbitCamera,
+  sampleGotthardHeight,
+} from '../engine/alpineCorridor3dEngine';
+import {
   computeTractionAcousticProfile,
   ETCS_CHIME_SPECS,
   RailAudioFoleyEngine,
@@ -221,5 +225,40 @@ describe('Wave 19E Procedural Web Audio Foley & Headless Fallback', () => {
     expect(audioSrc).toContain('tvt:pause-bg-webgl');
     expect(audioSrc).toContain('visibilitychange');
     expect(audioSrc).toContain('document.hidden');
+  });
+});
+
+describe('Wave 22 360-Degree Alpine Terrain Clearance & Silky CAD Camera Guard', () => {
+  it('lifts 360-degree camera orbits above Gotthard East massif, North ridge & tunnel portal masonry', () => {
+    // Rear-East orbit over Gotthard granite massif: camera must glide above the slope, never clip inside
+    const eastSlopeY = sampleGotthardHeight(105, 0);
+    const eastClamped = clampAlpineOrbitCamera(105, 8.0, 0, 17, 5.4, -5);
+    expect(eastClamped.camY).toBeGreaterThanOrEqual(eastSlopeY + 3.4);
+
+    // North Alpine peaks clearance
+    const northSlopeY = sampleGotthardHeight(10, -110);
+    const northClamped = clampAlpineOrbitCamera(10, 6.0, -110, 0, 4, 0);
+    expect(northClamped.camY).toBeGreaterThanOrEqual(northSlopeY + 3.4);
+
+    // Gotthard Portal masonry headwall clearance zone
+    const portalClamped = clampAlpineOrbitCamera(60, 4.0, 4.0, 20, 4, 0);
+    expect(portalClamped.camY).toBeGreaterThanOrEqual(14.5);
+
+    // Runaway right-drag pan targets stay safely bounded inside Gotthard viaduct corridor
+    const panClamped = clampAlpineOrbitCamera(-28, 12, 42, 400, -90, 220);
+    expect(panClamped.targetX).toBe(62);
+    expect(panClamped.targetY).toBe(-8);
+    expect(panClamped.targetZ).toBe(34);
+  });
+
+  it('wires ground-plane panning, pinch-to-zoom, contextmenu guard & touch-action: none while preserving Rule 12', () => {
+    const engineSrc = readWeb('src/engine/alpineCorridor3dEngine.ts');
+    const cssSrc = readWeb('src/index.css');
+    expect(engineSrc).toContain('this.controls.enablePan = true');
+    expect(engineSrc).toContain('this.controls.screenSpacePanning = false');
+    expect(engineSrc).toContain('this.controls.enableZoom = false');
+    expect(engineSrc).toContain("dom.addEventListener('contextmenu', this.handleContextMenu)");
+    expect(engineSrc).toContain('lastPinchDistance');
+    expect(cssSrc).toContain('touch-action: none');
   });
 });

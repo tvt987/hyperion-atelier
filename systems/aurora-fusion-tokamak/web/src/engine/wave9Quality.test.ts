@@ -3,6 +3,10 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TRANSLATIONS } from "../i18n/translations";
 import { deriveRule14Fps } from "../graphics/studioStageRuntime";
+import {
+  clampTokamakOrbitCamera,
+  computeTokamakHallCutaway,
+} from "../components/TokamakScene3D";
 
 const WEB_ROOT = resolve(__dirname, "../..");
 const readWeb = (rel: string) => readFileSync(resolve(WEB_ROOT, rel), "utf-8");
@@ -81,5 +85,42 @@ describe("Wave 9 VIP Pro Ultra & 60 FPS Smoothness Regressions (aurora-fusion-to
       expect(blob).not.toMatch(/\beval\s*\(/);
       expect(blob).not.toMatch(/new\s+Function\s*\(/);
     }
+  });
+
+  it("enforces Wave 22 360-degree bioshield hall & camera-tracking cryostat cutaway, inside-pit clearance & CAD controls", () => {
+    const heroVis = computeTokamakHallCutaway(11.4, 5.0, 8.6, true);
+    expect(heroVis.showLuminaireRing).toBe(true);
+    expect(heroVis.showOverheadRings).toBe(true);
+    expect(heroVis.showCryoTopLid).toBe(true);
+    expect(Math.abs(heroVis.shellRotationY)).toBeLessThan(0.05);
+
+    // 180-degree rear orbit rotates the 90° cutaway window around to face the camera
+    const rearVis = computeTokamakHallCutaway(-11.4, 5.0, -8.6, true);
+    expect(Math.abs(Math.abs(rearVis.shellRotationY) - Math.PI)).toBeLessThan(0.05);
+
+    const topVis = computeTokamakHallCutaway(4.8, 10.6, 6.2, true);
+    expect(topVis.showLuminaireRing).toBe(false);
+    expect(topVis.showOverheadRings).toBe(false);
+    expect(topVis.showCryoTopLid).toBe(false);
+
+    const closedTop = computeTokamakHallCutaway(4.8, 10.6, 6.2, false);
+    expect(closedTop.showCryoTopLid).toBe(true);
+    expect(closedTop.shellRotationY).toBe(0);
+
+    // Camera stays strictly inside 15.4m concrete bioshield pilasters & above y=-3.35m floor
+    const clamped = clampTokamakOrbitCamera(20, -6.0, 0, 12, -9, -15);
+    expect(Math.hypot(clamped.camX, clamped.camZ)).toBeCloseTo(14.35, 3);
+    expect(clamped.camY).toBe(-2.55);
+    expect(clamped.targetX).toBe(4.2);
+    expect(clamped.targetY).toBe(-2.4);
+    expect(clamped.targetZ).toBe(-4.2);
+
+    const sceneSrc = readWeb("src/components/TokamakScene3D.tsx");
+    const cssSrc = readWeb("src/styles.css");
+    expect(sceneSrc).toContain("controls.enablePan = true");
+    expect(sceneSrc).toContain("controls.screenSpacePanning = false");
+    expect(sceneSrc).toContain('addEventListener("contextmenu"');
+    expect(sceneSrc).toContain("lastPinchDist");
+    expect(cssSrc).toContain("touch-action: none");
   });
 });
